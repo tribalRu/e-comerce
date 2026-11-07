@@ -1,9 +1,10 @@
 // POST /api/upload/hero — загрузка постера главного баннера (админка, CMS).
 // multipart/form-data, поле "file" (один файл). Поддерживаемые типы: PNG, JPEG,
-// WebP, AVIF, GIF. Размер: 1 байт .. 8 МБ. PNG/JPEG/WebP обрабатываются sharp
-// (при длинной стороне > 2400 — ресайз fit: "inside" без увеличения; JPEG/WebP —
-// quality 85), GIF/AVIF записываются как есть. Имя файла: <uuid>.<ext>, каталог
-// public/images/hero. Ответ: 201 { url: "/images/hero/<uuid>.<ext>" } | 400 | 500.
+// WebP, AVIF, GIF. Размер: 1 байт .. 8 МБ. PNG/JPEG/статичный WebP обрабатываются
+// sharp (при длинной стороне > 2400 — ресайз fit: "inside" без увеличения;
+// JPEG/WebP — quality 85); GIF/AVIF и АНИМИРОВАННЫЙ WebP записываются как есть
+// (перекодирование оставило бы только первый кадр анимации). Имя файла:
+// <uuid>.<ext>, каталог public/images/hero. Ответ: 201 { url: "/images/hero/<uuid>.<ext>" } | 400 | 500.
 // Постер широкий (2:1), поэтому предельная сторона здесь больше, чем у фото
 // товаров (1800): 2400 px.
 
@@ -56,6 +57,19 @@ export async function POST(request: NextRequest) {
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
+
+    // Анимированный WebP (кадров > 1) нельзя перекодировать — sharp оставил бы
+    // только первый кадр и анимация исчезла бы. Такой файл пишем как есть.
+    let animatedWebp = false;
+    if (file.type === "image/webp") {
+      try {
+        const metadata = await sharp(bytes).metadata();
+        animatedWebp = (metadata.pages ?? 1) > 1;
+      } catch {
+        animatedWebp = false;
+      }
+    }
+
     const filename = `${randomUUID()}${ext}`;
     const heroDir = path.join(process.cwd(), "public", "images", "hero");
     // Каталог создаётся при необходимости (первая загрузка постера)
@@ -65,7 +79,7 @@ export async function POST(request: NextRequest) {
     if (
       file.type === "image/png" ||
       file.type === "image/jpeg" ||
-      file.type === "image/webp"
+      (file.type === "image/webp" && !animatedWebp)
     ) {
       // PNG/JPEG/WebP: метаданные → при длинной стороне > 2400 уменьшаем,
       // затем перекодируем (JPEG/WebP — quality 85)
@@ -99,7 +113,7 @@ export async function POST(request: NextRequest) {
       }
       await writeFile(filePath, output);
     } else {
-      // GIF/AVIF: записываем исходные байты без обработки
+      // GIF/AVIF/анимированный WebP: записываем исходные байты без обработки
       await writeFile(filePath, bytes);
     }
 

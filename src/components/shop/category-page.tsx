@@ -1,13 +1,17 @@
 "use client";
 
-// Отдельная страница категории (виртуальный роут /?category=<slug>):
-// хлебные крошки, шапка с фотографией и счётчиком, тулбар фильтров
-// и сортировки (category-filters.tsx) и сетка товаров. Отдельной строки
-// категорий здесь нет: переход между категориями — через основное меню
-// шапки или секцию «Категория» в панели «Фильтры». Это самостоятельная
-// страница каталога, а не витрина с фильтром: без главного баннера, плиток
-// и хитов продаж. Товары категории загружаются один раз, дальше фильтры
-// и сортировка применяются мгновенно на клиенте.
+// Отдельная страница категории или коллекции (виртуальные роуты
+// /?category=<slug> и /?collection=<slug>): хлебные крошки, шапка с
+// названием и счётчиком, тулбар фильтров и сортировки (category-filters.tsx)
+// и сетка товаров. Отдельной строки категорий здесь нет: переход между
+// категориями — через основное меню шапки или секцию «Категория» в панели
+// «Фильтры». Это самостоятельная страница каталога, а не витрина с фильтром:
+// без главного баннера, плиток и хитов продаж. Товары загружаются один раз,
+// дальше фильтры и сортировка применяются мгновенно на клиенте.
+//
+// mode="category" — категория каталога (постер, «товаров в категории»);
+// mode="collection" — коллекция из админки (без постера категории, ярлык
+// «Коллекция», «товаров в коллекции», у каждого товара свой состав).
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
@@ -24,9 +28,11 @@ import {
 import { categoryTileImage } from "./category-images";
 import { ProductCard } from "./product-card";
 import { pluralize } from "./utils";
-import type { CategoryWithCount, Product } from "./types";
+import type { CategoryWithCount, CollectionWithCount, Product } from "./types";
 
 interface CategoryPageProps {
+  /** Категория каталога или коллекция (подборка) из админки */
+  mode?: "category" | "collection";
   slug: string;
   categories: CategoryWithCount[];
   /** true, когда список категорий загружен (до этого «не найдено» не показываем) */
@@ -42,6 +48,7 @@ interface CategoryPageProps {
 }
 
 export function CategoryPage({
+  mode = "category",
   slug,
   categories,
   categoriesReady,
@@ -52,18 +59,26 @@ export function CategoryPage({
   onGoHome,
   onGoCatalog,
 }: CategoryPageProps) {
-  // Все товары категории — загружаются один раз; фильтры и сортировка
+  const isCollection = mode === "collection";
+
+  // Все товары страницы — загружаются один раз; фильтры и сортировка
   // применяются на клиенте мгновенно, без перезагрузки списка
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState("popular");
   const [filters, setFilters] = useState<CategoryFilters>({ ...EMPTY_CATEGORY_FILTERS });
 
-  // Товары категории; при смене категории компонент перемонтируется (key=slug).
-  // loading=true ставится только в инициализации (не в effect)
+  // Список коллекций — для названия и «не найдено» на странице коллекции
+  const [collections, setCollections] = useState<CollectionWithCount[]>([]);
+  const [collectionsReady, setCollectionsReady] = useState(!isCollection);
+
+  // Товары страницы; при смене категории/коллекции компонент перемонтируется
+  // (key=slug / key=`collection-${slug}`). loading=true ставится только
+  // в инициализации (не в effect)
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/products?category=${encodeURIComponent(slug)}`, {
+    const query = isCollection ? "collection" : "category";
+    fetch(`/api/products?${query}=${encodeURIComponent(slug)}`, {
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
@@ -76,7 +91,25 @@ export function CategoryPage({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [slug]);
+  }, [isCollection, slug]);
+
+  // Список коллекций магазина нужен странице коллекции: название из него,
+  // удалённая коллекция — «не найдено»
+  useEffect(() => {
+    if (!isCollection) return;
+    const controller = new AbortController();
+    fetch("/api/collections", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
+      .then((data: CollectionWithCount[]) => {
+        setCollections(data);
+        setCollectionsReady(true);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setCollectionsReady(true);
+      });
+    return () => controller.abort();
+  }, [isCollection]);
 
   // Отфильтрованный и отсортированный список — единый источник для сетки
   // и счётчика «Показано N из M»
@@ -85,17 +118,25 @@ export function CategoryPage({
     [allProducts, filters, sort],
   );
 
-  const info = categories.find((item) => item.slug === slug);
-  const categoryName = info?.name ?? "Категория";
+  const info = isCollection
+    ? collections.find((item) => item.slug === slug)
+    : categories.find((item) => item.slug === slug);
+  const isNotFound = isCollection ? collectionsReady && !info : categoriesReady && !info;
+  const pageName = info?.name ?? (isCollection ? "Коллекция" : "Категория");
+  const inWhat = isCollection ? "в коллекции" : "в категории";
 
   // Неизвестный слаг — честная страница «не найдено» (когда список точно загружен)
-  if (categoriesReady && !info) {
+  if (isNotFound) {
     return (
       <div className="shop-container flex flex-col items-center gap-3 py-24 text-center">
         <SearchX className="size-12 text-gray-300" aria-hidden="true" />
-        <h1 className="text-lg font-bold text-gray-900">Категория не найдена</h1>
+        <h1 className="text-lg font-bold text-gray-900">
+          {isCollection ? "Коллекция не найдена" : "Категория не найдена"}
+        </h1>
         <p className="max-w-xs text-sm text-gray-500">
-          Такой категории больше нет — возможно, её удалили из магазина.
+          {isCollection
+            ? "Такой коллекции больше нет — возможно, её удалили из магазина."
+            : "Такой категории больше нет — возможно, её удалили из магазина."}
         </p>
         <button
           type="button"
@@ -113,7 +154,7 @@ export function CategoryPage({
 
   return (
     <div className="shop-container pb-2 pt-6 sm:pt-8">
-      {/* Хлебные крошки: Главная / Каталог / <Категория> */}
+      {/* Хлебные крошки: Главная / Каталог / <Категория или коллекция> */}
       <nav
         aria-label="Хлебные крошки"
         className="flex flex-wrap items-center gap-1.5 text-sm text-gray-500"
@@ -127,48 +168,57 @@ export function CategoryPage({
         </button>
         <span aria-hidden="true">/</span>
         <span aria-current="page" className="font-semibold text-gray-900">
-          {categoryName}
+          {pageName}
         </span>
       </nav>
 
-      {/* Шапка категории: название, счётчик, фотография */}
+      {/* Шапка страницы: название, счётчик, постер категории (у коллекции постера нет) */}
       <div className="mt-4 flex items-center justify-between gap-5">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <span className="block h-8 w-1.5 shrink-0 rounded-full bg-[#CC0000]" aria-hidden="true" />
-            <h1 className="truncate text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
-              {categoryName}
-            </h1>
+            <div className="min-w-0">
+              {isCollection && (
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
+                  Коллекция
+                </p>
+              )}
+              <h1 className="truncate text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+                {pageName}
+              </h1>
+            </div>
           </div>
           <p className="mt-2 text-sm text-gray-500" aria-live="polite">
             {loading
               ? "Загружаем товары…"
               : isCategoryFiltersActive(filters)
                 ? `Показано ${visibleProducts.length} из ${allProducts.length} ${pluralize(allProducts.length, "товара", "товаров", "товаров")}`
-                : `${allProducts.length} ${pluralize(allProducts.length, "товар", "товара", "товаров")} в категории`}
+                : `${allProducts.length} ${pluralize(allProducts.length, "товар", "товара", "товаров")} ${inWhat}`}
           </p>
         </div>
-        <span className="block shrink-0 overflow-hidden rounded-2xl ring-1 ring-gray-200">
-          <Image
-            src={categoryTileImage(slug)}
-            alt={`Категория «${categoryName}»`}
-            width={144}
-            height={144}
-            unoptimized
-            className="size-20 object-cover sm:size-28 lg:size-32"
-          />
-        </span>
+        {!isCollection && (
+          <span className="block shrink-0 overflow-hidden rounded-2xl ring-1 ring-gray-200">
+            <Image
+              src={categoryTileImage(slug)}
+              alt={`Категория «${pageName}»`}
+              width={144}
+              height={144}
+              unoptimized
+              className="size-20 object-cover sm:size-28 lg:size-32"
+            />
+          </span>
+        )}
       </div>
 
       {/* Тулбар фильтров и сортировки: панель «Фильтры» (внутри — навигация
           по категориям) доступна всегда, сортировка и группы фильтров —
-          когда в категории есть товары */}
+          когда есть товары */}
       {!loading && (
         <div className="mt-6">
           <CategoryFilterBar
             allProducts={allProducts}
             categories={categories}
-            currentCategory={slug}
+            currentCategory={isCollection ? "" : slug}
             onSelectCategory={onSelectCategory}
             filters={filters}
             onFiltersChange={setFilters}
@@ -179,7 +229,7 @@ export function CategoryPage({
         </div>
       )}
 
-      {/* Товары категории */}
+      {/* Товары страницы */}
       {loading ? (
         <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: 10 }, (_, index) => (
@@ -192,9 +242,13 @@ export function CategoryPage({
         </div>
       ) : allProducts.length === 0 ? (
         <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gray-300 py-16 text-center">
-          <p className="text-base font-bold text-gray-900">В этой категории пока пусто</p>
+          <p className="text-base font-bold text-gray-900">
+            {isCollection ? "В этой коллекции пока пусто" : "В этой категории пока пусто"}
+          </p>
           <p className="max-w-xs text-sm text-gray-500">
-            Загляните в соседние категории или вернитесь к полному каталогу.
+            {isCollection
+              ? "Товары коллекции назначаются в админ-панели — загляните в соседние категории."
+              : "Загляните в соседние категории или вернитесь к полному каталогу."}
           </p>
           <button
             type="button"
@@ -210,7 +264,7 @@ export function CategoryPage({
           <SearchX className="size-12 text-gray-300" aria-hidden="true" />
           <p className="text-base font-bold text-gray-900">Под фильтры ничего не подошло</p>
           <p className="max-w-xs text-sm text-gray-500">
-            В этой категории есть {allProducts.length}{" "}
+            Здесь есть {allProducts.length}{" "}
             {pluralize(allProducts.length, "товар", "товара", "товаров")} — попробуйте расширить
             цену или убрать часть параметров.
           </p>

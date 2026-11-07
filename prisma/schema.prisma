@@ -36,12 +36,37 @@ model Product {
   categoryId   Int
   category     Category       @relation(fields: [categoryId], references: [id])
   images       ProductImage[]
+  collections  ProductCollection[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
   createdAt    DateTime       @default(now())
 
   @@index([categoryId])
   @@index([featured])
+}
+
+// Коллекция — предустановленный фильтр каталога: именованная серия/тематика
+// («Зимняя сказка» и т.п.). Один товар может входить в несколько коллекций.
+model Collection {
+  id       Int                 @id @default(autoincrement())
+  slug     String              @unique
+  name     String
+  sort     Int                 @default(0)
+  products ProductCollection[]
+
+  @@index([sort])
+}
+
+// Связь m:n «товар ↔ коллекция»; удаляется каскадом с любой стороны:
+// удаление коллекции — товары остаются без метки, удаление товара — связи исчезают
+model ProductCollection {
+  productId    Int
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  collectionId Int
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, collectionId])
+  @@index([collectionId])
 }
 
 // Фотографии товара (галерея): порядок — sortOrder, главная — isMain
@@ -100,9 +125,12 @@ model OrderItem {
   @@index([orderId])
 }
 
-// Настройки витрины (singleton, id = 1): фичи-переключатели и баннер
-// (постер + тексты). Постер: стандартный /images/hero-dolls.png или
-// загруженный через админку /images/hero/<файл>.
+// Настройки витрины (singleton, id = 1): фичи-переключатели и баннеры.
+// heroImage/heroKicker/heroTitle/heroSubtitle/heroCtaText — первый баннер
+// (совместимость со старым контрактом API). Полный список баннеров хранится
+// в heroBanners как JSON: [{ id, image, kicker, title, subtitle, ctaText }].
+// Постер: стандартный /images/hero-dolls.png или загруженный через админку
+// /images/hero/<файл>.
 model SiteSettings {
   id                 Int      @id @default(1)
   aiAssistantEnabled Boolean  @default(true)
@@ -114,5 +142,10 @@ model SiteSettings {
   heroTitle          String   @default("Мир кукол со скидками до 40%")
   heroSubtitle       String   @default("Модные наряды, уютные домики и фарфоровые коллекционные куклы — всё для игры и восхищения.")
   heroCtaText        String   @default("Смотреть каталог")
+  // Полноценный редактор баннеров: все баннеры + сколько видно одновременно
+  // (1–3) и скорость автоматической смены в секундах (2–20)
+  heroBanners        String   @default("[]")
+  heroVisible        Int      @default(1)
+  heroInterval       Int      @default(6)
   updatedAt          DateTime @updatedAt
 }

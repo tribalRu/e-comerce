@@ -37,12 +37,31 @@ shadcn/ui, Prisma + SQLite (`db/custom.db`). API — только route handlers
 
 ### API contracts (все — route handlers, JSON)
 - `GET /api/categories` → `[{ id, slug, name, sort, count }]` (count = число товаров), по sort asc
-- `GET /api/products?category=<slug>&search=<q>&sort=popular|price_asc|price_desc|rating|new&featured=1&limit=N`
-  → `Product[]` c вложенным `category: { id, slug, name }`.
-  Сортировки: popular → reviewsCount desc, rating desc; rating → rating desc, reviewsCount desc;
+- `GET /api/collections` → `[{ id, slug, name, sort, count }]` (count = число связей ProductCollection;
+  товар может входить в несколько коллекций), по sort asc.
+  `POST /api/collections` `{ name, slug?, sort? }` → 201 (slug — авто-транслит RU→EN с суффиксами -2…-99;
+  sort дефолт max+1). `PUT /api/collections` `{ order: [id…] }` — порядок всех коллекций (транзакция).
+  `PUT /api/collections/[id]` `{ name?, slug?, sort? }` → 200; `DELETE /api/collections/[id]` → `{ ok: true }`
+  (разрешено при любых товарах: связи ProductCollection снимаются каскадом, товары остаются)
+- `GET /api/products?category=<slug>&collection=<slug>&search=<q>&sort=popular|price_asc|price_desc|rating|new&featured=1&limit=N`
+  → `Product[]` c вложенными `category: { id, slug, name }` и `collections: [{ id, slug, name }]`
+  (m:n через ProductCollection). Сортировки: popular → reviewsCount desc, rating desc; rating → rating desc, reviewsCount desc;
   new → createdAt desc. search — фильтр по name+description без учёта регистра (SQLite `contains`
   чувствителен к регистру → фильтровать в JS).
+- Виртуальные роуты витрины (единственный URL `/`): `/?admin=1[&edit=new|<id>]` — админка,
+  `/?product=<id>` (приоритет), `/?category=<slug>`, `/?collection=<slug>` (страница коллекции:
+  ярлык «Коллекция», счётчик «N товаров в коллекции», тулбар фильтров как у категории).
+- `PUT /api/settings { banners: { items: HeroBanner[], visible, interval } }` — `items[].link` —
+  цель перехода по клику баннера: `{ type: "none" | "product" | "category" | "collection",
+  productId? | categorySlug? | collectionSlug? }`. «none»/без link → клик ведёт к каталогу.
+  PUT проверяет тип из списка и существование цели в БД (Product/Category/Collection),
+  иначе 400 «Товар/Категория/Коллекция для перехода не найдена». Адреса: product →
+  `/?product=<id>`, category → `/?category=<slug>`, collection → `/?collection=<slug>`
+  (bannerLinkHref в types.ts).
 - `GET /api/products/[id]` → `Product` | 404 `{ error }`
+- `POST/PUT /api/products[?]` — опциональное `collectionIds: number[]` (полный набор коллекций
+  товара, без дублей; существование проверяется). PUT заменяет набор целиком (deleteMany+createMany
+  в транзакции).
 - Cart cookie: `km_cart` (uuid, httpOnly, sameSite=lax, path=/, maxAge 30 дней).
   Состояние корзины (возвращают все cart-эндпоинты):
   `{ cartId: string|null, items: [{ id, quantity, product: Product }], count, subtotal }`
@@ -1260,3 +1279,64 @@ Stage Summary:
 - Строка категорий со страницы категории убрана; навигация по категориям живёт в панели «Фильтры» (секция «Категория», радиогруппа со счётчиками) и в основном меню шапки.
 - «Фильтры» доступны всегда (в т.ч. на мобильном, где меню шапки скрыто, и для пустых категорий); сортировка и фасетные пилюли — только при наличии товаров.
 - Изменения только в двух файлах: src/components/shop/category-page.tsx, src/components/shop/category-filters.tsx. Контракты API и типы не менялись.
+
+---
+Task ID: 21
+Agent: main agent
+Task: Переход по клику на баннер на заранее выбранную цель (товар / категория / коллекция / никуда) — своя настройка у каждого баннера
+
+Work Log:
+- types.ts: new BannerLinkType (none|product|category|collection) + BANNER_LINK_TYPES +
+  BannerLink + DEFAULT_BANNER_LINK + normalizeBannerLink (мягкая нормализация:
+  битые/неполные → none) + bannerLinkHref (product → /?product=<id>, category →
+  /?category=<slug>, collection → /?collection=<slug>, none → null); HeroBanner + поле
+  link; DEFAULT_HERO_CONTENT/DEFAULT_HERO_BANNER с link; normalizeHeroBanners дополняет
+  старые записи дефолтом (normalizeBannerLink(item.link)).
+- api/settings/route.ts: локальное зеркало типов + normalizeBannerLink для чтения
+  heroBanners (parseStoredBanners добавляет link всем записям, legacyBanner — тоже)
+  + parseBannerLink для PUT: тип из списка, цели обязаны существовать (db.product /
+  db.category / db.collection findUnique), иначе 400 «Товар/Категория/Коллекция для
+  перехода не найдена» с префиксом «Баннер №N»; parsed.push включает link; контракт
+  в шапке файла дополнен.
+- hero-carousel.tsx: клик не глобальный, а per-banner: props onBannerClick?(
+  banner, href) с фолбэком onShopNow; aria-label кнопки-постера по цели
+  («открыть товар/категорию/подборку» или «перейти к каталогу»); hero.tsx —
+  проброс onBannerClick.
+- page.tsx: /?collection=<slug> (parseCollectionSlug; приоритет product > category >
+  collection), handleBannerClick (href → router.push, null → scrollTo("catalog"));
+  goCatalog/goHome/эффект pendingSection учли routeCollection; рендер CategoryPage
+  mode="collection" key=`collection-${slug}`.
+- category-page.tsx: обобщён до mode ("category" | "collection" по умолчанию):
+  фетч /api/products?collection= либо ?category=, список /api/collections для имени
+  и «не найдено» (collectionsReady), ярлык «Коллекция» над h1, счётчик «в коллекции»,
+  пустое состояние коллекции, фото категории скрыто; тулбар фильтров переиспользован
+  (currentCategory="" — на странице коллекции ни одна категория не активна; группа
+  фильтра «Коллекция» скрыта сама через meaningful-гейт count==total).
+- banners-tab.tsx: props categories/collections (из admin-panel, ?? [] при
+  загрузке); фетч /api/products?sort=new для целей «Товар»; секция «Переход по
+  клику на постер» в редакторе выбранного баннера: пилюли типа + LinkTargetCombobox
+  (cmdk в поповере, ширина по триггеру, hint = категория·цена / счётчик товаров);
+  patchLinkType/patchLinkTarget; сохранение: клиентская проверка «цель существует»
+  с тостом и выделением баннера, в payload всегда link (normalizeBannerLink);
+  в строке списка модификатор «· → <имя цели>» (linkRowNote, «не найден» для
+  удалённых); addBanner/duplicateBanner ставят/копируют link; превью-тост о
+  per-banner клике.
+- admin-panel.tsx: <StoreBannersTab ... categories={categories ?? []}
+  collections={collections ?? []} />.
+
+Stage Summary:
+- Каждый баннер — своя цель клика, весь постер кликабелен, без кнопок-оверлеев.
+- Страница коллекции /?collection=<slug> на одинаковом каркасе с категорией;
+  неизвестный слаг — «Коллекция не найдена».
+- Сервер отклоняет битые цели с точным номером баннера; старые сохранённые
+  баннеры без link работают как раньше (клик → каталог).
+- Проверено браузером (dev): aria-label карусели «открыть товар/категорию/подборку»;
+  клики баннеров → /?product=15 (продукт 15), /?category=playsets («Домики и
+  аксессуары»), /?collection=zimnyaya-skazka («Зимняя сказка», ярлык «КОЛЛЕКЦИЯ»,
+  «2 товара в коллекции», крошки «Главная / Каталог / Зимняя сказка»);
+  /?collection=bogus → «Коллекция не найдена» + «На главную»; консоли обеих
+  вкладок без ошибок.
+- Смок API достоверен: все три типа сохраняются (200), несуществующие цели
+  → 400 «Баннер №N: ... не найден», битые type/форма → 400.
+- Демо-цели (product 15 / playsets / zimnyaya-skazka) стоят в heroBanners как
+  живая витрина-демо; сброс — пилюля «Никуда» в админке.

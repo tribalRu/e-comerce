@@ -1,17 +1,20 @@
 // GET /api/products — каталог с фильтрами.
-// Контракт (worklog.md): JSON-массив товаров с вложенным category: { id, slug, name }.
-// Параметры: category=<slug>, search=<q>, sort=popular|price_asc|price_desc|rating|new,
-// featured=1, limit=N. search — регистронезависимо по name+description (в JS,
-// т.к. SQLite contains чувствителен к регистру).
+// Контракт (worklog.md): JSON-массив товаров с вложенным category: { id, slug, name }
+// и collections: [{ id, slug, name }] (коллекции — предустановленный фильтр).
+// Параметры: category=<slug>, collection=<slug>, search=<q>,
+// sort=popular|price_asc|price_desc|rating|new, featured=1, limit=N.
+// search — регистронезависимо по name+description (в JS, т.к. SQLite contains
+// чувствителен к регистру).
 // POST /api/products — создание товара (CMS). Тело: { name, brand?, categoryId, price,
 // oldPrice?, description, image, badge?, ageMin?, stock?, rating?, reviewsCount?,
-// featured?, images? }. images — массив фотографий галереи (контракт Task 12):
-// при его наличии поле image игнорируется (главное фото выводится из набора),
-// иначе — прежний контракт с обязательным image.
+// featured?, images?, collectionIds? }. images — массив фотографий галереи
+// (контракт Task 12): при его наличии поле image игнорируется (главное фото
+// выводится из набора), иначе — прежний контракт с обязательным image.
+// collectionIds — id существующих коллекций (m:n; полный набор без дублей).
 // rating/reviewsCount передаёт только seed/API — в админке они не редактируются:
 // без полей новый товар создаётся с rating 0 и 0 отзывов (будут рассчитаны
 // автоматически из реальных отзывов покупателей системой отзывов).
-// Ответ: 201 Product с category и images (orderBy sortOrder) | 400 | 500.
+// Ответ: 201 Product с category, images (orderBy sortOrder) и collections | 400 | 500.
 
 import { NextResponse, type NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
@@ -30,6 +33,7 @@ export async function GET(request: NextRequest) {
   try {
     const params = new URL(request.url).searchParams;
     const category = params.get("category");
+    const collection = params.get("collection");
     const search = (params.get("search") ?? "").trim().toLowerCase();
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
@@ -40,15 +44,28 @@ export async function GET(request: NextRequest) {
     if (category) {
       where.category = { slug: category };
     }
+    if (collection) {
+      // Товар, входящий в коллекцию (m:n через ProductCollection)
+      where.collections = { some: { collection: { slug: collection } } };
+    }
     if (featured) {
       where.featured = true;
     }
 
-    let products = await db.product.findMany({
+    const rows = await db.product.findMany({
       where,
       orderBy: SORT_ORDERS[sort] ?? SORT_ORDERS.popular,
-      include: { category: { select: { id: true, slug: true, name: true } } },
+      include: {
+        category: { select: { id: true, slug: true, name: true } },
+        collections: { select: { collection: { select: { id: true, slug: true, name: true } } } },
+      },
     });
+
+    // Связи m:n разворачиваются в плоский список { id, slug, name }
+    let products = rows.map((product) => ({
+      ...product,
+      collections: product.collections.map((row) => row.collection),
+    }));
 
     if (search) {
       products = products.filter(
@@ -86,6 +103,17 @@ export async function POST(request: NextRequest) {
     });
     if (!category) {
       return NextResponse.json({ error: "Категория не найдена" }, { status: 400 });
+    }
+
+    // Коллекции должны существовать (передают полный набор без дублей)
+    if (data.collectionIds !== undefined && data.collectionIds.length > 0) {
+      const found = await db.collection.findMany({
+        where: { id: { in: data.collectionIds } },
+        select: { id: true },
+      });
+      if (found.length !== data.collectionIds.length) {
+        return NextResponse.json({ error: "Коллекция не найдена" }, { status: 400 });
+      }
     }
 
     // Фотографии: при переданном images проверяем каждый файл, а главное фото
@@ -153,14 +181,24 @@ export async function POST(request: NextRequest) {
         featured: data.featured ?? false,
         categoryId: category.id,
         images: { create: imageRows },
+        collections: {
+          create: (data.collectionIds ?? []).map((collectionId) => ({ collectionId })),
+        },
       },
       include: {
         category: { select: { id: true, slug: true, name: true } },
         images: { orderBy: { sortOrder: "asc" }, select: { url: true, isMain: true } },
+        collections: { select: { collection: { select: { id: true, slug: true, name: true } } } },
       },
     });
 
-    return NextResponse.json(product, { status: 201 });
+    return NextResponse.json(
+      {
+        ...product,
+        collections: product.collections.map((row) => row.collection),
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("POST /api/products:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });

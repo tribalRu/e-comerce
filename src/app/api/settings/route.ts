@@ -1,12 +1,38 @@
-// GET/PUT /api/settings — настройки витрины (CMS): переключатели фич и баннер.
-// Контракт: { features: { aiAssistant, voiceSearch, account, cart },
-//             hero: { image, kicker, title, subtitle, ctaText } }.
-// hero.image — постер баннера: «/images/hero-dolls.png» (стандартный) или
+// GET/PUT /api/settings — настройки витрины (CMS): переключатели фич и баннеры.
+//
+// Контракт ответа:
+// {
+//   features: { aiAssistant, voiceSearch, account, cart },
+//   hero: { image, kicker, title, subtitle, ctaText },        // первый баннер (legacy)
+//   banners: {
+//     items: [{ id, image, kicker, title, subtitle, ctaText,
+//               textVertical, textAlign, textScale, textTone, buttonPlacement, animate,
+//               link: { type: none | product | category | collection,
+//                       productId? | categorySlug? | collectionSlug? } }],
+//     visible: 1..3,                                           // историческое поле:
+//                                                              // витрина всегда показывает
+//                                                              // один баннер за раз
+//     interval: 2..20                                          // скорость смены, секунд
+//   }
+// }
+// Оформление баннера (опционально в PUT, значения из фиксированных списков):
+//   textVertical: top | center | bottom — положение текстового блока;
+//   textAlign: left | center — выравнивание текста;
+//   textScale: normal | large — размер текста;
+//   textTone: light | dark — белый текст на затемнении или тёмный на светлой подложке;
+//   buttonPlacement: under | bottom-left | bottom-right — кнопка под текстом или в углу;
+//   animate: none | zoom | pan — движение камеры на постере; GIF/WEBP-анимации
+//     двигаются сами независимо от этого поля.
+//
+// hero/image — постер баннера: «/images/hero-dolls.png» (стандартный) или
 // «/images/hero/<файл>» (загруженный через POST /api/upload/hero); файл должен
 // существовать в public/images (иначе 400).
+//
 // GET гарантирует наличие singleton-строки SiteSettings id=1 (создаёт с дефолтами).
-// PUT: { features?: { …частично… }, hero?: { …частично… } } — оба ключа опциональны,
-// поля внутри опциональны; upsert строки id=1; возвращает полную структуру, как GET.
+// PUT: { features?, hero?, banners? } — все ключи и поля опциональны; upsert
+// строки id=1; возвращает полную структуру, как GET. При сохранении полного
+// списка баннеров legacy-поля hero синхронизируются с первым баннером, поэтому
+// старый контракт продолжает работать.
 //
 // Слой доступа: обычно используется типизированный делегат db.siteSettings. Исключение —
 // долго живущий dev-сервер, запущенный ДО перегенерации Prisma Client (`bun run db:push`
@@ -18,6 +44,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { stat } from "fs/promises";
 import path from "path";
+import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
 import { db } from "@/lib/db";
 
@@ -31,6 +58,166 @@ const FEATURE_FIELDS = {
 
 type FeatureKey = keyof typeof FEATURE_FIELDS;
 
+/** Один баннер в слайдере — оформление (форматирование текста, кнопка) + контент */
+const BANNER_TEXT_VERTICALS = ["top", "center", "bottom"] as const;
+const BANNER_TEXT_ALIGNS = ["left", "center"] as const;
+const BANNER_TEXT_SCALES = ["normal", "large"] as const;
+const BANNER_TEXT_TONES = ["light", "dark"] as const;
+const BANNER_BUTTON_PLACEMENTS = ["under", "bottom-left", "bottom-right"] as const;
+const BANNER_ANIMATIONS = ["none", "zoom", "pan"] as const;
+
+type BannerTextVertical = (typeof BANNER_TEXT_VERTICALS)[number];
+type BannerTextAlign = (typeof BANNER_TEXT_ALIGNS)[number];
+type BannerTextScale = (typeof BANNER_TEXT_SCALES)[number];
+type BannerTextTone = (typeof BANNER_TEXT_TONES)[number];
+type BannerButtonPlacement = (typeof BANNER_BUTTON_PLACEMENTS)[number];
+type BannerAnimation = (typeof BANNER_ANIMATIONS)[number];
+
+type BannerStyle = {
+  /** Положение текстового блока по вертикали */
+  textVertical: BannerTextVertical;
+  /** Выравнивание текста по горизонтали */
+  textAlign: BannerTextAlign;
+  /** Масштаб текста */
+  textScale: BannerTextScale;
+  /** Цветовая схема текста (белый на затемнении / тёмный на светлой подложке) */
+  textTone: BannerTextTone;
+  /** Положение кнопки (под текстом / в нижнем углу) */
+  buttonPlacement: BannerButtonPlacement;
+  /** Анимация постера (камера / статичный кадр; GIF и WEBP двигаются сами) */
+  animate: BannerAnimation;
+};
+
+/** Оформление по умолчанию (совпадает с DEFAULT_BANNER_STYLE в types.ts) */
+const DEFAULT_BANNER_STYLE: BannerStyle = {
+  textVertical: "center",
+  textAlign: "left",
+  textScale: "normal",
+  textTone: "light",
+  buttonPlacement: "under",
+  animate: "none",
+};
+
+/** Цели перехода при клике на баннер (зеркало types.ts — общий контракт) */
+const BANNER_LINK_TYPES = ["none", "product", "category", "collection"] as const;
+type BannerLinkType = (typeof BANNER_LINK_TYPES)[number];
+
+/** Куда ведёт клик по постеру баннера */
+type BannerLink = {
+  type: BannerLinkType;
+  productId?: number;
+  categorySlug?: string;
+  collectionSlug?: string;
+};
+
+/** Слаг цели перехода — тот же формат, что у категорий/коллекций */
+const BANNER_LINK_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,59}$/;
+
+/** Безопасно берёт значение оформления из сохранённого JSON (иначе — дефолт) */
+function pickStyle<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
+type HeroBanner = BannerStyle & {
+  id: string;
+  image: string;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  ctaText: string;
+  /** Переход по клику на постер (появился позже старых записей — дополняем дефолтом) */
+  link: BannerLink;
+};
+
+/** Мягкая нормализация ссылки из сохранённого JSON (битые значения → дефолт «none») */
+function normalizeBannerLink(value: unknown): BannerLink {
+  const fallback: BannerLink = { type: "none" };
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return fallback;
+  }
+  const record = value as Record<string, unknown>;
+  const type = pickStyle(record.type, BANNER_LINK_TYPES, "none");
+  if (type === "product") {
+    const productId =
+      typeof record.productId === "number" &&
+      Number.isFinite(record.productId) &&
+      record.productId >= 1
+        ? Math.round(record.productId)
+        : null;
+    if (productId != null) return { type, productId };
+  }
+  if (type === "category") {
+    const categorySlug =
+      typeof record.categorySlug === "string" && BANNER_LINK_SLUG_PATTERN.test(record.categorySlug)
+        ? record.categorySlug
+        : null;
+    if (categorySlug) return { type, categorySlug };
+  }
+  if (type === "collection") {
+    const collectionSlug =
+      typeof record.collectionSlug === "string" &&
+      BANNER_LINK_SLUG_PATTERN.test(record.collectionSlug)
+        ? record.collectionSlug
+        : null;
+    if (collectionSlug) return { type, collectionSlug };
+  }
+  return fallback;
+}
+
+/**
+ * Жёсткая проверка ссылки на переход (PUT): тип должен быть из списка, а объект
+ * цели — существовать в БД. Старые записи могло писать до появления этой настройки
+ * — при чтении хранилища работает мягкая normalizeBannerLink, а тут ошибки отклоняем.
+ */
+async function parseBannerLink(
+  value: unknown
+): Promise<{ ok: true; value: BannerLink } | { ok: false; error: string }> {
+  if (value === undefined) {
+    return { ok: true, value: { type: "none" } };
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { ok: false, error: "Ссылка на переход должна быть объектом" };
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.type !== "string" || !(BANNER_LINK_TYPES as readonly string[]).includes(record.type)) {
+    return {
+      ok: false,
+      error: "Тип перехода должен быть «none», «product», «category» или «collection»",
+    };
+  }
+  const type = record.type as BannerLinkType;
+  if (type === "none") {
+    return { ok: true, value: { type } };
+  }
+  if (type === "product") {
+    const id = record.productId;
+    if (typeof id !== "number" || !Number.isInteger(id) || id < 1) {
+      return { ok: false, error: "Для перехода выберите конкретный товар" };
+    }
+    const exists = await db.product.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) return { ok: false, error: "Товар для перехода не найден" };
+    return { ok: true, value: { type, productId: id } };
+  }
+  if (type === "category") {
+    const slug = record.categorySlug;
+    if (typeof slug !== "string" || !BANNER_LINK_SLUG_PATTERN.test(slug)) {
+      return { ok: false, error: "Для перехода выберите конкретную категорию" };
+    }
+    const exists = await db.category.findUnique({ where: { slug }, select: { id: true } });
+    if (!exists) return { ok: false, error: "Категория для перехода не найдена" };
+    return { ok: true, value: { type, categorySlug: slug } };
+  }
+  const slug = record.collectionSlug;
+  if (typeof slug !== "string" || !BANNER_LINK_SLUG_PATTERN.test(slug)) {
+    return { ok: false, error: "Для перехода выберите конкретную коллекцию" };
+  }
+  const exists = await db.collection.findUnique({ where: { slug }, select: { id: true } });
+  if (!exists) return { ok: false, error: "Коллекция для перехода не найдена" };
+  return { ok: true, value: { type, collectionSlug: slug } };
+}
+
 // Поля модели, которые разрешено менять через PUT
 type SettingsFields = {
   aiAssistantEnabled?: boolean;
@@ -42,6 +229,9 @@ type SettingsFields = {
   heroTitle?: string;
   heroSubtitle?: string;
   heroCtaText?: string;
+  heroBanners?: string;
+  heroVisible?: number;
+  heroInterval?: number;
 };
 
 // Дефолты (совпадают с дефолтами полей в prisma/schema.prisma)
@@ -56,10 +246,23 @@ const SETTINGS_DEFAULTS = {
   heroSubtitle:
     "Модные наряды, уютные домики и фарфоровые коллекционные куклы — всё для игры и восхищения.",
   heroCtaText: "Смотреть каталог",
+  heroBanners: "[]",
+  heroVisible: 1,
+  heroInterval: 6,
 } satisfies SettingsFields;
 
 /** Стандартный постер баннера */
 const DEFAULT_HERO_IMAGE = "/images/hero-dolls.png";
+
+/** Текст кнопки по умолчанию */
+const DEFAULT_HERO_CTA = "Смотреть каталог";
+
+/** Пределы редактора баннеров (те же, что в src/components/shop/types.ts) */
+const MAX_HERO_BANNERS = 8;
+const HERO_VISIBLE_MIN = 1;
+const HERO_VISIBLE_MAX = 3;
+const HERO_INTERVAL_MIN = 2;
+const HERO_INTERVAL_MAX = 20;
 
 /** Постер из /images/hero/<файл> (имя не начинается с точки — без «..») */
 const HERO_IMAGE_PATTERN = /^\/images\/hero\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -78,6 +281,149 @@ async function heroImageExists(image: string): Promise<boolean> {
   }
 }
 
+/** Валидация постера: путь + реальное наличие файла */
+async function parseHeroImage(
+  value: unknown
+): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  if (typeof value !== "string") {
+    return { ok: false, error: "Постер баннера должен быть строкой" };
+  }
+  const poster = value.trim();
+  if (poster.length > 200) {
+    return { ok: false, error: "Адрес постера не длиннее 200 символов" };
+  }
+  if (poster !== DEFAULT_HERO_IMAGE && !HERO_IMAGE_PATTERN.test(poster)) {
+    return {
+      ok: false,
+      error: "Постер должен быть «/images/hero-dolls.png» или «/images/hero/<файл>»",
+    };
+  }
+  if (!(await heroImageExists(poster))) {
+    return { ok: false, error: "Файл постера не найден" };
+  }
+  return { ok: true, value: poster };
+}
+
+/** Валидация текстового поля баннера */
+function parseHeroText(
+  value: unknown,
+  label: string,
+  maxLength: number,
+  required: boolean
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof value !== "string") {
+    return { ok: false, error: `${label} должен быть строкой` };
+  }
+  if (required && value.trim().length === 0) {
+    return { ok: false, error: `${label} не может быть пустым` };
+  }
+  if (value.length > maxLength) {
+    return { ok: false, error: `${label} не длиннее ${maxLength} символов` };
+  }
+  return { ok: true, value };
+}
+
+/** Читает сохранённый JSON-массив баннеров (невалидные элементы отбрасываются) */
+function parseStoredBanners(raw: unknown): HeroBanner[] {
+  if (typeof raw !== "string") return [];
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!Array.isArray(data)) return [];
+    const banners: HeroBanner[] = [];
+    const usedIds = new Set<string>();
+    for (const [index, item] of data.slice(0, MAX_HERO_BANNERS).entries()) {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+      const record = item as Record<string, unknown>;
+      const image =
+        typeof record.image === "string" && record.image.trim()
+          ? record.image.trim()
+          : DEFAULT_HERO_IMAGE;
+      const title = typeof record.title === "string" ? record.title : "";
+      if (!title.trim()) continue;
+      const baseId =
+        typeof record.id === "string" && record.id.trim()
+          ? record.id.trim().slice(0, 64)
+          : `hero-${index + 1}`;
+      let id = baseId;
+      let suffix = 2;
+      while (usedIds.has(id)) {
+        id = `${baseId.slice(0, 55)}-${suffix}`;
+        suffix += 1;
+      }
+      usedIds.add(id);
+      banners.push({
+        id,
+        image,
+        kicker: typeof record.kicker === "string" ? record.kicker : "",
+        title,
+        subtitle: typeof record.subtitle === "string" ? record.subtitle : "",
+        ctaText:
+          typeof record.ctaText === "string" && record.ctaText.trim()
+            ? record.ctaText
+            : DEFAULT_HERO_CTA,
+        // Оформление появилось позже записей старого формата — дополняем дефолтами
+        textVertical: pickStyle(
+          record.textVertical,
+          BANNER_TEXT_VERTICALS,
+          DEFAULT_BANNER_STYLE.textVertical
+        ),
+        textAlign: pickStyle(record.textAlign, BANNER_TEXT_ALIGNS, DEFAULT_BANNER_STYLE.textAlign),
+        textScale: pickStyle(record.textScale, BANNER_TEXT_SCALES, DEFAULT_BANNER_STYLE.textScale),
+        textTone: pickStyle(record.textTone, BANNER_TEXT_TONES, DEFAULT_BANNER_STYLE.textTone),
+        buttonPlacement: pickStyle(
+          record.buttonPlacement,
+          BANNER_BUTTON_PLACEMENTS,
+          DEFAULT_BANNER_STYLE.buttonPlacement
+        ),
+        animate: pickStyle(
+          record.animate,
+          BANNER_ANIMATIONS,
+          DEFAULT_BANNER_STYLE.animate
+        ),
+        // Переход по клику появился позже старых записей — дополняем дефолтом
+        link: normalizeBannerLink(record.link),
+      });
+    }
+    return banners;
+  } catch {
+    return [];
+  }
+}
+
+/** Первый баннер из legacy-полей */
+function legacyBanner(settings: SiteSettings): HeroBanner {
+  return {
+    ...DEFAULT_BANNER_STYLE,
+    id: "hero-default",
+    image: settings.heroImage,
+    kicker: settings.heroKicker,
+    title: settings.heroTitle,
+    subtitle: settings.heroSubtitle,
+    ctaText: settings.heroCtaText,
+    link: { type: "none" },
+  };
+}
+
+/** Все баннеры: сохранённый список, а если его нет — legacy-баннер */
+function collectBanners(settings: SiteSettings): HeroBanner[] {
+  const stored = parseStoredBanners(settings.heroBanners);
+  return stored.length > 0 ? stored : [legacyBanner(settings)];
+}
+
+/** Сколько баннеров видно одновременно (страховка от ручных правок БД) */
+function safeVisible(value: number): number {
+  return Number.isInteger(value) && value >= HERO_VISIBLE_MIN && value <= HERO_VISIBLE_MAX
+    ? value
+    : SETTINGS_DEFAULTS.heroVisible;
+}
+
+/** Скорость смены в секундах (страховка от ручных правок БД) */
+function safeInterval(value: number): number {
+  return Number.isInteger(value) && value >= HERO_INTERVAL_MIN && value <= HERO_INTERVAL_MAX
+    ? value
+    : SETTINGS_DEFAULTS.heroInterval;
+}
+
 // Полный ответ API из строки настроек
 function toSettingsResponse(settings: SiteSettings) {
   return {
@@ -94,6 +440,11 @@ function toSettingsResponse(settings: SiteSettings) {
       subtitle: settings.heroSubtitle,
       ctaText: settings.heroCtaText,
     },
+    banners: {
+      items: collectBanners(settings),
+      visible: safeVisible(settings.heroVisible),
+      interval: safeInterval(settings.heroInterval),
+    },
   };
 }
 
@@ -109,6 +460,9 @@ type SettingsRow = {
   heroTitle: string;
   heroSubtitle: string;
   heroCtaText: string;
+  heroBanners: string;
+  heroVisible: number;
+  heroInterval: number;
   updatedAt: Date;
 };
 
@@ -124,6 +478,9 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     heroTitle: row.heroTitle,
     heroSubtitle: row.heroSubtitle,
     heroCtaText: row.heroCtaText,
+    heroBanners: row.heroBanners,
+    heroVisible: row.heroVisible,
+    heroInterval: row.heroInterval,
     updatedAt: row.updatedAt,
   };
 }
@@ -139,7 +496,8 @@ async function readSettings(): Promise<SiteSettings | null> {
   }
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
-           heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText, updatedAt
+           heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
+           heroBanners, heroVisible, heroInterval, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -153,12 +511,14 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
   await db.$executeRaw`
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
-       heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText, updatedAt)
+       heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
+       heroBanners, heroVisible, heroInterval, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
-       ${values.heroCtaText}, ${updatedAt})`;
+       ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
+       ${values.heroInterval}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -198,6 +558,15 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.heroCtaText !== undefined) {
     push("heroCtaText", fields.heroCtaText);
+  }
+  if (fields.heroBanners !== undefined) {
+    push("heroBanners", fields.heroBanners);
+  }
+  if (fields.heroVisible !== undefined) {
+    push("heroVisible", fields.heroVisible);
+  }
+  if (fields.heroInterval !== undefined) {
+    push("heroInterval", fields.heroInterval);
   }
   push("updatedAt", new Date());
   await db.$executeRawUnsafe(
@@ -277,8 +646,9 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // hero: kicker ≤ 60 (может быть пустым), title ≤ 140 и непустой после trim,
-    // subtitle ≤ 220 (может быть пустым), ctaText ≤ 40 и непустой после trim
+    // hero: legacy-поля первого баннера (kicker ≤ 60, title ≤ 140, subtitle ≤ 220,
+    // ctaText ≤ 40). При сохранении banners.items эти значения перезапишутся первым
+    // баннером — новый контракт главнее.
     if (raw.hero !== undefined) {
       if (typeof raw.hero !== "object" || raw.hero === null || Array.isArray(raw.hero)) {
         return NextResponse.json(
@@ -288,113 +658,316 @@ export async function PUT(request: NextRequest) {
       }
       const hero = raw.hero as Record<string, unknown>;
 
-      // image: «/images/hero-dolls.png» или «/images/hero/<файл>»; файл должен
-      // существовать в public/images (защита от «постера-призрака»)
       if (hero.image !== undefined) {
-        if (typeof hero.image !== "string") {
-          return NextResponse.json(
-            { error: "Постер баннера должен быть строкой" },
-            { status: 400 }
-          );
+        const image = await parseHeroImage(hero.image);
+        if (!image.ok) {
+          return NextResponse.json({ error: image.error }, { status: 400 });
         }
-        const poster = hero.image.trim();
-        if (poster.length > 200) {
-          return NextResponse.json(
-            { error: "Адрес постера не длиннее 200 символов" },
-            { status: 400 }
-          );
-        }
-        if (poster !== DEFAULT_HERO_IMAGE && !HERO_IMAGE_PATTERN.test(poster)) {
-          return NextResponse.json(
-            { error: "Постер должен быть «/images/hero-dolls.png» или «/images/hero/<файл>»" },
-            { status: 400 }
-          );
-        }
-        if (!(await heroImageExists(poster))) {
-          return NextResponse.json({ error: "Файл постера не найден" }, { status: 400 });
-        }
-        fields.heroImage = poster;
+        fields.heroImage = image.value;
       }
 
       if (hero.kicker !== undefined) {
-        if (typeof hero.kicker !== "string") {
-          return NextResponse.json(
-            { error: "Надзаголовок баннера должен быть строкой" },
-            { status: 400 }
-          );
+        const kicker = parseHeroText(hero.kicker, "Надзаголовок баннера", 60, false);
+        if (!kicker.ok) {
+          return NextResponse.json({ error: kicker.error }, { status: 400 });
         }
-        if (hero.kicker.length > 60) {
-          return NextResponse.json(
-            { error: "Надзаголовок баннера не длиннее 60 символов" },
-            { status: 400 }
-          );
-        }
-        fields.heroKicker = hero.kicker;
+        fields.heroKicker = kicker.value;
       }
 
       if (hero.title !== undefined) {
-        if (typeof hero.title !== "string") {
-          return NextResponse.json(
-            { error: "Заголовок баннера должен быть строкой" },
-            { status: 400 }
-          );
+        const title = parseHeroText(hero.title, "Заголовок баннера", 140, true);
+        if (!title.ok) {
+          return NextResponse.json({ error: title.error }, { status: 400 });
         }
-        if (hero.title.trim().length === 0) {
-          return NextResponse.json(
-            { error: "Заголовок баннера не может быть пустым" },
-            { status: 400 }
-          );
-        }
-        if (hero.title.length > 140) {
-          return NextResponse.json(
-            { error: "Заголовок баннера не длиннее 140 символов" },
-            { status: 400 }
-          );
-        }
-        fields.heroTitle = hero.title;
+        fields.heroTitle = title.value;
       }
 
       if (hero.subtitle !== undefined) {
-        if (typeof hero.subtitle !== "string") {
-          return NextResponse.json(
-            { error: "Подзаголовок баннера должен быть строкой" },
-            { status: 400 }
-          );
+        const subtitle = parseHeroText(hero.subtitle, "Подзаголовок баннера", 220, false);
+        if (!subtitle.ok) {
+          return NextResponse.json({ error: subtitle.error }, { status: 400 });
         }
-        if (hero.subtitle.length > 220) {
-          return NextResponse.json(
-            { error: "Подзаголовок баннера не длиннее 220 символов" },
-            { status: 400 }
-          );
-        }
-        fields.heroSubtitle = hero.subtitle;
+        fields.heroSubtitle = subtitle.value;
       }
 
       if (hero.ctaText !== undefined) {
-        if (typeof hero.ctaText !== "string") {
+        const cta = parseHeroText(hero.ctaText, "Текст кнопки", 40, true);
+        if (!cta.ok) {
+          return NextResponse.json({ error: cta.error }, { status: 400 });
+        }
+        fields.heroCtaText = cta.value;
+      }
+    }
+
+    // banners: полный список + настройки показа
+    if (raw.banners !== undefined) {
+      if (
+        typeof raw.banners !== "object" ||
+        raw.banners === null ||
+        Array.isArray(raw.banners)
+      ) {
+        return NextResponse.json(
+          { error: "Поле banners должно быть объектом" },
+          { status: 400 }
+        );
+      }
+      const banners = raw.banners as Record<string, unknown>;
+      const itemsInput = banners.items;
+
+      if (itemsInput !== undefined) {
+        if (!Array.isArray(itemsInput)) {
           return NextResponse.json(
-            { error: "Текст кнопки должен быть строкой" },
+            { error: "Поле banners.items должно быть массивом" },
             { status: 400 }
           );
         }
-        if (hero.ctaText.trim().length === 0) {
+        if (itemsInput.length === 0) {
           return NextResponse.json(
-            { error: "Текст кнопки не может быть пустой" },
+            { error: "Добавьте хотя бы один баннер" },
             { status: 400 }
           );
         }
-        if (hero.ctaText.length > 40) {
+        if (itemsInput.length > MAX_HERO_BANNERS) {
           return NextResponse.json(
-            { error: "Текст кнопки не длиннее 40 символов" },
+            { error: `Не больше ${MAX_HERO_BANNERS} баннеров` },
             { status: 400 }
           );
         }
-        fields.heroCtaText = hero.ctaText;
+
+        const parsed: HeroBanner[] = [];
+        const usedIds = new Set<string>();
+
+        for (const [index, item] of itemsInput.entries()) {
+          const prefix = `Баннер №${index + 1}`;
+          if (typeof item !== "object" || item === null || Array.isArray(item)) {
+            return NextResponse.json(
+              { error: `${prefix} должен быть объектом` },
+              { status: 400 }
+            );
+          }
+          const record = item as Record<string, unknown>;
+
+          // id: необязателен; при отсутствии/дубле генерируем новый
+          const baseId =
+            typeof record.id === "string" && record.id.trim()
+              ? record.id.trim().slice(0, 64)
+              : `hero-${index + 1}-${randomUUID().slice(0, 8)}`;
+          let id = baseId;
+          let suffix = 2;
+          while (usedIds.has(id)) {
+            id = `${baseId.slice(0, 55)}-${suffix}`;
+            suffix += 1;
+          }
+          usedIds.add(id);
+
+          const image = await parseHeroImage(record.image);
+          if (!image.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${image.error}` },
+              { status: 400 }
+            );
+          }
+
+          const kicker = parseHeroText(
+            record.kicker ?? "",
+            "Надзаголовок баннера",
+            60,
+            false
+          );
+          if (!kicker.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${kicker.error}` },
+              { status: 400 }
+            );
+          }
+
+          const title = parseHeroText(record.title, "Заголовок баннера", 140, true);
+          if (!title.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${title.error}` },
+              { status: 400 }
+            );
+          }
+
+          const subtitle = parseHeroText(
+            record.subtitle ?? "",
+            "Подзаголовок баннера",
+            220,
+            false
+          );
+          if (!subtitle.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${subtitle.error}` },
+              { status: 400 }
+            );
+          }
+
+          const cta = parseHeroText(
+            record.ctaText ?? DEFAULT_HERO_CTA,
+            "Текст кнопки",
+            40,
+            true
+          );
+          if (!cta.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${cta.error}` },
+              { status: 400 }
+            );
+          }
+
+          // Оформление: опциональные поля со значениями из фиксированных списков
+          const styleChecks: {
+            key: keyof BannerStyle;
+            value: unknown;
+            allowed: readonly string[];
+            error: string;
+          }[] = [
+            {
+              key: "textVertical",
+              value: record.textVertical,
+              allowed: BANNER_TEXT_VERTICALS,
+              error: "Положение текста должно быть «top», «center» или «bottom»",
+            },
+            {
+              key: "textAlign",
+              value: record.textAlign,
+              allowed: BANNER_TEXT_ALIGNS,
+              error: "Выравнивание текста должно быть «left» или «center»",
+            },
+            {
+              key: "textScale",
+              value: record.textScale,
+              allowed: BANNER_TEXT_SCALES,
+              error: "Размер текста должен быть «normal» или «large»",
+            },
+            {
+              key: "textTone",
+              value: record.textTone,
+              allowed: BANNER_TEXT_TONES,
+              error: "Цвет текста должен быть «light» или «dark»",
+            },
+            {
+              key: "buttonPlacement",
+              value: record.buttonPlacement,
+              allowed: BANNER_BUTTON_PLACEMENTS,
+              error: "Положение кнопки должно быть «under», «bottom-left» или «bottom-right»",
+            },
+            {
+              key: "animate",
+              value: record.animate,
+              allowed: BANNER_ANIMATIONS,
+              error: "Анимация постера должна быть «none», «zoom» или «pan»",
+            },
+          ];
+          const style: Partial<BannerStyle> = {};
+          for (const check of styleChecks) {
+            if (check.value === undefined) continue;
+            if (
+              typeof check.value !== "string" ||
+              !(check.allowed as readonly string[]).includes(check.value)
+            ) {
+              return NextResponse.json(
+                { error: `${prefix}: ${check.error}` },
+                { status: 400 }
+              );
+            }
+            (style as Record<keyof BannerStyle, unknown>)[check.key] = check.value;
+          }
+
+          // Переход по клику: жёсткая проверка (тип + существование товара/категории/коллекции)
+          const link = await parseBannerLink(record.link);
+          if (!link.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${link.error}` },
+              { status: 400 }
+            );
+          }
+
+          parsed.push({
+            ...DEFAULT_BANNER_STYLE,
+            ...style,
+            id,
+            image: image.value,
+            kicker: kicker.value,
+            title: title.value,
+            subtitle: subtitle.value,
+            ctaText: cta.value,
+            link: link.value,
+          });
+        }
+
+        // Массив — источник истины; legacy-поля синхронизируем с первым баннером
+        fields.heroBanners = JSON.stringify(parsed);
+        fields.heroImage = parsed[0].image;
+        fields.heroKicker = parsed[0].kicker;
+        fields.heroTitle = parsed[0].title;
+        fields.heroSubtitle = parsed[0].subtitle;
+        fields.heroCtaText = parsed[0].ctaText;
+      }
+
+      if (banners.visible !== undefined) {
+        if (
+          typeof banners.visible !== "number" ||
+          !Number.isInteger(banners.visible) ||
+          banners.visible < HERO_VISIBLE_MIN ||
+          banners.visible > HERO_VISIBLE_MAX
+        ) {
+          return NextResponse.json(
+            {
+              error: `Количество видимых баннеров — целое число от ${HERO_VISIBLE_MIN} до ${HERO_VISIBLE_MAX}`,
+            },
+            { status: 400 }
+          );
+        }
+        fields.heroVisible = banners.visible;
+      }
+
+      if (banners.interval !== undefined) {
+        if (
+          typeof banners.interval !== "number" ||
+          !Number.isInteger(banners.interval) ||
+          banners.interval < HERO_INTERVAL_MIN ||
+          banners.interval > HERO_INTERVAL_MAX
+        ) {
+          return NextResponse.json(
+            {
+              error: `Скорость смены — целое число секунд от ${HERO_INTERVAL_MIN} до ${HERO_INTERVAL_MAX}`,
+            },
+            { status: 400 }
+          );
+        }
+        fields.heroInterval = banners.interval;
+      }
+    }
+
+    const existing = await readSettings();
+
+    // Старый клиент меняет только hero: сохраняем согласованность с полным
+    // списком — обновляем первый баннер в JSON (остальные не трогаем).
+    if (existing && fields.heroBanners === undefined) {
+      const legacyChanged =
+        fields.heroImage !== undefined ||
+        fields.heroKicker !== undefined ||
+        fields.heroTitle !== undefined ||
+        fields.heroSubtitle !== undefined ||
+        fields.heroCtaText !== undefined;
+      if (legacyChanged) {
+        const stored = parseStoredBanners(existing.heroBanners);
+        if (stored.length > 0) {
+          const first: HeroBanner = {
+            ...stored[0],
+            ...(fields.heroImage !== undefined ? { image: fields.heroImage } : {}),
+            ...(fields.heroKicker !== undefined ? { kicker: fields.heroKicker } : {}),
+            ...(fields.heroTitle !== undefined ? { title: fields.heroTitle } : {}),
+            ...(fields.heroSubtitle !== undefined ? { subtitle: fields.heroSubtitle } : {}),
+            ...(fields.heroCtaText !== undefined ? { ctaText: fields.heroCtaText } : {}),
+          };
+          fields.heroBanners = JSON.stringify([first, ...stored.slice(1)]);
+        }
       }
     }
 
     // Upsert singleton-строки id=1 (create — с дефолтами + переданные значения)
-    const existing = await readSettings();
     const settings =
       existing === null
         ? await createSettings(fields)

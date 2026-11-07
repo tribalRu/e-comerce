@@ -2,19 +2,21 @@
 
 // Админ-панель «КуклаМаркет» — виртуальные роуты на единственном URL `/`:
 //   /?admin=1            — панель: «Товары» (таблица: поиск, удаление с подтверждением),
-//                          «Категории» (создание, правка, порядок, удаление пустых)
-//                          и «Функционал и баннер» (переключатели + постер и тексты hero)
+//                          «Баннеры» (редактор слайдера главной), «Категории»
+//                          (создание, правка, порядок, удаление пустых), «Коллекции»
+//                          (серии/тематики: список, назначение товаров) и «Функционал»
+//                          (переключатели витрины)
 //   /?admin=1&edit=new   — отдельная страница создания товара (ProductEditPage)
 //   /?admin=1&edit=<id>  — отдельная страница редактирования товара
 // Создание/редактирование — полноэкранная страница с большим набором полей и
 // менеджером фотографий (загрузка с компьютера, порядок, главная фото).
-// Все данные — через API: /api/products, /api/categories, /api/settings.
+// Все данные — через API: /api/products, /api/categories, /api/collections, /api/settings.
 // Изменения сразу применяются на витрине (она перечитывает их после возврата).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ArrowLeft, PackageSearch, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Moon, PackageSearch, Pencil, Plus, Search, Star, Sun, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,11 +42,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { BullseyeLogo } from "../logo";
+import { StoreBannersTab } from "./banners-tab";
 import { CategoriesTab } from "./categories-tab";
+import { CollectionsTab } from "./collections-tab";
 import { ProductEditPage } from "./product-edit-page";
 import { StoreSettingsTab } from "./settings-tab";
 import { BADGE_LABELS, formatPrice, pluralize } from "../utils";
-import type { CategoryWithCount, Product, SiteSettings } from "../types";
+import type { CategoryWithCount, CollectionWithCount, Product, SiteSettings } from "../types";
 
 const BADGE_CHIP_STYLES: Record<string, string> = {
   hit: "bg-[#FCE8E8] text-[#CC0000]",
@@ -64,9 +68,42 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
   const router = useRouter();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [categories, setCategories] = useState<CategoryWithCount[] | null>(null);
+  const [collections, setCollections] = useState<CollectionWithCount[] | null>(null);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<Product | null>(null);
+  const [dark, setDark] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem("admin-theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
+
+  // Сохраняем выбор темы при изменении (setState в эффекте не вызываем —
+  // начальное значение берётся ленивым инициализатором выше)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("admin-theme", dark ? "dark" : "light");
+    } catch {
+      /* игнорируем */
+    }
+  }, [dark]);
+
+  // В тёмной теме подмешиваем .dark на <html>: Radix-порталы (диалоги, поповеры,
+  // тосты) рендерятся прямо в body — вне контейнера админки, поэтому без класса
+  // на html остаются светлыми (белый фон диалога в тёмной теме). Подложка под
+  // оверлеем темнеет заодно через глобальный `.dark { background-color… }`.
+  // При размонтировании/снятии темы класс откатывается — витрина не затрагивается.
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", dark);
+    return () => {
+      if (!wasDark) root.classList.remove("dark");
+    };
+  }, [dark]);
 
   const loadProducts = useCallback(() => {
     fetch("/api/products?sort=new")
@@ -89,6 +126,20 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
       .catch(() => setCategories([]));
   }, []);
 
+  const loadCollections = useCallback(() => {
+    fetch("/api/collections")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: CollectionWithCount[]) => setCollections(data))
+      .catch(() => setCollections([]));
+  }, []);
+
+  // Коллекции изменились (создание/правка/порядок/удаление): перечитываем их и
+  // товары — состав коллекций в строках и предыдущий каталог для диалога
+  const handleCollectionsChanged = useCallback(() => {
+    loadCollections();
+    loadProducts();
+  }, [loadCollections, loadProducts]);
+
   // Категории изменились (создание/правка/порядок/удаление): перечитываем их и
   // товары — в строках товаров вложены названия категорий
   const handleCategoriesChanged = useCallback(() => {
@@ -100,7 +151,8 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
     loadProducts();
     loadSettings();
     loadCategories();
-  }, [loadProducts, loadSettings, loadCategories]);
+    loadCollections();
+  }, [loadProducts, loadSettings, loadCategories, loadCollections]);
 
   // Заголовок вкладки — режим админки (восстанавливаем при уходе); редактор
   // товара задаёт свой титул здесь же (единая точка управления)
@@ -162,7 +214,7 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F7F7]">
+    <div className={cn("flex min-h-screen flex-col bg-[#F7F7F7]", dark && "dark")} suppressHydrationWarning>
       <header className="sticky top-0 z-40 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.08)]">
         <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
         <div className="shop-container flex h-16 items-center gap-3">
@@ -181,6 +233,15 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
           <Button
             type="button"
             variant="outline"
+            onClick={() => setDark((value) => !value)}
+            aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
+            className="rounded-full border-gray-300"
+          >
+            {dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
             onClick={onExit}
             className="ml-auto rounded-full border-gray-300"
           >
@@ -193,8 +254,10 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
       <main className="shop-container flex-1 pb-10 pt-6 sm:pt-8">
         {editTarget !== null ? (
           <ProductEditPage
+            key={editTarget}
             editId={editTarget}
             categories={categories ?? []}
+            collections={collections ?? []}
             onBack={goList}
             onSaved={loadProducts}
           />
@@ -202,8 +265,7 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
           <>
             <h1 className="text-2xl font-extrabold tracking-tight text-gray-900">Админ-панель</h1>
             <p className="mt-1 text-sm text-gray-500">
-              Товары, категории, функционал витрины и главный баннер — изменения применяются
-              сразу
+               Товары, баннеры, категории, коллекции и функционал витрины — изменения применяются сразу
             </p>
 
             <Tabs defaultValue="products" className="mt-6">
@@ -215,16 +277,28 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
                   Товары
                 </TabsTrigger>
                 <TabsTrigger
-                  value="features"
+                  value="banners"
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
-                  Функционал и баннер
+                  Баннеры
                 </TabsTrigger>
                 <TabsTrigger
                   value="categories"
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
                   Категории
+                </TabsTrigger>
+                <TabsTrigger
+                  value="collections"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Коллекции
+                </TabsTrigger>
+                <TabsTrigger
+                  value="features"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Функционал
                 </TabsTrigger>
               </TabsList>
 
@@ -409,14 +483,29 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
                 </div>
               </TabsContent>
 
-              {/* ============ Функционал и баннер ============ */}
-              <TabsContent value="features" className="mt-5">
-                <StoreSettingsTab settings={settings} onSaved={loadSettings} />
+              {/* ============ Баннеры ============ */}
+              <TabsContent value="banners" className="mt-5">
+                <StoreBannersTab
+                  settings={settings}
+                  onSaved={loadSettings}
+                  categories={categories ?? []}
+                  collections={collections ?? []}
+                />
               </TabsContent>
 
               {/* ============ Категории ============ */}
               <TabsContent value="categories" className="mt-5">
                 <CategoriesTab categories={categories} onChanged={handleCategoriesChanged} />
+              </TabsContent>
+
+              {/* ============ Коллекции ============ */}
+              <TabsContent value="collections" className="mt-5">
+                <CollectionsTab collections={collections} onChanged={handleCollectionsChanged} />
+              </TabsContent>
+
+              {/* ============ Функционал ============ */}
+              <TabsContent value="features" className="mt-5">
+                <StoreSettingsTab settings={settings} onSaved={loadSettings} />
               </TabsContent>
             </Tabs>
           </>

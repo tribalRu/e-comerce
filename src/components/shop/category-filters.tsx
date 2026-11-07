@@ -45,6 +45,9 @@ import type { CategoryWithCount, Product } from "./types";
 export interface CategoryFilters {
   /** Выбранные бренды (пусто — любой бренд) */
   brands: string[];
+  /** Коллекции (серии/тематики) по slug (пусто — любые); внутри группы ИЛИ:
+   *  товар учитывается, если входит хоть в одну из выбранных коллекций */
+  collections: string[];
   /** Выбранные минимальные возрасты ageMin (пусто — любой возраст) */
   ages: number[];
   /** Предложения: «discounted» (есть oldPrice) и/или ключи бейджа hit/new/deal */
@@ -58,6 +61,7 @@ export interface CategoryFilters {
 
 export const EMPTY_CATEGORY_FILTERS: CategoryFilters = {
   brands: [],
+  collections: [],
   ages: [],
   offers: [],
   minRating: 0,
@@ -68,6 +72,7 @@ export const EMPTY_CATEGORY_FILTERS: CategoryFilters = {
 export function isCategoryFiltersActive(filters: CategoryFilters): boolean {
   return (
     filters.brands.length > 0 ||
+    filters.collections.length > 0 ||
     filters.ages.length > 0 ||
     filters.offers.length > 0 ||
     filters.minRating > 0 ||
@@ -83,6 +88,15 @@ export function applyCategoryFilters(
 ): Product[] {
   return products.filter((product) => {
     if (filters.brands.length > 0 && !filters.brands.includes(product.brand)) return false;
+    if (
+      filters.collections.length > 0 &&
+      // Товар учитывается, если входит хоть в одну из выбранных коллекций
+      !(product.collections ?? []).some((collection) =>
+        filters.collections.includes(collection.slug),
+      )
+    ) {
+      return false;
+    }
     if (filters.ages.length > 0 && !filters.ages.includes(product.ageMin)) return false;
     if (filters.offers.length > 0 && !matchesOffers(product, filters.offers)) return false;
     if (filters.minRating > 0 && product.rating < filters.minRating) return false;
@@ -142,6 +156,7 @@ const RATING_OPTIONS = [4.5, 4, 3];
 interface Facets {
   total: number;
   brands: { value: string; label: string; count: number }[];
+  collections: { value: string; label: string; count: number }[];
   ages: { value: number; label: string; count: number }[];
   offers: { value: string; label: string; count: number }[];
   ratings: { value: number; count: number }[];
@@ -152,10 +167,18 @@ interface Facets {
 
 function buildFacets(products: Product[]): Facets {
   const brands = new Map<string, number>();
+  const collections = new Map<string, { name: string; count: number }>();
   const ages = new Map<number, number>();
   const offers = new Map<string, number>();
   for (const product of products) {
     brands.set(product.brand, (brands.get(product.brand) ?? 0) + 1);
+    // Товар может входить в несколько коллекций — считается в каждой
+    for (const collection of product.collections ?? []) {
+      collections.set(collection.slug, {
+        name: collection.name,
+        count: (collections.get(collection.slug)?.count ?? 0) + 1,
+      });
+    }
     ages.set(product.ageMin, (ages.get(product.ageMin) ?? 0) + 1);
     if (product.oldPrice != null) {
       offers.set("discounted", (offers.get("discounted") ?? 0) + 1);
@@ -170,6 +193,9 @@ function buildFacets(products: Product[]): Facets {
     brands: [...brands.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"))
       .map(([value, count]) => ({ value, label: value, count })),
+    collections: [...collections.entries()]
+      .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name, "ru"))
+      .map(([value, item]) => ({ value, label: item.name, count: item.count })),
     ages: [...ages.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(([value, count]) => ({ value, label: ageLabel(value), count })),
@@ -243,6 +269,8 @@ export function CategoryFilterBar({
 
   const toggleBrand = (brand: string) =>
     setFilters({ brands: toggleInList(filters.brands, brand) });
+  const toggleCollection = (slug: string) =>
+    setFilters({ collections: toggleInList(filters.collections, slug) });
   const toggleAge = (age: number) => setFilters({ ages: toggleInList(filters.ages, age) });
   const toggleOffer = (offer: string) =>
     setFilters({ offers: toggleInList(filters.offers, offer) });
@@ -251,6 +279,9 @@ export function CategoryFilterBar({
   // (вариант покрывает часть, но не весь список)
   const meaningful = (count: number) => count > 0 && count < facets.total;
   const showBrands = facets.brands.some((option) => meaningful(option.count));
+  // Коллекция — предустановленный фильтр: показываем, когда хоть одна
+  // коллекция реально делит товары (частично покрывает список)
+  const showCollections = facets.collections.some((option) => meaningful(option.count));
   const showAges = facets.ages.some((option) => meaningful(option.count));
   const showOffers = facets.offers.some((option) => meaningful(option.count));
   const showRating = facets.ratings.some((option) => meaningful(option.count));
@@ -259,6 +290,7 @@ export function CategoryFilterBar({
   // Группа активна — пилюля подсвечивается, показываем число выбранных значений
   const priceActive = filters.priceMin != null || filters.priceMax != null;
   const brandsActive = filters.brands.length > 0;
+  const collectionsActive = filters.collections.length > 0;
   const agesActive = filters.ages.length > 0;
   const ratingActive = filters.minRating > 0;
   const offersActive = filters.offers.length > 0;
@@ -271,6 +303,16 @@ export function CategoryFilterBar({
       group: "Бренд",
       label: brand,
       remove: () => setFilters({ brands: filters.brands.filter((item) => item !== brand) }),
+    });
+  }
+  for (const slug of filters.collections) {
+    const option = facets.collections.find((item) => item.value === slug);
+    chips.push({
+      key: `collection:${slug}`,
+      group: "Коллекция",
+      label: option?.label ?? slug,
+      remove: () =>
+        setFilters({ collections: filters.collections.filter((item) => item !== slug) }),
     });
   }
   for (const age of filters.ages) {
@@ -362,6 +404,25 @@ export function CategoryFilterBar({
     </FilterSection>
   ) : null;
 
+  // Коллекция: серии/тематики из админки; товар может входить в несколько
+  const collectionSection = showCollections ? (
+    <FilterSection
+      title="Коллекция"
+      active={collectionsActive}
+      onReset={() => setFilters({ collections: [] })}
+    >
+      {facets.collections.map((option) => (
+        <CheckRow
+          key={option.value}
+          label={option.label}
+          count={option.count}
+          checked={filters.collections.includes(option.value)}
+          onToggle={() => toggleCollection(option.value)}
+        />
+      ))}
+    </FilterSection>
+  ) : null;
+
   const ageSection = showAges ? (
     <FilterSection title="Возраст" active={agesActive} onReset={() => setFilters({ ages: [] })}>
       {facets.ages.map((option) => (
@@ -444,6 +505,7 @@ export function CategoryFilterBar({
               {categorySection}
               {priceSection}
               {brandSection}
+              {collectionSection}
               {ageSection}
               {ratingSection}
               {offerSection}
@@ -507,6 +569,15 @@ export function CategoryFilterBar({
             active={brandsActive}
             badge={filters.brands.length}
             section={brandSection}
+          />
+        )}
+        {collectionSection && (
+          <FilterPopover
+            label="Коллекция"
+            title="Коллекция"
+            active={collectionsActive}
+            badge={filters.collections.length}
+            section={collectionSection}
           />
         )}
         {ageSection && (

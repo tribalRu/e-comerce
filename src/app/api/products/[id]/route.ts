@@ -5,8 +5,9 @@
 // PUT /api/products/[id] — обновление товара (CMS): те же поля, что POST, но все
 // опциональны; slug не изменяется. images — полная замена набора фотографий
 // (в транзакции: update + deleteMany + createMany); image без images — замена
-// набора единственной записью { url: image, isMain: true }.
-// Ответ: Product с category и images | 404 | 400.
+// набора единственной записью { url: image, isMain: true }. collectionIds —
+// полная замена набора коллекций (m:n): старые связи удаления + новые создания.
+// Ответ: Product с category, images и collections | 404 | 400.
 // DELETE /api/products/[id] — удаление товара: CartItem и ProductImage удаляются
 // каскадом, но товар в заказах удалить нельзя (внешний ключ OrderItem) → 409.
 // Ответ: { ok: true } | 404 | 409.
@@ -16,11 +17,21 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { imageFileExists, parseProductInput } from "../_shared";
 
-// Общий include для ответов: категория + фотографии галереи по порядку
+// Общий include для ответов: категория + фотографии галереи по порядку +
+// коллекции (m:n; разворачиваются в плоский список ниже)
 const PRODUCT_INCLUDE = {
   category: { select: { id: true, slug: true, name: true } },
   images: { orderBy: { sortOrder: "asc" }, select: { url: true, isMain: true } },
+  collections: { select: { collection: { select: { id: true, slug: true, name: true } } } },
 } as const;
+
+// Разворачивает связи m:n в плоский список { id, slug, name }
+function withCollections<T extends { collections: { collection: { id: number; slug: string; name: string } }[] }>(
+  product: T
+): Omit<T, "collections"> & { collections: { id: number; slug: string; name: string }[] } {
+  const { collections, ...rest } = product;
+  return { ...rest, collections: collections.map((row) => row.collection) };
+}
 
 export async function GET(
   _request: NextRequest,
@@ -46,12 +57,12 @@ export async function GET(
     // Старые товары без записей ProductImage: фолбэк — единственное главное фото
     if (product.images.length === 0) {
       return NextResponse.json({
-        ...product,
+        ...withCollections(product),
         images: [{ url: product.image, isMain: true }],
       });
     }
 
-    return NextResponse.json(product);
+    return NextResponse.json(withCollections(product));
   } catch (error) {
     console.error("GET /api/products/[id]:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });
@@ -100,6 +111,17 @@ export async function PUT(
       }
     }
 
+    // Коллекции должны существовать
+    if (data.collectionIds !== undefined && data.collectionIds.length > 0) {
+      const found = await db.collection.findMany({
+        where: { id: { in: data.collectionIds } },
+        select: { id: true },
+      });
+      if (found.length !== data.collectionIds.length) {
+        return NextResponse.json({ error: "Коллекция не найдена" }, { status: 400 });
+      }
+    }
+
     // Файл фото должен существовать (проверка для image, переданного без images)
     if (data.image !== undefined && !(await imageFileExists(data.image))) {
       return NextResponse.json({ error: "Фото не найдено" }, { status: 400 });
@@ -131,33 +153,56 @@ export async function PUT(
       // Старые товары без записей ProductImage: фолбэк из главного фото
       if (existing.images.length === 0) {
         return NextResponse.json({
-          ...existing,
+          ...withCollections(existing),
           images: [{ url: existing.image, isMain: true }],
         });
       }
-      return NextResponse.json(existing);
+      return NextResponse.json(withCollections(existing));
     }
 
-    // Скалярные поля товара (фотографии обновляются отдельными запросами)
-    const { images: _images, ...productData } = data;
+    // Скалярные поля товара (фотографии и коллекции обновляются отдельно)
+    const { images: _images, collectionIds, ...productData } = data;
+
+    // Полная замена набора коллекций (m:n): снять старые связи и создать новые
+    const collectionReplace = [
+      db.productCollection.deleteMany({ where: { productId } }),
+      ...(collectionIds && collectionIds.length > 0
+        ? [
+            db.productCollection.createMany({
+              data: collectionIds.map((collectionId) => ({ productId, collectionId })),
+            }),
+          ]
+        : []),
+    ];
 
     if (imageRows === null) {
-      // Обычное обновление скалярных полей (фотографии не меняются)
-      const product = await db.product.update({
+      // Обычное обновление: скалярные поля + (при передаче) замена коллекций
+      await db.$transaction([
+        db.product.update({
+          where: { id: productId },
+          data: productData,
+        }),
+        ...collectionReplace,
+      ]);
+      const product = await db.product.findUnique({
         where: { id: productId },
-        data: productData,
         include: PRODUCT_INCLUDE,
       });
-      return NextResponse.json(product);
+      if (!product) {
+        return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
+      }
+      return NextResponse.json(withCollections(product));
     }
 
     // Полная замена набора фотографий — атомарно в транзакции:
-    // обновление полей (включая главное фото) + удаление старых записей + создание новых
+    // обновление полей (включая главное фото) + удаление старых записей +
+    // создание новых; вместе с ними — замена коллекций, если передана
     await db.$transaction([
       db.product.update({
         where: { id: productId },
         data: productData,
       }),
+      ...collectionReplace,
       db.productImage.deleteMany({ where: { productId } }),
       db.productImage.createMany({
         data: imageRows.map((row) => ({ ...row, productId })),
@@ -173,7 +218,7 @@ export async function PUT(
       return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
     }
 
-    return NextResponse.json(product);
+    return NextResponse.json(withCollections(product));
   } catch (error) {
     console.error("PUT /api/products/[id]:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });

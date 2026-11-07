@@ -42,8 +42,8 @@ import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
 import { useCart } from "@/components/shop/use-cart";
 import { SORT_OPTIONS, pluralize } from "@/components/shop/utils";
-import { DEFAULT_HERO_CONTENT, DEFAULT_SITE_FEATURES } from "@/components/shop/types";
-import type { CategoryWithCount, Product, SiteSettings } from "@/components/shop/types";
+import { DEFAULT_SITE_FEATURES, normalizeHeroBanners } from "@/components/shop/types";
+import type { CategoryWithCount, HeroBanner, Product, SiteSettings } from "@/components/shop/types";
 
 export default function HomePage() {
   return (
@@ -65,11 +65,17 @@ function Storefront() {
   //   /?admin=1&edit=<id>  — отдельная страница редактирования товара (CMS)
   //   /?product=<id>       — страница товара (приоритетнее категории)
   //   /?category=<slug>    — отдельная страница категории каталога
+  //   /?collection=<slug>  — страница коллекции (подборки товаров)
   const isAdmin = searchParams.get("admin") === "1";
   const adminEdit = isAdmin ? parseAdminEdit(searchParams.get("edit")) : null;
   const routeProductId = isAdmin ? null : parseProductId(searchParams.get("product"));
   const routeCategory =
     isAdmin || routeProductId != null ? null : parseCategorySlug(searchParams.get("category"));
+  // Коллекция из баннера/ссылки: приоритет product > category > collection
+  const routeCollection =
+    isAdmin || routeProductId != null || routeCategory != null
+      ? null
+      : parseCollectionSlug(searchParams.get("collection"));
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
@@ -90,7 +96,7 @@ function Storefront() {
   const [pendingSection, setPendingSection] = useState<string | null>(null);
 
   // Настройки сайта из админки: функционал (корзина, ИИ, кабинет, голосовой
-  // поиск) + тексты hero-баннера. Пока не загрузились — дефолты (всё включено)
+  // поиск) + баннеры главной страницы. Пока не загрузились — дефолты (всё включено)
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
   // Данные витрины (категории, хиты) — не запрашиваем в режиме админки;
@@ -152,7 +158,12 @@ function Storefront() {
 
   // Возврат в каталог: проскроллиться к секции (поиск/категория/акции) после рендера
   useEffect(() => {
-    if (routeProductId == null && routeCategory == null && pendingSection) {
+    if (
+      routeProductId == null &&
+      routeCategory == null &&
+      routeCollection == null &&
+      pendingSection
+    ) {
       const sectionId = pendingSection;
       const timer = setTimeout(() => {
         setPendingSection(null);
@@ -160,20 +171,20 @@ function Storefront() {
       }, 150);
       return () => clearTimeout(timer);
     }
-  }, [routeProductId, routeCategory, pendingSection, scrollTo]);
+  }, [routeProductId, routeCategory, routeCollection, pendingSection, scrollTo]);
 
-  // Перейти к секции каталога; если открыта карточка товара или страница
-  // категории — сначала вернуться на витрину
+  // Перейти к секции каталога; если открыта карточка товара, страница категории
+  // или коллекции — сначала вернуться на витрину
   const goCatalog = useCallback(
     (section: string) => {
-      if (routeProductId != null || routeCategory != null) {
+      if (routeProductId != null || routeCategory != null || routeCollection != null) {
         setPendingSection(section);
         router.push("/");
       } else {
         scrollTo(section);
       }
     },
-    [routeProductId, routeCategory, router, scrollTo],
+    [routeProductId, routeCategory, routeCollection, router, scrollTo],
   );
 
   // Открыть карточку товара «на другой странице» в этом же окне
@@ -186,12 +197,25 @@ function Storefront() {
 
   // Вернуться на витрину (лого, хлебные крошки «Главная», «Товар не найден»)
   const goHome = useCallback(() => {
-    if (routeProductId != null || routeCategory != null) {
+    if (routeProductId != null || routeCategory != null || routeCollection != null) {
       router.push("/");
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [routeProductId, routeCategory, router]);
+  }, [routeProductId, routeCategory, routeCollection, router]);
+
+  // Клик по баннеру: переход на настроенную цель (товар/категория/коллекция),
+  // без цели — к каталогу (старое поведение)
+  const handleBannerClick = useCallback(
+    (_banner: HeroBanner, href: string | null) => {
+      if (href) {
+        router.push(href);
+      } else {
+        scrollTo("catalog");
+      }
+    },
+    [router, scrollTo],
+  );
 
   // Категория из плиток, меню шапки, футера и карточки товара — переход на
   // её отдельную страницу /?category=<slug>; «all» — витрина с каталогом
@@ -253,7 +277,7 @@ function Storefront() {
   const activeCategoryName =
     category === "all" ? null : (categories.find((item) => item.slug === category)?.name ?? null);
   const features = siteSettings?.features ?? DEFAULT_SITE_FEATURES;
-  const heroContent = siteSettings?.hero ?? DEFAULT_HERO_CONTENT;
+  const heroBanners = normalizeHeroBanners(siteSettings);
 
   // Админ-панель — полноэкранный режим на том же роуте (шапка и футер свои);
   // editTarget открывает отдельную страницу создания/редактирования товара
@@ -292,7 +316,22 @@ function Storefront() {
         ) : routeCategory != null ? (
           <CategoryPage
             key={routeCategory}
+            mode="category"
             slug={routeCategory}
+            categories={categories}
+            categoriesReady={categoriesReady}
+            cartEnabled={features.cart}
+            onQuickAdd={handleQuickAdd}
+            onOpenProduct={openProduct}
+            onSelectCategory={handleSelectCategory}
+            onGoHome={goHome}
+            onGoCatalog={() => goCatalog("catalog")}
+          />
+        ) : routeCollection != null ? (
+          <CategoryPage
+            key={`collection-${routeCollection}`}
+            mode="collection"
+            slug={routeCollection}
             categories={categories}
             categoriesReady={categoriesReady}
             cartEnabled={features.cart}
@@ -304,7 +343,11 @@ function Storefront() {
           />
         ) : (
           <>
-            <Hero onShopNow={() => scrollTo("catalog")} content={heroContent} />
+            <Hero
+              onShopNow={() => scrollTo("catalog")}
+              onBannerClick={handleBannerClick}
+              content={heroBanners}
+            />
 
             <CategoryTiles
               categories={categories}
@@ -506,6 +549,12 @@ function parseProductId(value: string | null): number | null {
 /** Слаг категории из ?category= (латиница/цифры/дефис) или null («all» тоже null) */
 function parseCategorySlug(value: string | null): string | null {
   if (value == null || value === "" || value === "all") return null;
+  return /^[a-z0-9][a-z0-9-]{0,59}$/.test(value) ? value : null;
+}
+
+/** Слаг коллекции из ?collection= (латиница/цифры/дефис) или null */
+function parseCollectionSlug(value: string | null): string | null {
+  if (value == null || value === "") return null;
   return /^[a-z0-9][a-z0-9-]{0,59}$/.test(value) ? value : null;
 }
 

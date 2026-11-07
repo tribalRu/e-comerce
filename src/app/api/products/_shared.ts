@@ -70,6 +70,9 @@ export type ProductInputData = {
   featured?: boolean;
   categoryId?: number;
   images?: { url: string; isMain: boolean }[];
+  /** Коллекции товара (m:n). Полный набор, без дублей; существование id
+   *  проверяет роут. PUT заменяет набор целиком, POST создаёт связи сразу */
+  collectionIds?: number[];
 };
 
 // Результат валидации: либо данные, либо текст ошибки (роут вернёт 400)
@@ -316,6 +319,25 @@ export function parseProductInput(
       return { ok: false, error: "Поле featured должно быть true или false" };
     }
     data.featured = raw.featured;
+  }
+
+  // collectionIds: массив id коллекций (m:n, полный набор без дублей);
+  // существование коллекций проверяет роут
+  if (has("collectionIds")) {
+    if (!Array.isArray(raw.collectionIds)) {
+      return { ok: false, error: "Поле collectionIds должно быть массивом id коллекций" };
+    }
+    if (raw.collectionIds.some((id) => typeof id !== "number" || !Number.isInteger(id) || id < 1)) {
+      return { ok: false, error: "collectionIds — целые положительные числа" };
+    }
+    const seenIds = new Set<number>();
+    for (const id of raw.collectionIds) {
+      if (seenIds.has(id)) {
+        return { ok: false, error: "Коллекции не должны повторяться" };
+      }
+      seenIds.add(id);
+    }
+    data.collectionIds = raw.collectionIds as number[];
   }
 
   return { ok: true, data };

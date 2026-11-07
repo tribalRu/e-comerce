@@ -50,11 +50,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
-import type { CategoryWithCount, Product } from "../types";
+import type { CategoryWithCount, CollectionWithCount, Product } from "../types";
 
 const BADGE_OPTIONS = [
   { value: "none", label: "Без метки" },
@@ -68,6 +69,8 @@ interface ProductEditPageProps {
   /** "new" — создание; число — id редактируемого товара */
   editId: "new" | number;
   categories: CategoryWithCount[];
+  /** Коллекции магазина (m:n): товар может входить в несколько */
+  collections: CollectionWithCount[];
   /** Вернуться к списку товаров (/?admin=1) */
   onBack: () => void;
   /** Товар сохранён — перечитать список в панели */
@@ -85,6 +88,8 @@ interface FormState {
   description: string;
   badge: string;
   featured: boolean;
+  /** Полный набор коллекций товара (m:n) */
+  collectionIds: number[];
 }
 
 const EMPTY_FORM: FormState = {
@@ -98,6 +103,7 @@ const EMPTY_FORM: FormState = {
   description: "",
   badge: "none",
   featured: false,
+  collectionIds: [],
 };
 
 /** Целое из строки с зажимом в диапазон (некорректное → fallback) */
@@ -107,7 +113,13 @@ function toInt(value: string, fallback: number, min: number, max: number): numbe
   return Math.min(max, Math.max(min, parsed));
 }
 
-export function ProductEditPage({ editId, categories, onBack, onSaved }: ProductEditPageProps) {
+export function ProductEditPage({
+  editId,
+  categories,
+  collections,
+  onBack,
+  onSaved,
+}: ProductEditPageProps) {
   const { toast } = useToast();
   const isNew = editId === "new";
 
@@ -124,12 +136,12 @@ export function ProductEditPage({ editId, categories, onBack, onSaved }: Product
   const [saving, setSaving] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
-  // Товар для редактирования: грузим с полным набором фотографий
+  // Товар для редактирования: грузим с полным набором фотографий.
+  // Компонент монтируется заново на каждый editId (key в AdminPanel),
+  // поэтому состояние loading/notFound не нужно сбрасывать внутри эффекта.
   useEffect(() => {
     if (isNew) return;
     let cancelled = false;
-    setLoading(true);
-    setNotFound(false);
     fetch(`/api/products/${editId}`)
       .then(async (res) => {
         if (!res.ok) throw new Error("not found");
@@ -148,6 +160,7 @@ export function ProductEditPage({ editId, categories, onBack, onSaved }: Product
           description: data.description,
           badge: data.badge ?? "none",
           featured: data.featured,
+          collectionIds: (data.collections ?? []).map((collection) => collection.id),
         });
         setAutoStats({ rating: data.rating, reviewsCount: data.reviewsCount });
         setImages(
@@ -261,6 +274,8 @@ export function ProductEditPage({ editId, categories, onBack, onSaved }: Product
       badge: form.badge === "none" ? null : form.badge,
       featured: form.featured,
       images: images.map((image) => ({ url: image.url as string, isMain: image.isMain })),
+      // Полный набор коллекций (m:n); PUT заменяет его целиком
+      collectionIds: form.collectionIds,
     };
 
     setSaving(true);
@@ -324,13 +339,16 @@ export function ProductEditPage({ editId, categories, onBack, onSaved }: Product
       stock: toInt(form.stock, 25, 0, 100_000),
       featured: form.featured,
       categoryId: category?.id ?? 0,
+      collections: collections
+        .filter((collection) => form.collectionIds.includes(collection.id))
+        .map((collection) => ({ id: collection.id, slug: collection.slug, name: collection.name })),
       category: {
         id: category?.id ?? 0,
         slug: category?.slug ?? "",
         name: category?.name ?? "Категория не выбрана",
       },
     };
-  }, [form, mainImage, categories, autoStats]);
+  }, [form, mainImage, categories, collections, autoStats]);
 
   // ---------- Рендер ----------
 
@@ -583,6 +601,53 @@ export function ProductEditPage({ editId, categories, onBack, onSaved }: Product
                     покупателей — вручную не редактируется
                   </p>
                 </div>
+              </div>
+
+              {/* Коллекции (m:n): товар может входить в несколько; фильтр витрины */}
+              <div className="mt-4">
+                <Label>Коллекции</Label>
+                {collections.length === 0 ? (
+                  <p className="mt-1.5 text-xs leading-snug text-gray-400">
+                    Коллекций пока нет — создайте их в разделе «Коллекции» админ-панели
+                  </p>
+                ) : (
+                  <>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {collections.map((collection) => {
+                        const selected = form.collectionIds.includes(collection.id);
+                        return (
+                          <button
+                            key={collection.id}
+                            type="button"
+                            onClick={() => {
+                              set(
+                                "collectionIds",
+                                selected
+                                  ? form.collectionIds.filter((id) => id !== collection.id)
+                                  : [...form.collectionIds, collection.id],
+                              );
+                            }}
+                            aria-pressed={selected}
+                            aria-label={`Коллекция: ${collection.name}`}
+                            className={cn(
+                              "rounded-full px-3 py-1.5 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
+                              selected
+                                ? "bg-[#CC0000] text-white shadow-sm"
+                                : "bg-gray-100 text-gray-700 ring-1 ring-gray-200 hover:ring-gray-400",
+                            )}
+                          >
+                            {selected && <span aria-hidden="true">✓ </span>}
+                            {collection.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-xs leading-snug text-gray-400">
+                      Серии и тематики: товар может входить в нескольких коллекциях; на
+                      витрине работает фильтр «Коллекция»
+                    </p>
+                  </>
+                )}
               </div>
             </CardContent>
           </Card>
