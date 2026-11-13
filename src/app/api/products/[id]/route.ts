@@ -7,6 +7,8 @@
 // (в транзакции: update + deleteMany + createMany); image без images — замена
 // набора единственной записью { url: image, isMain: true }. collectionIds —
 // полная замена набора коллекций (m:n): старые связи удаления + новые создания.
+// specs/sourceCodes — полная замена JSON-строк характеристик и кодов площадок
+// (null — очистить); specs пересчитывает метрические единицы из имперских.
 // Ответ: Product с category, images и collections | 404 | 400.
 // DELETE /api/products/[id] — удаление товара: CartItem и ProductImage удаляются
 // каскадом, но товар в заказах удалить нельзя (внешний ключ OrderItem) → 409.

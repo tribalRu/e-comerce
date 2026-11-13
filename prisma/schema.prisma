@@ -33,6 +33,12 @@ model Product {
   ageMin       Int            @default(3)
   stock        Int            @default(25)
   featured     Boolean        @default(false)
+  // Характеристики карточки (JSON-строка: ProductSpecs из src/components/shop/types.ts;
+  // Prisma Json на SQLite не используется — тот же паттерн, что у баннеров в Settings)
+  specs        String         @default("")
+  // Коды площадок под будущий плагин авторазнесения (JSON-строка SourceCodes):
+  // amazon, target, walmart, mattel, upc — только админка, витрина их не читает
+  sourceCodes  String         @default("")
   categoryId   Int
   category     Category       @relation(fields: [categoryId], references: [id])
   images       ProductImage[]

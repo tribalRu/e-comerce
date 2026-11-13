@@ -65,6 +65,7 @@ import { SectionHeader } from "./section-header";
 import { Stars } from "./stars";
 import { StickyBuyBar } from "./sticky-buy-bar";
 import { BADGE_LABELS, clamp, formatPrice, pluralize } from "./utils";
+import { SPEC_LABELS, normalizeProductSpecs } from "./types";
 import type { Product } from "./types";
 
 const BADGE_STYLES: Record<string, string> = {
@@ -183,6 +184,10 @@ const HIGHLIGHTS: Record<string, string[]> = {
 };
 
 function getHighlights(product: Product): string[] {
+  // Характеристики из CMS вытесняют пресет: менеджер заполнил «Особенности» —
+  // витрина показывает именно их (пресет и фолбэк из описания — на подстраховку)
+  const specs = normalizeProductSpecs(product.specs);
+  if (specs.highlights.length > 0) return specs.highlights;
   const preset = HIGHLIGHTS[product.slug];
   if (preset && preset.length > 0) return preset;
   // Запасной вариант: первые предложения описания товара
@@ -804,16 +809,78 @@ function HighlightsBlock({ product }: { product: Product }) {
 }
 
 function SpecsBlock({ product }: { product: Product }) {
+  // Характеристики из CMS (усреднённый набор по PDP Target/Walmart/Amazon).
+  // Витрина показывает только метрические единицы — имперские (in/lb/oz) и
+  // коды площадок (specs не содержит их, sourceCodes здесь вообще не читается)
+  const specs = normalizeProductSpecs(product.specs);
+
+  // Числа с дробной частью — в русском формате («20,3»)
+  const fmt = (value: number) => value.toLocaleString("ru-RU");
+
+  // Возраст: «от 3 до 12 лет» (ageMaxYears из specs дополняет product.ageMin);
+  // без верхней границы — как раньше: «от 3 лет»
+  const ageMinPart = `от ${product.ageMin}`;
+  const ageMax = specs.ageMaxYears;
+  const ageText =
+    ageMax != null && ageMax > product.ageMin
+      ? `${ageMinPart} до ${ageMax} ${pluralize(ageMax, "года", "лет", "лет")}`
+      : `${ageMinPart} ${pluralize(product.ageMin, "года", "лет", "лет")}`;
+
+  // Габариты в сантиметрах: «61 × 20,3 × 15,2 см» — только заполненные оси
+  const dimensionCm = [
+    specs.dimensions.heightCm,
+    specs.dimensions.widthCm,
+    specs.dimensions.depthCm,
+  ].filter((value): value is number => value != null);
+  const dimensionsText =
+    dimensionCm.length > 0 ? `${dimensionCm.map(fmt).join(" × ")} см` : "";
+
+  // Да/нет для tri-state булевых характеристик
+  const yesNo = (value: boolean | null) => (value == null ? "" : value ? "Да" : "Нет");
+
   const pairs: Array<[string, string]> = [
     ["Бренд", product.brand],
     ["Категория", product.category.name],
-    ["Рекомендуемый возраст", `от ${product.ageMin} ${pluralize(product.ageMin, "года", "лет", "лет")}`],
-    [
-      "Наличие на складе",
-      `${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}`,
-    ],
-    ["Артикул", product.slug],
   ];
+  // Заполняемые характеристики из CMS: пустые значения не показываем
+  const addPair = (label: string, value: string | null | undefined) => {
+    if (value) pairs.push([label, value]);
+  };
+  addPair(SPEC_LABELS.dollType, specs.dollType);
+  addPair(SPEC_LABELS.productLine, specs.productLine);
+  addPair(SPEC_LABELS.character, specs.character);
+  addPair(SPEC_LABELS.characterGroup, specs.characterGroup);
+  addPair(SPEC_LABELS.license, specs.license);
+  addPair(SPEC_LABELS.theme, specs.theme.length > 0 ? specs.theme.join(", ") : "");
+  addPair(SPEC_LABELS.material, specs.material);
+  addPair(SPEC_LABELS.hairColor, specs.hairColor);
+  addPair(SPEC_LABELS.hairType, specs.hairType);
+  addPair(SPEC_LABELS.eyeColor, specs.eyeColor);
+  addPair(SPEC_LABELS.skinTone, specs.skinTone);
+  addPair(SPEC_LABELS.activity, specs.activity);
+  addPair(SPEC_LABELS.ageGroups, specs.ageGroups.length > 0 ? specs.ageGroups.join(", ") : "");
+  addPair(
+    SPEC_LABELS.pieces,
+    specs.pieces != null
+      ? `${fmt(specs.pieces)} ${pluralize(specs.pieces, "предмет", "предмета", "предметов")}`
+      : "",
+  );
+  addPair(SPEC_LABELS.articulation, specs.articulation);
+  addPair(SPEC_LABELS.batteriesRequired, yesNo(specs.batteriesRequired));
+  addPair(SPEC_LABELS.batteryType, specs.batteryType);
+  addPair(SPEC_LABELS.chokingHazard, yesNo(specs.chokingHazard));
+  addPair(SPEC_LABELS.collectible, yesNo(specs.collectible));
+  addPair(SPEC_LABELS.packaging, specs.packaging);
+  addPair(SPEC_LABELS.occasion, specs.occasion.length > 0 ? specs.occasion.join(", ") : "");
+  addPair("Габариты (В × Ш × Г)", dimensionsText);
+  addPair("Вес", specs.weightKg != null ? `${fmt(specs.weightKg)} кг` : "");
+  addPair(SPEC_LABELS.warranty, specs.warranty);
+  pairs.push(["Рекомендуемый возраст", ageText]);
+  pairs.push([
+    "Наличие на складе",
+    `${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}`,
+  ]);
+  pairs.push(["Артикул", product.slug]);
 
   return (
     <dl className="grid gap-x-12 sm:grid-cols-2">

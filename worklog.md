@@ -62,6 +62,17 @@ shadcn/ui, Prisma + SQLite (`db/custom.db`). API — только route handlers
 - `POST/PUT /api/products[?]` — опциональное `collectionIds: number[]` (полный набор коллекций
   товара, без дублей; существование проверяется). PUT заменяет набор целиком (deleteMany+createMany
   в транзакции).
+- `Product.specs` / `Product.sourceCodes` — JSON-строки на Product (Prisma Json на SQLite не
+  используется; тот же паттерн, что у баннеров в Settings). specs — характеристики карточки
+  (усреднённый набор по PDP Target/Walmart/Amazon; тип ProductSpecs + мягкий normalizeProductSpecs
+  в src/components/shop/types.ts, подписи SPEC_LABELS). Габариты/вес хранятся в двойных единицах,
+  имперские каноничны: при сохранении сервер пересчитывает метрические из имперских
+  (inToCm ×2.54 / lbOzToKg ×0.453592); если имперские не переданы — метрические сохраняются как есть.
+  specs/sourceCodes: null → очистка (""), POST/PUT заменяют целиком, PUT без поля не трогает.
+  Витрина рендерит только метрические единицы (SpecsBlock) и вообще не читает sourceCodes;
+  sourceCodes `{ amazon, target, walmart, mattel, upc }` — служебные коды площадок под будущий
+  плагин авторазнесения, видны только в админке (кнопка «Авторазнесение» — заглушка
+  «Функция в разработке»).
 - Cart cookie: `km_cart` (uuid, httpOnly, sameSite=lax, path=/, maxAge 30 дней).
   Состояние корзины (возвращают все cart-эндпоинты):
   `{ cartId: string|null, items: [{ id, quantity, product: Product }], count, subtotal }`
@@ -1340,3 +1351,78 @@ Stage Summary:
   → 400 «Баннер №N: ... не найден», битые type/форма → 400.
 - Демо-цели (product 15 / playsets / zimnyaya-skazka) стоят в heroBanners как
   живая витрина-демо; сброс — пилюля «Никуда» в админке.
+
+---
+Task ID: 22
+Agent: main agent
+Task: Усреднённые характеристики карточек товаров (по скриншотам Target/Walmart/Amazon PDP):
+двойные единицы (имперские → метрические), коды площадок в админке, кнопка «Авторазнесение»
+
+Work Log:
+- prisma/schema.prisma: Product + `specs String @default("")` и `sourceCodes String @default("")`
+  (JSON-строки; Prisma Json на SQLite не используется — паттерн баннеров в Settings).
+  prisma db push применён, клиент перегенерирован.
+- types.ts: ProductSpecs (25 полей: dollType/productLine/license/character/characterGroup/
+  theme[]/material/hairColor/hairType/eyeColor/skinTone/ageMaxYears/ageGroups[]/chokingHazard/
+  pieces/articulation/batteriesRequired+batteryType/collectible/activity/occasion[]/packaging/
+  warranty/highlights[] + dimensions{height,width,depth × In,Cm} + weightLb/weightOz/weightKg),
+  ProductDimensions, EMPTY_PRODUCT_SPECS; SourceCodes { amazon, target, walmart, mattel, upc } +
+  EMPTY_SOURCE_CODES; SPEC_LABELS (RU-подписи, общий словарь витрины и админки); конверсии
+  inToCm (×2.54, 1 знак) / cmToIn / lbOzToKg (×0.453592, 2 знака) / kgToLbOz; мягкие
+  normalizeProductSpecs / normalizeSourceCodes (JSON-строка или объект → нормализованный тип,
+  битые значения → дефолт). Product + опциональные specs?/sourceCodes?.
+- api/products/_shared.ts: SPECS_STRING_LIMITS / SPECS_LIST_LIMITS / SPECS_BOOL_FIELDS /
+  SPECS_NUMBER_LIMITS / SPECS_DIMENSION_AXES; parseSpecsInput (полная валидация: строки с
+  лимитами, списки без пустых, tri-state булевы, числа в диапазонах; имперские габариты/вес
+  каноничны — метрические пересчитываются сервером inToCm/lbOzToKg; если имперских нет —
+  метрические сохраняются как есть; null → очистка) + parseSourceCodesInput (латиница/цифры/
+  дефис ≤32, UPC 8–14 цифр); оба возвращают готовые JSON-строки; parseProductInput включает
+  specs/sourceCodes (POST обязателен по умолчанию отсутствует, PUT — только если передан).
+- api/products/route.ts: POST пишет specs/sourceCodes (дефолт ""); шапка-контракт дополнена.
+- api/products/[id]/route.ts: шапка-контракт дополнена (полная замена, null — очистка;
+  GET/PUT-ответы отдают поля автоматически — findMany/include отдают все скаляры).
+- product-page.tsx: SpecsBlock строится из specs (normalizeProductSpecs) + базовых пар:
+  заполняемые характеристики через addPair, пустые не показываются; витрина — ТОЛЬКО
+  метрические единицы («Габариты (В × Ш × Г)» «24,9 × 30 × 6,1 см», «Вес» «0,5 кг»,
+  ru-RU формат запятой) и вообще не читает sourceCodes; возраст «от 3 до 12 лет»
+  (ageMaxYears дополняет ageMin; без него — «от N лет» как раньше); булевы «Да/Нет»;
+  getHighlights: specs.highlights вытесняют пресет HIGHLIGHTS (фолбэки: пресет по slug →
+  первые предложения описания).
+- admin/product-edit-page.tsx: FormState + specs (SpecsForm: строки, три-стейты
+  unknown|yes|no, списки через запятую, «Особенности» построчно) и sourceCodes; загрузка
+  товара заполняет форму из normalizeProductSpecs/normalizeSourceCodes; сеттеры setSpec/
+  setCode/setDimension/setWeight — ГИБКОЕ живое преобразование: правка дюймов пересчитывает
+  сантиметры и наоборот (очистка дюймов очищает см — имперские каноничны), правка lb/oz
+  пересчитывает кг, правка кг — lb+oz (очистка кг имперские не трогает); toNumber понимает
+  «12,5»; карточка «Характеристики карточки» с группами Общее/Внешность/Возраст и набор/
+  Повод и гарантия/Габариты и вес/Особенности (SpecField/TriField/SpecGroupTitle); карточка
+  «Коды площадок»: Amazon·ASIN, Target·TCIN/DPCI, Walmart·ID, Mattel·артикул, UPC/EAN +
+  кнопка «Авторазнесение» → Dialog «Функция в разработке» (Sparkles, «Понятно»); handleSave
+  собирает specsPayload (текст/списки/числа/булевы/габариты: imperial приоритет, вес) и
+  sourceCodesPayload; payload specs+sourceCodes (PUT/POST заменяют целиком — форма всегда
+  высылает всё); шапка-комментарий файла дополнена.
+- scripts/specs-smoke.js: смоук API (PUT specs c имперскими → серверные метрические,
+  только-metric, частичный PUT не трогает, null очищает, 7 негативов, восстановление) —
+  25/25 PASS; scripts/seed-specs-demo.js — демо-данные на товар 15; порты скриптов —
+  переменная BASE (по умолчанию 3001).
+
+Stage Summary:
+- Витрина показывает усреднённые характеристики карточек из CMS: только метрические
+  единицы, без внутренних кодов площадок; «Особенности» теперь редактируются в админке.
+- Админка: характеристики с двойными единицами (имперское поле заполняет метрическое
+  и наоборот), коды Amazon/Target/Walmart/Mattel/UPC под будущий плагин авторазнесения,
+  кнопка «Авторазнесение» — заглушка «Функция в разработке».
+- Сервер канонизирует единицы при сохранении; specs/sourceCodes — JSON-строки, полная
+  замена, null — очистка, PUT без поля не трогает.
+- Проверено браузером (dev :3001): витрина /?product=15 — 20 строк характеристик
+  (габариты «24,9 × 30 × 6,1 см», вес «0,5 кг», возраст «от 3 до 12 лет», кодов площадок
+  нет); «Особенности» — 5 буллетов из specs (4-й пункт уникален для CMS — пресет вытеснен);
+  админка /?admin=1&edit=15 — секции отрисованы, форма заполнена из БД; живая конверсия
+  7 in → 17.8 cm, «25,4» cm → 10 in (запятая парсится), 2 lb + 3 oz → 0.99 kg; модалка
+  «Функция в разработке» открывается/закрывается; сохранение товара — полный PUT-цикл,
+  specs/sourceCodes вернулись в БД без потерь; консоль без ошибок.
+- Смок API: 25/25 PASS (конверсия 24 in → 61 cm, 1 lb 2 oz → 0.51 kg, частичные PUT,
+  очистка, негативы 400).
+- tsc/eslint чистые (3 старые ошибки в examples/ и scripts/gen-images.ts — до задачи).
+- Демо-данные стоят на товаре 15 (specs + sourceCodes) как живой пример; сброс —
+  очистить поля в админке или specs-smoke.js (восстановление).

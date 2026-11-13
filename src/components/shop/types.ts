@@ -52,7 +52,320 @@ export interface Product {
   category: CategoryInfo;
   /** Коллекции товара (m:n). Есть в списках /api/products и в GET /api/products/[id] */
   collections?: CollectionInfo[];
+  /** Характеристики карточки (усреднённый набор Target/Walmart/Amazon).
+   *  Витрина показывает только метрические единицы; коды площадок — не здесь */
+  specs?: ProductSpecs | null;
+  /** Коды площадок (ASIN, TCIN/DPCI и т.п.) под будущий плагин авторазнесения:
+   *  есть в ответах API, но витрина их не отображает — читает только админка */
+  sourceCodes?: SourceCodes | null;
   createdAt?: string;
+}
+
+// Характеристики карточки товара: усреднённый набор полей по скриншотам PDP
+// Target / Walmart / Amazon. Хранится на Product как JSON-строка (SQLite);
+// строки/массивы — витринные значения, булевы — tri-state (null = не указано).
+
+/** Габариты упаковки/игрушки: имперские и метрические единицы рядом.
+ *  Каноничный источник — имперские (сервер пересчитывает метрические из них) */
+export interface ProductDimensions {
+  heightIn: number | null;
+  widthIn: number | null;
+  depthIn: number | null;
+  heightCm: number | null;
+  widthCm: number | null;
+  depthCm: number | null;
+}
+
+export interface ProductSpecs {
+  /** Тип куклы (Fashion doll / Baby doll / Doll playset…) */
+  dollType: string;
+  /** Линейка производителя */
+  productLine: string;
+  /** Лицензия (Disney, Barbie…) */
+  license: string;
+  /** Персонаж */
+  character: string;
+  /** Группа персонажей */
+  characterGroup: string;
+  /** Тематика (несколько значений) */
+  theme: string[];
+  /** Материал */
+  material: string;
+  hairColor: string;
+  hairType: string;
+  eyeColor: string;
+  skinTone: string;
+  /** Верхняя граница возраста, лет (к «Возраст от N» из product.ageMin) */
+  ageMaxYears: number | null;
+  /** Возрастные группы (несколько значений) */
+  ageGroups: string[];
+  /** Предупреждение о мелких деталях ( choking hazard ) */
+  chokingHazard: boolean | null;
+  /** Количество предметов в наборе */
+  pieces: number | null;
+  /** Артикуляция (описание подвижности) */
+  articulation: string;
+  /** Требуются ли батарейки */
+  batteriesRequired: boolean | null;
+  batteryType: string;
+  /** Коллекционный экземпляр */
+  collectible: boolean | null;
+  /** Вид деятельности (сюжет игры: салон, ветеринар…) */
+  activity: string;
+  /** Поводы для подарка (несколько значений) */
+  occasion: string[];
+  /** Упаковка (коробка с окном, try-me…) */
+  packaging: string;
+  /** Гарантия */
+  warranty: string;
+  /** «Особенности» для аккордеона «Детали» — вытесняют пресет HIGHLIGHTS */
+  highlights: string[];
+  dimensions: ProductDimensions;
+  /** Вес: имперский (фунты + унции) и метрический (кг) */
+  weightLb: number | null;
+  weightOz: number | null;
+  weightKg: number | null;
+}
+
+/** Пустой набор характеристик (все поля не указаны) */
+export const EMPTY_PRODUCT_SPECS: ProductSpecs = {
+  dollType: "",
+  productLine: "",
+  license: "",
+  character: "",
+  characterGroup: "",
+  theme: [],
+  material: "",
+  hairColor: "",
+  hairType: "",
+  eyeColor: "",
+  skinTone: "",
+  ageMaxYears: null,
+  ageGroups: [],
+  chokingHazard: null,
+  pieces: null,
+  articulation: "",
+  batteriesRequired: null,
+  batteryType: "",
+  collectible: null,
+  activity: "",
+  occasion: [],
+  packaging: "",
+  warranty: "",
+  highlights: [],
+  dimensions: {
+    heightIn: null,
+    widthIn: null,
+    depthIn: null,
+    heightCm: null,
+    widthCm: null,
+    depthCm: null,
+  },
+  weightLb: null,
+  weightOz: null,
+  weightKg: null,
+};
+
+/** Коды площадок под будущий плагин авторазнесения карточек.
+ *  Хранится как JSON-строка на Product; витрина эти поля не рендерит */
+export interface SourceCodes {
+  /** ASIN (Amazon) */
+  amazon: string;
+  /** TCIN или DPCI (Target) */
+  target: string;
+  /** ID товара (Walmart) */
+  walmart: string;
+  /** Артикул производителя (Mattel) */
+  mattel: string;
+  /** Универсальный штрихкод UPC/EAN */
+  upc: string;
+}
+
+export const EMPTY_SOURCE_CODES: SourceCodes = {
+  amazon: "",
+  target: "",
+  walmart: "",
+  mattel: "",
+  upc: "",
+};
+
+/** Русские подписи характеристик для витрины и админки (единый словарь) */
+export const SPEC_LABELS = {
+  dollType: "Тип куклы",
+  productLine: "Линейка",
+  license: "Лицензия",
+  character: "Персонаж",
+  characterGroup: "Группа персонажей",
+  theme: "Тематика",
+  material: "Материал",
+  hairColor: "Цвет волос",
+  hairType: "Тип волос",
+  eyeColor: "Цвет глаз",
+  skinTone: "Тон кожи",
+  ageGroups: "Возрастные группы",
+  chokingHazard: "Мелкие детали",
+  pieces: "Предметов в наборе",
+  articulation: "Артикуляция",
+  batteriesRequired: "Батарейки",
+  batteryType: "Тип батареек",
+  collectible: "Коллекционная кукла",
+  activity: "Сюжет игры",
+  occasion: "Повод для подарка",
+  packaging: "Упаковка",
+  warranty: "Гарантия",
+  highlights: "Особенности",
+} as const;
+
+// ---------- Конверсия единиц (имперские → метрические) ----------
+
+const roundTo = (value: number, digits: number): number => {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+};
+
+/** Дюймы → сантиметры (1 знак после запятой) */
+export function inToCm(inches: number): number {
+  return roundTo(inches * 2.54, 1);
+}
+
+/** Сантиметры → дюймы (1 знак после запятой) */
+export function cmToIn(cm: number): number {
+  return roundTo(cm / 2.54, 1);
+}
+
+/** Фунты + унции → килограммы (2 знака) */
+export function lbOzToKg(lb: number, oz: number): number {
+  return roundTo((lb + oz / 16) * 0.453592, 2);
+}
+
+/** Килограммы → фунты и унции (по 1 знаку) */
+export function kgToLbOz(kg: number): { lb: number; oz: number } {
+  const totalOunces = kg / 0.453592 * 16;
+  const lb = Math.floor(totalOunces / 16);
+  const oz = roundTo(totalOunces - lb * 16, 1);
+  // Унции 16.0 округлились в 16 — переносим в фунт
+  if (oz >= 15.95) return { lb: lb + 1, oz: 0 };
+  return { lb, oz };
+}
+
+// ---------- Нормализация (мягкий парсинг из хранилища/ответа API) ----------
+
+/** Строка из JSON-поля: trim + ограничение длины; всё прочее → "" */
+function specString(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+}
+
+/** Массив строк из JSON-поля: строки → trim, пустые выкидываются */
+function specStringList(value: unknown, maxItems: number, itemLength: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim().slice(0, itemLength))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+/** Число из JSON-поля: конечное число в диапазоне, иначе null */
+function specNumber(value: unknown, min: number, max: number): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  if (value < min || value > max) return null;
+  return Math.round(value * 100) / 100;
+}
+
+/** Tri-state boolean из JSON-поля: true/false, всё прочее → null */
+function specBool(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
+
+/**
+ * Безопасно приводит JSON-строку (или уже распарсенный объект) к ProductSpecs.
+ * Битые значения игнорируются — недостающие поля получают дефолт EMPTY_PRODUCT_SPECS.
+ */
+export function normalizeProductSpecs(value: unknown): ProductSpecs {
+  let record: Record<string, unknown> | null = null;
+  if (typeof value === "string" && value.trim() !== "") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        record = parsed as Record<string, unknown>;
+      }
+    } catch {
+      record = null;
+    }
+  } else if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    record = value as Record<string, unknown>;
+  }
+  if (!record) return { ...EMPTY_PRODUCT_SPECS, dimensions: { ...EMPTY_PRODUCT_SPECS.dimensions } };
+
+  const rawDimensions = record.dimensions;
+  const dimensionsRecord =
+    typeof rawDimensions === "object" && rawDimensions !== null && !Array.isArray(rawDimensions)
+      ? (rawDimensions as Record<string, unknown>)
+      : {};
+
+  return {
+    dollType: specString(record.dollType, 80),
+    productLine: specString(record.productLine, 80),
+    license: specString(record.license, 80),
+    character: specString(record.character, 80),
+    characterGroup: specString(record.characterGroup, 80),
+    theme: specStringList(record.theme, 10, 60),
+    material: specString(record.material, 80),
+    hairColor: specString(record.hairColor, 60),
+    hairType: specString(record.hairType, 60),
+    eyeColor: specString(record.eyeColor, 60),
+    skinTone: specString(record.skinTone, 60),
+    ageMaxYears: specNumber(record.ageMaxYears, 0, 21),
+    ageGroups: specStringList(record.ageGroups, 6, 40),
+    chokingHazard: specBool(record.chokingHazard),
+    pieces: specNumber(record.pieces, 0, 100_000) !== null ? Math.round(record.pieces as number) : null,
+    articulation: specString(record.articulation, 120),
+    batteriesRequired: specBool(record.batteriesRequired),
+    batteryType: specString(record.batteryType, 60),
+    collectible: specBool(record.collectible),
+    activity: specString(record.activity, 80),
+    occasion: specStringList(record.occasion, 8, 60),
+    packaging: specString(record.packaging, 120),
+    warranty: specString(record.warranty, 120),
+    highlights: specStringList(record.highlights, 12, 300),
+    dimensions: {
+      heightIn: specNumber(dimensionsRecord.heightIn, 0, 500),
+      widthIn: specNumber(dimensionsRecord.widthIn, 0, 500),
+      depthIn: specNumber(dimensionsRecord.depthIn, 0, 500),
+      heightCm: specNumber(dimensionsRecord.heightCm, 0, 1270),
+      widthCm: specNumber(dimensionsRecord.widthCm, 0, 1270),
+      depthCm: specNumber(dimensionsRecord.depthCm, 0, 1270),
+    },
+    weightLb: specNumber(record.weightLb, 0, 300),
+    weightOz: specNumber(record.weightOz, 0, 16),
+    weightKg: specNumber(record.weightKg, 0, 150),
+  };
+}
+
+/** Безопасно приводит JSON-строку (или объект) к SourceCodes */
+export function normalizeSourceCodes(value: unknown): SourceCodes {
+  let record: Record<string, unknown> | null = null;
+  if (typeof value === "string" && value.trim() !== "") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        record = parsed as Record<string, unknown>;
+      }
+    } catch {
+      record = null;
+    }
+  } else if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    record = value as Record<string, unknown>;
+  }
+  if (!record) return { ...EMPTY_SOURCE_CODES };
+  return {
+    amazon: specString(record.amazon, 32),
+    target: specString(record.target, 32),
+    walmart: specString(record.walmart, 32),
+    mattel: specString(record.mattel, 32),
+    upc: specString(record.upc, 14),
+  };
 }
 
 export interface CartItem {

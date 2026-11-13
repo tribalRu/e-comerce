@@ -7,10 +7,13 @@
 // чувствителен к регистру).
 // POST /api/products — создание товара (CMS). Тело: { name, brand?, categoryId, price,
 // oldPrice?, description, image, badge?, ageMin?, stock?, rating?, reviewsCount?,
-// featured?, images?, collectionIds? }. images — массив фотографий галереи
+// featured?, images?, collectionIds?, specs?, sourceCodes? }. images — массив фотографий галереи
 // (контракт Task 12): при его наличии поле image игнорируется (главное фото
 // выводится из набора), иначе — прежний контракт с обязательным image.
 // collectionIds — id существующих коллекций (m:n; полный набор без дублей).
+// specs — характеристики карточки (целиком; null очищает): сервер пересчитывает
+// метрические габариты/вес из имперских. sourceCodes — коды площадок
+// (Amazon/Target/Walmart/Mattel/UPC; только админка, витрина не читает).
 // rating/reviewsCount передаёт только seed/API — в админке они не редактируются:
 // без полей новый товар создаётся с rating 0 и 0 отзывов (будут рассчитаны
 // автоматически из реальных отзывов покупателей системой отзывов).
@@ -179,6 +182,8 @@ export async function POST(request: NextRequest) {
         rating: data.rating ?? 0,
         reviewsCount: data.reviewsCount ?? 0,
         featured: data.featured ?? false,
+        specs: data.specs ?? "",
+        sourceCodes: data.sourceCodes ?? "",
         categoryId: category.id,
         images: { create: imageRows },
         collections: {

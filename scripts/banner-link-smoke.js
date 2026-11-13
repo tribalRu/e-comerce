@@ -1,7 +1,7 @@
 // Временный смоук-тест клика по баннеру: PUT /api/settings со всеми типами
 // перехода + отрицательные проверки (несуществующие цели / тип). Запуск:
-// node scripts/banner-link-smoke.js
-const BASE = "http://localhost:3000";
+// node scripts/banner-link-smoke.js (порт: $env:BASE='http://localhost:3001')
+const BASE = process.env.BASE ?? "http://localhost:3001";
 
 async function put(settings, items) {
   const res = await fetch(`${BASE}/api/settings`, {

@@ -4,7 +4,8 @@
 //   /?admin=1&edit=new  — создание товара
 //   /?admin=1&edit=<id> — редактирование товара
 // Форма большая и не помещается в боковую панель: слева — карточки секций
-// (основная информация, цена и наличие, характеристики, менеджер фотографий),
+// (основная информация, цена и наличие, метка и коллекции, характеристики
+// карточки с двойными единицами, коды площадок, менеджер фотографий),
 // справа ( десктоп ) — липкий сайдбар: живой предпросмотр карточки товара на
 // витрине, показ в «Хитах продаж» и кнопки Сохранить/Отмена. На мобильных —
 // липкая нижняя панель с кнопками. Уход с несохранёнными изменениями —
@@ -18,6 +19,7 @@ import {
   Lock,
   PackageSearch,
   Save,
+  Sparkles,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -37,6 +39,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -55,6 +65,15 @@ import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
+import {
+  SPEC_LABELS,
+  cmToIn,
+  inToCm,
+  kgToLbOz,
+  lbOzToKg,
+  normalizeProductSpecs,
+  normalizeSourceCodes,
+} from "../types";
 import type { CategoryWithCount, CollectionWithCount, Product } from "../types";
 
 const BADGE_OPTIONS = [
@@ -90,7 +109,101 @@ interface FormState {
   featured: boolean;
   /** Полный набор коллекций товара (m:n) */
   collectionIds: number[];
+  /** Характеристики карточки (все поля строками/перечислениями для инпутов) */
+  specs: SpecsForm;
+  /** Коды площадок под плагин авторазнесения (только админка) */
+  sourceCodes: SourceCodesForm;
 }
+
+/** Характеристики карточки в форме: числа — строками, три-стейты —
+ *  "unknown" | "yes" | "no", списки — через запятую, «Особенности» — построчно */
+interface SpecsForm {
+  dollType: string;
+  productLine: string;
+  license: string;
+  character: string;
+  characterGroup: string;
+  theme: string;
+  material: string;
+  hairColor: string;
+  hairType: string;
+  eyeColor: string;
+  skinTone: string;
+  ageMax: string;
+  ageGroups: string;
+  chokingHazard: string;
+  pieces: string;
+  articulation: string;
+  batteriesRequired: string;
+  batteryType: string;
+  collectible: string;
+  activity: string;
+  occasion: string;
+  packaging: string;
+  warranty: string;
+  highlights: string;
+  heightIn: string;
+  widthIn: string;
+  depthIn: string;
+  heightCm: string;
+  widthCm: string;
+  depthCm: string;
+  weightLb: string;
+  weightOz: string;
+  weightKg: string;
+}
+
+const EMPTY_SPECS_FORM: SpecsForm = {
+  dollType: "",
+  productLine: "",
+  license: "",
+  character: "",
+  characterGroup: "",
+  theme: "",
+  material: "",
+  hairColor: "",
+  hairType: "",
+  eyeColor: "",
+  skinTone: "",
+  ageMax: "",
+  ageGroups: "",
+  chokingHazard: "unknown",
+  pieces: "",
+  articulation: "",
+  batteriesRequired: "unknown",
+  batteryType: "",
+  collectible: "unknown",
+  activity: "",
+  occasion: "",
+  packaging: "",
+  warranty: "",
+  highlights: "",
+  heightIn: "",
+  widthIn: "",
+  depthIn: "",
+  heightCm: "",
+  widthCm: "",
+  depthCm: "",
+  weightLb: "",
+  weightOz: "",
+  weightKg: "",
+};
+
+interface SourceCodesForm {
+  amazon: string;
+  target: string;
+  walmart: string;
+  mattel: string;
+  upc: string;
+}
+
+const EMPTY_SOURCE_CODES_FORM: SourceCodesForm = {
+  amazon: "",
+  target: "",
+  walmart: "",
+  mattel: "",
+  upc: "",
+};
 
 const EMPTY_FORM: FormState = {
   name: "",
@@ -104,6 +217,8 @@ const EMPTY_FORM: FormState = {
   badge: "none",
   featured: false,
   collectionIds: [],
+  specs: EMPTY_SPECS_FORM,
+  sourceCodes: EMPTY_SOURCE_CODES_FORM,
 };
 
 /** Целое из строки с зажимом в диапазон (некорректное → fallback) */
@@ -111,6 +226,102 @@ function toInt(value: string, fallback: number, min: number, max: number): numbe
   const parsed = Number.parseInt(value, 10);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.min(max, Math.max(min, parsed));
+}
+
+/** Дробное число из строки: «12,5» → 12.5; пустое/некорректное → null */
+function toNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value.replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Число в строку для инпута (null → пустая строка) */
+function numText(value: number | null): string {
+  return value == null ? "" : String(value);
+}
+
+/** Tri-state boolean → значение селекта в форме */
+function triValue(value: boolean | null): string {
+  return value == null ? "unknown" : value ? "yes" : "no";
+}
+
+/** Варианты три-стейт селекта «Да/Нет» */
+const TRI_OPTIONS = [
+  { value: "unknown", label: "Не указано" },
+  { value: "yes", label: "Да" },
+  { value: "no", label: "Нет" },
+];
+
+/** Поле характеристики в админке: подпись + инпут (текст или число) */
+function SpecField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+  numeric,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+  numeric?: boolean;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="mt-1.5"
+        maxLength={maxLength}
+        inputMode={numeric ? "decimal" : undefined}
+      />
+    </div>
+  );
+}
+
+/** Селект три-стейта «Не указано / Да / Нет» для характеристик */
+function TriField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="mt-1.5 w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {TRI_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** Подзаголовок группы характеристик внутри карточки */
+function SpecGroupTitle({ children }: { children: string }) {
+  return (
+    <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{children}</p>
+  );
 }
 
 export function ProductEditPage({
@@ -135,6 +346,8 @@ export function ProductEditPage({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // Модалка «Функция в разработке» для кнопки «Авторазнесение»
+  const [devDialogOpen, setDevDialogOpen] = useState(false);
 
   // Товар для редактирования: грузим с полным набором фотографий.
   // Компонент монтируется заново на каждый editId (key в AdminPanel),
@@ -149,6 +362,7 @@ export function ProductEditPage({
       })
       .then((data) => {
         if (cancelled) return;
+        const specs = normalizeProductSpecs(data.specs);
         setForm({
           name: data.name,
           brand: data.brand,
@@ -161,6 +375,42 @@ export function ProductEditPage({
           badge: data.badge ?? "none",
           featured: data.featured,
           collectionIds: (data.collections ?? []).map((collection) => collection.id),
+          specs: {
+            dollType: specs.dollType,
+            productLine: specs.productLine,
+            license: specs.license,
+            character: specs.character,
+            characterGroup: specs.characterGroup,
+            theme: specs.theme.join(", "),
+            material: specs.material,
+            hairColor: specs.hairColor,
+            hairType: specs.hairType,
+            eyeColor: specs.eyeColor,
+            skinTone: specs.skinTone,
+            ageMax: numText(specs.ageMaxYears),
+            ageGroups: specs.ageGroups.join(", "),
+            chokingHazard: triValue(specs.chokingHazard),
+            pieces: numText(specs.pieces),
+            articulation: specs.articulation,
+            batteriesRequired: triValue(specs.batteriesRequired),
+            batteryType: specs.batteryType,
+            collectible: triValue(specs.collectible),
+            activity: specs.activity,
+            occasion: specs.occasion.join(", "),
+            packaging: specs.packaging,
+            warranty: specs.warranty,
+            highlights: specs.highlights.join("\n"),
+            heightIn: numText(specs.dimensions.heightIn),
+            widthIn: numText(specs.dimensions.widthIn),
+            depthIn: numText(specs.dimensions.depthIn),
+            heightCm: numText(specs.dimensions.heightCm),
+            widthCm: numText(specs.dimensions.widthCm),
+            depthCm: numText(specs.dimensions.depthCm),
+            weightLb: numText(specs.weightLb),
+            weightOz: numText(specs.weightOz),
+            weightKg: numText(specs.weightKg),
+          },
+          sourceCodes: normalizeSourceCodes(data.sourceCodes),
         });
         setAutoStats({ rating: data.rating, reviewsCount: data.reviewsCount });
         setImages(
@@ -197,6 +447,80 @@ export function ProductEditPage({
     setForm((prev) => ({ ...prev, [key]: value }));
     setDirty(true);
   }, []);
+
+  // Поле характеристики: правка одной строки specs в форме
+  const setSpec = useCallback(<K extends keyof SpecsForm>(key: K, value: SpecsForm[K]) => {
+    setForm((prev) => ({ ...prev, specs: { ...prev.specs, [key]: value } }));
+    setDirty(true);
+  }, []);
+
+  // Поле кода площадки
+  const setCode = useCallback(<K extends keyof SourceCodesForm>(key: K, value: string) => {
+    setForm((prev) => ({ ...prev, sourceCodes: { ...prev.sourceCodes, [key]: value } }));
+    setDirty(true);
+  }, []);
+
+  // Габариты с живой конверсией: правка дюймов пересчитывает сантиметры и
+  // наоборот. Имперские поля каноничны: очистка дюймов очищает и сантиметры
+  const setDimension = useCallback(
+    (axis: "height" | "width" | "depth", unit: "in" | "cm", value: string) => {
+      setForm((prev) => {
+        const specs = { ...prev.specs };
+        if (unit === "in") {
+          specs[`${axis}In`] = value;
+          const parsed = toNumber(value);
+          if (parsed != null) {
+            specs[`${axis}Cm`] = String(inToCm(parsed));
+          } else {
+            specs[`${axis}Cm`] = "";
+          }
+        } else {
+          specs[`${axis}Cm`] = value;
+          const parsed = toNumber(value);
+          if (parsed != null) {
+            specs[`${axis}In`] = String(cmToIn(parsed));
+          }
+        }
+        return { ...prev, specs };
+      });
+      setDirty(true);
+    },
+    [],
+  );
+
+  // Вес с живой конверсией: правка фунтов/унций пересчитывает килограммы,
+  // правка килограммов — фунты и унции. Очистка имперских полей очищает кг
+  const setWeight = useCallback(
+    (field: "weightLb" | "weightOz" | "weightKg", value: string) => {
+      setForm((prev) => {
+        const specs = { ...prev.specs, [field]: value };
+        if (field === "weightKg") {
+          const kilograms = toNumber(value);
+          if (kilograms != null) {
+            const { lb, oz } = kgToLbOz(kilograms);
+            specs.weightLb = String(lb);
+            specs.weightOz = String(oz);
+          }
+          // Очистка кг не трогает имперские поля — они каноничны
+        } else {
+          const lbText = specs.weightLb.trim();
+          const ozText = specs.weightOz.trim();
+          if (lbText === "" && ozText === "") {
+            specs.weightKg = "";
+          } else {
+            const lb = toNumber(lbText);
+            const oz = toNumber(ozText);
+            if (lb != null || oz != null) {
+              specs.weightKg = String(lbOzToKg(lb ?? 0, oz ?? 0));
+            }
+          }
+        }
+        return { ...prev, specs };
+      });
+      setDirty(true);
+    },
+    [],
+  );
 
   // Изменения менеджера фотографий помечают форму «грязной»
   const updateImages = useCallback((action: React.SetStateAction<ManagedImage[]>) => {
@@ -260,6 +584,82 @@ export function ProductEditPage({
       oldPrice = Math.round(parsed);
     }
 
+    // Характеристики карточки: собираем объект из заполненных полей формы.
+    // Сервер пересчитает метрические габариты/вес из имперских, пустой объект
+    // очистит характеристики
+    const specsPayload: Record<string, unknown> = {};
+    const pushText = (key: string, value: string) => {
+      const trimmed = value.trim();
+      if (trimmed) specsPayload[key] = trimmed;
+    };
+    const pushList = (key: string, value: string, separator: string) => {
+      const list = value
+        .split(separator)
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (list.length > 0) specsPayload[key] = list;
+    };
+    const pushNumber = (key: string, value: string) => {
+      const parsed = toNumber(value);
+      if (parsed != null) specsPayload[key] = parsed;
+    };
+    const pushTri = (key: string, value: string) => {
+      if (value === "yes") specsPayload[key] = true;
+      if (value === "no") specsPayload[key] = false;
+    };
+    pushText("dollType", form.specs.dollType);
+    pushText("productLine", form.specs.productLine);
+    pushText("license", form.specs.license);
+    pushText("character", form.specs.character);
+    pushText("characterGroup", form.specs.characterGroup);
+    pushList("theme", form.specs.theme, ",");
+    pushText("material", form.specs.material);
+    pushText("hairColor", form.specs.hairColor);
+    pushText("hairType", form.specs.hairType);
+    pushText("eyeColor", form.specs.eyeColor);
+    pushText("skinTone", form.specs.skinTone);
+    pushNumber("ageMaxYears", form.specs.ageMax);
+    pushList("ageGroups", form.specs.ageGroups, ",");
+    pushTri("chokingHazard", form.specs.chokingHazard);
+    pushNumber("pieces", form.specs.pieces);
+    pushText("articulation", form.specs.articulation);
+    pushTri("batteriesRequired", form.specs.batteriesRequired);
+    pushText("batteryType", form.specs.batteryType);
+    pushTri("collectible", form.specs.collectible);
+    pushText("activity", form.specs.activity);
+    pushList("occasion", form.specs.occasion, ",");
+    pushText("packaging", form.specs.packaging);
+    pushText("warranty", form.specs.warranty);
+    pushList("highlights", form.specs.highlights, "\n");
+
+    const dimensions: Record<string, number> = {};
+    for (const axis of ["height", "width", "depth"] as const) {
+      // Имперские поля каноничны: если заполнены, метрические не передаём —
+      // сервер пересчитает их сам
+      const inches = toNumber(form.specs[`${axis}In`]);
+      const centimeters = toNumber(form.specs[`${axis}Cm`]);
+      if (inches != null) {
+        dimensions[`${axis}In`] = inches;
+      } else if (centimeters != null) {
+        dimensions[`${axis}Cm`] = centimeters;
+      }
+    }
+    if (Object.keys(dimensions).length > 0) {
+      specsPayload.dimensions = dimensions;
+    }
+    pushNumber("weightLb", form.specs.weightLb);
+    pushNumber("weightOz", form.specs.weightOz);
+    pushNumber("weightKg", form.specs.weightKg);
+
+    // Коды площадок (пустые строки сервер пропускает — поле останется пустым)
+    const sourceCodesPayload = {
+      amazon: form.sourceCodes.amazon.trim(),
+      target: form.sourceCodes.target.trim(),
+      walmart: form.sourceCodes.walmart.trim(),
+      mattel: form.sourceCodes.mattel.trim(),
+      upc: form.sourceCodes.upc.trim(),
+    };
+
     const payload = {
       name,
       brand: form.brand.trim() || "КуклаМаркет",
@@ -276,6 +676,8 @@ export function ProductEditPage({
       images: images.map((image) => ({ url: image.url as string, isMain: image.isMain })),
       // Полный набор коллекций (m:n); PUT заменяет его целиком
       collectionIds: form.collectionIds,
+      specs: specsPayload,
+      sourceCodes: sourceCodesPayload,
     };
 
     setSaving(true);
@@ -654,6 +1056,418 @@ export function ProductEditPage({
 
           <Card>
             <CardHeader>
+              <CardTitle className="text-base">Характеристики карточки</CardTitle>
+              <CardDescription>
+                Показываются на странице товара в разделе «Характеристики». Пустые
+                поля на витрине не выводятся
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Общее */}
+              <div>
+                <SpecGroupTitle>Общее</SpecGroupTitle>
+                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+                  <SpecField
+                    id="pe-spec-dolltype"
+                    label={SPEC_LABELS.dollType}
+                    value={form.specs.dollType}
+                    onChange={(value) => setSpec("dollType", value)}
+                    placeholder="Кукла моды"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-productline"
+                    label={SPEC_LABELS.productLine}
+                    value={form.specs.productLine}
+                    onChange={(value) => setSpec("productLine", value)}
+                    placeholder="Модный показ"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-license"
+                    label={SPEC_LABELS.license}
+                    value={form.specs.license}
+                    onChange={(value) => setSpec("license", value)}
+                    placeholder="Оригинальный бренд"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-character"
+                    label={SPEC_LABELS.character}
+                    value={form.specs.character}
+                    onChange={(value) => setSpec("character", value)}
+                    placeholder="София"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-charactergroup"
+                    label={SPEC_LABELS.characterGroup}
+                    value={form.specs.characterGroup}
+                    onChange={(value) => setSpec("characterGroup", value)}
+                    placeholder="Сёстры"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-theme"
+                    label={SPEC_LABELS.theme}
+                    value={form.specs.theme}
+                    onChange={(value) => setSpec("theme", value)}
+                    placeholder="Мода, Хранение — через запятую"
+                    maxLength={240}
+                  />
+                  <SpecField
+                    id="pe-spec-activity"
+                    label={SPEC_LABELS.activity}
+                    value={form.specs.activity}
+                    onChange={(value) => setSpec("activity", value)}
+                    placeholder="Салон красоты"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-material"
+                    label={SPEC_LABELS.material}
+                    value={form.specs.material}
+                    onChange={(value) => setSpec("material", value)}
+                    placeholder="Пластик, текстиль"
+                    maxLength={80}
+                  />
+                  <SpecField
+                    id="pe-spec-packaging"
+                    label={SPEC_LABELS.packaging}
+                    value={form.specs.packaging}
+                    onChange={(value) => setSpec("packaging", value)}
+                    placeholder="Коробка с окном"
+                    maxLength={120}
+                  />
+                </div>
+              </div>
+
+              {/* Внешность */}
+              <div>
+                <SpecGroupTitle>Внешность</SpecGroupTitle>
+                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+                  <SpecField
+                    id="pe-spec-haircolor"
+                    label={SPEC_LABELS.hairColor}
+                    value={form.specs.hairColor}
+                    onChange={(value) => setSpec("hairColor", value)}
+                    placeholder="Русые"
+                    maxLength={60}
+                  />
+                  <SpecField
+                    id="pe-spec-hairtype"
+                    label={SPEC_LABELS.hairType}
+                    value={form.specs.hairType}
+                    onChange={(value) => setSpec("hairType", value)}
+                    placeholder="Длинные, прямые"
+                    maxLength={60}
+                  />
+                  <SpecField
+                    id="pe-spec-eyecolor"
+                    label={SPEC_LABELS.eyeColor}
+                    value={form.specs.eyeColor}
+                    onChange={(value) => setSpec("eyeColor", value)}
+                    placeholder="Голубые"
+                    maxLength={60}
+                  />
+                  <SpecField
+                    id="pe-spec-skintone"
+                    label={SPEC_LABELS.skinTone}
+                    value={form.specs.skinTone}
+                    onChange={(value) => setSpec("skinTone", value)}
+                    placeholder="Светлый"
+                    maxLength={60}
+                  />
+                </div>
+              </div>
+
+              {/* Возраст и набор */}
+              <div>
+                <SpecGroupTitle>Возраст и набор</SpecGroupTitle>
+                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+                  <SpecField
+                    id="pe-spec-agemax"
+                    label="Возраст до, лет"
+                    value={form.specs.ageMax}
+                    onChange={(value) => setSpec("ageMax", value)}
+                    placeholder="Дополняет «Возраст от» выше"
+                    numeric
+                    maxLength={2}
+                  />
+                  <SpecField
+                    id="pe-spec-pieces"
+                    label={SPEC_LABELS.pieces}
+                    value={form.specs.pieces}
+                    onChange={(value) => setSpec("pieces", value)}
+                    placeholder="14"
+                    numeric
+                    maxLength={6}
+                  />
+                  <SpecField
+                    id="pe-spec-agegroups"
+                    label={SPEC_LABELS.ageGroups}
+                    value={form.specs.ageGroups}
+                    onChange={(value) => setSpec("ageGroups", value)}
+                    placeholder="Дошкольники, младшие школьники"
+                    maxLength={240}
+                  />
+                  <TriField
+                    id="pe-spec-choking"
+                    label={SPEC_LABELS.chokingHazard}
+                    value={form.specs.chokingHazard}
+                    onChange={(value) => setSpec("chokingHazard", value)}
+                  />
+                  <SpecField
+                    id="pe-spec-articulation"
+                    label={SPEC_LABELS.articulation}
+                    value={form.specs.articulation}
+                    onChange={(value) => setSpec("articulation", value)}
+                    placeholder="12 точек подвижности"
+                    maxLength={120}
+                  />
+                  <TriField
+                    id="pe-spec-batteries"
+                    label={SPEC_LABELS.batteriesRequired}
+                    value={form.specs.batteriesRequired}
+                    onChange={(value) => setSpec("batteriesRequired", value)}
+                  />
+                  <SpecField
+                    id="pe-spec-batterytype"
+                    label={SPEC_LABELS.batteryType}
+                    value={form.specs.batteryType}
+                    onChange={(value) => setSpec("batteryType", value)}
+                    placeholder="2 × AAA (в комплекте)"
+                    maxLength={60}
+                  />
+                  <TriField
+                    id="pe-spec-collectible"
+                    label={SPEC_LABELS.collectible}
+                    value={form.specs.collectible}
+                    onChange={(value) => setSpec("collectible", value)}
+                  />
+                </div>
+                <p className="mt-2 text-xs leading-snug text-gray-400">
+                  «Возраст до» дополняет «Возраст от» из блока «Цена и наличие» — на
+                  витрине выйдет «от 3 до 13 лет»
+                </p>
+              </div>
+
+              {/* Повод и гарантия */}
+              <div>
+                <SpecGroupTitle>Повод и гарантия</SpecGroupTitle>
+                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+                  <SpecField
+                    id="pe-spec-occasion"
+                    label={SPEC_LABELS.occasion}
+                    value={form.specs.occasion}
+                    onChange={(value) => setSpec("occasion", value)}
+                    placeholder="День рождения, Новый год"
+                    maxLength={240}
+                  />
+                  <SpecField
+                    id="pe-spec-warranty"
+                    label={SPEC_LABELS.warranty}
+                    value={form.specs.warranty}
+                    onChange={(value) => setSpec("warranty", value)}
+                    placeholder="Гарантия производителя 1 год"
+                    maxLength={120}
+                  />
+                </div>
+              </div>
+
+              {/* Габариты и вес: имперские и метрические единицы; правка
+                  имперского поля пересчитывает метрическое и наоборот */}
+              <div>
+                <SpecGroupTitle>Габариты и вес</SpecGroupTitle>
+                <div className="mt-2.5 grid gap-4 sm:grid-cols-3">
+                  <SpecField
+                    id="pe-spec-heightin"
+                    label="Высота, дюймы"
+                    value={form.specs.heightIn}
+                    onChange={(value) => setDimension("height", "in", value)}
+                    placeholder="24"
+                    numeric
+                    maxLength={7}
+                  />
+                  <SpecField
+                    id="pe-spec-heightcm"
+                    label="Высота, см"
+                    value={form.specs.heightCm}
+                    onChange={(value) => setDimension("height", "cm", value)}
+                    placeholder="61"
+                    numeric
+                    maxLength={7}
+                  />
+                  <div aria-hidden="true" />
+                  <SpecField
+                    id="pe-spec-widthin"
+                    label="Ширина, дюймы"
+                    value={form.specs.widthIn}
+                    onChange={(value) => setDimension("width", "in", value)}
+                    placeholder="8"
+                    numeric
+                    maxLength={7}
+                  />
+                  <SpecField
+                    id="pe-spec-widthcm"
+                    label="Ширина, см"
+                    value={form.specs.widthCm}
+                    onChange={(value) => setDimension("width", "cm", value)}
+                    placeholder="20,3"
+                    numeric
+                    maxLength={7}
+                  />
+                  <div aria-hidden="true" />
+                  <SpecField
+                    id="pe-spec-depthin"
+                    label="Глубина, дюймы"
+                    value={form.specs.depthIn}
+                    onChange={(value) => setDimension("depth", "in", value)}
+                    placeholder="6"
+                    numeric
+                    maxLength={7}
+                  />
+                  <SpecField
+                    id="pe-spec-depthcm"
+                    label="Глубина, см"
+                    value={form.specs.depthCm}
+                    onChange={(value) => setDimension("depth", "cm", value)}
+                    placeholder="15,2"
+                    numeric
+                    maxLength={7}
+                  />
+                  <div aria-hidden="true" />
+                  <SpecField
+                    id="pe-spec-weightlb"
+                    label="Вес, фунты"
+                    value={form.specs.weightLb}
+                    onChange={(value) => setWeight("weightLb", value)}
+                    placeholder="1"
+                    numeric
+                    maxLength={7}
+                  />
+                  <SpecField
+                    id="pe-spec-weightoz"
+                    label="Вес, унции"
+                    value={form.specs.weightOz}
+                    onChange={(value) => setWeight("weightOz", value)}
+                    placeholder="2"
+                    numeric
+                    maxLength={6}
+                  />
+                  <SpecField
+                    id="pe-spec-weightkg"
+                    label="Вес, кг"
+                    value={form.specs.weightKg}
+                    onChange={(value) => setWeight("weightKg", value)}
+                    placeholder="0,45"
+                    numeric
+                    maxLength={7}
+                  />
+                </div>
+                <p className="mt-2 text-xs leading-snug text-gray-400">
+                  Заполните имперские поля (дюймы, фунты) — метрические посчитаются
+                  сами. На витрине показываются только сантиметры и килограммы
+                </p>
+              </div>
+
+              {/* Особенности: построчно — буллеты в аккордеоне «Детали» */}
+              <div>
+                <Label htmlFor="pe-spec-highlights">{SPEC_LABELS.highlights}</Label>
+                <Textarea
+                  id="pe-spec-highlights"
+                  rows={4}
+                  value={form.specs.highlights}
+                  onChange={(e) => setSpec("highlights", e.target.value)}
+                  placeholder={"Глазки открываются и закрываются\nВ наборе расчёска и аксессуары"}
+                  className="mt-1.5 resize-y"
+                  maxLength={3000}
+                />
+                <p className="mt-1.5 text-xs leading-snug text-gray-400">
+                  По одному пункту на строку — показываются буллетами в разделе
+                  «Особенности» на странице товара
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Коды площадок</CardTitle>
+              <CardDescription>
+                Служебные коды маркетплейсов для будущего плагина авторазнесения.
+                На витрине не показываются
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SpecField
+                  id="pe-code-amazon"
+                  label="Amazon · ASIN"
+                  value={form.sourceCodes.amazon}
+                  onChange={(value) => setCode("amazon", value)}
+                  placeholder="B08XXXXXXX"
+                  maxLength={32}
+                />
+                <SpecField
+                  id="pe-code-target"
+                  label="Target · TCIN/DPCI"
+                  value={form.sourceCodes.target}
+                  onChange={(value) => setCode("target", value)}
+                  placeholder="091-47-0001"
+                  maxLength={32}
+                />
+                <SpecField
+                  id="pe-code-walmart"
+                  label="Walmart · ID товара"
+                  value={form.sourceCodes.walmart}
+                  onChange={(value) => setCode("walmart", value)}
+                  placeholder="55480142"
+                  maxLength={32}
+                />
+                <SpecField
+                  id="pe-code-mattel"
+                  label="Mattel · артикул"
+                  value={form.sourceCodes.mattel}
+                  onChange={(value) => setCode("mattel", value)}
+                  placeholder="HKT36"
+                  maxLength={32}
+                />
+                <SpecField
+                  id="pe-code-upc"
+                  label="UPC / EAN"
+                  value={form.sourceCodes.upc}
+                  onChange={(value) => setCode("upc", value)}
+                  placeholder="887961757413"
+                  numeric
+                  maxLength={14}
+                />
+              </div>
+
+              {/* Авторазнесение: пока заглушка «Функция в разработке» */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-gray-300 bg-[#F9F9F9] p-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-900">Авторазнесение</p>
+                  <p className="mt-0.5 text-xs leading-snug text-gray-500">
+                    Заполнит карточку автоматически по кодам площадок — после
+                    подключения плагина
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDevDialogOpen(true)}
+                  className="shrink-0 rounded-full"
+                >
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  Авторазнесение
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle className="text-base">Фотографии *</CardTitle>
               <CardDescription>
                 Загрузите с компьютера или выберите из библиотеки. Порядок меняется
@@ -778,6 +1592,33 @@ export function ProductEditPage({
           </Button>
         </div>
       </div>
+
+      {/* Модалка «Функция в разработке» (кнопка «Авторазнесение») */}
+      <Dialog open={devDialogOpen} onOpenChange={setDevDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="size-5 text-[#CC0000]" aria-hidden="true" />
+              Функция в разработке
+            </DialogTitle>
+            <DialogDescription>
+              Авторазнесение карточек по кодам площадок появится в следующем
+              обновлении. Заполните коды заранее — плагин подхватит их сразу
+              после релиза.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDevDialogOpen(false)}
+              className="rounded-full"
+            >
+              Понятно
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Уход с несохранёнными изменениями */}
       <AlertDialog open={confirmLeave} onOpenChange={(open) => !open && setConfirmLeave(false)}>

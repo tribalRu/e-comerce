@@ -4,6 +4,9 @@
 import { stat } from "fs/promises";
 import path from "path";
 
+// Конверсия единиц (имперские → метрические) из общего модуля типов магазина
+import { inToCm, lbOzToKg } from "@/components/shop/types";
+
 // Допустимые метки товара (контракт worklog.md: hit | new | sale | deal)
 export const PRODUCT_BADGES = ["hit", "new", "sale", "deal"] as const;
 
@@ -73,6 +76,11 @@ export type ProductInputData = {
   /** Коллекции товара (m:n). Полный набор, без дублей; существование id
    *  проверяет роут. PUT заменяет набор целиком, POST создаёт связи сразу */
   collectionIds?: number[];
+  /** Характеристики карточки — готовая JSON-строка для Prisma
+   *  (метрические поля пересчитаны из имперских на сервере) */
+  specs?: string;
+  /** Коды площадок (Amazon/Target/Walmart/Mattel/UPC) — JSON-строка для Prisma */
+  sourceCodes?: string;
 };
 
 // Результат валидации: либо данные, либо текст ошибки (роут вернёт 400)
@@ -340,5 +348,288 @@ export function parseProductInput(
     data.collectionIds = raw.collectionIds as number[];
   }
 
+  // specs: характеристики карточки — объект; передаётся целиком и заменяется
+  // полностью (как images). null — очистить. Метрические значения габаритов/веса
+  // пересчитываются из имперских на сервере, чтобы хранилище было каноничным
+  if (has("specs")) {
+    const parsedSpecs = parseSpecsInput(raw.specs);
+    if (!parsedSpecs.ok) {
+      return { ok: false, error: parsedSpecs.error };
+    }
+    data.specs = parsedSpecs.json;
+  }
+
+  // sourceCodes: коды площадок под плагин авторазнесения — объект или null
+  if (has("sourceCodes")) {
+    const parsedCodes = parseSourceCodesInput(raw.sourceCodes);
+    if (!parsedCodes.ok) {
+      return { ok: false, error: parsedCodes.error };
+    }
+    data.sourceCodes = parsedCodes.json;
+  }
+
   return { ok: true, data };
+}
+
+// ---------- specs: характеристики карточки ----------
+
+// Ограничения строковых полей specs: ключ → максимум символов
+const SPECS_STRING_LIMITS: Record<string, number> = {
+  dollType: 80,
+  productLine: 80,
+  license: 80,
+  character: 80,
+  characterGroup: 80,
+  material: 80,
+  hairColor: 60,
+  hairType: 60,
+  eyeColor: 60,
+  skinTone: 60,
+  articulation: 120,
+  batteryType: 60,
+  activity: 80,
+  packaging: 120,
+  warranty: 120,
+};
+
+// Списковые поля specs: ключ → [максимум элементов, максимум символов на элемент]
+const SPECS_LIST_LIMITS: Record<string, [number, number]> = {
+  theme: [10, 60],
+  ageGroups: [6, 40],
+  occasion: [8, 60],
+  highlights: [12, 300],
+};
+
+// Tri-state булевы поля specs (null = не указано)
+const SPECS_BOOL_FIELDS = ["chokingHazard", "batteriesRequired", "collectible"] as const;
+
+// Числовые поля specs: ключ → [минимум, максимум, целое?]
+// (вес обрабатывается отдельно — из фунтов/унций пересчитываются килограммы)
+const SPECS_NUMBER_LIMITS: Record<string, [number, number, boolean]> = {
+  ageMaxYears: [0, 21, true],
+  pieces: [0, 100_000, true],
+};
+
+// Габариты: ось → [макс. дюймов, макс. сантиметров]
+const SPECS_DIMENSION_AXES: Record<string, [number, number]> = {
+  height: [500, 1270],
+  width: [500, 1270],
+  depth: [500, 1270],
+};
+
+type SpecsJsonResult = { ok: true; json: string } | { ok: false; error: string };
+
+// Валидация объекта характеристик из тела запроса. Пустые значения пропускаются
+// (в JSON попадают только заполненные поля). Возвращает готовую JSON-строку
+// или текст ошибки (роут вернёт 400)
+function parseSpecsInput(value: unknown): SpecsJsonResult {
+  // null — очистить характеристики
+  if (value === null) {
+    return { ok: true, json: "" };
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return { ok: false, error: "Некорректный формат характеристик" };
+  }
+  const raw = value as Record<string, unknown>;
+  const specs: Record<string, unknown> = {};
+
+  // Строковые поля: trim, ограничение длины, пустые не сохраняем
+  for (const [key, limit] of Object.entries(SPECS_STRING_LIMITS)) {
+    const item = raw[key];
+    if (item === undefined || item === null) continue;
+    if (typeof item !== "string") {
+      return { ok: false, error: `Поле «${key}» характеристик должно быть строкой` };
+    }
+    const trimmed = item.trim();
+    if (trimmed.length > limit) {
+      return { ok: false, error: `Поле «${key}» характеристик — не длиннее ${limit} символов` };
+    }
+    if (trimmed) specs[key] = trimmed;
+  }
+
+  // Списковые поля: массивы строк без пустых
+  for (const [key, [maxItems, itemLimit]] of Object.entries(SPECS_LIST_LIMITS)) {
+    const item = raw[key];
+    if (item === undefined || item === null) continue;
+    if (!Array.isArray(item)) {
+      return { ok: false, error: `Поле «${key}» характеристик должно быть списком значений` };
+    }
+    if (item.length > maxItems) {
+      return { ok: false, error: `Поле «${key}» характеристик — не больше ${maxItems} значений` };
+    }
+    const list: string[] = [];
+    for (const element of item) {
+      if (typeof element !== "string") {
+        return { ok: false, error: `Поле «${key}» характеристик должно содержать строки` };
+      }
+      const trimmed = element.trim();
+      if (trimmed.length > itemLimit) {
+        return {
+          ok: false,
+          error: `Значения поля «${key}» характеристик — не длиннее ${itemLimit} символов`,
+        };
+      }
+      if (trimmed) list.push(trimmed);
+    }
+    if (list.length > 0) specs[key] = list;
+  }
+
+  // Tri-state булевы поля: true/false/null
+  for (const key of SPECS_BOOL_FIELDS) {
+    const item = raw[key];
+    if (item === undefined || item === null) continue;
+    if (typeof item !== "boolean") {
+      return { ok: false, error: `Поле «${key}» характеристик должно быть true или false` };
+    }
+    specs[key] = item;
+  }
+
+  // Числовые поля
+  for (const [key, [min, max, isInteger]] of Object.entries(SPECS_NUMBER_LIMITS)) {
+    const item = raw[key];
+    if (item === undefined || item === null) continue;
+    if (typeof item !== "number" || !Number.isFinite(item)) {
+      return { ok: false, error: `Поле «${key}» характеристик должно быть числом` };
+    }
+    if (item < min || item > max) {
+      return { ok: false, error: `Поле «${key}» характеристик — число от ${min} до ${max}` };
+    }
+    if (isInteger && !Number.isInteger(item)) {
+      return { ok: false, error: `Поле «${key}» характеристик должно быть целым числом` };
+    }
+    specs[key] = Math.round(item * 100) / 100;
+  }
+
+  // Габариты: имперские поля каноничны — из них пересчитываются метрические;
+  // если имперские не переданы, метрические сохраняются как есть
+  const rawDimensions = raw.dimensions;
+  if (rawDimensions !== undefined && rawDimensions !== null) {
+    if (typeof rawDimensions !== "object" || Array.isArray(rawDimensions)) {
+      return { ok: false, error: "Некорректный формат габаритов" };
+    }
+    const dims = rawDimensions as Record<string, unknown>;
+    const dimensions: Record<string, number> = {};
+    for (const [axis, [maxIn, maxCm]] of Object.entries(SPECS_DIMENSION_AXES)) {
+      const inches = dims[`${axis}In`];
+      const centimeters = dims[`${axis}Cm`];
+      if (inches !== undefined && inches !== null) {
+        if (typeof inches !== "number" || !Number.isFinite(inches) || inches < 0 || inches > maxIn) {
+          return { ok: false, error: `Габариты (${axis}In) — число от 0 до ${maxIn} дюймов` };
+        }
+        dimensions[`${axis}In`] = Math.round(inches * 100) / 100;
+        dimensions[`${axis}Cm`] = inToCm(inches);
+        continue;
+      }
+      if (centimeters !== undefined && centimeters !== null) {
+        if (
+          typeof centimeters !== "number" ||
+          !Number.isFinite(centimeters) ||
+          centimeters < 0 ||
+          centimeters > maxCm
+        ) {
+          return { ok: false, error: `Габариты (${axis}Cm) — число от 0 до ${maxCm} см` };
+        }
+        dimensions[`${axis}Cm`] = Math.round(centimeters * 100) / 100;
+      }
+    }
+    if (Object.keys(dimensions).length > 0) {
+      specs.dimensions = dimensions;
+    }
+  }
+
+  // Вес: имперские поля (фунты + унции) каноничны — из них пересчитываются
+  // килограммы; если имперский вес не передан, сохраняем переданные килограммы
+  const weight: Record<string, unknown> = {
+    weightLb: raw.weightLb,
+    weightOz: raw.weightOz,
+    weightKg: raw.weightKg,
+  };
+  const hasImperialWeight = weight.weightLb !== undefined && weight.weightLb !== null;
+  const hasOunces = weight.weightOz !== undefined && weight.weightOz !== null;
+  if (hasImperialWeight || hasOunces) {
+    for (const [key, limit] of [
+      ["weightLb", 300] as const,
+      ["weightOz", 16] as const,
+    ]) {
+      const item = weight[key];
+      if (item === undefined || item === null) continue;
+      if (typeof item !== "number" || !Number.isFinite(item)) {
+        return { ok: false, error: `Поле «${key}» характеристик должно быть числом` };
+      }
+      if (item < 0 || item > limit) {
+        return { ok: false, error: `Поле «${key}» характеристик — число от 0 до ${limit}` };
+      }
+    }
+    const lb = typeof weight.weightLb === "number" ? weight.weightLb : 0;
+    const oz = typeof weight.weightOz === "number" ? weight.weightOz : 0;
+    specs.weightKg = lbOzToKg(lb, oz);
+    if (hasImperialWeight) specs.weightLb = Math.round(lb * 100) / 100;
+    if (hasOunces) specs.weightOz = Math.round(oz * 100) / 100;
+  } else if (weight.weightKg !== undefined && weight.weightKg !== null) {
+    const kilograms = weight.weightKg;
+    if (typeof kilograms !== "number" || !Number.isFinite(kilograms)) {
+      return { ok: false, error: "Поле «weightKg» характеристик должно быть числом" };
+    }
+    if (kilograms < 0 || kilograms > 150) {
+      return { ok: false, error: "Поле «weightKg» характеристик — число от 0 до 150" };
+    }
+    specs.weightKg = Math.round(kilograms * 100) / 100;
+  }
+
+  if (Object.keys(specs).length === 0) {
+    return { ok: true, json: "" };
+  }
+  return { ok: true, json: JSON.stringify(specs) };
+}
+
+// ---------- sourceCodes: коды площадок (только админка, витрина не читает) ----------
+
+type SourceCodesJsonResult = SpecsJsonResult;
+
+// Валидация кодов площадок: непустые строки с ограничением длины; UPC — цифры
+function parseSourceCodesInput(value: unknown): SourceCodesJsonResult {
+  if (value === null) {
+    return { ok: true, json: "" };
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return { ok: false, error: "Некорректный формат кодов площадок" };
+  }
+  const raw = value as Record<string, unknown>;
+  const codes: Record<string, string> = {};
+
+  for (const key of ["amazon", "target", "walmart", "mattel"]) {
+    const item = raw[key];
+    if (item === undefined || item === null) continue;
+    if (typeof item !== "string") {
+      return { ok: false, error: `Код площадки «${key}» должен быть строкой` };
+    }
+    const trimmed = item.trim();
+    if (trimmed.length > 32) {
+      return { ok: false, error: `Код площадки «${key}» — не длиннее 32 символов` };
+    }
+    if (trimmed && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(trimmed)) {
+      return {
+        ok: false,
+        error: `Код площадки «${key}» — только латиница, цифры и дефис`,
+      };
+    }
+    if (trimmed) codes[key] = trimmed;
+  }
+
+  const upc = raw.upc;
+  if (upc !== undefined && upc !== null) {
+    if (typeof upc !== "string") {
+      return { ok: false, error: "Код UPC должен быть строкой" };
+    }
+    const trimmed = upc.trim();
+    if (trimmed && !/^\d{8,14}$/.test(trimmed)) {
+      return { ok: false, error: "Код UPC/EAN — от 8 до 14 цифр" };
+    }
+    if (trimmed) codes.upc = trimmed;
+  }
+
+  if (Object.keys(codes).length === 0) {
+    return { ok: true, json: "" };
+  }
+  return { ok: true, json: JSON.stringify(codes) };
 }
