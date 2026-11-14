@@ -854,6 +854,7 @@ function SpecsBlock({ product }: { product: Product }) {
   addPair(SPEC_LABELS.theme, specs.theme.length > 0 ? specs.theme.join(", ") : "");
   addPair(SPEC_LABELS.material, specs.material);
   addPair(SPEC_LABELS.hairColor, specs.hairColor);
+  addPair(SPEC_LABELS.hairLength, specs.hairLength);
   addPair(SPEC_LABELS.hairType, specs.hairType);
   addPair(SPEC_LABELS.eyeColor, specs.eyeColor);
   addPair(SPEC_LABELS.skinTone, specs.skinTone);

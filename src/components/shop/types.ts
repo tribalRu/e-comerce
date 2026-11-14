@@ -92,6 +92,8 @@ export interface ProductSpecs {
   /** Материал */
   material: string;
   hairColor: string;
+  /** Длина волос (независимое поле: по нему фильтруется тип волос) */
+  hairLength: string;
   hairType: string;
   eyeColor: string;
   skinTone: string;
@@ -137,6 +139,7 @@ export const EMPTY_PRODUCT_SPECS: ProductSpecs = {
   theme: [],
   material: "",
   hairColor: "",
+  hairLength: "",
   hairType: "",
   eyeColor: "",
   skinTone: "",
@@ -199,6 +202,7 @@ export const SPEC_LABELS = {
   theme: "Тематика",
   material: "Материал",
   hairColor: "Цвет волос",
+  hairLength: "Длина волос",
   hairType: "Тип волос",
   eyeColor: "Цвет глаз",
   skinTone: "Тон кожи",
@@ -313,6 +317,7 @@ export function normalizeProductSpecs(value: unknown): ProductSpecs {
     theme: specStringList(record.theme, 10, 60),
     material: specString(record.material, 80),
     hairColor: specString(record.hairColor, 60),
+    hairLength: specString(record.hairLength, 60),
     hairType: specString(record.hairType, 60),
     eyeColor: specString(record.eyeColor, 60),
     skinTone: specString(record.skinTone, 60),

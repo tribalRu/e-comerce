@@ -13,7 +13,7 @@
 // Все данные — через API: /api/products, /api/categories, /api/collections, /api/settings.
 // Изменения сразу применяются на витрине (она перечитывает их после возврата).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, Moon, PackageSearch, Pencil, Plus, Search, Star, Sun, Trash2 } from "lucide-react";
@@ -57,6 +57,37 @@ const BADGE_CHIP_STYLES: Record<string, string> = {
   deal: "bg-gray-900 text-white",
 };
 
+// Тема админки хранится в localStorage. Читаем её через useSyncExternalStore:
+// при гидратации React берёт серверное значение (светлая), а после — актуальное
+// клиентское, без расхождения разметки. Ленивый useState с чтением localStorage
+// давал hydration mismatch: в тёмной теме страница оставалась пустой.
+const THEME_KEY = "admin-theme";
+const themeSubscribers = new Set<() => void>();
+
+function subscribeTheme(listener: () => void) {
+  themeSubscribers.add(listener);
+  return () => {
+    themeSubscribers.delete(listener);
+  };
+}
+
+function readStoredDark(): boolean {
+  try {
+    return window.localStorage.getItem(THEME_KEY) === "dark";
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredDark(dark: boolean) {
+  try {
+    window.localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+  } catch {
+    /* игнорируем */
+  }
+  themeSubscribers.forEach((listener) => listener());
+}
+
 interface AdminPanelProps {
   /** null — список (панель); "new" | id — открыт редактор товара */
   editTarget: "new" | number | null;
@@ -72,24 +103,8 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<Product | null>(null);
-  const [dark, setDark] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage.getItem("admin-theme") === "dark";
-    } catch {
-      return false;
-    }
-  });
-
-  // Сохраняем выбор темы при изменении (setState в эффекте не вызываем —
-  // начальное значение берётся ленивым инициализатором выше)
-  useEffect(() => {
-    try {
-      window.localStorage.setItem("admin-theme", dark ? "dark" : "light");
-    } catch {
-      /* игнорируем */
-    }
-  }, [dark]);
+  const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
+  const setDark = (value: boolean) => writeStoredDark(value);
 
   // В тёмной теме подмешиваем .dark на <html>: Radix-порталы (диалоги, поповеры,
   // тосты) рендерятся прямо в body — вне контейнера админки, поэтому без класса
@@ -233,7 +248,7 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setDark((value) => !value)}
+            onClick={() => setDark(!dark)}
             aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
             className="rounded-full border-gray-300"
           >

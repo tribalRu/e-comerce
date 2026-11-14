@@ -60,11 +60,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import type { SpecOptionField as SpecOptionFieldKey } from "@/lib/spec-options";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
+import { SpecOptionSelect } from "./spec-option-select";
+import { SpecOptionsProvider } from "./spec-options-context";
 import {
   SPEC_LABELS,
   cmToIn,
@@ -126,6 +129,7 @@ interface SpecsForm {
   theme: string;
   material: string;
   hairColor: string;
+  hairLength: string;
   hairType: string;
   eyeColor: string;
   skinTone: string;
@@ -162,6 +166,7 @@ const EMPTY_SPECS_FORM: SpecsForm = {
   theme: "",
   material: "",
   hairColor: "",
+  hairLength: "",
   hairType: "",
   eyeColor: "",
   skinTone: "",
@@ -286,6 +291,71 @@ function SpecField({
   );
 }
 
+/** Список значений из строки формы («Мода, Дом» → ["Мода", "Дом"]) */
+function splitSpecList(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/** Одиночная характеристика со справочником значений */
+function SpecOptionField({
+  id,
+  label,
+  field,
+  value,
+  onChange,
+  parentValue,
+}: {
+  id: string;
+  label: string;
+  field: SpecOptionFieldKey;
+  value: string;
+  onChange: (value: string) => void;
+  parentValue?: string;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <SpecOptionSelect
+        id={id}
+        field={field}
+        values={value ? [value] : []}
+        onChange={(values) => onChange(values[0] ?? "")}
+        parentValue={parentValue}
+      />
+    </div>
+  );
+}
+
+/** Характеристика-список со справочником значений (несколько выбранных) */
+function SpecOptionListField({
+  id,
+  label,
+  field,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  field: SpecOptionFieldKey;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <SpecOptionSelect
+        id={id}
+        field={field}
+        values={splitSpecList(value)}
+        onChange={(values) => onChange(values.join(", "))}
+      />
+    </div>
+  );
+}
+
 /** Селект три-стейта «Не указано / Да / Нет» для характеристик */
 function TriField({
   id,
@@ -324,7 +394,15 @@ function SpecGroupTitle({ children }: { children: string }) {
   );
 }
 
-export function ProductEditPage({
+export function ProductEditPage(props: ProductEditPageProps) {
+  return (
+    <SpecOptionsProvider>
+      <ProductEditPageContent {...props} />
+    </SpecOptionsProvider>
+  );
+}
+
+function ProductEditPageContent({
   editId,
   categories,
   collections,
@@ -384,6 +462,7 @@ export function ProductEditPage({
             theme: specs.theme.join(", "),
             material: specs.material,
             hairColor: specs.hairColor,
+            hairLength: specs.hairLength,
             hairType: specs.hairType,
             eyeColor: specs.eyeColor,
             skinTone: specs.skinTone,
@@ -615,6 +694,7 @@ export function ProductEditPage({
     pushList("theme", form.specs.theme, ",");
     pushText("material", form.specs.material);
     pushText("hairColor", form.specs.hairColor);
+    pushText("hairLength", form.specs.hairLength);
     pushText("hairType", form.specs.hairType);
     pushText("eyeColor", form.specs.eyeColor);
     pushText("skinTone", form.specs.skinTone);
@@ -1067,77 +1147,68 @@ export function ProductEditPage({
               <div>
                 <SpecGroupTitle>Общее</SpecGroupTitle>
                 <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-dolltype"
                     label={SPEC_LABELS.dollType}
+                    field="dollType"
                     value={form.specs.dollType}
                     onChange={(value) => setSpec("dollType", value)}
-                    placeholder="Кукла моды"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-productline"
                     label={SPEC_LABELS.productLine}
+                    field="productLine"
                     value={form.specs.productLine}
                     onChange={(value) => setSpec("productLine", value)}
-                    placeholder="Модный показ"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-license"
                     label={SPEC_LABELS.license}
+                    field="license"
                     value={form.specs.license}
                     onChange={(value) => setSpec("license", value)}
-                    placeholder="Оригинальный бренд"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-character"
                     label={SPEC_LABELS.character}
+                    field="character"
                     value={form.specs.character}
                     onChange={(value) => setSpec("character", value)}
-                    placeholder="София"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-charactergroup"
                     label={SPEC_LABELS.characterGroup}
+                    field="characterGroup"
                     value={form.specs.characterGroup}
                     onChange={(value) => setSpec("characterGroup", value)}
-                    placeholder="Сёстры"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionListField
                     id="pe-spec-theme"
                     label={SPEC_LABELS.theme}
+                    field="theme"
                     value={form.specs.theme}
                     onChange={(value) => setSpec("theme", value)}
-                    placeholder="Мода, Хранение — через запятую"
-                    maxLength={240}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-activity"
                     label={SPEC_LABELS.activity}
+                    field="activity"
                     value={form.specs.activity}
                     onChange={(value) => setSpec("activity", value)}
-                    placeholder="Салон красоты"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-material"
                     label={SPEC_LABELS.material}
+                    field="material"
                     value={form.specs.material}
                     onChange={(value) => setSpec("material", value)}
-                    placeholder="Пластик, текстиль"
-                    maxLength={80}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-packaging"
                     label={SPEC_LABELS.packaging}
+                    field="packaging"
                     value={form.specs.packaging}
                     onChange={(value) => setSpec("packaging", value)}
-                    placeholder="Коробка с окном"
-                    maxLength={120}
                   />
                 </div>
               </div>
@@ -1146,37 +1217,41 @@ export function ProductEditPage({
               <div>
                 <SpecGroupTitle>Внешность</SpecGroupTitle>
                 <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-haircolor"
                     label={SPEC_LABELS.hairColor}
+                    field="hairColor"
                     value={form.specs.hairColor}
                     onChange={(value) => setSpec("hairColor", value)}
-                    placeholder="Русые"
-                    maxLength={60}
                   />
-                  <SpecField
+                  <SpecOptionField
+                    id="pe-spec-hairlength"
+                    label={SPEC_LABELS.hairLength}
+                    field="hairLength"
+                    value={form.specs.hairLength}
+                    onChange={(value) => setSpec("hairLength", value)}
+                  />
+                  <SpecOptionField
                     id="pe-spec-hairtype"
                     label={SPEC_LABELS.hairType}
+                    field="hairType"
                     value={form.specs.hairType}
                     onChange={(value) => setSpec("hairType", value)}
-                    placeholder="Длинные, прямые"
-                    maxLength={60}
+                    parentValue={form.specs.hairLength}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-eyecolor"
                     label={SPEC_LABELS.eyeColor}
+                    field="eyeColor"
                     value={form.specs.eyeColor}
                     onChange={(value) => setSpec("eyeColor", value)}
-                    placeholder="Голубые"
-                    maxLength={60}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-skintone"
                     label={SPEC_LABELS.skinTone}
+                    field="skinTone"
                     value={form.specs.skinTone}
                     onChange={(value) => setSpec("skinTone", value)}
-                    placeholder="Светлый"
-                    maxLength={60}
                   />
                 </div>
               </div>
@@ -1203,13 +1278,12 @@ export function ProductEditPage({
                     numeric
                     maxLength={6}
                   />
-                  <SpecField
+                  <SpecOptionListField
                     id="pe-spec-agegroups"
                     label={SPEC_LABELS.ageGroups}
+                    field="ageGroups"
                     value={form.specs.ageGroups}
                     onChange={(value) => setSpec("ageGroups", value)}
-                    placeholder="Дошкольники, младшие школьники"
-                    maxLength={240}
                   />
                   <TriField
                     id="pe-spec-choking"
@@ -1217,13 +1291,12 @@ export function ProductEditPage({
                     value={form.specs.chokingHazard}
                     onChange={(value) => setSpec("chokingHazard", value)}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-articulation"
                     label={SPEC_LABELS.articulation}
+                    field="articulation"
                     value={form.specs.articulation}
                     onChange={(value) => setSpec("articulation", value)}
-                    placeholder="12 точек подвижности"
-                    maxLength={120}
                   />
                   <TriField
                     id="pe-spec-batteries"
@@ -1231,13 +1304,12 @@ export function ProductEditPage({
                     value={form.specs.batteriesRequired}
                     onChange={(value) => setSpec("batteriesRequired", value)}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-batterytype"
                     label={SPEC_LABELS.batteryType}
+                    field="batteryType"
                     value={form.specs.batteryType}
                     onChange={(value) => setSpec("batteryType", value)}
-                    placeholder="2 × AAA (в комплекте)"
-                    maxLength={60}
                   />
                   <TriField
                     id="pe-spec-collectible"
@@ -1256,21 +1328,19 @@ export function ProductEditPage({
               <div>
                 <SpecGroupTitle>Повод и гарантия</SpecGroupTitle>
                 <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
-                  <SpecField
+                  <SpecOptionListField
                     id="pe-spec-occasion"
                     label={SPEC_LABELS.occasion}
+                    field="occasion"
                     value={form.specs.occasion}
                     onChange={(value) => setSpec("occasion", value)}
-                    placeholder="День рождения, Новый год"
-                    maxLength={240}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-warranty"
                     label={SPEC_LABELS.warranty}
+                    field="warranty"
                     value={form.specs.warranty}
                     onChange={(value) => setSpec("warranty", value)}
-                    placeholder="Гарантия производителя 1 год"
-                    maxLength={120}
                   />
                 </div>
               </div>

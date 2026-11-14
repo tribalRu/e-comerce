@@ -131,6 +131,24 @@ model OrderItem {
   @@index([orderId])
 }
 
+// Справочник значений для выпадающих списков характеристик товара.
+// field — ключ характеристики (hairColor, material…); parentField/parentValue
+// задают зависимость (например, тип волос зависит от длины волос).
+// Отдельные поля характеристик (а не склейка строк) позже упростят умный
+// поиск и индексацию.
+model SpecOption {
+  id          Int      @id @default(autoincrement())
+  field       String
+  value       String
+  parentField String   @default("")
+  parentValue String   @default("")
+  sort        Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@unique([field, parentField, parentValue, value])
+  @@index([field, sort])
+}
+
 // Настройки витрины (singleton, id = 1): фичи-переключатели и баннеры.
 // heroImage/heroKicker/heroTitle/heroSubtitle/heroCtaText — первый баннер
 // (совместимость со старым контрактом API). Полный список баннеров хранится

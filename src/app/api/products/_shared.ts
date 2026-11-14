@@ -382,6 +382,7 @@ const SPECS_STRING_LIMITS: Record<string, number> = {
   characterGroup: 80,
   material: 80,
   hairColor: 60,
+  hairLength: 60,
   hairType: 60,
   eyeColor: 60,
   skinTone: 60,
