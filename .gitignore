@@ -81,9 +81,13 @@ server.log
 /.next/
 /dist/
 /build/
+mini-services/importer/.next/
 
 # Logs and imported archives
 *.log
 *.tar
 *.tar.gz
 *.tgz
+
+# Локальный дамп redis-local
+redis-dump.json
