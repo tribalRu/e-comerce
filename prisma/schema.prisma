@@ -19,33 +19,43 @@ model Category {
 }
 
 model Product {
-  id           Int            @id @default(autoincrement())
-  slug         String         @unique
+  id           Int                 @id @default(autoincrement())
+  slug         String              @unique
   name         String
   description  String
   price        Int // цена в рублях
   oldPrice     Int? // старая цена (для акций)
   image        String // главное фото (денормализовано из images; показывается на карточке)
-  rating       Float          @default(4.5)
-  reviewsCount Int            @default(0)
+  rating       Float               @default(4.5)
+  reviewsCount Int                 @default(0)
   badge        String? // hit | new | sale | deal
-  brand        String         @default("КуклаМаркет")
-  ageMin       Int            @default(3)
-  stock        Int            @default(25)
-  featured     Boolean        @default(false)
+  brand        String              @default("КуклаМаркет")
+  ageMin       Int                 @default(3)
+  stock        Int                 @default(25)
+  featured     Boolean             @default(false)
   // Характеристики карточки (JSON-строка: ProductSpecs из src/components/shop/types.ts;
   // Prisma Json на SQLite не используется — тот же паттерн, что у баннеров в Settings)
-  specs        String         @default("")
+  specs        String              @default("")
   // Коды площадок под будущий плагин авторазнесения (JSON-строка SourceCodes):
   // amazon, target, walmart, mattel, upc — только админка, витрина их не читает
-  sourceCodes  String         @default("")
+  sourceCodes  String              @default("")
   categoryId   Int
-  category     Category       @relation(fields: [categoryId], references: [id])
+  category     Category            @relation(fields: [categoryId], references: [id])
   images       ProductImage[]
   collections  ProductCollection[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
-  createdAt    DateTime       @default(now())
+  createdAt    DateTime            @default(now())
+
+  // --- Импорт из внешних источников (этап 2) ---
+  // sourceUrl уникален: повторный импорт того же URL не создаёт дубликат товара
+  sourceUrl        String?   @unique
+  sourceSite       String? // amazon | walmart | target | mattel | youloveit
+  // Сайт показывает только published; импорт создаёт draft, публикует админ
+  status           String    @default("draft")
+  lastScrapedAt    DateTime? // время последнего скрапинга (для refresh)
+  originalPrice    Int? // цена в валюте источника, без конвертации
+  originalCurrency String? // USD, EUR и т.д.
 
   @@index([categoryId])
   @@index([featured])
