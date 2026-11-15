@@ -2,7 +2,9 @@
 // Контракт (worklog.md): JSON-массив товаров с вложенным category: { id, slug, name }
 // и collections: [{ id, slug, name }] (коллекции — предустановленный фильтр).
 // Параметры: category=<slug>, collection=<slug>, search=<q>,
-// sort=popular|price_asc|price_desc|rating|new, featured=1, limit=N.
+// sort=popular|price_asc|price_desc|rating|new, featured=1, limit=N,
+// includeDrafts=1 (только админка: показывает и draft).
+// Витрина по умолчанию отдаёт только Product со status = "published".
 // search — регистронезависимо по name+description (в JS, т.к. SQLite contains
 // чувствителен к регистру).
 // POST /api/products — создание товара (CMS). Тело: { name, brand?, categoryId, price,
@@ -22,6 +24,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import {
+  PUBLISHED,
+  INCLUDE_DRAFTS_PARAM,
+  shouldIncludeDrafts,
+} from "@/lib/product-filters";
+import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { imageFileExists, parseProductInput, slugifyName } from "./_shared";
 
 const SORT_ORDERS: Record<string, Prisma.ProductOrderByWithRelationInput[]> = {
@@ -40,10 +48,14 @@ export async function GET(request: NextRequest) {
     const search = (params.get("search") ?? "").trim().toLowerCase();
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
+    // includeDrafts=1 действует только для авторизованного админа; иначе — published
+    const includeDrafts =
+      isAdminRequest(request) &&
+      shouldIncludeDrafts(params.get(INCLUDE_DRAFTS_PARAM));
     const limitRaw = params.get("limit");
     const limit = limitRaw !== null ? Number.parseInt(limitRaw, 10) : Number.NaN;
 
-    const where: Prisma.ProductWhereInput = {};
+    const where: Prisma.ProductWhereInput = includeDrafts ? {} : { ...PUBLISHED };
     if (category) {
       where.category = { slug: category };
     }
@@ -93,6 +105,9 @@ export async function GET(request: NextRequest) {
 // (транслитерация RU→EN; при занятости — суффиксы -2…-99, иначе 500).
 export async function POST(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
     const parsed = parseProductInput(body, { partial: false });
     if (!parsed.ok) {
@@ -185,6 +200,9 @@ export async function POST(request: NextRequest) {
         specs: data.specs ?? "",
         sourceCodes: data.sourceCodes ?? "",
         categoryId: category.id,
+        // Товар, созданный вручную в CMS, сразу виден на витрине.
+        // Черновики (status = "draft") создаёт только импортёр.
+        status: PUBLISHED.status,
         images: { create: imageRows },
         collections: {
           create: (data.collectionIds ?? []).map((collectionId) => ({ collectionId })),

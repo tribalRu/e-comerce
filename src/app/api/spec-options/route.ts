@@ -7,6 +7,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/admin-auth";
 import { defaultSpecOptionRows } from "@/lib/spec-options";
 import { findDuplicate, validateOptionInput } from "./_shared";
 
@@ -45,6 +46,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 });

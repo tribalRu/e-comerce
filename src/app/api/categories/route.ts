@@ -1,5 +1,6 @@
 // GET /api/categories — список категорий со счётчиком товаров.
 // Контракт (worklog.md): [{ id, slug, name, sort, count }] по sort asc.
+// Витрина: count — только published; админка передаёт includeDrafts=1 — все.
 //
 // POST /api/categories — создание категории (CMS). Тело: { name (обязательно),
 // slug?, sort? }. slug без поля генерируется из названия транслитерацией RU→EN
@@ -14,18 +15,39 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import {
+  PUBLISHED,
+  INCLUDE_DRAFTS_PARAM,
+  shouldIncludeDrafts,
+} from "@/lib/product-filters";
+import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { slugifyName } from "../products/_shared";
 import { validateCategoryName, validateCategorySlug, validateCategorySort } from "./_shared";
 
-export async function GET() {
+// Служебная категория импортёра — на витрине не показывается (только в админке)
+const IMPORTED_CATEGORY_SLUG = "imported";
+
+export async function GET(request: NextRequest) {
   try {
+    // Витрина считает только опубликованные товары; админка (includeDrafts=1) — все
+    const includeDrafts =
+      isAdminRequest(request) &&
+      shouldIncludeDrafts(
+        request.nextUrl.searchParams.get(INCLUDE_DRAFTS_PARAM),
+      );
     const categories = await db.category.findMany({
       orderBy: { sort: "asc" },
-      include: { _count: { select: { products: true } } },
+      include: {
+        _count: { select: { products: includeDrafts ? true : { where: PUBLISHED } } },
+      },
     });
 
+    const visible = includeDrafts
+      ? categories
+      : categories.filter((category) => category.slug !== IMPORTED_CATEGORY_SLUG);
+
     return NextResponse.json(
-      categories.map((category) => ({
+      visible.map((category) => ({
         id: category.id,
         slug: category.slug,
         name: category.name,
@@ -42,6 +64,9 @@ export async function GET() {
 // POST /api/categories — создание категории с валидацией и генерацией slug
 export async function POST(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 });
@@ -129,6 +154,9 @@ export async function POST(request: NextRequest) {
 // PUT /api/categories — перестановка всех категорий одним запросом
 export async function PUT(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 });
@@ -185,7 +213,7 @@ export async function PUT(request: NextRequest) {
       ),
     );
 
-    // Обновлённый список — тот же формат, что GET
+    // Обновлённый список — тот же формат, что GET (ответ только для админки)
     const categories = await db.category.findMany({
       orderBy: { sort: "asc" },
       include: { _count: { select: { products: true } } },

@@ -187,7 +187,8 @@ function StoreBannersEditor({
   // Товары магазина — цели перехода «Товар» в редакторе выбранного баннера
   const [products, setProducts] = useState<Product[]>([]);
   useEffect(() => {
-    fetch("/api/products?sort=new")
+    // includeDrafts=1 — в выборе цели баннера доступны и черновики
+    fetch("/api/products?sort=new&includeDrafts=1")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: Product[]) => setProducts(data))
       .catch(() => {});

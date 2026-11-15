@@ -1,9 +1,12 @@
 // /api/cart — GET (состояние), POST (добавить товар), DELETE (очистить).
 // Контракт (worklog.md): все ответы — состояние корзины
 // { cartId: string|null, items: [{ id, quantity, product }], count, subtotal }.
+// Витрина работает только с опубликованными товарами: неопубликованные позиции
+// не добавляются и не попадают в ответ (см. _state.ts).
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { PUBLISHED } from "@/lib/product-filters";
 import { getCartState, readCartId, toIntOrNull, writeCartCookie } from "./_state";
 
 // GET /api/cart — состояние корзины; cookie НЕ создаёт.
@@ -44,9 +47,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const product = await db.product.findUnique({ where: { id: productId } });
+    // В корзину попадают только опубликованные товары (черновики импорта — нет)
+    const product = await db.product.findFirst({
+      where: { id: productId, ...PUBLISHED },
+    });
     if (!product) {
-      return NextResponse.json({ error: "Товар не найден" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Товар не найден или недоступен" },
+        { status: 400 }
+      );
     }
 
     let cartId = await readCartId();

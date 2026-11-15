@@ -29,7 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 import { AddedToCartDrawer } from "@/components/shop/added-to-cart";
-import { AdminPanel } from "@/components/shop/admin/admin-panel";
+import { AdminGate } from "@/components/shop/admin/admin-gate";
 import { CartDrawer } from "@/components/shop/cart-drawer";
 import { CategoryPage } from "@/components/shop/category-page";
 import { CategoryTiles } from "@/components/shop/category-tiles";
@@ -282,7 +282,7 @@ function Storefront() {
   // Админ-панель — полноэкранный режим на том же роуте (шапка и футер свои);
   // editTarget открывает отдельную страницу создания/редактирования товара
   if (isAdmin) {
-    return <AdminPanel editTarget={adminEdit} onExit={() => router.push("/")} />;
+    return <AdminGate editTarget={adminEdit} onExit={() => router.push("/")} />;
   }
 
   return (

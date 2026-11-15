@@ -1,9 +1,12 @@
 // /api/cart/[itemId] — PATCH (изменить количество) и DELETE (удалить позицию).
 // Контракт (worklog.md): item должен принадлежать текущей корзине (иначе 404);
 // quantity <= 0 удаляет позицию; quantity ограничивается product.stock.
+// PATCH по позиции неопубликованного товара — 404 (позиция скрыта из корзины);
+// DELETE работает для любой позиции, чтобы такую строку можно было убрать.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { isPublished } from "@/lib/product-filters";
 import { getCartState, readCartId, toIntOrNull } from "../_state";
 
 // PATCH /api/cart/[itemId] — body { quantity: number }.
@@ -38,9 +41,10 @@ export async function PATCH(
 
     const item = await db.cartItem.findFirst({
       where: { id: itemId, cartId },
-      include: { product: { select: { stock: true } } },
+      include: { product: { select: { stock: true, status: true } } },
     });
-    if (!item) {
+    // Позиция неопубликованного товара скрыта из корзины — для витрины её нет
+    if (!item || !isPublished(item.product)) {
       return NextResponse.json(
         { error: "Элемент корзины не найден" },
         { status: 404 }

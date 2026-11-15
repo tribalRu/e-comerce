@@ -259,7 +259,8 @@ export function CollectionsTab({ collections, onChanged }: CollectionsTabProps) 
   async function fetchCatalog(): Promise<Product[]> {
     setCatalogLoading(true);
     try {
-      const res = await fetch("/api/products?sort=new");
+      // includeDrafts=1 — в коллекцию можно включить и черновик
+      const res = await fetch("/api/products?sort=new&includeDrafts=1");
       const data = res.ok ? ((await res.json()) as Product[]) : [];
       setCatalog(data);
       return data;

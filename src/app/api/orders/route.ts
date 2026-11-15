@@ -3,9 +3,12 @@
 // delivery: "pickup"|"courier", payment: "card"|"cash", comment? }.
 // Создаёт Order (number = КМ-<6 случайных цифр>, total = subtotal, снапшот items
 // в OrderItem), очищает корзину, 201 { ok: true, order: { id, number, total, itemsCount } }.
+// Перед созданием проверяются status = "published" и stock >= quantity у всех
+// товаров корзины; иначе 409 и корзина не очищается.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { isPublished } from "@/lib/product-filters";
 import { readCartId } from "../cart/_state";
 
 type OrderBody = {
@@ -41,6 +44,31 @@ export async function POST(request: NextRequest) {
 
     if (!cartId || cartItems.length === 0) {
       return NextResponse.json({ error: "Корзина пуста" }, { status: 400 });
+    }
+
+    // Продаём только опубликованные товары и не больше остатка: если хотя бы
+    // одна позиция снята с публикации или quantity > stock, заказ не создаём.
+    const unavailable = cartItems.find((item) => !isPublished(item.product));
+    if (unavailable) {
+      return NextResponse.json(
+        {
+          error: `Товар «${unavailable.product.name}» недоступен для заказа — обновите корзину и попробуйте снова`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const insufficient = cartItems.find(
+      (item) => item.quantity > item.product.stock
+    );
+    if (insufficient) {
+      const available = Math.max(0, insufficient.product.stock);
+      return NextResponse.json(
+        {
+          error: `Товар «${insufficient.product.name}»: доступно ${available} шт., в корзине ${insufficient.quantity} шт. Уменьшите количество.`,
+        },
+        { status: 409 }
+      );
     }
 
     // Валидация полей

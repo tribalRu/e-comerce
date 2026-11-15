@@ -1,4 +1,6 @@
 // GET /api/products/[id] — товар по числовому id.
+// Витрина: только status = "published" (иначе 404). Админка передаёт
+// includeDrafts=1 и видит черновики импорта.
 // Контракт (worklog.md): Product с вложенными category и images (orderBy sortOrder,
 // select url/isMain). Для старых товаров без записей ProductImage — фолбэк
 // images: [{ url: product.image, isMain: true }]. | 404 { error: "Товар не найден" }.
@@ -17,6 +19,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import {
+  PUBLISHED,
+  INCLUDE_DRAFTS_PARAM,
+  shouldIncludeDrafts,
+} from "@/lib/product-filters";
+import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { imageFileExists, parseProductInput } from "../_shared";
 
 // Общий include для ответов: категория + фотографии галереи по порядку +
@@ -36,7 +44,7 @@ function withCollections<T extends { collections: { collection: { id: number; sl
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -47,8 +55,15 @@ export async function GET(
       return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
     }
 
-    const product = await db.product.findUnique({
-      where: { id: productId },
+    // includeDrafts=1 действует только для авторизованного админа
+    const includeDrafts =
+      isAdminRequest(request) &&
+      shouldIncludeDrafts(
+        request.nextUrl.searchParams.get(INCLUDE_DRAFTS_PARAM),
+      );
+
+    const product = await db.product.findFirst({
+      where: includeDrafts ? { id: productId } : { id: productId, ...PUBLISHED },
       include: PRODUCT_INCLUDE,
     });
 
@@ -78,6 +93,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const { id } = await params;
     const productId = /^\d+$/.test(id) ? Number.parseInt(id, 10) : Number.NaN;
 
@@ -229,10 +247,13 @@ export async function PUT(
 
 // DELETE /api/products/[id] — удаление товара (при ошибке внешнего ключа — 409)
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const { id } = await params;
     const productId = /^\d+$/.test(id) ? Number.parseInt(id, 10) : Number.NaN;
 

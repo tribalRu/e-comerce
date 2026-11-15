@@ -433,7 +433,8 @@ function ProductEditPageContent({
   useEffect(() => {
     if (isNew) return;
     let cancelled = false;
-    fetch(`/api/products/${editId}`)
+    // includeDrafts=1 — админка редактирует товары любого статуса
+    fetch(`/api/products/${editId}?includeDrafts=1`)
       .then(async (res) => {
         if (!res.ok) throw new Error("not found");
         return (await res.json()) as Product;

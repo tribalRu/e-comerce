@@ -8,6 +8,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/admin-auth";
 import { validateCollectionName, validateCollectionSlug, validateCollectionSort } from "../_shared";
 
 export async function PUT(
@@ -15,6 +16,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const { id } = await params;
     const collectionId = /^\d+$/.test(id) ? Number.parseInt(id, 10) : Number.NaN;
 
@@ -93,10 +97,13 @@ export async function PUT(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const { id } = await params;
     const collectionId = /^\d+$/.test(id) ? Number.parseInt(id, 10) : Number.NaN;
 

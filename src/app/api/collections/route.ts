@@ -3,6 +3,7 @@
 // GET /api/collections — список СО счётчиком товаров (товар может входить
 // в несколько коллекций, поэтому count = число связей ProductCollection).
 // Контракт: [{ id, slug, name, sort, count }] по sort asc.
+// Витрина: count — только published; админка передаёт includeDrafts=1 — все.
 //
 // POST /api/collections — создание коллекции (CMS). Тело: { name (обязательно),
 // slug?, sort? }. slug без поля генерируется из названия транслитерацией RU→EN
@@ -17,6 +18,12 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import {
+  PUBLISHED_PRODUCT_LINK,
+  INCLUDE_DRAFTS_PARAM,
+  shouldIncludeDrafts,
+} from "@/lib/product-filters";
+import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { slugifyName } from "../products/_shared";
 import {
   validateCollectionName,
@@ -24,11 +31,23 @@ import {
   validateCollectionSort,
 } from "./_shared";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    // Витрина считает только опубликованные товары; админка (includeDrafts=1) — все
+    const includeDrafts =
+      isAdminRequest(request) &&
+      shouldIncludeDrafts(
+        request.nextUrl.searchParams.get(INCLUDE_DRAFTS_PARAM),
+      );
     const collections = await db.collection.findMany({
       orderBy: { sort: "asc" },
-      include: { _count: { select: { products: true } } },
+      include: {
+        _count: {
+          select: {
+            products: includeDrafts ? true : { where: PUBLISHED_PRODUCT_LINK },
+          },
+        },
+      },
     });
 
     return NextResponse.json(
@@ -49,6 +68,9 @@ export async function GET() {
 // POST /api/collections — создание коллекции с валидацией и генерацией slug
 export async function POST(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 });
@@ -136,6 +158,9 @@ export async function POST(request: NextRequest) {
 // PUT /api/collections — перестановка всех коллекций одним запросом
 export async function PUT(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 });
@@ -192,7 +217,7 @@ export async function PUT(request: NextRequest) {
       ),
     );
 
-    // Обновлённый список — тот же формат, что GET
+    // Обновлённый список — тот же формат, что GET (ответ только для админки)
     const collections = await db.collection.findMany({
       orderBy: { sort: "asc" },
       include: { _count: { select: { products: true } } },

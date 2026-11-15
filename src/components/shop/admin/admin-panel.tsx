@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ArrowLeft, Moon, PackageSearch, Pencil, Plus, Search, Star, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, LogOut, Moon, PackageSearch, Pencil, Plus, Search, Star, Sun, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -92,9 +92,11 @@ interface AdminPanelProps {
   /** null — список (панель); "new" | id — открыт редактор товара */
   editTarget: "new" | number | null;
   onExit: () => void;
+  /** Выход из админки: POST /api/admin/logout и возврат к форме входа */
+  onLogout: () => void;
 }
 
-export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
+export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const { toast } = useToast();
   const router = useRouter();
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -121,7 +123,8 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
   }, [dark]);
 
   const loadProducts = useCallback(() => {
-    fetch("/api/products?sort=new")
+    // includeDrafts=1 — админ видит и черновики импорта (витрина их не получает)
+    fetch("/api/products?sort=new&includeDrafts=1")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: Product[]) => setProducts(data))
       .catch(() => setProducts([]));
@@ -135,14 +138,16 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
   }, []);
 
   const loadCategories = useCallback(() => {
-    fetch("/api/categories")
+    // includeDrafts=1 — счётчики админки учитывают и черновики импорта
+    fetch("/api/categories?includeDrafts=1")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: CategoryWithCount[]) => setCategories(data))
       .catch(() => setCategories([]));
   }, []);
 
   const loadCollections = useCallback(() => {
-    fetch("/api/collections")
+    // includeDrafts=1 — счётчики админки учитывают и черновики импорта
+    fetch("/api/collections?includeDrafts=1")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: CollectionWithCount[]) => setCollections(data))
       .catch(() => setCollections([]));
@@ -257,8 +262,17 @@ export function AdminPanel({ editTarget, onExit }: AdminPanelProps) {
           <Button
             type="button"
             variant="outline"
-            onClick={onExit}
+            onClick={onLogout}
             className="ml-auto rounded-full border-gray-300"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            Выйти
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onExit}
+            className="rounded-full border-gray-300"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             На витрину

@@ -4,6 +4,7 @@
 import { cookies } from "next/headers";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { isPublished } from "@/lib/product-filters";
 
 export const CART_COOKIE = "km_cart";
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30; // maxAge cookie корзины
@@ -36,7 +37,9 @@ export async function writeCartCookie(cartId: string): Promise<void> {
 /**
  * Состояние корзины — форма ответа ВСЕХ cart-эндпоинтов:
  * { cartId: string|null, items: [{ id, quantity, product }], count, subtotal }
- * (items по createdAt asc; count = сумма количеств; subtotal = сумма price*quantity)
+ * (items по createdAt asc; count = сумма количеств; subtotal = сумма price*quantity).
+ * Неопубликованные товары в ответ не попадают и в суммы не входят; их строки
+ * удаляются из корзины, чтобы позиция не застревала (её не видно в UI).
  */
 export async function getCartState(cartId: string | null) {
   if (!cartId) {
@@ -47,13 +50,22 @@ export async function getCartState(cartId: string | null) {
     orderBy: { createdAt: "asc" },
     include: { product: { include: productInclude } },
   });
-  const items = cartItems.map((item) => ({
+  const availableItems = cartItems.filter((item) => isPublished(item.product));
+  // Строки снятых с публикации товаров удаляем из корзины: иначе позиция скрыта
+  // из ответа (её нельзя убрать через UI), а оформление заказа всегда даёт 409.
+  const hiddenIds = cartItems
+    .filter((item) => !isPublished(item.product))
+    .map((item) => item.id);
+  if (hiddenIds.length > 0) {
+    await db.cartItem.deleteMany({ where: { id: { in: hiddenIds } } });
+  }
+  const items = availableItems.map((item) => ({
     id: item.id,
     quantity: item.quantity,
     product: item.product,
   }));
-  const count = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = cartItems.reduce(
+  const count = availableItems.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = availableItems.reduce(
     (sum, item) => sum + item.quantity * item.product.price,
     0
   );

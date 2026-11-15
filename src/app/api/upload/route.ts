@@ -10,6 +10,7 @@ import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { requireAdmin } from "@/lib/admin-auth";
 
 // Максимальный размер загружаемого файла — 8 МБ
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -28,6 +29,9 @@ const MIME_TO_EXT: Record<string, string> = {
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const form = await request.formData().catch(() => null);
     const file = form?.get("file");
 

@@ -47,6 +47,7 @@ import path from "path";
 import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/admin-auth";
 
 // Маппинг ключей features из API на поля модели
 const FEATURE_FIELDS = {
@@ -610,6 +611,9 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const body = await request.json().catch(() => null);
 
     if (typeof body !== "object" || body === null || Array.isArray(body)) {

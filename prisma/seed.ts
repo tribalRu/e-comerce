@@ -305,6 +305,7 @@ async function main() {
           stock: p.stock,
           featured: p.featured ?? false,
           categoryId: created.id,
+          status: "published",
         },
       });
       total++;

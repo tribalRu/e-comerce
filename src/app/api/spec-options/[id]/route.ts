@@ -7,6 +7,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/admin-auth";
 import { findDuplicate, validateOptionInput } from "../_shared";
 
 const SELECT = {
@@ -29,6 +30,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const id = await parseId(params);
     if (id === null) {
       return NextResponse.json({ error: "Значение не найдено" }, { status: 404 });
@@ -89,10 +93,13 @@ export async function PUT(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const denied = requireAdmin(request);
+    if (denied) return denied;
+
     const id = await parseId(params);
     if (id === null) {
       return NextResponse.json({ error: "Значение не найдено" }, { status: 404 });
