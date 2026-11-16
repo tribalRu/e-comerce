@@ -1,52 +1,36 @@
-# Этап 2. Изменения схемы Prisma
+# Этап 2. Изменения схемы данных
 
 ## 1. Цель этапа
+Подготовить существующую Prisma-схему (SQLite) к импорту. Сущности Item/Image не создаются: импорт пишет в Product и ProductImage.
 
-Добавить минимальные поля в существующий `Product` для поддержки импорта. Не создавать новые модели. Не конвертировать валюту — хранить оригинальную цену отдельно.
+## 2. Новые поля Product
+- sourceUrl String? @unique — защита от дублей
+- sourceSite String? — amazon | walmart | target | mattel | youloveit
+- status String @default("draft") — draft | published; витрина показывает только published
+- lastScrapedAt DateTime?
+- originalPrice Int? — цена в валюте источника, без конвертации
+- originalCurrency String? — USD, EUR и т.д.
 
-## 2. Изменения в `prisma/schema.prisma`
+## 3. Новые модели
+- Import: id Int, status (pending | processing | completed | failed), totalItems Int, createdAt, updatedAt.
+- ImportItem: id Int, importId, url, source, status (pending | processing | created | skipped | failed), productId Int? (onDelete: SetNull), error String?, createdAt, updatedAt. @@unique([importId, url]).
 
-В модель `Product` добавить:
+## 4. Правила
+- SQLite: enum и String[] не используются, статусы хранятся как String.
+- Импорт не меняет price (рубли), его заполняет администратор.
+- Валюта не конвертируется.
+- Категории, коллекции, корзина и заказы не меняются.
 
-```prisma
-sourceUrl      String?   @unique
-sourceSite     String?
-status         String    @default("draft")
-lastScrapedAt  DateTime?
-originalPrice  Int?      // оригинальная цена в валюте источника (например, USD)
-originalCurrency String? // USD, EUR и т.д.
-```
+## 5. Миграция
+bunx prisma migrate dev --name add_import_models
+bunx prisma generate
 
-## 3. Пояснение
+## 6. Данные
+- Существующие товары: UPDATE Product SET status = 'published' WHERE sourceUrl IS NULL;
+- В prisma/seed.ts для товаров задан status: "published".
 
-- `sourceUrl` — уникальный, для идемпотентности.
-- `sourceSite` — `amazon` | `walmart` | `target` | `mattel` | `youloveit`.
-- `status` — `draft` | `published`; сайт показывает только `published`.
-- `lastScrapedAt` — для `refresh`.
-- `originalPrice` — цена в валюте источника (не конвертируется).
-- `originalCurrency` — валюта оригинальной цены.
-
-Поле `price` (в рублях) заполняется вручную администратором при публикации. Импорт не трогает `price`.
-
-## 4. Миграция
-
-```bash
-npx prisma migrate dev --name add_import_fields
-npx prisma generate
-```
-
-## 5. Важно: существующие товары
-
-После миграции существующие `Product` получат `status = "draft"`. Нужно:
-- либо изменить дефолт на `published` и `draft` ставить только при импорте;
-- либо выполнить `UPDATE Product SET status = 'published'` для существующих.
-
-Рекомендация: изменить дефолт на `published`.
-
-## 6. Критерии готовности
-
-- Миграция выполняется без ошибок.
-- Поля добавлены в `Product`.
-- Существующие товары не сломались.
-- Сайт продолжает показывать каталог.
-- `originalPrice` и `originalCurrency` хранят оригинал, `price` — рубли, заполняется вручную.
+## 7. Критерии готовности
+- Миграция применена, Prisma Client сгенерирован.
+- Все существующие товары имеют status = 'published', сайт показывает каталог.
+- Сид создаёт опубликованные товары.
+- Витрина фильтрует товары по status = 'published'.

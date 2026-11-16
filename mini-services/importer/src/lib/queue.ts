@@ -1,5 +1,6 @@
 import { Queue } from "bullmq";
 import IORedis, { type RedisOptions } from "ioredis";
+import type { ScrapeJobData } from "@/types/import";
 import { env } from "./env";
 import { logger } from "./logger";
 
@@ -87,6 +88,35 @@ export async function pingRedis(timeoutMs = 3_000): Promise<void> {
   } finally {
     client.disconnect();
   }
+}
+
+/**
+ * Детерминированный id задачи импорта: повторная постановка того же импорта
+ * не создаёт дубликат задачи в очереди.
+ *
+ * Важно: BullMQ 5 запрещает ':' в кастомных jobId («Custom Id cannot contain :»,
+ * см. Job.validateOptions), поэтому формат — `import-{id}` вместо `import:{id}`.
+ */
+export function importJobId(importId: number): string {
+  return `import-${importId}`;
+}
+
+/**
+ * Ставит импорт в очередь. Имя задачи — "import", jobId детерминированный:
+ * повторная постановка того же импорта не создаст дубликат задачи.
+ *
+ * Ошибки Redis/BullMQ не глотаем: маршрут помечает импорт failed и возвращает 500.
+ */
+export async function enqueueImport(importId: number): Promise<void> {
+  const data: ScrapeJobData = { importId };
+
+  await getScrapeQueue().add("import", data, {
+    jobId: importJobId(importId),
+    attempts: 3,
+    backoff: { type: "exponential", delay: 5000 },
+    removeOnComplete: 100,
+    removeOnFail: 500,
+  });
 }
 
 export async function withTimeout<T>(

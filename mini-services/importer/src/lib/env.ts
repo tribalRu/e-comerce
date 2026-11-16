@@ -43,6 +43,10 @@ const envSchema = z
 
     DATABASE_URL: z.string().min(1),
 
+    // Секрет подписи админской cookie km_admin (та же, что на основном сайте).
+    // Необязателен: без него API импорта отвечает 401.
+    ADMIN_SESSION_SECRET: optionalString,
+
     REDIS_HOST: z.string().min(1).default("localhost"),
     REDIS_PORT: z.coerce.number().int().positive().max(65_535).default(6379),
     REDIS_QUEUE_PREFIX: z.string().min(1).default("catalog"),

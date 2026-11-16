@@ -45,6 +45,7 @@ model Product {
   collections  ProductCollection[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
+  importItems  ImportItem[]
   createdAt    DateTime            @default(now())
 
   // --- Импорт из внешних источников (этап 2) ---
@@ -182,4 +183,39 @@ model SiteSettings {
   heroVisible        Int      @default(1)
   heroInterval       Int      @default(6)
   updatedAt          DateTime @updatedAt
+}
+
+// Импорт из внешних источников: один запрос пользователя (1–5 URL) = один Import,
+// по строке ImportItem на каждый URL. Прогресс и ошибки видны в админке (этап 7).
+model Import {
+  id         Int          @id @default(autoincrement())
+  status     String       @default("pending") // pending | processing | completed | failed
+  totalItems Int          @default(0)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  items      ImportItem[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Один URL в составе импорта.
+// productId заполняется сразу, если товар с таким sourceUrl уже есть в каталоге
+// (воркер пометит элемент skipped); для новых товаров — после создания черновика.
+model ImportItem {
+  id        Int      @id @default(autoincrement())
+  importId  Int
+  import    Import   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  url       String
+  source    String // amazon | walmart | target | mattel | youloveit
+  status    String   @default("pending") // pending | processing | created | skipped | failed
+  productId Int?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  error     String? // сообщение об ошибке обработки (без секретов и stack trace)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([importId, url])
+  @@index([productId])
+  @@index([status])
 }
