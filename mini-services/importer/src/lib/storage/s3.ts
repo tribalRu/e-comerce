@@ -1,42 +1,37 @@
-import {
-  CreateBucketCommand,
-  HeadBucketCommand,
-  PutObjectCommand,
-  S3Client,
-} from "@aws-sdk/client-s3";
+import { HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { env } from "../env";
 import { StorageError } from "../errors";
 import type { Storage } from "./index";
 
 /**
- * S3-хранилище (MinIO) для production.
- * Публичный URL собирается из MINIO_PUBLIC_ENDPOINT: он может отличаться от
- * внутреннего адреса, по которому importer обращается к MinIO.
+ * S3-хранилище (MinIO и совместимые) для production.
+ *
+ * Публичный URL собирается из S3_PUBLIC_URL: по нему изображения отдаёт
+ * внешний nginx/CDN, а не сам importer. Бакет создаётся вручную или
+ * инфраструктурой — importer его не создаёт, ping() только проверяет доступ
+ * через HeadBucket.
  */
 export class S3Storage implements Storage {
   private readonly client: S3Client;
   private readonly publicEndpoint: string;
   private readonly bucket: string;
-  private bucketReady: Promise<void> | null = null;
 
   constructor() {
-    // Валидация env гарантирует, что при STORAGE_DRIVER=s3 значения заданы.
-    this.bucket = env.MINIO_BUCKET;
-    this.publicEndpoint = (env.MINIO_PUBLIC_ENDPOINT ?? "").replace(/\/+$/, "");
+    // Значения env гарантированы, но только при STORAGE_DRIVER=s3.
+    this.bucket = env.S3_BUCKET;
+    this.publicEndpoint = (env.S3_PUBLIC_URL ?? "").replace(/\/+$/, "");
     this.client = new S3Client({
-      endpoint: env.MINIO_ENDPOINT,
-      region: "us-east-1",
-      forcePathStyle: true,
+      endpoint: env.S3_ENDPOINT,
+      region: env.S3_REGION,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
       credentials: {
-        accessKeyId: env.MINIO_ACCESS_KEY ?? "",
-        secretAccessKey: env.MINIO_SECRET_KEY ?? "",
+        accessKeyId: env.S3_ACCESS_KEY ?? "",
+        secretAccessKey: env.S3_SECRET_KEY ?? "",
       },
     });
   }
 
   async uploadImage(buffer: Buffer, key: string): Promise<void> {
-    await this.ensureBucket();
-
     try {
       await this.client.send(
         new PutObjectCommand({
@@ -47,7 +42,7 @@ export class S3Storage implements Storage {
         }),
       );
     } catch (error) {
-      throw new StorageError(`Не удалось загрузить файл ${key} в bucket ${this.bucket}`, {
+      throw new StorageError(`не удалось загрузить файл ${key} в bucket ${this.bucket}`, {
         cause: error,
       });
     }
@@ -57,46 +52,24 @@ export class S3Storage implements Storage {
     return `${this.publicEndpoint}/${this.bucket}/${normalizeKey(key)}`;
   }
 
+  /** Только HeadBucket: существование и доступ к бакету. */
   async ping(): Promise<void> {
-    await this.ensureBucket();
-  }
-
-  /** Bucket создаётся один раз при первом обращении (идемпотентно). */
-  private async ensureBucket(): Promise<void> {
-    if (!this.bucketReady) {
-      this.bucketReady = (async () => {
-        try {
-          await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-        } catch (error) {
-          if (!isNotFound(error)) throw error;
-          await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
-        }
-      })().catch((error: unknown) => {
-        this.bucketReady = null;
-        throw new StorageError(`Bucket ${this.bucket} недоступен`, { cause: error });
-      });
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+    } catch (error) {
+      throw new StorageError(
+        `bucket ${this.bucket} недоступен или нет прав на HeadBucket`,
+        { cause: error },
+      );
     }
-
-    await this.bucketReady;
   }
-}
-
-function isNotFound(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-
-  const candidate = error as {
-    name?: string;
-    $metadata?: { httpStatusCode?: number };
-  };
-
-  return candidate.name === "NotFound" || candidate.$metadata?.httpStatusCode === 404;
 }
 
 function normalizeKey(key: string): string {
   const normalized = key.replace(/\\/g, "/").replace(/^\/+/, "");
 
   if (!normalized || normalized.split("/").includes("..")) {
-    throw new StorageError(`Недопустимый ключ файла: ${key}`);
+    throw new StorageError(`недопустимый путь файла: ${key}`);
   }
 
   return normalized;

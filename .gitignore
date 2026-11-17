@@ -81,6 +81,9 @@ server.log
 mini-services/importer/prisma/importer.db
 mini-services/importer/src/generated/prisma/
 
+# Runtime state (PID-файлы redis-ctl и т.п.)
+.run/
+
 # Dependencies and builds
 /node_modules/
 /.next/

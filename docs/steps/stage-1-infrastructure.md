@@ -29,17 +29,17 @@ e-comerce/
 │       └── tests/
 ├── src/                       # сайт (не трогаем)
 ├── prisma/
-│   ├── schema.prisma          # общая схема
+│   ├── schema.prisma          # схема сайта (каталог, корзина, заказы)
 │   └── seed.ts
 ├── docs/
 └── AGENTS.md
 
-## 3. Общая БД и Prisma Client
+## 3. Базы данных и Prisma Client
 
-- Importer использует ту же SQLite-БД, что и сайт.
-- `DATABASE_URL=file:./dev.db`: Prisma разрешает путь относительно `prisma/schema.prisma`, поэтому `file:../dev.db` указывал бы не туда.
-- Prisma Client генерируется один раз из корневой `prisma/schema.prisma`. Отдельной копии схемы или клиента в importer нет, `@prisma/client` в его `package.json` не добавляется (берётся из корневых `node_modules` через workspaces).
-- `src/lib/db.ts` экспортирует singleton `PrismaClient` (с учётом hot reload в dev).
+- Importer использует собственную SQLite-БД (`mini-services/importer/prisma/importer.db`) только для `Import`/`ImportItem`. Каталог сайта (`Product`, `ProductImage`) живёт в БД сайта и доступен importer'у только через подписанный внутренний HTTP API.
+- `DATABASE_URL=file:./dev.db` (сайт) и `IMPORTER_DATABASE_URL=file:./importer.db` (importer): Prisma разрешает путь относительно `prisma/schema.prisma`, поэтому `file:../dev.db` указывал бы не туда.
+- Prisma Client генерируется из каждой схемы отдельно: сайт — из корневой `prisma/schema.prisma`, importer — из `mini-services/importer/prisma/schema.prisma` в `src/generated/prisma`.
+- `src/lib/db.ts` в обоих пакетах экспортирует singleton `PrismaClient` (с учётом hot reload в dev) и при инициализации включает `PRAGMA journal_mode=WAL`. `busy_timeout` не задаётся через PRAGMA: Prisma для SQLite сама ставит 5000 мс, а переопределяется `?socket_timeout=<секунды>` в URL; для importer дополнительно `?connection_limit=1`.
 
 ## 4. Переменные окружения
 
@@ -47,13 +47,14 @@ e-comerce/
 
 DATABASE_URL=file:./dev.db
 
+IMPORTER_DATABASE_URL=file:./importer.db?connection_limit=1&socket_timeout=5
 REDIS_URL=redis://127.0.0.1:6379
 REDIS_QUEUE_PREFIX=catalog
 WORKER_QUEUE_NAME=scrape
 WORKER_CONCURRENCY=1
 
 STORAGE_DRIVER=local            # local | s3
-LOCAL_UPLOAD_DIR=../../public/images/uploads
+LOCAL_UPLOAD_DIR=public/images/uploads
 S3_ENDPOINT=
 S3_REGION=us-east-1
 S3_ACCESS_KEY=
@@ -70,7 +71,7 @@ ADMIN_SESSION_SECRET=           # тот же, что у основного са
 - `env.ts` валидирует переменные через zod при старте; при `STORAGE_DRIVER=s3` обязательны `S3_*`.
 - Очередь: BullMQ `Queue(WORKER_QUEUE_NAME, { prefix: REDIS_QUEUE_PREFIX })`. Имена очереди и `jobId` без двоеточия; `jobId` импорта: `import-{id}`.
 - Redis — только настоящий, версии **≥ 7** (в Debian 13 — 8.0.2): BullMQ опирается на блокирующие команды и списки, которые эмуляторы вроде `redis-local` не воспроизводят. Адрес пишется через `127.0.0.1`, а не `localhost`, чтобы не уходить в IPv6 (`::1`).
-- Код этапов 1–3 читает `REDIS_HOST`/`REDIS_PORT` (`src/lib/env.ts`), поэтому в `.env` должны быть согласованы оба варианта: `REDIS_URL=redis://127.0.0.1:6379` и `REDIS_HOST=127.0.0.1` + `REDIS_PORT=6379`.
+- Единственный источник адреса Redis — `REDIS_URL` (`redis://[:password@]host:port`); отдельных `REDIS_HOST`/`REDIS_PORT` нет. Пароль передаётся только через URL/переменные окружения и не логируется. `scripts/redis-ctl.ts` и `redis-smoke.ts` берут хост и порт из того же `REDIS_URL`.
 
 ## 5. Storage
 
@@ -80,8 +81,8 @@ interface Storage {
   ping(): Promise<void>;   // бросает ошибку, если хранилище недоступно
 }
 
-- `LocalDiskStorage`: сохраняет в `LOCAL_UPLOAD_DIR`, URL `/images/uploads/{key}`. `ping()` создаёт, читает и удаляет тестовый файл.
-- `S3Storage`: `@aws-sdk/client-s3` (не MinIO SDK), совместимость с MinIO через `S3_ENDPOINT` и `forcePathStyle`. URL: `S3_PUBLIC_URL/{key}`. `ping()` выполняет `HeadBucket`.
+- `LocalDiskStorage`: сохраняет в `LOCAL_UPLOAD_DIR` (путь относительно корня монорепо, по умолчанию `public/images/uploads`), URL `/images/uploads/{key}`. `ping()` создаёт тестовый файл, читает его, сверяет содержимое и удаляет.
+- `S3Storage`: `@aws-sdk/client-s3` (не MinIO SDK), совместимость с MinIO через `S3_ENDPOINT` и `S3_FORCE_PATH_STYLE`. URL: `S3_PUBLIC_URL/{bucket}/{key}`. Бакет создаётся вручную или инфраструктурой — importer его не создаёт; `ping()` выполняет только `HeadBucket` и проверяет существование бакета и права доступа.
 - Выбор реализации: `STORAGE_DRIVER` в `storage/index.ts` (singleton).
 - Другие методы (`exists`, `delete`) не добавлять до Этапа 6, если они там реально понадобятся.
 
@@ -90,8 +91,8 @@ interface Storage {
 {
   "scripts": {
     "dev": "next dev -p 3001",
-    "worker": "bun --watch src/worker/index.ts",
-    "worker:prod": "bun src/worker/index.ts"
+    "worker": "tsx watch src/worker/index.ts",
+    "worker:prod": "tsx src/worker/index.ts"
   }
 }
 
@@ -109,14 +110,19 @@ devDependencies: typescript ^5, @types/node
 
 `GET /api/health` (`src/app/api/health/route.ts`) проверяет SQLite (`SELECT 1`), Redis (`PING`) и `storage.ping()`.
 
-- Ответ: 200 `{ "status": "ok" }` или 503 `{ "status": "error", "checks": { "db": "ok|fail", "redis": "ok|fail", "storage": "ok|fail" } }`.
+- Ответ: 200 `{ "status": "ok", "checks": { "sqlite": { "status": "ok", "latencyMs": N }, "redis": {...}, "storage": {...} } }`; при сбое — 503 и `"status": "error"` у проблемной проверки (ключ именно `sqlite`, а не `db`).
 - Тексты ошибок, строки подключения и секреты в ответ не попадают (подробности только в pino-логах).
 
 ## 9. Production (опционально)
 
-Если сайт деплоится без Docker, Docker Compose для importer не обязателен: достаточно pm2 или systemd для воркера. Порты 3000 и 3001 наружу не открывать, публиковать только через reverse proxy.
+Если сайт деплоится без Docker, Docker Compose для importer не обязателен: достаточно pm2 или systemd для воркера и сайта. Production-сборка (`bun run build`) выполняется **на самом Debian-сервере**: только там есть нативный движок Prisma для `debian-openssl-3.0.x`, а `output: "standalone"` должен содержать движок целевой платформы. Перенос `.next` с Windows не поддерживается. В обеих схемах задан `binaryTargets = ["native", "debian-openssl-3.0.x"]`; после сборки проверьте, что `.next/standalone` содержит `libquery_engine-debian-openssl-3.0.x.so.node` (при необходимости — `outputFileTracingIncludes`).
 
-Redis в production (Debian 13): пакет `redis-server` из репозитория Debian, `bind 127.0.0.1 -::1`, `requirepass <сильный пароль>` (в `.env`: `REDIS_HOST=127.0.0.1`, `REDIS_PORT=6379`, пароль — только в переменных окружения), `appendonly yes`, `maxmemory-policy noeviction`, `supervised systemd`. Порты 6379, 3000 и 3001 закрыты файрволом, публикация сайта — только через nginx.
+- `bun run start` запускает `.next/standalone/server.js`, беря `PORT` и `HOSTNAME` из окружения (по умолчанию `3000` и `127.0.0.1`).
+- Порты 3000 и 3001 наружу не открывать, публиковать только через reverse proxy (nginx).
+- nginx закрывает внешний доступ к внутреннему API: `location /api/internal/ { return 404; }` (или `allow 127.0.0.1; deny all;`). Эндпоинты `/api/internal/catalog/*` вызываются только importer'ом по localhost.
+- Секреты (`ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `INTERNAL_API_SECRET`, `REDIS_URL` с паролем, `S3_*`) хранятся в `/etc/catalog/*.env` с правами `600` и владельцем сервисного пользователя; в репозиторий и логи не попадают.
+
+Redis в production (Debian 13): пакет `redis-server` из репозитория Debian, `bind 127.0.0.1 -::1`, `requirepass <сильный пароль>` (в `.env`: `REDIS_URL=redis://:пароль@127.0.0.1:6379`, пароль — только в переменных окружения), `appendonly yes`, `maxmemory-policy noeviction`, `supervised systemd`. Порты 6379, 3000 и 3001 закрыты файрволом, публикация сайта — только через nginx.
 
 ## 10. Критерии готовности
 

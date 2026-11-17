@@ -28,7 +28,7 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const QUEUE_TIMEOUT_MS = 5_000;
+const QUEUE_TIMEOUT_MS = 2_000;
 const QUEUE_UNAVAILABLE = "Очередь недоступна";
 
 interface NormalizedUrl {
@@ -160,8 +160,9 @@ async function createImport(
 }
 
 /**
- * Ставит импорт в очередь с таймаутом. Если Redis недоступен, BullMQ может
- * держать команду в реконнекте бесконечно — API должен ответить 500.
+ * Ставит импорт в очередь с таймаутом. Продюсер работает с
+ * enableOfflineQueue: false, поэтому при остановленном Redis add() падает
+ * сразу; таймаут — страховка на случай зависшего соединения.
  */
 async function enqueueOrFail(importId: number): Promise<void> {
   try {

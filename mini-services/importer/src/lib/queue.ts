@@ -22,6 +22,12 @@ export interface RedisConnectionOptions {
   connectTimeout?: number;
   commandTimeout?: number;
   retryStrategy?: RedisOptions["retryStrategy"];
+  /**
+   * false — команды падают сразу, если соединение не готово, вместо ожидания
+   * реконнекта в offline-очереди. Нужно продюсеру: API импорта должен
+   * ответить 500, а не зависнуть при остановленном Redis.
+   */
+  enableOfflineQueue?: boolean;
 }
 
 export function createRedisConnection(options: RedisConnectionOptions = {}): IORedis {
@@ -31,17 +37,17 @@ export function createRedisConnection(options: RedisConnectionOptions = {}): IOR
     connectTimeout = 10_000,
     commandTimeout,
     retryStrategy,
+    enableOfflineQueue = true,
   } = options;
 
-  const client = new IORedis({
-    host: env.REDIS_HOST,
-    port: env.REDIS_PORT,
+  const client = new IORedis(env.REDIS_URL, {
     connectionName: name,
     // BullMQ требует null, иначе команды падают при временном обрыве связи.
     maxRetriesPerRequest,
     connectTimeout,
     commandTimeout,
     retryStrategy,
+    enableOfflineQueue,
   });
 
   // Ошибка соединения не должна ронять процесс необработанным событием.
@@ -53,12 +59,24 @@ export function createRedisConnection(options: RedisConnectionOptions = {}): IOR
 }
 
 let scrapeQueue: Queue | null = null;
+let scrapeQueueClient: IORedis | null = null;
+
+/** Таймаут ожидания готовности продюсера до постановки задачи. */
+const PRODUCER_READY_TIMEOUT_MS = 1_200;
 
 /** Ленивый singleton очереди: одно подключение на процесс. */
 export function getScrapeQueue(): Queue {
   if (!scrapeQueue) {
+    scrapeQueueClient = createRedisConnection({
+      name: "importer-queue",
+      connectTimeout: 2_000,
+      // Продюсер не копит команды при недоступном Redis: add() отклоняется
+      // сразу, и API импорта отвечает 500, не дожидаясь таймаута.
+      enableOfflineQueue: false,
+    });
+
     scrapeQueue = new Queue(QUEUE_NAME, {
-      connection: createRedisConnection({ name: "importer-queue" }),
+      connection: scrapeQueueClient,
       prefix: QUEUE_PREFIX,
     });
   }
@@ -66,12 +84,51 @@ export function getScrapeQueue(): Queue {
   return scrapeQueue;
 }
 
+/**
+ * Ждёт готовности соединения продюсера, но не дольше таймаута.
+ *
+ * Без этой проверки BullMQ при недоступном Redis держит add() в инициализации
+ * (`Queue.client` ждёт reconnect бесконечно). Внешний withTimeout в API отвечал
+ * бы 500, но сам add() оставался бы в памяти и выполнялся после старта Redis —
+ * задача без импорта появлялась бы в очереди. Поэтому add() вызывается только
+ * при готовом соединении, а иначе попытка сразу завершается ошибкой.
+ */
+async function waitForProducerReady(client: IORedis): Promise<void> {
+  if (client.status === "ready") return;
+
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      client.off("ready", onReady);
+      client.off("end", onEnd);
+    };
+    const onReady = () => {
+      cleanup();
+      resolve();
+    };
+    const onEnd = () => {
+      cleanup();
+      reject(new Error("Соединение с Redis закрыто"));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("Redis недоступен"));
+    }, PRODUCER_READY_TIMEOUT_MS);
+
+    client.once("ready", onReady);
+    client.once("end", onEnd);
+  });
+}
+
 export async function closeScrapeQueue(): Promise<void> {
   if (!scrapeQueue) return;
 
   const queue = scrapeQueue;
+  const client = scrapeQueueClient;
   scrapeQueue = null;
+  scrapeQueueClient = null;
   await queue.close();
+  client?.disconnect();
 }
 
 /** Проверка Redis для healthcheck: PING с жёстким таймаутом. */
@@ -109,6 +166,14 @@ export function importJobId(importId: number): string {
  */
 export async function enqueueImport(importId: number): Promise<void> {
   const data: ScrapeJobData = { importId };
+
+  // Сначала убеждаемся, что соединение готово: иначе add() повиснет в
+  // инициализации BullMQ и выполнится уже после ответа API (см. выше).
+  getScrapeQueue();
+  if (!scrapeQueueClient) {
+    throw new Error("Соединение с Redis не создано");
+  }
+  await waitForProducerReady(scrapeQueueClient);
 
   await getScrapeQueue().add("import", data, {
     jobId: importJobId(importId),

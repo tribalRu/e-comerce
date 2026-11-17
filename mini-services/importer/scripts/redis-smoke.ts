@@ -18,8 +18,30 @@ import { appendFileSync } from "node:fs";
 import IORedis from "ioredis";
 import { Queue, Worker, type Job } from "bullmq";
 
-const HOST = "127.0.0.1";
-const PORT = 6379;
+const REDIS_URL = process.env.REDIS_URL?.trim() || "redis://127.0.0.1:6379";
+
+function parseRedisUrl(raw: string): { host: string; port: number; username?: string; password?: string } {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`Некорректный REDIS_URL: ${raw}`);
+  }
+  if (url.protocol !== "redis:" && url.protocol !== "rediss:") {
+    throw new Error(`REDIS_URL должен начинаться с redis:// или rediss://: ${raw}`);
+  }
+  return {
+    host: url.hostname || "127.0.0.1",
+    port: url.port ? Number(url.port) : 6379,
+    username: url.username ? decodeURIComponent(url.username) : undefined,
+    password: url.password ? decodeURIComponent(url.password) : undefined,
+  };
+}
+
+const target = parseRedisUrl(REDIS_URL);
+const HOST = target.host;
+const PORT = target.port;
+const AUTH = target.password ? { username: target.username, password: target.password } : {};
 const PREFIX = "catalog-smoke";
 const QUEUE_NAME = "smoke-test";
 const REDIS_SERVICE_ARGS = ["-d", "Debian", "-u", "root", "--", "service", "redis-server"] as const;
@@ -95,6 +117,7 @@ async function main(): Promise<void> {
   const ctl = new IORedis({
     host: HOST,
     port: PORT,
+    ...AUTH,
     maxRetriesPerRequest: 1,
     connectTimeout: 3_000,
     lazyConnect: false,
@@ -109,7 +132,7 @@ async function main(): Promise<void> {
   const failures: { id: string; attempt: number; at: number; reason: string }[] = [];
   const workerErrors: string[] = [];
 
-  const connection = { host: HOST, port: PORT, maxRetriesPerRequest: null as null };
+  const connection = { host: HOST, port: PORT, ...AUTH, maxRetriesPerRequest: null as null };
   const queue = new Queue(QUEUE_NAME, { connection, prefix: PREFIX });
   queue.on("error", (error: Error) => workerErrors.push(`queue: ${error.message}`));
 
@@ -233,6 +256,7 @@ async function main(): Promise<void> {
       connection: {
         host: HOST,
         port: PORT,
+        ...AUTH,
         enableOfflineQueue: false,
         maxRetriesPerRequest: 1,
         retryStrategy: () => null,

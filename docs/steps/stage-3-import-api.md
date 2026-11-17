@@ -8,11 +8,11 @@ API не скрапит: валидирует URL, создаёт `Import` и `I
 
 ## 2. Что уже есть (Этап 1, не пересоздавать)
 
-- `src/lib/env.ts` (валидация env), `src/lib/db.ts` (Prisma Client из корня), `src/lib/queue.ts` (подключение BullMQ), storage.
-- Очередь: имя из `WORKER_QUEUE_NAME`, префикс из `REDIS_QUEUE_PREFIX`; подключение к Redis берётся из того, что уже настроено в `env.ts`/`queue.ts`.
-- Модели `Import` (`id Int`, `status`, `totalItems`, `createdAt`, `updatedAt`) и `ImportItem` (`id Int`, `importId`, `url`, `source`, `status`, `productId Int?`, `error String?`, `@@unique([importId, url])`) уже в схеме.
+- `src/lib/env.ts` (валидация env), `src/lib/db.ts` (Prisma Client importer'а), `src/lib/queue.ts` (подключение BullMQ), storage.
+- Очередь: имя из `WORKER_QUEUE_NAME`, префикс из `REDIS_QUEUE_PREFIX`; Redis-подключение берётся из `REDIS_URL`, уже настроенного в `env.ts`/`queue.ts`.
+- Модели `Import` (`id Int`, `status`, `totalItems`, `createdAt`, `updatedAt`) и `ImportItem` (`id Int`, `importId`, `url`, `source`, `status`, `productId Int?`, `error String?`, `@@unique([importId, url])`) находятся в собственной схеме importer (`mini-services/importer/prisma/schema.prisma`, БД `importer.db`); в схеме сайта их нет.
 - В основном сайте есть админская авторизация: cookie `km_admin`, `src/lib/admin-auth.ts`, `ADMIN_SESSION_SECRET`.
-- Перед написанием роутов прочитать документацию Next.js в `node_modules/next/dist/docs/` (`params` в Route Handlers может быть Promise).
+- Перед написанием роутов сверяйтесь с документацией Next.js: https://nextjs.org/docs (в Route Handlers `params` — Promise). Читать `node_modules/next/dist/docs/` не требуется.
 
 ## 3. Файлы
 
@@ -28,7 +28,8 @@ API не скрапит: валидирует URL, создаёт `Import` и `I
 
 Изменяются:
 - `src/lib/queue.ts` — добавить `enqueueImport(importId)`, существующее подключение и имена не менять
-- `src/lib/env.ts` — добавить `ADMIN_SESSION_SECRET` (необязательная; если не задана, API отвечает 401)
+- `src/lib/siteApi.ts` — подписанный клиент каталога сайта (`lookup`, `createDraft`, `registerImages`, `updateScrapeData`)
+- `src/lib/env.ts` — добавить `ADMIN_SESSION_SECRET` (необязательная; если не задана, API отвечает 401), `INTERNAL_API_SECRET` и `SITE_INTERNAL_URL`
 - `.env.example` — добавить `ADMIN_SESSION_SECRET` без значения, если его нет
 
 ## 4. Авторизация
@@ -46,7 +47,7 @@ API не скрапит: валидирует URL, создаёт `Import` и `I
 2. Разбор JSON (невалидный: 400), zod: 1–5 URL, trim, только http/https, до 2048 символов.
 3. Для каждого URL: `detectSource` → `normalizeUrl`.
 4. Дубликаты после нормализации: 400.
-5. Один запрос: существующие `Product` по `sourceUrl IN (...)`. Для найденных `ImportItem.productId = Product.id`.
+5. Существующие товары ищутся в каталоге сайта через `siteApi.lookup(urls)` (подписанный `POST /api/internal/catalog/lookup`), а не прямым запросом к БД сайта. Для этого вызова — `timeoutMs: 2000`, `maxAttempts: 1`: недоступность сайта не должна задерживать постановку в очередь. Если сайт не ответил, `Import` создаётся с `productId = null`, ответ всё равно 201; дубликаты определит воркер (ретраи — только у воркера).
 6. Одна транзакция: `Import` (`status = "pending"`, `totalItems` = число URL) и вложенные `ImportItem` (`status = "pending"`).
 7. После записи: `enqueueImport(importId)`.
 8. Очередь недоступна: `Import.status = "failed"`, все `ImportItem` в `failed` с `error = "Очередь недоступна"`, ответ 500 с общим сообщением.

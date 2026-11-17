@@ -8,12 +8,20 @@
 - sourceSite String? — amazon | walmart | target | mattel | youloveit
 - status String @default("draft") — draft | published; витрина показывает только published
 - lastScrapedAt DateTime?
-- originalPrice Int? — цена в валюте источника, без конвертации
+- originalPrice Float? — цена в валюте источника, без конвертации
 - originalCurrency String? — USD, EUR и т.д.
+- updatedAt DateTime @default(now()) @updatedAt — меняется при любом обновлении товара, в том числе через внутренний scrape-data.
 
-## 3. Новые модели
+## 2a. ProductImage
+- sourceUrl String? — исходная ссылка на изображение у источника.
+- sha256 String? — хеш сконвертированного файла, дедупликация в рамках товара.
+- @@index([sha256]).
+
+## 3. Новые модели (БД importer, не сайта)
+`Import` и `ImportItem` вынесены в отдельную схему `mini-services/importer/prisma/schema.prisma` и БД `importer.db`. В схеме сайта этих моделей нет, внешнего ключа на `Product` тоже: importer пишет каталог только через подписанный внутренний API (`/api/internal/catalog/*`).
+
 - Import: id Int, status (pending | processing | completed | failed), totalItems Int, createdAt, updatedAt.
-- ImportItem: id Int, importId, url, source, status (pending | processing | created | skipped | failed), productId Int? (onDelete: SetNull), error String?, createdAt, updatedAt. @@unique([importId, url]).
+- ImportItem: id Int, importId (FK на Import, onDelete Cascade), url, source, status (pending | processing | created | skipped | failed), productId Int? (обычное поле без FK — id товара в БД сайта), error String?, createdAt, updatedAt. @@unique([importId, url]), @@index([productId]).
 
 ## 4. Правила
 - SQLite: enum и String[] не используются, статусы хранятся как String.

@@ -48,6 +48,7 @@ import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
+import { isPublished } from "@/lib/product-filters";
 
 // Маппинг ключей features из API на поля модели
 const FEATURE_FIELDS = {
@@ -197,8 +198,16 @@ async function parseBannerLink(
     if (typeof id !== "number" || !Number.isInteger(id) || id < 1) {
       return { ok: false, error: "Для перехода выберите конкретный товар" };
     }
-    const exists = await db.product.findUnique({ where: { id }, select: { id: true } });
-    if (!exists) return { ok: false, error: "Товар для перехода не найден" };
+    const product = await db.product.findUnique({
+      where: { id },
+      select: { id: true, status: true },
+    });
+    if (!product) return { ok: false, error: "Товар для перехода не найден" };
+    // Баннер на витрине должен вести только к опубликованному товару:
+    // черновик посетителю недоступен, ссылка была бы битой.
+    if (!isPublished(product)) {
+      return { ok: false, error: "Товар для баннера должен быть опубликован" };
+    }
     return { ok: true, value: { type, productId: id } };
   }
   if (type === "category") {

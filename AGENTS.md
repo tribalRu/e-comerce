@@ -2,7 +2,7 @@
 
 ## This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in the official docs (https://nextjs.org/docs) before writing any code. Heed deprecation notices. Локальная копия `node_modules/next/dist/docs/` больше не требуется.
 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
@@ -36,15 +36,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Проект уже имеет рабочую Prisma-схему (`prisma/schema.prisma`) с моделями `Product`, `Category`, `ProductImage`, `Collection`, `Cart`, `Order`, `SpecOption`, `SiteSettings`.
 
-**Импорт НЕ создаёт новые сущности `Item`/`Image`** — он пишет прямо в существующий `Product` и `ProductImage`.
+**Импорт НЕ создаёт новые сущности `Item`/`Image`** — он создаёт `Product` и `ProductImage` через подписанный внутренний API сайта.
 
 Минимальные изменения в `Product`:
 - `sourceUrl String? @unique`
 - `sourceSite String?`
 - `status String @default("draft")`
 - `lastScrapedAt DateTime?`
-- `originalPrice Int?` — оригинальная цена в валюте источника
+- `originalPrice Float?` — оригинальная цена в валюте источника
 - `originalCurrency String?` — валюта оригинала
+- `updatedAt DateTime @default(now()) @updatedAt` — меняется при любом обновлении товара
 
 **Импорт НЕ конвертирует валюту.** Поле `price` (в рублях) заполняется вручную администратором при публикации. Импорт не трогает `price`.
 
@@ -53,7 +54,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Стек
 
 - Next.js App Router + TypeScript
-- SQLite + Prisma ORM (одна БД, общая схема)
+- SQLite + Prisma ORM: у сайта и importer'а **разные БД и разные схемы** (сайт — `prisma/schema.prisma`, importer — `mini-services/importer/prisma/schema.prisma`)
 - Redis + BullMQ
 - LocalDiskStorage (dev) / MinIO S3 (prod)
 - sharp для обработки изображений
@@ -69,6 +70,8 @@ ScraperAPI не используется.
 
 ## Архитектура
 
+- **У каждого сервиса своя БД.** Сайт владеет каталогом (`Product`, `ProductImage`, `Category`, `Collection`, `Cart`, `Order`, `SiteSettings`), importer — только своими `Import`/`ImportItem` в `importer.db`. Сервис пишет **только** в свою БД.
+- Importer не обращается к БД каталога напрямую: единственный путь — подписанный внутренний API сайта `/api/internal/catalog/*` (HMAC-SHA256, секрет `INTERNAL_API_SECRET`, один и тот же у сайта и importer). Без него каталог не читается и не меняется.
 - Воркер — отдельный Node.js-процесс, не внутри Next.js.
 - Каждый внешний источник — отдельный адаптер с единым интерфейсом `ScraperAdapter`.
 - Импорт создаёт `Product` со `status = "draft"`.
@@ -133,7 +136,7 @@ e-comerce/
 │       └── tests/
 ├── src/                       # сайт
 ├── prisma/
-│   ├── schema.prisma          # общая схема
+│   ├── schema.prisma          # схема сайта (каталог, корзина, заказы)
 │   └── seed.ts
 ├── docs/
 │   ├── plan.md
@@ -149,6 +152,15 @@ e-comerce/
 - Если Node получает `ECONNREFUSED 127.0.0.1:6379`, а `wsl -d Debian -- redis-cli ping` отвечает `PONG` — VM успела погаснуть: разбудите её (`wsl -d Debian -- true`) и выполните `bun run redis:start`.
 - Сайт: `bun run dev` (порт 3000). Импортёр: `cd mini-services/importer && bun run dev` (порт 3001). Воркер: `cd mini-services/importer && bun run worker`.
 - Проверка BullMQ на живом Redis: `cd mini-services/importer && bun scripts/redis-smoke.ts` (7 проверок, ~40 с, два перезапуска Redis).
+
+## Production (Debian)
+
+- Production-сборка (`bun run build`) выполняется **на самом Debian-сервере**: только там есть нативный движок Prisma для `debian-openssl-3.0.x`, который должен попасть в `.next/standalone`. Перенос `.next` с Windows не поддерживается.
+- `bun run start` запускает `.next/standalone/server.js`, беря `PORT` и `HOSTNAME` из окружения (по умолчанию `3000` и `127.0.0.1`).
+- Порты 3000 (сайт) и 3001 (importer) наружу не открывать; публикация — только через nginx.
+- nginx закрывает внутренний API от внешнего мира: `location /api/internal/ { return 404; }`. Эндпоинты `/api/internal/catalog/*` вызывает только importer по localhost.
+- Секреты (`ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `INTERNAL_API_SECRET`, `REDIS_URL` с паролем, `S3_*`) хранятся в `/etc/catalog/*.env` с правами `600` у сервисного пользователя; в репозиторий и логи не попадают.
+- Redis слушает только `127.0.0.1` с `requirepass`; пароль передаётся в `REDIS_URL=redis://:пароль@127.0.0.1:6379`.
 
 ## Техзадания этапов
 

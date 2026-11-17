@@ -1,0 +1,4 @@
+# Единые окончания строк: репозиторий собирается и на Windows, и на Debian.
+* text=auto eol=lf
+*.sh text eol=lf
+*.service text eol=lf

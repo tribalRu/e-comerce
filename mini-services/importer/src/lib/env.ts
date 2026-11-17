@@ -3,21 +3,22 @@ import path from "node:path";
 import { z } from "zod";
 
 /**
- * Валидация окружения модуля импорта.
+ * Проверка окружения модуля импорта.
  *
- * Next.js сам читает .env из своего корня, а воркер и скрипты запускаются через
- * tsx и .env не подхватывают — поэтому файл загружается здесь. Ошибка валидации
- * останавливает процесс сразу, без «тихого» дефолта для обязательных значений.
+ * Next.js сам читает .env в своём процессе, а воркер запускается через tsx и
+ * .env не подхватывает — поэтому файл загружается здесь. Ошибки валидации
+ * печатаются списком и сразу останавливают процесс, чтобы не работать с
+ * неполной конфигурацией: <ключ> не должен быть пустым.
  */
 
 let envFileLoaded = false;
 
-/** Загружает mini-services/importer/.env (один раз, если файл существует). */
+/** Подхватывает mini-services/importer/.env (только если файл существует). */
 function loadEnvFile(): void {
   if (envFileLoaded) return;
   envFileLoaded = true;
 
-  // В env.ts намеренно используется console: логгер сам зависит от этого модуля.
+  // В env.ts запрещено использовать console: логгер сам зависит от этого файла.
   if (typeof process.loadEnvFile !== "function") return;
 
   const envPath = path.resolve(process.cwd(), ".env");
@@ -30,7 +31,7 @@ function loadEnvFile(): void {
   }
 }
 
-/** Пустая строка в .env должна означать «значение не задано», а не "". */
+/** Пустая строка в .env считается «не задано», а не "". */
 const optionalString = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
   z.string().optional(),
@@ -43,27 +44,36 @@ const envSchema = z
 
     // Собственная БД importer (Import/ImportItem). Путь file:./importer.db
     // считается от mini-services/importer/prisma/schema.prisma.
+    // Рекомендуется connection_limit=1&socket_timeout=5: одна запись за раз,
+    // ожидание блокировки вместо SQLITE_BUSY.
     IMPORTER_DATABASE_URL: z.string().min(1),
 
-    // Секрет подписи админской cookie km_admin (та же, что на основном сайте).
-    // Необязателен: без него API импорта отвечает 401.
+    // Секрет подписи админской cookie km_admin (та же, что у сайта).
+    // Необязателен: без него API отдаёт 401.
     ADMIN_SESSION_SECRET: optionalString,
 
     // Внутренний API сайта: подпись HMAC-SHA256 и базовый URL.
     INTERNAL_API_SECRET: z.string().min(32, "INTERNAL_API_SECRET — минимум 32 символа"),
     SITE_INTERNAL_URL: z.string().url(),
 
-    REDIS_HOST: z.string().min(1).default("localhost"),
-    REDIS_PORT: z.coerce.number().int().positive().max(65_535).default(6379),
+    // Redis только через URL: redis://[:password@]host:port[/db].
+    // Явный 127.0.0.1, а не localhost, чтобы не уйти в IPv6 (::1).
+    REDIS_URL: z.string().url(),
     REDIS_QUEUE_PREFIX: z.string().min(1).default("catalog"),
 
     STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
-    LOCAL_UPLOAD_DIR: z.string().min(1).default("../../public/images/uploads"),
-    MINIO_ENDPOINT: optionalString,
-    MINIO_PUBLIC_ENDPOINT: optionalString,
-    MINIO_ACCESS_KEY: optionalString,
-    MINIO_SECRET_KEY: optionalString,
-    MINIO_BUCKET: z.string().min(1).default("catalog-images"),
+    // Путь относительно корня монорепо (см. src/lib/paths.ts).
+    LOCAL_UPLOAD_DIR: z.string().min(1).default("public/images/uploads"),
+    S3_ENDPOINT: optionalString,
+    S3_REGION: z.string().min(1).default("us-east-1"),
+    S3_ACCESS_KEY: optionalString,
+    S3_SECRET_KEY: optionalString,
+    S3_BUCKET: z.string().min(1).default("catalog-images"),
+    S3_PUBLIC_URL: optionalString,
+    S3_FORCE_PATH_STYLE: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
 
     CRAWLBASE_TOKEN: optionalString,
     FIRECRAWL_API_KEY: optionalString,
@@ -74,11 +84,13 @@ const envSchema = z
   .superRefine((value, ctx) => {
     if (value.STORAGE_DRIVER !== "s3") return;
 
+    // Бакет создаётся вручную/инфраструктурой; importer только проверяет
+    // доступ к нему через HeadBucket.
     const required = [
-      ["MINIO_ENDPOINT", value.MINIO_ENDPOINT],
-      ["MINIO_PUBLIC_ENDPOINT", value.MINIO_PUBLIC_ENDPOINT],
-      ["MINIO_ACCESS_KEY", value.MINIO_ACCESS_KEY],
-      ["MINIO_SECRET_KEY", value.MINIO_SECRET_KEY],
+      ["S3_ENDPOINT", value.S3_ENDPOINT],
+      ["S3_ACCESS_KEY", value.S3_ACCESS_KEY],
+      ["S3_SECRET_KEY", value.S3_SECRET_KEY],
+      ["S3_PUBLIC_URL", value.S3_PUBLIC_URL],
     ] as const;
 
     for (const [key, current] of required) {
@@ -104,7 +116,7 @@ if (!parsed.success) {
     .join("; ");
 
   throw new Error(
-    `Некорректные переменные окружения importer: ${details}. ` +
+    `Некорректное окружение importer: ${details}. ` +
       "Проверьте mini-services/importer/.env, шаблон — .env.example.",
   );
 }

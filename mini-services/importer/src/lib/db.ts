@@ -1,5 +1,6 @@
 import { PrismaClient } from "../generated/prisma";
 import { env } from "./env";
+import { applySqlitePragmas } from "./sqlite-pragmas";
 
 /**
  * Prisma Client для модуля импорта.
@@ -22,3 +23,6 @@ export const db =
 if (env.NODE_ENV !== "production") {
   globalForPrisma.importerPrisma = db;
 }
+
+// WAL — свойство файла БД importer, достаточно включить один раз.
+void applySqlitePragmas(db);

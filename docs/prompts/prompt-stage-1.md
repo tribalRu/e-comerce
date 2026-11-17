@@ -4,7 +4,7 @@
 
 Ты — senior full-stack разработчик. Твоя задача — реализовать Этап 1 (Инфраструктура) проекта импорта товаров в каталог.
 
-Проект: Next.js App Router + TypeScript, PostgreSQL + Prisma, Redis + BullMQ, MinIO для хранения изображений, отдельный Node.js-воркер.
+Проект: Next.js App Router + TypeScript, SQLite + Prisma, Redis + BullMQ, локальный диск или S3 (MinIO) для хранения изображений, отдельный Node.js-воркер.
 
 Массовый скрапинг не предполагается: пользователь добавляет 4–5 позиций за раз. Скрапинг будет через Crawlbase (Amazon, Walmart, Target) и Firecrawl (Mattel, YouLoveIt) — но на этом этапе внешние API не вызываются.
 
@@ -36,10 +36,10 @@
 - Базовый образ Docker: `node:22-alpine`.
 - Multi-stage build: `deps` → `builder` → `runner`.
 - Воркер — отдельный контейнер, не внутри Next.js.
-- Healthcheck для PostgreSQL, Redis, MinIO.
-- Bucket `catalog-images` создаётся автоматически.
+- Healthcheck для SQLite, Redis, хранилища.
+- Бакет `catalog-images` создаётся вручную или инфраструктурой; `ping()` проверяет только `HeadBucket`.
 - Все обязательные переменные валидируются через zod при старте.
-- `GET /api/health` проверяет PostgreSQL, Redis, MinIO и возвращает 200 или 503.
+- `GET /api/health` проверяет SQLite, Redis и хранилище и возвращает 200 или 503.
 - Воркер на этом этапе только логирует получение задачи из очереди.
 - Воркер корректно завершается по `SIGTERM`/`SIGINT`.
 - `.env` не попадает в Git.
@@ -51,24 +51,20 @@
 NODE_ENV=development
 APP_URL=http://localhost:3000
 
-POSTGRES_HOST=postgres
-POSTGRES_PORT=5432
-POSTGRES_USER=catalog
-POSTGRES_PASSWORD=change-me
-POSTGRES_DB=catalog
-DATABASE_URL=postgresql://catalog:change-me@postgres:5432/catalog?schema=public
+DATABASE_URL=file:./dev.db
 
-REDIS_HOST=redis
-REDIS_PORT=6379
-REDIS_PASSWORD=
+REDIS_URL=redis://127.0.0.1:6379
 REDIS_QUEUE_PREFIX=catalog
 
-MINIO_ENDPOINT=http://minio:9000
-MINIO_PUBLIC_ENDPOINT=http://localhost:9000
-MINIO_REGION=us-east-1
-MINIO_ACCESS_KEY=change-me
-MINIO_SECRET_KEY=change-me
-MINIO_BUCKET=catalog-images
+STORAGE_DRIVER=local
+LOCAL_UPLOAD_DIR=public/images/uploads
+S3_ENDPOINT=http://127.0.0.1:9000
+S3_REGION=us-east-1
+S3_ACCESS_KEY=change-me
+S3_SECRET_KEY=change-me
+S3_BUCKET=catalog-images
+S3_PUBLIC_URL=http://127.0.0.1:9000
+S3_FORCE_PATH_STYLE=true
 
 CRAWLBASE_TOKEN=
 FIRECRAWL_API_KEY=
