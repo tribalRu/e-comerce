@@ -10,6 +10,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { enqueueImport, withTimeout } from "@/lib/queue";
+import { lookup } from "@/lib/siteApi";
 import { detectSource, normalizeUrl, type SourceName } from "@/lib/sources";
 import {
   formatZodIssues,
@@ -52,7 +53,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     // detectSource → normalizeUrl для каждого URL; дубликаты — после нормализации.
     const normalized = normalizeUrls(parsed.data.urls);
 
-    const existingProducts = await findExistingProducts(
+    const existingProducts = await lookupExistingProducts(
       normalized.map((item) => item.url),
     );
     const created = await createImport(normalized, existingProducts);
@@ -108,28 +109,26 @@ function normalizeUrls(urls: string[]): NormalizedUrl[] {
   });
 }
 
-/** Товары, которые уже есть в каталоге по sourceUrl (повторный импорт). */
-async function findExistingProducts(
+/**
+ * Товары, которые уже есть в каталоге по sourceUrl (повторный импорт).
+ *
+ * Каталог живёт в БД сайта, поэтому importer спрашивает его через внутренний
+ * API. Для этого вызова — жёсткий таймаут 2 с и одна попытка: недоступность
+ * сайта не должна задерживать постановку импорта в очередь. Если сайт не
+ * ответил, Import создаётся с productId = null; дубликаты определит воркер.
+ */
+async function lookupExistingProducts(
   urls: string[],
 ): Promise<Map<string, number>> {
   try {
-    const products = await db.product.findMany({
-      where: { sourceUrl: { in: urls } },
-      select: { id: true, sourceUrl: true },
-    });
-
-    return new Map(
-      products
-        .filter(
-          (product): product is { id: number; sourceUrl: string } =>
-            Boolean(product.sourceUrl),
-        )
-        .map((product) => [product.sourceUrl, product.id]),
-    );
+    const found = await lookup(urls, { timeoutMs: 2_000, maxAttempts: 1 });
+    return new Map(Object.entries(found));
   } catch (error) {
-    throw new DatabaseError("Не удалось проверить существующие товары", {
-      cause: error,
-    });
+    logger.warn(
+      { err: error, urls: urls.length },
+      "Не удалось проверить товары через сайт; импорт продолжится без привязки",
+    );
+    return new Map();
   }
 }
 

@@ -41,11 +41,17 @@ const envSchema = z
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 
-    DATABASE_URL: z.string().min(1),
+    // Собственная БД importer (Import/ImportItem). Путь file:./importer.db
+    // считается от mini-services/importer/prisma/schema.prisma.
+    IMPORTER_DATABASE_URL: z.string().min(1),
 
     // Секрет подписи админской cookie km_admin (та же, что на основном сайте).
     // Необязателен: без него API импорта отвечает 401.
     ADMIN_SESSION_SECRET: optionalString,
+
+    // Внутренний API сайта: подпись HMAC-SHA256 и базовый URL.
+    INTERNAL_API_SECRET: z.string().min(32, "INTERNAL_API_SECRET — минимум 32 символа"),
+    SITE_INTERNAL_URL: z.string().url(),
 
     REDIS_HOST: z.string().min(1).default("localhost"),
     REDIS_PORT: z.coerce.number().int().positive().max(65_535).default(6379),

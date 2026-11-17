@@ -1,12 +1,13 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../generated/prisma";
 import { env } from "./env";
 
 /**
  * Prisma Client для модуля импорта.
  *
- * Клиент генерируется из корневой prisma/schema.prisma (общая схема и общая
- * SQLite-база сайта) и переиспользуется через workspace — своей схемы у importer
- * нет. Singleton защищает от лишних пулов при горячей перезагрузке Next.js.
+ * Клиент генерируется из собственной схемы mini-services/importer/prisma и
+ * работает с отдельной SQLite-базой importer.db. Каталог сайта в этой БД
+ * отсутствует: запись в него идёт только через внутренний HTTP API сайта.
+ * Singleton защищает от лишних пулов при горячей перезагрузке Next.js.
  */
 const globalForPrisma = globalThis as unknown as {
   importerPrisma?: PrismaClient;

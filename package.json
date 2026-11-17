@@ -16,7 +16,8 @@
     "db:reset": "prisma migrate reset",
     "redis:start": "bun scripts/redis-ctl.ts start",
     "redis:stop": "bun scripts/redis-ctl.ts stop",
-    "redis:status": "bun scripts/redis-ctl.ts status"
+    "redis:status": "bun scripts/redis-ctl.ts status",
+    "redis:smoke": "bun mini-services/importer/scripts/redis-smoke.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

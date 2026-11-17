@@ -1,0 +1,50 @@
+// Схема собственной БД модуля импорта.
+//
+// importer владеет только очередью импорта (Import/ImportItem). Каталог
+// (Product/ProductImage) живёт в БД сайта и доступен только через подписанный
+// внутренний HTTP API сайта; внешнего ключа на Product здесь нет.
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("IMPORTER_DATABASE_URL")
+}
+
+// Один запрос пользователя (1–5 URL) = один Import,
+// по строке ImportItem на каждый URL.
+model Import {
+  id         Int          @id @default(autoincrement())
+  status     String       @default("pending") // pending | processing | completed | failed
+  totalItems Int          @default(0)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  items      ImportItem[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Один URL в составе импорта.
+// productId — идентификатор товара в БД сайта; связи (foreign key) нет,
+// потому что это другая база. Воркер заполняет его после создания черновика.
+model ImportItem {
+  id        Int      @id @default(autoincrement())
+  importId  Int
+  import    Import   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  url       String
+  source    String // amazon | walmart | target | mattel | youloveit
+  status    String   @default("pending") // pending | processing | created | skipped | failed
+  productId Int?
+  error     String? // сообщение об ошибке обработки (без секретов и stack trace)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([importId, url])
+  @@index([productId])
+  @@index([status])
+}

@@ -2,7 +2,8 @@
 // Prisma schema: категории, товары, корзина, заказы, настройки витрины (CMS)
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
@@ -45,8 +46,8 @@ model Product {
   collections  ProductCollection[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
-  importItems  ImportItem[]
   createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @default(now()) @updatedAt
 
   // --- Импорт из внешних источников (этап 2) ---
   // sourceUrl уникален: повторный импорт того же URL не создаёт дубликат товара
@@ -55,7 +56,7 @@ model Product {
   // Сайт показывает только published; импорт создаёт draft, публикует админ
   status           String    @default("draft")
   lastScrapedAt    DateTime? // время последнего скрапинга (для refresh)
-  originalPrice    Int? // цена в валюте источника, без конвертации
+  originalPrice    Float? // цена в валюте источника, без конвертации
   originalCurrency String? // USD, EUR и т.д.
 
   @@index([categoryId])
@@ -93,10 +94,15 @@ model ProductImage {
   productId Int
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   url       String // /images/products/<файл> или /images/uploads/<файл>
+  // URL исходного изображения у источника и sha256 содержимого —
+  // нужны импортёру для дедупликации скачанных фотографий.
+  sourceUrl String?
+  sha256    String?
   sortOrder Int     @default(0)
   isMain    Boolean @default(false)
 
   @@index([productId, sortOrder])
+  @@index([sha256])
 }
 
 model CartItem {
@@ -185,37 +191,5 @@ model SiteSettings {
   updatedAt          DateTime @updatedAt
 }
 
-// Импорт из внешних источников: один запрос пользователя (1–5 URL) = один Import,
-// по строке ImportItem на каждый URL. Прогресс и ошибки видны в админке (этап 7).
-model Import {
-  id         Int          @id @default(autoincrement())
-  status     String       @default("pending") // pending | processing | completed | failed
-  totalItems Int          @default(0)
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
-  items      ImportItem[]
-
-  @@index([status])
-  @@index([createdAt])
-}
-
-// Один URL в составе импорта.
-// productId заполняется сразу, если товар с таким sourceUrl уже есть в каталоге
-// (воркер пометит элемент skipped); для новых товаров — после создания черновика.
-model ImportItem {
-  id        Int      @id @default(autoincrement())
-  importId  Int
-  import    Import   @relation(fields: [importId], references: [id], onDelete: Cascade)
-  url       String
-  source    String // amazon | walmart | target | mattel | youloveit
-  status    String   @default("pending") // pending | processing | created | skipped | failed
-  productId Int?
-  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-  error     String? // сообщение об ошибке обработки (без секретов и stack trace)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([importId, url])
-  @@index([productId])
-  @@index([status])
-}
+// Import/ImportItem принадлежат отдельной БД importer (mini-services/importer).
+// В схеме сайта их нет: каталог не знает о внутренних моделях импортёра.

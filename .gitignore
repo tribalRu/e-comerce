@@ -75,6 +75,11 @@ server.log
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm
+*.bak
+
+# Importer database and generated Prisma client
+mini-services/importer/prisma/importer.db
+mini-services/importer/src/generated/prisma/
 
 # Dependencies and builds
 /node_modules/

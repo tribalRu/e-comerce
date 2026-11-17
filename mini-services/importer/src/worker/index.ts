@@ -8,9 +8,9 @@ import { getStorage } from "../lib/storage";
 /**
  * Воркер модуля импорта — отдельный процесс, не внутри Next.js.
  *
- * Этап 1: воркер подключается к Redis, проверяет общую БД и хранилище и готов
- * принимать задачи. Реальная обработка (скрапинг, изображения, создание
- * Product) появится на этапах 4–6 — здесь только каркас.
+ * Этап 1: воркер подключается к Redis, проверяет собственную БД importer и
+ * хранилище и готов принимать задачи. Реальная обработка (скрапинг,
+ * изображения, создание Product через API сайта) появится на этапах 4–6.
  */
 
 const connection = createRedisConnection({ name: `importer-worker-${process.pid}` });
@@ -55,12 +55,12 @@ async function main(): Promise<void> {
       prefix: QUEUE_PREFIX,
       concurrency: env.WORKER_CONCURRENCY,
       storageDriver: env.STORAGE_DRIVER,
-      database: describeDatabase(env.DATABASE_URL),
+      database: describeDatabase(env.IMPORTER_DATABASE_URL),
     },
     "Воркер импорта запускается",
   );
 
-  // Проверяем общую БД и хранилище до подключения к очереди: если инфраструктура
+  // Проверяем БД importer и хранилище до подключения к очереди: если инфраструктура
   // недоступна, воркер должен упасть сразу и заметно, а не «висеть».
   await db.$queryRaw`SELECT 1`;
   await getStorage().ping();
