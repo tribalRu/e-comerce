@@ -81,6 +81,20 @@ const envSchema = z
     // локальным mock-сервером, в production — https://api.firecrawl.dev.
     FIRECRAWL_BASE_URL: z.string().url().default("https://api.firecrawl.dev"),
 
+    // Python-сайдкар YouLoveIt. Пустой YOULOVEIT_PYTHON означает
+    // services/youloveit-scraper/.venv/Scripts/python.exe (Windows) или
+    // .venv/bin/python (остальные ОС).
+    YOULOVEIT_PYTHON: optionalString,
+    YOULOVEIT_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(60_000),
+    YOULOVEIT_INCLUDE_CREDITED_PHOTOS: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    YOULOVEIT_INCLUDE_DESCRIPTION: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+
     // stub — детерминированная заглушка (Этап 4), real — настоящие адаптеры
     // (Этап 5). По умолчанию stub вне production и real в production; NODE_ENV
     // здесь используется только как значение по умолчанию, а не вместо режима.

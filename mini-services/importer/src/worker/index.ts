@@ -12,6 +12,7 @@ import {
   isQueuedJobState,
 } from "../lib/queue";
 import { getStorage } from "../lib/storage";
+import { checkYouLoveItRuntime } from "../lib/scrapers";
 import type { ScrapeJobData } from "../types/import";
 import { processImport, type ProcessImportResult } from "./processor";
 import { registerShutdown } from "./shutdown";
@@ -89,6 +90,24 @@ async function main(): Promise<void> {
     },
     "Воркер импорта запускается",
   );
+
+  // Сайдкар YouLoveIt не должен мешать старту воркера: если venv не создан
+  // или скрипт не найден, остальные источники продолжают работать, а
+  // youloveit будет падать с ProviderNotConfiguredError без повторов.
+  if (env.SCRAPER_MODE === "real") {
+    const runtime = checkYouLoveItRuntime();
+
+    if (!runtime.available) {
+      logger.warn(
+        {
+          pythonPath: runtime.pythonPath,
+          scriptPath: runtime.scriptPath,
+          reason: runtime.reason,
+        },
+        "YouLoveIt: окружение Python не настроено — импорт youloveit будет завершаться ошибкой",
+      );
+    }
+  }
 
   // Проверяем БД importer и хранилище до подключения к очереди: если инфраструктура
   // недоступна, воркер должен упасть сразу и заметно, а не «висеть».

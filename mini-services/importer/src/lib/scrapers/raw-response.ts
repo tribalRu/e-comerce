@@ -19,7 +19,10 @@ import { resolveFromRepoRoot } from "../paths";
 export interface RawResponseInput {
   source: string;
   url: string;
-  html: string;
+  /** HTML-ответ провайдера (Firecrawl, Crawlbase). */
+  html?: string;
+  /** Разобранный JSON сайдкара (YouLoveIt) — сохраняется целиком. */
+  data?: unknown;
   provider: {
     name: string;
     endpoint: string;
@@ -50,7 +53,8 @@ export async function saveRawResponse(
     endpoint: input.provider.endpoint,
     ...(input.statusCode !== undefined ? { statusCode: input.statusCode } : {}),
     ...(input.creditsUsed !== undefined ? { creditsUsed: input.creditsUsed } : {}),
-    html: input.html,
+    ...(input.html !== undefined ? { html: input.html } : {}),
+    ...(input.data !== undefined ? { data: input.data } : {}),
   };
 
   try {

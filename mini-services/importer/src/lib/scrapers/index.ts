@@ -7,19 +7,27 @@ import {
 } from "./base";
 import { MattelScraperAdapter } from "./mattel";
 import { StubScraperAdapter } from "./stub";
+import { YouLoveItScraperAdapter } from "./youloveit";
 
 /**
  * Фабрика адаптеров источника.
  *
  * SCRAPER_MODE=stub — детерминированная заглушка (dev, проверки Этапа 4).
- * SCRAPER_MODE=real — настоящие адаптеры. Этап 5a реализует только Mattel
- * (Firecrawl); Amazon, Walmart и Target ждут Этапа 5b (Crawlbase) и пока
- * получают адаптер, который сразу бросает ProviderNotConfiguredError.
+ * SCRAPER_MODE=real — настоящие адаптеры. Mattel работает через Firecrawl
+ * (5a), YouLoveIt — через Python-сайдкар (5c). Amazon, Walmart и Target
+ * ждут Этапа 5b (Crawlbase) и пока получают адаптер, который сразу бросает
+ * ProviderNotConfiguredError.
  */
 
 export * from "./base";
 export { FirecrawlClient } from "./firecrawl";
 export { parseMattelPage } from "./mattel";
+export {
+  YouLoveItScraperAdapter,
+  checkYouLoveItRuntime,
+  defaultYouLoveItPythonPath,
+  defaultYouLoveItScriptPath,
+} from "./youloveit";
 
 const stubAdapter = new StubScraperAdapter();
 
@@ -28,10 +36,7 @@ class NotConfiguredScraperAdapter implements ScraperAdapter {
   private readonly message: string;
 
   constructor(source: string) {
-    this.message =
-      source === "youloveit"
-        ? "Источник youloveit: адаптер ещё не реализован (Этап 5b)"
-        : `Источник ${source}: провайдер не настроен (Этап 5b — Crawlbase)`;
+    this.message = `Источник ${source}: провайдер не настроен (Этап 5b — Crawlbase)`;
   }
 
   async fetch(): Promise<never> {
@@ -41,6 +46,7 @@ class NotConfiguredScraperAdapter implements ScraperAdapter {
 
 const notConfiguredAdapters = new Map<string, ScraperAdapter>();
 let mattelAdapter: ScraperAdapter | null = null;
+let youLoveItAdapter: ScraperAdapter | null = null;
 
 export function getScraper(source: string): ScraperAdapter {
   if (!(source in SOURCE_DOMAINS)) {
@@ -54,6 +60,11 @@ export function getScraper(source: string): ScraperAdapter {
   if (source === "mattel") {
     mattelAdapter ??= new MattelScraperAdapter();
     return mattelAdapter;
+  }
+
+  if (source === "youloveit") {
+    youLoveItAdapter ??= new YouLoveItScraperAdapter();
+    return youLoveItAdapter;
   }
 
   let adapter = notConfiguredAdapters.get(source);
