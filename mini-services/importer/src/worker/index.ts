@@ -2,29 +2,35 @@ import { Worker, type Job } from "bullmq";
 import { db } from "../lib/db";
 import { env } from "../lib/env";
 import { logger } from "../lib/logger";
-import { createRedisConnection, QUEUE_NAME, QUEUE_PREFIX } from "../lib/queue";
+import {
+  QUEUE_NAME,
+  QUEUE_PREFIX,
+  closeScrapeQueue,
+  createRedisConnection,
+  enqueueImport,
+  getImportJobState,
+  isQueuedJobState,
+} from "../lib/queue";
 import { getStorage } from "../lib/storage";
+import type { ScrapeJobData } from "../types/import";
+import { processImport, type ProcessImportResult } from "./processor";
+import { registerShutdown } from "./shutdown";
 
 /**
  * Воркер модуля импорта — отдельный процесс, не внутри Next.js.
  *
- * Этап 1: воркер подключается к Redis, проверяет собственную БД importer и
- * хранилище и готов принимать задачи. Реальная обработка (скрапинг,
- * изображения, создание Product через API сайта) появится на этапах 4–6.
+ * Обрабатывает задачи из очереди, пишет только в свою БД (Import/ImportItem),
+ * а каталог меняет исключительно через подписанный API сайта.
  */
+
+/** Импорт без активной задачи и без обновлений дольше этого времени считается зависшим. */
+const STALE_IMPORT_MS = 2 * 60 * 1000;
 
 const connection = createRedisConnection({ name: `importer-worker-${process.pid}` });
 
-const worker = new Worker(
+const worker = new Worker<ScrapeJobData, ProcessImportResult>(
   QUEUE_NAME,
-  async (job: Job) => {
-    logger.info(
-      { jobId: job.id, jobName: job.name },
-      "Получена задача импорта; обработка будет реализована на этапе 4",
-    );
-
-    return { processed: false, reason: "Обработка задач появится на этапе 4" };
-  },
+  processImport,
   {
     connection,
     prefix: QUEUE_PREFIX,
@@ -41,11 +47,34 @@ worker.on("error", (error) => {
 });
 
 worker.on("failed", (job, error) => {
-  logger.error({ jobId: job?.id, err: error }, "Задача завершилась ошибкой");
+  logger.error(
+    {
+      jobId: job?.id,
+      importId: job?.data.importId,
+      attemptsMade: job?.attemptsMade,
+      attempts: job?.opts.attempts,
+      err: error,
+    },
+    "Задача завершилась ошибкой",
+  );
 });
 
-worker.on("completed", (job) => {
-  logger.info({ jobId: job.id }, "Задача обработана");
+worker.on("completed", (job, result) => {
+  logger.info(
+    { jobId: job.id, importId: job.data.importId, result },
+    "Задача обработана",
+  );
+});
+
+worker.on("stalled", (jobId) => {
+  logger.warn({ jobId }, "Задача зависла и будет перезапущена");
+});
+
+const shutdown = registerShutdown({
+  worker,
+  connection,
+  db,
+  closeQueue: closeScrapeQueue,
 });
 
 async function main(): Promise<void> {
@@ -54,6 +83,7 @@ async function main(): Promise<void> {
       queue: QUEUE_NAME,
       prefix: QUEUE_PREFIX,
       concurrency: env.WORKER_CONCURRENCY,
+      scraperMode: env.SCRAPER_MODE,
       storageDriver: env.STORAGE_DRIVER,
       database: describeDatabase(env.IMPORTER_DATABASE_URL),
     },
@@ -66,38 +96,64 @@ async function main(): Promise<void> {
   await getStorage().ping();
   await worker.waitUntilReady();
 
-  logger.info("Воркер импорта готов к работе");
+  const recovered = await recoverStaleImports();
+
+  logger.info({ recovered }, "Воркер импорта готов к работе");
 }
 
-let shuttingDown = false;
+/**
+ * Восстановление импортов, которые остались pending/processing после падения
+ * воркера: если задача уже в очереди — не дублируем, иначе ставим заново.
+ */
+async function recoverStaleImports(): Promise<number> {
+  const cutoff = new Date(Date.now() - STALE_IMPORT_MS);
 
-async function shutdown(reason: string, initialExitCode = 0): Promise<void> {
-  if (shuttingDown) return;
-  shuttingDown = true;
+  const stale = await db.import.findMany({
+    where: {
+      status: { in: ["pending", "processing"] },
+      updatedAt: { lt: cutoff },
+    },
+    select: { id: true, status: true, updatedAt: true },
+    orderBy: { id: "asc" },
+    take: 100,
+  });
 
-  logger.info({ reason }, "Останавливаем воркер импорта");
+  let recovered = 0;
 
-  const forceExit = setTimeout(() => {
-    logger.error("Воркер не остановился за 10 секунд — принудительный выход");
-    process.exit(1);
-  }, 10_000);
-  forceExit.unref();
+  for (const record of stale) {
+    const state = await getImportJobState(record.id);
 
-  let exitCode = initialExitCode;
+    if (isQueuedJobState(state)) {
+      logger.info(
+        { importId: record.id, jobState: state },
+        "Импорт уже есть в очереди — восстановление не требуется",
+      );
+      continue;
+    }
 
-  try {
-    await worker.close();
-    await connection.quit();
-    await db.$disconnect();
-  } catch (error) {
-    logger.error({ err: error }, "Ошибка при остановке воркера");
-    exitCode = 1;
-  } finally {
-    clearTimeout(forceExit);
+    try {
+      const result = await enqueueImport(record.id);
+      if (result.enqueued) recovered += 1;
+
+      logger.info(
+        {
+          importId: record.id,
+          importStatus: record.status,
+          jobState: state,
+          previousState: result.previousState,
+          enqueued: result.enqueued,
+        },
+        "Зависший импорт поставлен в очередь заново",
+      );
+    } catch (error) {
+      logger.error(
+        { err: error, importId: record.id },
+        "Не удалось восстановить импорт",
+      );
+    }
   }
 
-  logger.info("Воркер импорта остановлен");
-  process.exit(exitCode);
+  return recovered;
 }
 
 process.on("SIGINT", () => {

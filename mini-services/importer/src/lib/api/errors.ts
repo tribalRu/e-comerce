@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ImporterError } from "../errors";
 import { logger } from "../logger";
+import { UnsupportedSourceError } from "../scrapers/base";
 
 /**
  * Ошибки HTTP-слоя и единый формат ответа об ошибке.
@@ -10,6 +11,10 @@ import { logger } from "../logger";
  * клиент видит только безопасное сообщение.
  */
 
+// Класс живёт рядом со скраперами (там же, где остальные ошибки источников);
+// реэкспорт сохраняет единую идентичность класса для instanceof.
+export { UnsupportedSourceError };
+
 export class ValidationError extends ImporterError {
   readonly code = "VALIDATION_ERROR";
   readonly details?: string[];
@@ -17,17 +22,6 @@ export class ValidationError extends ImporterError {
   constructor(message: string, details?: string[], options?: ErrorOptions) {
     super(message, options);
     this.details = details;
-  }
-}
-
-export class UnsupportedSourceError extends ImporterError {
-  readonly code = "UNSUPPORTED_SOURCE";
-
-  constructor(url: string) {
-    super(
-      `Источник не поддерживается: ${describeUrl(url)}. ` +
-        "Поддерживаются: amazon.com, walmart.com, target.com, mattel.com, youloveit.com",
-    );
   }
 }
 
@@ -86,7 +80,7 @@ export function errorResponse(error: unknown): NextResponse<ErrorBody> {
   }
 
   if (error instanceof UnsupportedSourceError) {
-    return jsonError(400, error.code, error.message);
+    return jsonError(400, "UNSUPPORTED_SOURCE", error.message);
   }
 
   if (error instanceof UnauthorizedError) {
@@ -121,13 +115,4 @@ function jsonError(
     { error: { code, message, ...(details?.length ? { details } : {}) } },
     { status, headers: { "cache-control": "no-store" } },
   );
-}
-
-/** В сообщении показываем только хост — без query-параметров и токенов. */
-function describeUrl(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "некорректный URL";
-  }
 }

@@ -4,87 +4,113 @@
 
 Создать отдельный Node.js-процесс в `mini-services/importer/src/worker/`, который обрабатывает задачи импорта. Воркер не принимает HTTP. Реальные адаптеры (Этап 5) и скачивание изображений (Этап 6) сюда не входят.
 
+Ключевое ограничение: **воркер не пишет в БД каталога**. Он владеет только `importer.db` (`Import`, `ImportItem`) и меняет каталог исключительно через подписанный внутренний API сайта (`lib/siteApi.ts`).
+
 ## 2. Что уже есть (не пересоздавать)
 
 - Этап 1: `lib/env.ts`, `lib/db.ts`, `lib/queue.ts`, storage, `worker/index.ts` (заготовка), скрипты `worker` и `worker:prod`.
-- Этап 3: `enqueueImport`, `lib/logger.ts`, `lib/sources`, `lib/api/errors.ts`, типы в `types/import.ts`.
+- Этап 2b: каталог сайта и `Importer`-БД разделены; `ImportItem.productId Int?` без внешнего ключа.
+- Этап 3: `enqueueImport` (jobId `import-{id}`, `attempts: 3`, exponential backoff), `lib/logger.ts`, `lib/sources`, `lib/api/errors.ts`, типы в `types/import.ts`, `lib/siteApi.ts` (`lookup`, `createDraft`, `registerImages`, `updateScrapeData`).
 - Очередь: имя из `WORKER_QUEUE_NAME`, префикс из `REDIS_QUEUE_PREFIX`; воркер использует те же значения, что и API (общий код из `lib/queue.ts`/`lib/env.ts`).
 
 ## 3. Файлы
 
+```
 worker/
-├── index.ts          — BullMQ Worker (заготовку Этапа 1 дополнить)
+├── index.ts          — BullMQ Worker + запуск и восстановление (заготовку Этапа 1 дополнить)
 ├── processor.ts      — обработка Import и ImportItem
 ├── import-state.ts   — расчёт итогового статуса Import
 └── shutdown.ts       — graceful shutdown
 lib/scrapers/
 ├── base.ts           — ScraperAdapter, NormalizedItem (zod), классы ошибок
-├── stub.ts           — заглушка (только при NODE_ENV !== "production")
-└── index.ts          — getAdapter(source)
+├── stub.ts           — детерминированная заглушка
+└── index.ts          — getScraper(source) по SCRAPER_MODE
+```
 
-Если `logger.ts` ещё нет, создать (pino, без секретов).
+## 4. Границы ответственности
 
-## 4. BullMQ Worker
+- Воркер **не** создаёт `Product` напрямую и не обращается к таблицам каталога.
+- Инварианты каталога задаёт сайт в `POST /api/internal/catalog/drafts`: `status = "draft"`, `price = 0`, категория `slug = "imported"` / `name = "Импорт"`, slug из имени + хеш `sourceUrl`, `lastScrapedAt`. Воркер про них не знает и не дублирует.
+- Ответ `createDraft`: `{ productId, existed }`. `existed: true` — товар с таким `sourceUrl` уже был, повторной обработки нет.
+- Изображения на этом этапе не обрабатываются (Этап 6): `images` из `NormalizedItem` только валидируются.
 
-- `concurrency` из `WORKER_CONCURRENCY`.
-- Задача: `{ importId: number }`, `jobId = import-{id}`.
-- Опции повторов берутся из задачи (`attempts: 3`, exponential backoff).
-- `Import`: `pending` → `processing` → `completed` | `failed`.
-  - `completed`: хотя бы один `ImportItem` в `created` или `skipped`.
-  - `failed`: все `ImportItem` в `failed`.
-- `ImportItem`: `pending` → `processing` → `created` | `skipped` | `failed`.
-- Повторная обработка (retry задачи) обрабатывает только `ImportItem` в `pending` или `processing`; уже `created`, `skipped`, `failed` не трогать.
+## 5. Контракт скраперов (для Этапа 5)
 
-## 5. Обработка ImportItem
-
-1. Найти `Product` по `sourceUrl`. Есть: `status = skipped`, `productId` = его id, адаптер не вызывать.
-2. Иначе `getAdapter(source).fetch(url)`, результат проверить zod-схемой `NormalizedItem`.
-3. Создать `Product` через `create` (не `upsert`, чтобы не перезаписать существующий):
-   - `status = "draft"`, `sourceUrl`, `sourceSite`, `lastScrapedAt = now`
-   - `name`, `brand`, `originalPrice`, `originalCurrency`, `description` (`""`, если нет) — из скрапера
-   - `price = 0` (заглушка; заполняет администратор, импорт `price` не трогает, валюту не конвертирует)
-   - `image = ""` (заполнит Этап 6), `stock = 0`, `featured = false`
-   - `categoryId` — служебная категория `slug = "imported"`, `name = "Импорт"` (upsert категории)
-   - `slug` — из `name` плюс короткий хеш `sourceUrl`; при конфликте другой суффикс
-4. `ImportItem.status = created`, `productId` = id нового `Product`.
-5. Гонка: ошибка Prisma P2002 по `sourceUrl` → `skipped`, а не `failed`.
-6. Другие ошибки: `status = failed`, `error` — короткое сообщение без секретов и stack trace. Ошибка одного элемента не прерывает остальные.
-
-## 6. Адаптеры
-
+- `NormalizedImage` (zod): `{ url: string; alt?: string }`.
+- `NormalizedItem` (zod): `name`, `brand?`, `description?`, `originalPrice?` (number), `originalCurrency?`, `images: NormalizedImage[]`, `sourceUrl`, `source`.
 - `ScraperAdapter`: `fetch(url): Promise<NormalizedItem>`.
-- `NormalizedItem` (zod): `name`, `brand?`, `description?`, `originalPrice?`, `originalCurrency?`, `images[]`, `sourceUrl`, `source`.
-- `StubScraperAdapter` возвращает минимальный `NormalizedItem`; включается только при `NODE_ENV !== "production"`.
-- Реальные адаптеры — Этап 5.
+- `getScraper(source)` возвращает адаптер; неизвестный источник — `UnsupportedSourceError`.
+- `SCRAPER_MODE=stub|real` в `env.ts`. По умолчанию `stub` вне production и `real` в production. `NODE_ENV` для выбора заглушки не используется.
+- Классы ошибок в `lib/scrapers/base.ts`:
+  - `ScraperError` — базовая ретраибельная ошибка;
+  - `RateLimitError extends ScraperError` — ретраится;
+  - `InvalidScrapedDataError` — не ретраится;
+  - `UnsupportedSourceError` — не ретраится.
+- Реальные адаптеры — Этап 5. В `real`-режиме `getScraper` для любого источника бросает `UnsupportedSourceError` (адаптеров ещё нет).
 
-## 7. Логирование
+## 6. Обработка ImportItem
 
-- pino: поля `importId`, `itemId`, `source`, `status`; API-ключи не логировать.
-- Сырые ответы скраперов сохранять в `logs/{source}/`, не в INFO-логи.
+1. Если `ImportItem.productId` уже известен (найден на Этапе 3) → `skipped`, адаптер не вызывать.
+2. Иначе `siteApi.lookup([url])`. Сайт недоступен/5xx — ретраибельная ошибка (см. §7). Если товар найден → `skipped`, `productId` сохранить, адаптер не вызывать.
+3. `getScraper(source).fetch(url)`; результат проверить zod-схемой `NormalizedItem`.
+4. `siteApi.createDraft({ sourceUrl, sourceSite, name, brand, description, originalPrice, originalCurrency })`. `existed: true` → `skipped`, иначе `created`. `productId` из ответа записать в `ImportItem`.
+5. Любая ошибка пишется в `ImportItem.error` коротко, без секретов и stack trace.
 
-## 8. Ошибки
+## 7. Ретраи и статусы
 
-- `RateLimitError`, `ScraperError` — пробросить, BullMQ повторит попытку.
-- `InvalidScrapedDataError`, `UnsupportedSourceError` — `failed` без повтора.
+- Обрабатываются **все** `ImportItem` в `pending`/`processing`; ошибка одного не прерывает остальные.
+- Повторная попытка задачи обрабатывает только `pending`/`processing`; `created`, `skipped`, `failed` не трогаются.
+- Ретраибельная ошибка (`RateLimitError`, `ScraperError`, сетевая ошибка, 5xx/недоступность `siteApi`): элемент возвращается в `pending`, после цикла процессор бросает ошибку, чтобы BullMQ повторил задачу.
+- Последняя попытка (`job.attemptsMade + 1 >= job.opts.attempts`): такие элементы получают `failed` и короткий `error`; задача завершается без нового броска.
+- `InvalidScrapedDataError` и `UnsupportedSourceError`: сразу `failed`, без повтора.
+- `Import`: `pending` → `processing` → `completed` | `failed`.
+  - `completed` — есть хотя бы один `created` или `skipped`;
+  - `failed` — все элементы `failed`.
+- Если `Import.status` уже `failed` на старте обработки, задача завершается без работы.
 
-## 9. Graceful shutdown
+## 8. Восстановление после падения
 
-SIGTERM/SIGINT: перестать принимать задачи, дождаться текущих, закрыть BullMQ Worker, соединения Redis и Prisma.
+При старте воркера `Import` со статусом `pending`/`processing`, обновлённый более 2 минут назад и без активной задачи в очереди, ставится заново через `enqueueImport` с тем же `jobId`. Существующие задачи пропускаются (проверка `Queue.getJob(jobId)`), дубликатов нет.
 
-## 10. Порядок реализации
+## 9. Заглушка (`stub.ts`)
 
-1. `logger.ts` (если нет).
-2. `scrapers/base.ts`, `stub.ts`, `index.ts`.
-3. `worker/processor.ts`, `import-state.ts`, `shutdown.ts`, `index.ts`.
-4. Проверка полного цикла.
+Детерминированные данные от URL:
 
-## 11. Критерии готовности
+- `fail-invalid` → `InvalidScrapedDataError`;
+- `fail-ratelimit` → `RateLimitError`;
+- `fail-5xx` → `ScraperError`;
+- `no-price` → `NormalizedItem` без `originalPrice`/`originalCurrency`;
+- обычный URL → стабильные `name`, `brand`, `description`, `originalPrice`, `originalCurrency`, `images`.
+
+Данные не зависят от времени и случайности, чтобы проверки были воспроизводимы.
+
+## 10. Логирование
+
+- pino: поля `importId`, `itemId`, `source`, `status`; API-ключи, HMAC-подписи и секреты не логировать.
+- Сырые ответы скраперов сохранять в `logs/{source}/`, не в INFO-логи (появится на Этапе 5).
+
+## 11. Graceful shutdown
+
+`SIGTERM`/`SIGINT`: перестать брать задачи, дождаться текущих, закрыть BullMQ Worker, соединения Redis и Prisma. Принудительный выход — только по таймауту.
+
+## 12. Порядок реализации
+
+1. `lib/scrapers/base.ts`, `stub.ts`, `index.ts`; `SCRAPER_MODE` в `env.ts`.
+2. `worker/import-state.ts`, `processor.ts`.
+3. `worker/shutdown.ts`, доработка `worker/index.ts` (обработчик, восстановление).
+4. Проверка полного цикла с реальным Redis и запущенным сайтом.
+
+## 13. Критерии готовности
 
 - `bun run worker` запускается отдельно и подключается к Redis.
-- POST на 3 URL создаёт 3 `Product` со `status = "draft"`, `price = 0`, категорией «Импорт», `originalPrice` и `originalCurrency` из заглушки.
-- Повторный POST тех же URL даёт `skipped`, дублей нет.
-- Ошибка одного URL (заглушка бросает `InvalidScrapedDataError`) даёт `failed` у него; остальные `created`; `Import` — `completed`.
-- Если все элементы `failed`: `Import.status = failed`.
-- `RateLimitError` ведёт к повторам (до 3 попыток).
-- Импортированные черновики не видны на витрине.
-- Graceful shutdown работает.
+- POST на 3 URL → 3 черновика на сайте (`status = "draft"`, `price = 0`, категория «Импорт», `originalPrice`/`originalCurrency` из заглушки); `ImportItem.status = created` с `productId`; `Import.status = completed`.
+- Повторный POST тех же URL → `skipped`, дублей нет.
+- `fail-invalid` у одного элемента → у него `failed`, остальные `created`; `Import` — `completed`.
+- Все элементы `fail-invalid` → `Import.status = failed`.
+- `fail-ratelimit` → 3 попытки, затем `failed` только у этих элементов; остальные не перезапускаются.
+- Сайт остановлен во время обработки → задача ретраится и дообрабатывается после запуска сайта.
+- Redis остановлен при POST → 500, `Import.status = failed`; после старта Redis задача не появляется; воркер переживает рестарт Redis.
+- Воркер остановлен при `pending`-импорте и запущен снова → импорт восстановлен и обработан.
+- Черновики не видны на витрине и в публичных категориях.
+- `SIGTERM` воркера во время обработки → текущая задача дожидается, соединения закрыты.
+- `tsc --noEmit`, `eslint`, `next build` importer; `bun run redis:smoke`.

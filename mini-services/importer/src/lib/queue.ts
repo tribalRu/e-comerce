@@ -158,13 +158,56 @@ export function importJobId(importId: number): string {
   return `import-${importId}`;
 }
 
+export type ImportJobState =
+  | "absent"
+  | "active"
+  | "waiting"
+  | "delayed"
+  | "prioritized"
+  | "paused"
+  | "waiting-children"
+  | "completed"
+  | "failed"
+  | "unknown";
+
+/** Состояния, в которых задача уже стоит в очереди и не должна дублироваться. */
+const QUEUED_JOB_STATES = new Set<ImportJobState>([
+  "active",
+  "waiting",
+  "delayed",
+  "prioritized",
+  "paused",
+  "waiting-children",
+]);
+
+export function isQueuedJobState(state: ImportJobState): boolean {
+  return QUEUED_JOB_STATES.has(state);
+}
+
+/** Текущее состояние задачи импорта; absent — задачи нет вообще. */
+export async function getImportJobState(importId: number): Promise<ImportJobState> {
+  const job = await getScrapeQueue().getJob(importJobId(importId));
+  if (!job) return "absent";
+
+  return (await job.getState()) as ImportJobState;
+}
+
+export interface EnqueueImportResult {
+  /** false — задача уже была в очереди и повторно не добавлялась. */
+  enqueued: boolean;
+  /** Состояние до постановки; absent — задачи не было. */
+  previousState: ImportJobState;
+}
+
 /**
- * Ставит импорт в очередь. Имя задачи — "import", jobId детерминированный:
- * повторная постановка того же импорта не создаст дубликат задачи.
+ * Ставит импорт в очередь (или переставляет, если старая задача завершилась).
  *
- * Ошибки Redis/BullMQ не глотаем: маршрут помечает импорт failed и возвращает 500.
+ * BullMQ не добавит задачу с существующим jobId ни в каком состоянии, а
+ * completed/failed хранятся по removeOnComplete/removeOnFail. Поэтому такую
+ * задачу сначала удаляем, и только затем добавляем заново; активную или
+ * ожидающую задачу не трогаем.
  */
-export async function enqueueImport(importId: number): Promise<void> {
+export async function enqueueImport(importId: number): Promise<EnqueueImportResult> {
   const data: ScrapeJobData = { importId };
 
   // Сначала убеждаемся, что соединение готово: иначе add() повиснет в
@@ -175,13 +218,41 @@ export async function enqueueImport(importId: number): Promise<void> {
   }
   await waitForProducerReady(scrapeQueueClient);
 
-  await getScrapeQueue().add("import", data, {
-    jobId: importJobId(importId),
+  const queue = getScrapeQueue();
+  const jobId = importJobId(importId);
+  const existing = await queue.getJob(jobId);
+  const previousState: ImportJobState = existing
+    ? ((await existing.getState()) as ImportJobState)
+    : "absent";
+
+  if (existing && isQueuedJobState(previousState)) {
+    return { enqueued: false, previousState };
+  }
+
+  if (existing) {
+    try {
+      // completed/failed/unknown: освобождаем jobId.
+      await existing.remove();
+    } catch (error) {
+      const actualState = await getImportJobState(importId);
+      if (isQueuedJobState(actualState)) {
+        // Гонка: задача успела стать активной — второй экземпляр не нужен.
+        return { enqueued: false, previousState: actualState };
+      }
+
+      throw error;
+    }
+  }
+
+  await queue.add("import", data, {
+    jobId,
     attempts: 3,
     backoff: { type: "exponential", delay: 5000 },
     removeOnComplete: 100,
     removeOnFail: 500,
   });
+
+  return { enqueued: true, previousState };
 }
 
 export async function withTimeout<T>(

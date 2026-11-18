@@ -78,6 +78,11 @@ const envSchema = z
     CRAWLBASE_TOKEN: optionalString,
     FIRECRAWL_API_KEY: optionalString,
 
+    // stub — детерминированная заглушка (Этап 4), real — настоящие адаптеры
+    // (Этап 5). По умолчанию stub вне production и real в production; NODE_ENV
+    // здесь используется только как значение по умолчанию, а не вместо режима.
+    SCRAPER_MODE: z.enum(["stub", "real"]).optional(),
+
     WORKER_CONCURRENCY: z.coerce.number().int().positive().max(50).default(1),
     WORKER_QUEUE_NAME: z.string().min(1).default("scrape"),
   })
@@ -104,7 +109,9 @@ const envSchema = z
     }
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = Omit<z.infer<typeof envSchema>, "SCRAPER_MODE"> & {
+  SCRAPER_MODE: "stub" | "real";
+};
 
 loadEnvFile();
 
@@ -121,4 +128,8 @@ if (!parsed.success) {
   );
 }
 
-export const env: Env = parsed.data;
+export const env: Env = {
+  ...parsed.data,
+  SCRAPER_MODE:
+    parsed.data.SCRAPER_MODE ?? (parsed.data.NODE_ENV === "production" ? "real" : "stub"),
+};

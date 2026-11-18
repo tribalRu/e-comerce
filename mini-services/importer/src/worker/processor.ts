@@ -1,0 +1,317 @@
+import type { Job } from "bullmq";
+import type { ImportItem } from "../generated/prisma";
+import { db } from "../lib/db";
+import { logger } from "../lib/logger";
+import {
+  InvalidScrapedDataError,
+  RateLimitError,
+  ScraperError,
+  UnsupportedSourceError,
+  getScraper,
+  normalizedItemSchema,
+  type NormalizedItem,
+} from "../lib/scrapers";
+import { SiteApiError, createDraft, lookup } from "../lib/siteApi";
+import type { ScrapeJobData } from "../types/import";
+import { finalizeImport, type ImportFinalStatus } from "./import-state";
+
+/**
+ * Обработка одной задачи импорта.
+ *
+ * Воркер не знает инвариантов каталога: Product создаёт сайт в ответ на
+ * POST /api/internal/catalog/drafts. Здесь только цикл по ImportItem,
+ * классификация ошибок и аккуратные ретраи.
+ */
+
+export interface ProcessImportResult {
+  importId: number;
+  status: ImportFinalStatus | "failed";
+  created: number;
+  skipped: number;
+  failed: number;
+  pending: number;
+}
+
+type ItemOutcome = "created" | "skipped" | "failed" | "retry";
+
+interface ClassifiedError {
+  retryable: boolean;
+  code: string;
+  message: string;
+}
+
+const MAX_ERROR_LENGTH = 300;
+
+export async function processImport(job: Job<ScrapeJobData>): Promise<ProcessImportResult> {
+  const { importId } = job.data;
+
+  const record = await db.import.findUnique({
+    where: { id: importId },
+    include: { items: { orderBy: { id: "asc" } } },
+  });
+
+  if (!record) {
+    logger.warn({ importId, jobId: job.id }, "Импорт не найден — задача пропущена");
+    return { importId, status: "failed", created: 0, skipped: 0, failed: 0, pending: 0 };
+  }
+
+  // Импорт, уже помеченный failed (например, очередь была недоступна), не трогаем.
+  if (record.status === "failed") {
+    logger.info(
+      { importId, jobId: job.id, status: record.status },
+      "Импорт уже failed — задача завершается без работы",
+    );
+    return { importId, status: "failed", created: 0, skipped: 0, failed: 0, pending: 0 };
+  }
+
+  await db.import.update({
+    where: { id: importId },
+    data: { status: "processing" },
+  });
+
+  const counts = { created: 0, skipped: 0, failed: 0, pending: 0 };
+
+  for (const item of record.items) {
+    // Повторная попытка задачи берёт только незавершённые элементы.
+    if (item.status !== "pending" && item.status !== "processing") continue;
+
+    const outcome = await processItem(job, item);
+    if (outcome === "retry") {
+      counts.pending += 1;
+    } else {
+      counts[outcome] += 1;
+    }
+  }
+
+  if (counts.pending > 0) {
+    // Элементы остались в pending: BullMQ должен повторить задачу целиком.
+    logger.warn(
+      {
+        importId,
+        jobId: job.id,
+        attemptsMade: job.attemptsMade,
+        attempts: job.opts.attempts,
+        pending: counts.pending,
+      },
+      "Часть элементов не обработана — задача будет повторена",
+    );
+
+    throw new Error(
+      `Импорт ${importId}: ${counts.pending} элемент(ов) будут повторены`,
+    );
+  }
+
+  const status = await finalizeImport(importId);
+  return { importId, status, ...counts };
+}
+
+async function processItem(job: Job<ScrapeJobData>, item: ImportItem): Promise<ItemOutcome> {
+  const finalAttempt = isFinalAttempt(job);
+
+  await saveItem(item.id, { status: "processing", error: null });
+  logger.debug(
+    { importId: item.importId, itemId: item.id, source: item.source, status: "processing" },
+    "Элемент импорта в обработке",
+  );
+
+  try {
+    const knownProductId = await findExistingProduct(item);
+    if (knownProductId !== null) {
+      await saveItem(item.id, {
+        status: "skipped",
+        productId: knownProductId,
+        error: null,
+      });
+      logger.info(
+        {
+          importId: item.importId,
+          itemId: item.id,
+          source: item.source,
+          status: "skipped",
+          productId: knownProductId,
+        },
+        "Товар уже есть на сайте — элемент пропущен",
+      );
+      return "skipped";
+    }
+
+    const scraped = await scrape(item);
+    const draft = await createDraft({
+      // Идентичность товара — нормализованный URL из ImportItem: по нему же
+      // работает lookup, поэтому дубликатов не будет.
+      sourceUrl: item.url,
+      sourceSite: item.source,
+      name: scraped.name,
+      brand: scraped.brand,
+      description: scraped.description,
+      originalPrice: scraped.originalPrice,
+      originalCurrency: scraped.originalCurrency,
+    });
+
+    const status = draft.existed ? "skipped" : "created";
+    await saveItem(item.id, {
+      status,
+      productId: draft.productId,
+      error: null,
+    });
+
+    logger.info(
+      {
+        importId: item.importId,
+        itemId: item.id,
+        source: item.source,
+        status,
+        productId: draft.productId,
+        existed: draft.existed,
+      },
+      draft.existed
+        ? "Черновик уже существовал — элемент пропущен"
+        : "Черновик создан на сайте",
+    );
+
+    return status;
+  } catch (error) {
+    const failure = classifyError(error);
+
+    if (failure.retryable && !finalAttempt) {
+      await saveItem(item.id, { status: "pending", error: null });
+      logger.warn(
+        {
+          importId: item.importId,
+          itemId: item.id,
+          source: item.source,
+          status: "pending",
+          code: failure.code,
+          message: failure.message,
+          attemptsMade: job.attemptsMade,
+          attempts: job.opts.attempts,
+        },
+        "Элемент будет повторён вместе с задачей",
+      );
+      return "retry";
+    }
+
+    await saveItem(item.id, { status: "failed", error: failure.message });
+    logger.warn(
+      {
+        importId: item.importId,
+        itemId: item.id,
+        source: item.source,
+        status: "failed",
+        code: failure.code,
+        message: failure.message,
+        finalAttempt,
+      },
+      "Элемент импорта не обработан",
+    );
+    return "failed";
+  }
+}
+
+/** Известный productId (Этап 3) или поиск по sourceUrl через API сайта. */
+async function findExistingProduct(item: ImportItem): Promise<number | null> {
+  if (item.productId !== null) return item.productId;
+
+  const found = await lookup([item.url]);
+  const productId = found[item.url];
+
+  return typeof productId === "number" ? productId : null;
+}
+
+/** Скрапинг и проверка результата схемой NormalizedItem. */
+async function scrape(item: ImportItem): Promise<NormalizedItem> {
+  const adapter = getScraper(item.source);
+  const raw = await adapter.fetch(item.url);
+  const parsed = normalizedItemSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "item"}: ${issue.message}`)
+      .join("; ");
+
+    throw new InvalidScrapedDataError(
+      `Адаптер источника вернул некорректные данные: ${details}`,
+    );
+  }
+
+  return parsed.data;
+}
+
+/** Последняя ли это попытка задачи. attempts/attemptsMade берём из BullMQ. */
+function isFinalAttempt(job: Job): boolean {
+  const attempts = job.opts.attempts ?? 1;
+
+  // attemptsMade включает и перезапуски после stalled, поэтому не полагаемся
+  // на точное число выполнений — только на состояние самой задачи.
+  return job.attemptsMade + 1 >= attempts;
+}
+
+function classifyError(error: unknown): ClassifiedError {
+  if (error instanceof InvalidScrapedDataError) {
+    return {
+      retryable: false,
+      code: "INVALID_SCRAPED_DATA",
+      message: limitMessage(error.message),
+    };
+  }
+
+  if (error instanceof UnsupportedSourceError) {
+    return {
+      retryable: false,
+      code: "UNSUPPORTED_SOURCE",
+      message: limitMessage(error.message),
+    };
+  }
+
+  if (error instanceof RateLimitError) {
+    return {
+      retryable: true,
+      code: "RATE_LIMIT",
+      message: limitMessage(error.message),
+    };
+  }
+
+  if (error instanceof ScraperError) {
+    return {
+      retryable: true,
+      code: "SCRAPER_ERROR",
+      message: limitMessage(error.message),
+    };
+  }
+
+  if (error instanceof SiteApiError) {
+    return {
+      retryable: error.retryable,
+      code: error.code,
+      message: limitMessage(error.message),
+    };
+  }
+
+  // Неизвестная ошибка: считаем временной (сеть, БД, блокировка) и повторяем.
+  logger.debug({ err: error }, "Неизвестная ошибка обработки элемента импорта");
+
+  return {
+    retryable: true,
+    code: "UNKNOWN",
+    message: "Не удалось обработать элемент",
+  };
+}
+
+/** Короткое сообщение без stack trace и секретов. */
+function limitMessage(message: string): string {
+  const normalized = message.replace(/\s+/g, " ").trim();
+  return normalized.length > MAX_ERROR_LENGTH
+    ? `${normalized.slice(0, MAX_ERROR_LENGTH - 1)}…`
+    : normalized;
+}
+
+/** Каждый переход статуса — отдельная запись: прогресс виден сразу. */
+async function saveItem(
+  itemId: number,
+  data: { status: string; productId?: number; error: string | null },
+): Promise<void> {
+  await db.importItem.update({
+    where: { id: itemId },
+    data,
+  });
+}
