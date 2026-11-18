@@ -77,6 +77,9 @@ const envSchema = z
 
     CRAWLBASE_TOKEN: optionalString,
     FIRECRAWL_API_KEY: optionalString,
+    // Базовый URL Firecrawl без завершающего слеша. В тестах подменяется
+    // локальным mock-сервером, в production — https://api.firecrawl.dev.
+    FIRECRAWL_BASE_URL: z.string().url().default("https://api.firecrawl.dev"),
 
     // stub — детерминированная заглушка (Этап 4), real — настоящие адаптеры
     // (Этап 5). По умолчанию stub вне production и real в production; NODE_ENV

@@ -4,6 +4,9 @@ import { db } from "../lib/db";
 import { logger } from "../lib/logger";
 import {
   InvalidScrapedDataError,
+  ProviderAuthError,
+  ProviderNotConfiguredError,
+  ProviderQuotaError,
   RateLimitError,
   ScraperError,
   UnsupportedSourceError,
@@ -259,6 +262,32 @@ function classifyError(error: unknown): ClassifiedError {
     return {
       retryable: false,
       code: "UNSUPPORTED_SOURCE",
+      message: limitMessage(error.message),
+    };
+  }
+
+  // Провайдерские ошибки нересурсные: ключ, квота, отсутствие настройки.
+  // Проверяются раньше ScraperError, иначе попали бы в ретраи.
+  if (error instanceof ProviderNotConfiguredError) {
+    return {
+      retryable: false,
+      code: "PROVIDER_NOT_CONFIGURED",
+      message: limitMessage(error.message),
+    };
+  }
+
+  if (error instanceof ProviderAuthError) {
+    return {
+      retryable: false,
+      code: "PROVIDER_AUTH",
+      message: limitMessage(error.message),
+    };
+  }
+
+  if (error instanceof ProviderQuotaError) {
+    return {
+      retryable: false,
+      code: "PROVIDER_QUOTA",
       message: limitMessage(error.message),
     };
   }

@@ -97,5 +97,14 @@ mini-services/importer/.next/
 *.tar.gz
 *.tgz
 
+# Сырые ответы скраперов (могут содержать данные страниц)
+mini-services/importer/logs/
+
 # Локальный дамп redis-local
 redis-dump.json
+
+# Локальный вспомогательные сервисы
+services/**/.venv/
+services/**/venv/
+services/**/__pycache__/
+services/**/.env

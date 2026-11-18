@@ -43,6 +43,20 @@ export class RateLimitError extends ScraperError {}
 /** Источник вернул данные, не проходящие схему: повтор не поможет. */
 export class InvalidScrapedDataError extends ScraperError {}
 
+/**
+ * Провайдер отклонил ключ (HTTP 401/403).
+ *
+ * Наследуется от ScraperError, но в classifyError проверяется раньше:
+ * повтор с тем же ключом бессмысленен.
+ */
+export class ProviderAuthError extends ScraperError {}
+
+/** У провайдера закончились кредиты или квота (HTTP 402): повтор не поможет. */
+export class ProviderQuotaError extends ScraperError {}
+
+/** Провайдер не настроен (нет ключа/адаптера): повтор не поможет. */
+export class ProviderNotConfiguredError extends ScraperError {}
+
 /** Источник не поддерживается (или для него ещё нет адаптера). */
 export class UnsupportedSourceError extends ScraperError {
   constructor(target: string) {
