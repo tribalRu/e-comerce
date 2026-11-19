@@ -27,6 +27,14 @@ import { registerShutdown } from "./shutdown";
 /** Импорт без активной задачи и без обновлений дольше этого времени считается зависшим. */
 const STALE_IMPORT_MS = 2 * 60 * 1000;
 
+/**
+ * Задача может обрабатывать 5 URL × 8 картинок: скачивание и sharp идут
+ * дольше стандартных 30 с. BullMQ продлевает блокировку сам, но запас
+ * в 120 с защищает от ложного stalled на медленном mock/канале.
+ */
+const WORKER_LOCK_DURATION_MS = 120_000;
+const WORKER_STALLED_INTERVAL_MS = 30_000;
+
 const connection = createRedisConnection({ name: `importer-worker-${process.pid}` });
 
 const worker = new Worker<ScrapeJobData, ProcessImportResult>(
@@ -36,6 +44,8 @@ const worker = new Worker<ScrapeJobData, ProcessImportResult>(
     connection,
     prefix: QUEUE_PREFIX,
     concurrency: env.WORKER_CONCURRENCY,
+    lockDuration: WORKER_LOCK_DURATION_MS,
+    stalledInterval: WORKER_STALLED_INTERVAL_MS,
   },
 );
 

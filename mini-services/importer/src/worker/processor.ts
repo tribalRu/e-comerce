@@ -1,6 +1,7 @@
 import type { Job } from "bullmq";
 import type { ImportItem } from "../generated/prisma";
 import { db } from "../lib/db";
+import { countReasons, processImages } from "../lib/images";
 import { logger } from "../lib/logger";
 import {
   InvalidScrapedDataError,
@@ -172,6 +173,13 @@ async function processItem(job: Job<ScrapeJobData>, item: ImportItem): Promise<I
         : "Черновик создан на сайте",
     );
 
+    // Картинки обрабатываются только для нового товара. Любая ошибка pipeline
+    // не меняет статус created и не должна приводить к повтору задачи: товар
+    // уже существует на сайте.
+    if (status === "created") {
+      await processImagesSafely(item, scraped, draft.productId);
+    }
+
     return status;
   } catch (error) {
     const failure = classifyError(error);
@@ -208,6 +216,47 @@ async function processItem(job: Job<ScrapeJobData>, item: ImportItem): Promise<I
       "Элемент импорта не обработан",
     );
     return "failed";
+  }
+}
+
+/** Pipeline изображений: статус элемента уже created, ошибки только логируются. */
+async function processImagesSafely(
+  item: ImportItem,
+  scraped: NormalizedItem,
+  productId: number,
+): Promise<void> {
+  try {
+    const stats = await processImages(scraped, productId);
+
+    logger.info(
+      {
+        importId: item.importId,
+        itemId: item.id,
+        productId,
+        considered: stats.considered,
+        downloaded: stats.downloaded,
+        accepted: stats.accepted,
+        registered: stats.registered,
+        skipped: stats.skipped.length,
+        failed: stats.failed.length,
+        skipReasons: countReasons(stats.skipped),
+        failReasons: countReasons(stats.failed),
+      },
+      "Изображения товара обработаны",
+    );
+  } catch (error) {
+    logger.warn(
+      {
+        importId: item.importId,
+        itemId: item.id,
+        productId,
+        reason: error instanceof Error ? error.name : "unknown",
+        message: limitMessage(
+          error instanceof Error ? error.message : "неизвестная ошибка pipeline",
+        ),
+      },
+      "Изображения товара не обработаны — элемент остаётся created",
+    );
   }
 }
 

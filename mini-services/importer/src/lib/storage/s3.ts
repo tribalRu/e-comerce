@@ -31,14 +31,18 @@ export class S3Storage implements Storage {
     });
   }
 
-  async uploadImage(buffer: Buffer, key: string): Promise<void> {
+  async uploadImage(
+    buffer: Buffer,
+    key: string,
+    contentType = contentTypeFor(key),
+  ): Promise<void> {
     try {
       await this.client.send(
         new PutObjectCommand({
           Bucket: this.bucket,
           Key: normalizeKey(key),
           Body: buffer,
-          ContentType: contentTypeFor(key),
+          ContentType: contentType,
         }),
       );
     } catch (error) {

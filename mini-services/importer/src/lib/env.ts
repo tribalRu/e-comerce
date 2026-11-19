@@ -95,6 +95,16 @@ const envSchema = z
       .default("false")
       .transform((value) => value === "true"),
 
+    // Image pipeline (Этап 6). Сколько валидных картинок максимум регистрировать
+    // у одного товара; порядок исходного списка сохраняется.
+    IMAGE_MAX_PER_ITEM: z.coerce.number().int().positive().max(50).default(8),
+    // Разрешает скачивание с приватных адресов только для локальных тестов.
+    // В production значение true запрещено ниже в superRefine.
+    IMAGE_ALLOW_PRIVATE_HOSTS: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+
     // stub — детерминированная заглушка (Этап 4), real — настоящие адаптеры
     // (Этап 5). По умолчанию stub вне production и real в production; NODE_ENV
     // здесь используется только как значение по умолчанию, а не вместо режима.
@@ -104,6 +114,14 @@ const envSchema = z
     WORKER_QUEUE_NAME: z.string().min(1).default("scrape"),
   })
   .superRefine((value, ctx) => {
+    if (value.NODE_ENV === "production" && value.IMAGE_ALLOW_PRIVATE_HOSTS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["IMAGE_ALLOW_PRIVATE_HOSTS"],
+        message: "IMAGE_ALLOW_PRIVATE_HOSTS=true запрещён при NODE_ENV=production",
+      });
+    }
+
     if (value.STORAGE_DRIVER !== "s3") return;
 
     // Бакет создаётся вручную/инфраструктурой; importer только проверяет

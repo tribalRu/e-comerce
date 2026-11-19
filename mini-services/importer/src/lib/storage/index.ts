@@ -12,7 +12,7 @@ import { env } from "../env";
  * не загружая реальное изображение.
  */
 export interface Storage {
-  uploadImage(buffer: Buffer, key: string): Promise<void>;
+  uploadImage(buffer: Buffer, key: string, contentType?: string): Promise<void>;
   getPublicImageUrl(key: string): string;
   ping(): Promise<void>;
 }
