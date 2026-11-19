@@ -65,8 +65,18 @@ URL регистрации — результат `Storage.getPublicImageUrl()`.
 - Каждый редирект (максимум 3) заново проверяется тем же правилом.
 - Заголовки: браузерный User-Agent, `Referer` = origin `sourceUrl` товара,
   `Accept: image/*`.
-- Content-Type обязан быть `image/*` и не `image/svg+xml`; сигнатура файла
-  проверяется по magic bytes (jpeg, png, webp, gif, avif).
+- Content-Type:
+  - `image/*` (кроме `image/svg+xml`) — принимается только при совпадении
+    magic bytes (jpeg, png, webp, gif, avif); иначе `unsupported_format`;
+  - отсутствует, `application/octet-stream` или `binary/octet-stream` —
+    принимается только при совпадении magic bytes; иначе
+    `missing_content_type_invalid_body`/`unsupported_format`;
+  - любой другой явный тип (`text/html`, `image/svg+xml` и т.п.) отклоняется
+    независимо от тела: `non_image_content_type` (или `blocked_html`, если
+    тело — HTML-страница).
+- HTTP-ошибки логируются как `http_NNN` (например, `http_403`). HTML-заглушка
+  вместо картинки — `blocked_html`. Защита не обходится; меняются только
+  Referer/User-Agent/Accept.
 - Таймаут 30 с на файл, общий бюджет 90 с на товар, потоковый лимит 10 МБ.
 - Исключение для локальных тестов — `IMAGE_ALLOW_PRIVATE_HOSTS=true`.
   При `NODE_ENV=production` это значение запрещено валидацией env.
@@ -80,8 +90,8 @@ URL регистрации — результат `Storage.getPublicImageUrl()`.
 Любая ошибка pipeline логируется и не меняет статус элемента, не переводит
 его в `pending` и не вызывает повтор задачи. Товар остаётся `created` без
 фото или с уже загруженной частью. Итог пишется одной строкой: сколько
-скачано, отброшено (с причинами), загружено и зарегистрировано; URL в логах
-без query.
+скачано, отброшено (с причинами и Content-Type каждой причины), загружено и
+зарегистрировано; URL в логах без query.
 
 У воркера явно задан `lockDuration: 120_000`, чтобы длинная обработка
 5 URL × 8 картинок не приводила к stalled.
@@ -99,6 +109,9 @@ URL регистрации — результат `Storage.getPublicImageUrl()`.
 
 - Mock-сервер с jpeg/png/webp/oversize/svg/html/icon/EXIF/animated gif:
   успешные ветки, лимиты, причины отбросов, Referer/UA, дубликаты.
+- Отсутствующий Content-Type (как у nginx YouLoveIt) и
+  `application/octet-stream`: принимаются только по magic bytes; HTML и SVG
+  под этими типами отклоняются.
 - SSRF-таблица: IP-литералы, decimal/hex, IPv4-mapped IPv6, `localhost`,
   DNS-в-приватный адрес, редирект на приватный адрес.
 - Медленный mock-сервер и BullMQ: задача дольше 30 с не становится stalled

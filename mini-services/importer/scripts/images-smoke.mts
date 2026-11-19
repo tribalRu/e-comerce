@@ -195,8 +195,15 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   requests.push({ path: url.pathname + url.search, headers: request.headers });
 
-  const send = (buffer: Buffer, contentType: string, status = 200, extra: Record<string, string> = {}) => {
-    response.writeHead(status, { "content-type": contentType, "content-length": buffer.length, ...extra });
+  const send = (
+    buffer: Buffer,
+    contentType?: string,
+    status = 200,
+    extra: Record<string, string> = {},
+  ) => {
+    const headers: Record<string, string | number> = { "content-length": buffer.length, ...extra };
+    if (contentType) headers["content-type"] = contentType;
+    response.writeHead(status, headers);
     response.end(buffer);
   };
 
@@ -227,6 +234,25 @@ const server = createServer(async (request: IncomingMessage, response: ServerRes
       return;
     case "/html":
       send(html, "image/jpeg");
+      return;
+    case "/garbage":
+      send(Buffer.from("plain text, definitely not an image"), "image/jpeg");
+      return;
+    // nginx YouLoveIt: .webp отдаётся без Content-Type.
+    case "/webp-no-type":
+      send(webp);
+      return;
+    case "/no-type-jpeg":
+      send(jpeg);
+      return;
+    case "/octet-png":
+      send(png, "application/octet-stream");
+      return;
+    case "/octet-html":
+      send(html, "application/octet-stream");
+      return;
+    case "/octet-svg":
+      send(svg, "application/octet-stream");
       return;
     case "/missing":
       send(Buffer.from("not found"), "text/plain", 404);
@@ -312,12 +338,13 @@ try {
     check("Referer is origin (without path/query), browser User-Agent");
   }
 
-  // 2. Отбросы: иконка, svg, html под видом jpeg, oversize, 404.
+  // 2. Отбросы: иконка, svg, html, мусор под image/*, oversize, 404.
   {
     const item = makeItem([
       `${base}/icon`,
       `${base}/svg`,
       `${base}/html`,
+      `${base}/garbage`,
       `${base}/big`,
       `${base}/missing`,
       `${base}/jpeg`,
@@ -326,16 +353,41 @@ try {
 
     assert.equal(run.result.accepted, 1);
     assert.equal(run.result.registered, 1);
-    assert.deepEqual(countReasons(run.result.skipped), { too_small: 1 });
+    assert.deepEqual(countReasons(run.result.skipped), {
+      "too_small (ct=image/jpeg)": 1,
+    });
     assert.deepEqual(countReasons(run.result.failed), {
-      bad_content_type: 1,
-      bad_signature: 1,
-      too_large: 1,
-      http_status: 1,
+      "non_image_content_type (ct=image/svg+xml)": 1,
+      "blocked_html (ct=image/jpeg)": 1,
+      "unsupported_format (ct=image/jpeg)": 1,
+      "too_large (ct=image/png)": 1,
+      "http_404 (ct=text/plain)": 1,
     });
     assert.equal(run.calls[0].length, 1);
 
-    check("rejects icon/svg/html/oversize/404 with reasons, keeps valid image");
+    check("rejects icon/svg/html/garbage/oversize/404 with reasons, keeps valid image");
+  }
+
+  // 2b. Общий/отсутствующий Content-Type принимается только по magic bytes.
+  {
+    const run = await runPipeline(
+      makeItem([
+        `${base}/webp-no-type`,
+        `${base}/octet-png`,
+        `${base}/no-type-jpeg`,
+        `${base}/octet-html`,
+        `${base}/octet-svg`,
+      ]),
+    );
+
+    assert.equal(run.result.accepted, 3);
+    assert.equal(run.result.registered, 3);
+    assert.equal(run.calls[0].length, 3);
+    assert.equal(run.calls[0][0].isMain, true);
+    assert.equal(countReasons(run.result.failed)["blocked_html (ct=application/octet-stream)"], 1);
+    assert.equal(countReasons(run.result.failed)["unsupported_format (ct=application/octet-stream)"], 1);
+
+    check("generic/missing Content-Type accepted only with valid magic (HTML/SVG rejected)");
   }
 
   // 3. Дубликаты по sha256 и пустой результат.
@@ -351,7 +403,7 @@ try {
 
     assert.equal(run.result.accepted, 1);
     assert.equal(run.result.registered, 1);
-    assert.equal(countReasons(run.result.skipped).duplicate, 3);
+    assert.equal(countReasons(run.result.skipped)["duplicate (ct=image/jpeg)"], 3);
     assert.equal((await readdir(run.dir)).filter((name) => name.endsWith(".webp")).length, 1);
 
     const empty = await runPipeline(makeItem([`${base}/icon`, `${base}/svg`]));

@@ -30,6 +30,8 @@ const DOWNLOAD_CONCURRENCY = 3;
 export interface ImageOutcome {
   url: string;
   reason: string;
+  /** Content-Type ответа; undefined, если сервер его не прислал. */
+  contentType?: string;
 }
 
 export interface ProcessImagesResult {
@@ -143,9 +145,11 @@ export async function processImages(
         if (!candidate) continue;
 
         if (!download.image) {
+          const failure = failureOf(download.error);
           result.failed.push({
             url: displayImageUrl(candidate.url),
-            reason: reasonOf(download.error),
+            reason: failure.reason,
+            contentType: failure.contentType,
           });
           continue;
         }
@@ -159,6 +163,7 @@ export async function processImages(
           result.skipped.push({
             url: displayImageUrl(candidate.url),
             reason: "duplicate",
+            contentType: download.image.contentType || undefined,
           });
           continue;
         }
@@ -179,18 +184,18 @@ export async function processImages(
           });
           acceptedHashes.add(hash);
         } catch (error) {
-          const reason = reasonOf(error);
+          const failure = failureOf(error);
+          const outcome: ImageOutcome = {
+            url: displayImageUrl(candidate.url),
+            reason: failure.reason,
+            contentType:
+              failure.contentType ?? (download.image.contentType || undefined),
+          };
 
           if (error instanceof ImageConversionError && error.reason === "too_small") {
-            result.skipped.push({
-              url: displayImageUrl(candidate.url),
-              reason,
-            });
+            result.skipped.push(outcome);
           } else {
-            result.failed.push({
-              url: displayImageUrl(candidate.url),
-              reason,
-            });
+            result.failed.push(outcome);
           }
         }
       }
@@ -233,21 +238,29 @@ export function displayImageUrl(rawUrl: string): string {
   }
 }
 
-/** Счётчик причин для одной итоговой строки лога. */
+/** Счётчик причин для одной итоговой строки лога: причина + Content-Type. */
 export function countReasons(outcomes: ImageOutcome[]): Record<string, number> {
   const counts: Record<string, number> = {};
 
   for (const outcome of outcomes) {
-    counts[outcome.reason] = (counts[outcome.reason] ?? 0) + 1;
+    const contentType = outcome.contentType ?? "отсутствует";
+    const key = `${outcome.reason} (ct=${contentType})`;
+    counts[key] = (counts[key] ?? 0) + 1;
   }
 
   return counts;
 }
 
-function reasonOf(error: unknown): string {
-  if (error instanceof ImageDownloadError) return error.reason;
-  if (error instanceof ImageConversionError) return error.reason;
-  if (error instanceof StorageError) return "storage";
+function failureOf(error: unknown): { reason: string; contentType?: string } {
+  if (error instanceof ImageDownloadError) {
+    return { reason: error.reason, contentType: error.contentType };
+  }
 
-  return "error";
+  if (error instanceof ImageConversionError) {
+    return { reason: error.reason };
+  }
+
+  if (error instanceof StorageError) return { reason: "storage" };
+
+  return { reason: "error" };
 }

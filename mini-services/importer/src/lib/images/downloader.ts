@@ -33,19 +33,28 @@ export type DownloadFailureReason =
   | "dns_error"
   | "network"
   | "timeout"
-  | "http_status"
+  | `http_${number}`
   | "too_many_redirects"
   | "too_large"
-  | "bad_content_type"
-  | "bad_signature";
+  | "non_image_content_type"
+  | "missing_content_type_invalid_body"
+  | "unsupported_format"
+  | "blocked_html";
 
 export class ImageDownloadError extends Error {
   readonly reason: DownloadFailureReason;
+  /** Content-Type ответа (без параметров) для лога; undefined, если заголовка нет. */
+  readonly contentType?: string;
 
-  constructor(reason: DownloadFailureReason, message: string, options?: ErrorOptions) {
+  constructor(
+    reason: DownloadFailureReason,
+    message: string,
+    options?: ErrorOptions & { contentType?: string },
+  ) {
     super(message, options);
     this.name = "ImageDownloadError";
     this.reason = reason;
+    this.contentType = options?.contentType;
   }
 }
 
@@ -115,12 +124,16 @@ export async function downloadImage(
 
       if (response.statusCode >= 300 && response.statusCode < 400) {
         const location = headerValue(response.headers.location);
+        const contentType = normalizeContentType(
+          headerValue(response.headers["content-type"]),
+        );
         await bodyDump(response.body);
 
         if (!location) {
           throw new ImageDownloadError(
-            "http_status",
+            `http_${response.statusCode}`,
             `HTTP ${response.statusCode} без Location`,
+            { contentType: contentType || undefined },
           );
         }
 
@@ -128,6 +141,7 @@ export async function downloadImage(
           throw new ImageDownloadError(
             "too_many_redirects",
             `больше ${IMAGE_MAX_REDIRECTS} редиректов`,
+            { contentType: contentType || undefined },
           );
         }
 
@@ -139,30 +153,71 @@ export async function downloadImage(
       }
 
       if (response.statusCode !== 200) {
+        const contentType = normalizeContentType(
+          headerValue(response.headers["content-type"]),
+        );
         await bodyDump(response.body);
         throw new ImageDownloadError(
-          "http_status",
+          `http_${response.statusCode}`,
           `HTTP ${response.statusCode}`,
+          { contentType: contentType || undefined },
         );
       }
 
       const contentType = normalizeContentType(
         headerValue(response.headers["content-type"]),
       );
-      if (!contentType.startsWith("image/") || contentType === "image/svg+xml") {
-        await bodyDump(response.body);
+      const kind = classifyContentType(contentType);
+
+      // Явный не-image тип (включая text/html и image/svg+xml) отклоняем
+      // независимо от тела. Читаем начало только чтобы отличить HTML-заглушку
+      // (защита/ошибка) от прочего не-image ответа.
+      if (kind === "non_image") {
+        const prefix = await readPrefix(response.body, 4096);
+
+        if (looksLikeHtml(prefix)) {
+          throw new ImageDownloadError(
+            "blocked_html",
+            `сервер вернул HTML вместо изображения (Content-Type: ${contentTypeLabel(contentType)})`,
+            { contentType: contentType || undefined },
+          );
+        }
+
         throw new ImageDownloadError(
-          "bad_content_type",
-          `недопустимый Content-Type: ${contentType || "пустой"}`,
+          "non_image_content_type",
+          `недопустимый Content-Type: ${contentTypeLabel(contentType)}`,
+          { contentType: contentType || undefined },
         );
       }
 
-      const buffer = await readBodyLimited(response.body, deadline);
+      const buffer = await readBodyLimited(
+        response.body,
+        deadline,
+        contentType || undefined,
+      );
+      const format = detectImageFormat(buffer);
 
-      if (!detectImageFormat(buffer)) {
+      if (!format) {
+        if (looksLikeHtml(buffer)) {
+          throw new ImageDownloadError(
+            "blocked_html",
+            `сервер вернул HTML вместо изображения (Content-Type: ${contentTypeLabel(contentType)})`,
+            { contentType: contentType || undefined },
+          );
+        }
+
+        if (kind === "missing") {
+          throw new ImageDownloadError(
+            "missing_content_type_invalid_body",
+            `Content-Type отсутствует, сигнатура не jpeg/png/webp/gif/avif`,
+            { contentType: undefined },
+          );
+        }
+
         throw new ImageDownloadError(
-          "bad_signature",
-          "сигнатура файла не совпадает с jpeg/png/webp/gif/avif",
+          "unsupported_format",
+          `сигнатура файла не совпадает с jpeg/png/webp/gif/avif (Content-Type: ${contentTypeLabel(contentType)})`,
+          { contentType: contentType || undefined },
         );
       }
 
@@ -411,6 +466,76 @@ function normalizeContentType(value: string | string[] | undefined): string {
   return headerValue(value).split(";")[0].trim().toLowerCase();
 }
 
+type ContentTypeKind = "image" | "generic" | "missing" | "non_image";
+
+/**
+ * image/* — проверяем magic bytes; octet-stream и отсутствие заголовка —
+ * только при совпадении magic bytes; всё остальное, включая svg, — отказ.
+ */
+function classifyContentType(contentType: string): ContentTypeKind {
+  if (!contentType) return "missing";
+
+  if (
+    contentType === "application/octet-stream" ||
+    contentType === "binary/octet-stream"
+  ) {
+    return "generic";
+  }
+
+  if (contentType.startsWith("image/") && contentType !== "image/svg+xml") {
+    return "image";
+  }
+
+  return "non_image";
+}
+
+function contentTypeLabel(contentType: string): string {
+  return contentType ? JSON.stringify(contentType.slice(0, 120)) : "отсутствует";
+}
+
+/** Первые байты ответа для отличия HTML-заглушки; тело затем закрывается. */
+async function readPrefix(
+  body: Dispatcher.ResponseData["body"],
+  limit: number,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+
+  try {
+    for await (const chunk of body) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      chunks.push(buffer);
+      total += buffer.length;
+      if (total >= limit) break;
+    }
+  } catch {
+    // Оборванное тело — для префикса это не важно.
+  } finally {
+    body.destroy();
+  }
+
+  return Buffer.concat(chunks).subarray(0, limit);
+}
+
+/** HTML-страница (защита, ошибка прокси), а не SVG и не картинка. */
+function looksLikeHtml(buffer: Buffer): boolean {
+  const head = buffer
+    .subarray(0, 512)
+    .toString("utf8")
+    .replace(/^\uFEFF/, "")
+    .trimStart()
+    .toLowerCase();
+
+  return (
+    head.startsWith("<!doctype html") ||
+    head.startsWith("<html") ||
+    head.startsWith("<head") ||
+    head.startsWith("<body") ||
+    head.startsWith("<meta") ||
+    head.startsWith("<!--")
+  );
+}
+
 function headerValue(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0] ?? "";
   return value ?? "";
@@ -419,6 +544,7 @@ function headerValue(value: string | string[] | undefined): string {
 async function readBodyLimited(
   body: Dispatcher.ResponseData["body"],
   deadline: number,
+  contentType?: string,
 ): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -426,7 +552,9 @@ async function readBodyLimited(
   try {
     for await (const chunk of body) {
       if (Date.now() > deadline) {
-        throw new ImageDownloadError("timeout", "превышен общий бюджет загрузки товара");
+        throw new ImageDownloadError("timeout", "превышен общий бюджет загрузки товара", {
+          contentType,
+        });
       }
 
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
@@ -436,6 +564,7 @@ async function readBodyLimited(
         throw new ImageDownloadError(
           "too_large",
           `файл больше ${Math.floor(IMAGE_MAX_BYTES / 1024 / 1024)} МБ`,
+          { contentType },
         );
       }
 
