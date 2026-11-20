@@ -4,9 +4,9 @@
   "private": true,
   "description": "Модуль импорта товаров «КуклаМаркет»: админка импорта, очередь BullMQ и отдельный воркер",
   "scripts": {
-    "dev": "next dev -p 3001",
+    "dev": "next dev -H 127.0.0.1 -p 3001",
     "build": "next build",
-    "start": "next start -p 3001",
+    "start": "next start -H 127.0.0.1 -p 3001",
     "worker": "tsx watch src/worker/index.ts",
     "worker:prod": "tsx src/worker/index.ts",
     "typecheck": "tsc --noEmit",

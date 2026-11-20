@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import {
   DatabaseError,
   QueueError,
+  RateLimitedError,
   ValidationError,
   errorResponse,
 } from "@/lib/api/errors";
-import { serializeCreateImport } from "@/lib/api/serialize";
-import { requireAdmin } from "@/lib/auth";
+import { serializeCreateImport, serializeImportList } from "@/lib/api/serialize";
+import { readSignedBody } from "@/lib/internal-auth";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { enqueueImport, withTimeout } from "@/lib/queue";
 import { lookup } from "@/lib/siteApi";
@@ -17,30 +19,54 @@ import {
   importRequestSchema,
 } from "@/lib/validation/import";
 
-/**
- * POST /api/imports — принять 1–5 URL и поставить импорт в очередь.
- *
- * Скрапинг здесь не выполняется: создаются Import + ImportItem (status pending)
- * и задача BullMQ с jobId import-<id>. Обработка — задача воркера (этап 4).
- * Доступ только для админа: cookie km_admin + проверка Origin на мутации.
- */
-
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-
 const QUEUE_TIMEOUT_MS = 2_000;
 const QUEUE_UNAVAILABLE = "Очередь недоступна";
+const DEFAULT_LIST_LIMIT = 20;
+const MAX_LIST_LIMIT = 50;
 
 interface NormalizedUrl {
   url: string;
   source: SourceName;
 }
 
+/**
+ * GET /api/imports?limit=N — последние импорты (новые сверху) со счётчиками
+ * элементов по статусам. limit: 20 по умолчанию, не больше 50.
+ *
+ * POST /api/imports — принять 1–5 URL и поставить импорт в очередь.
+ *
+ * Скрапинг здесь не выполняется: создаются Import + ImportItem (status pending)
+ * и задача BullMQ с jobId import-<id>. Обработка — задача воркера (этап 4).
+ * Доступ только по HMAC-подписи (см. lib/internal-auth.ts).
+ */
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(request: Request): Promise<NextResponse> {
+  try {
+    const auth = await readSignedBody(request);
+    if (!auth.ok) return auth.response;
+
+    const limit = parseLimit(new URL(request.url).searchParams.get("limit"));
+    const records = await listImports(limit);
+
+    return NextResponse.json(serializeImportList(records), {
+      headers: { "cache-control": "no-store" },
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
 export async function POST(request: Request): Promise<NextResponse> {
   try {
-    requireAdmin(request);
+    const auth = await readSignedBody(request);
+    if (!auth.ok) return auth.response;
 
-    const payload = await readJsonBody(request);
+    await assertImportRateLimit();
+
+    const payload = parseJsonBody(auth.body);
     const parsed = importRequestSchema.safeParse(payload);
 
     if (!parsed.success) {
@@ -78,18 +104,62 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 }
 
-/** Читает JSON-тело; пустое или битое тело — 400, а не 500. */
-async function readJsonBody(request: Request): Promise<unknown> {
+/** JSON из уже проверенного по подписи тела; пустое/битое тело — 400. */
+function parseJsonBody(raw: string): unknown {
   try {
-    return await request.json();
+    return JSON.parse(raw);
   } catch {
     throw new ValidationError("Тело запроса должно быть корректным JSON");
   }
 }
 
+function parseLimit(raw: string | null): number {
+  if (raw === null) return DEFAULT_LIST_LIMIT;
+
+  if (!/^\d+$/.test(raw)) {
+    throw new ValidationError("limit должен быть положительным целым числом");
+  }
+
+  const limit = Number(raw);
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new ValidationError("limit должен быть положительным целым числом");
+  }
+
+  return Math.min(limit, MAX_LIST_LIMIT);
+}
+
+/** Не больше IMPORT_MAX_PER_HOUR импортов kind=import за последний час. */
+async function assertImportRateLimit(): Promise<void> {
+  const since = new Date(Date.now() - 60 * 60 * 1000);
+
+  const count = await db.import.count({
+    where: { kind: "import", createdAt: { gte: since } },
+  });
+
+  if (count >= env.IMPORT_MAX_PER_HOUR) {
+    throw new RateLimitedError(
+      `Не больше ${env.IMPORT_MAX_PER_HOUR} импортов в час. Попробуйте позже.`,
+    );
+  }
+}
+
+async function listImports(limit: number) {
+  try {
+    return await db.import.findMany({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+      include: { items: { select: { status: true } } },
+    });
+  } catch (error) {
+    throw new DatabaseError("Не удалось получить список импортов", {
+      cause: error,
+    });
+  }
+}
+
 /**
  * Нормализует все URL и отклоняет дубликаты, которые стали одинаковыми
- * после удаления трекинговых параметров (например, разные utm_*).
+ * после удаления трекинг-параметров (например, разные utm_*).
  */
 function normalizeUrls(urls: string[]): NormalizedUrl[] {
   const seen = new Set<string>();
@@ -141,6 +211,7 @@ async function createImport(
     return await db.import.create({
       data: {
         status: "pending",
+        kind: "import",
         totalItems: normalized.length,
         items: {
           create: normalized.map(({ url, source }) => ({

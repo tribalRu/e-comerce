@@ -112,6 +112,7 @@ async function runPipeline(
     register: fake.register,
     allowPrivateHosts: true,
     maxPerItem: options.maxPerItem,
+    trackSeen: false,
   });
 
   return {

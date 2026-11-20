@@ -28,15 +28,23 @@ export class ValidationError extends ImporterError {
 export class UnauthorizedError extends ImporterError {
   readonly code = "UNAUTHORIZED";
 
-  constructor(message = "Требуется авторизация администратора") {
+  constructor(message = "Неверная подпись запроса") {
     super(message);
   }
 }
 
-export class ForbiddenError extends ImporterError {
-  readonly code = "FORBIDDEN";
+export class RateLimitedError extends ImporterError {
+  readonly code = "RATE_LIMITED";
 
-  constructor(message = "Запрос отклонён: неверный Origin") {
+  constructor(message: string) {
+    super(message);
+  }
+}
+
+export class ConflictError extends ImporterError {
+  readonly code = "CONFLICT";
+
+  constructor(message: string) {
     super(message);
   }
 }
@@ -87,8 +95,12 @@ export function errorResponse(error: unknown): NextResponse<ErrorBody> {
     return jsonError(401, error.code, error.message);
   }
 
-  if (error instanceof ForbiddenError) {
-    return jsonError(403, error.code, error.message);
+  if (error instanceof RateLimitedError) {
+    return jsonError(429, error.code, error.message);
+  }
+
+  if (error instanceof ConflictError) {
+    return jsonError(409, error.code, error.message);
   }
 
   if (error instanceof NotFoundError) {

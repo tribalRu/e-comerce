@@ -48,6 +48,8 @@ const bodySchema = z
   })
   .strict();
 
+const MAX_IMAGES_PER_PRODUCT = 12;
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -73,7 +75,14 @@ export async function POST(
       select: {
         id: true,
         image: true,
-        images: { select: { url: true, sha256: true, isMain: true } },
+        images: {
+          select: {
+            url: true,
+            sha256: true,
+            isMain: true,
+            sortOrder: true,
+          },
+        },
       },
     });
     if (!product) {
@@ -85,7 +94,17 @@ export async function POST(
         .map((image) => image.sha256)
         .filter((hash): hash is string => Boolean(hash)),
     );
+    const seenUrls = new Set(product.images.map((image) => image.url));
     let hasMain = product.images.some((image) => image.isMain);
+    let nextSortOrder =
+      product.images.reduce(
+        (max, image) => Math.max(max, image.sortOrder),
+        -1,
+      ) + 1;
+    let remaining = Math.max(
+      0,
+      MAX_IMAGES_PER_PRODUCT - product.images.length,
+    );
 
     const toCreate: {
       productId: number;
@@ -95,11 +114,22 @@ export async function POST(
       sortOrder: number;
       isMain: boolean;
     }[] = [];
+    let ignored = 0;
 
     for (const image of parsed.data.images) {
-      if (seenHashes.has(image.sha256)) continue;
-      seenHashes.add(image.sha256);
+      if (remaining <= 0) {
+        ignored += 1;
+        continue;
+      }
+      if (seenHashes.has(image.sha256) || seenUrls.has(image.url)) {
+        continue;
+      }
 
+      seenHashes.add(image.sha256);
+      seenUrls.add(image.url);
+
+      // Существующая главная не меняется; новая становится главной только
+      // если у товара её ещё нет.
       const isMain = !hasMain;
       if (isMain) hasMain = true;
 
@@ -108,9 +138,11 @@ export async function POST(
         url: image.url,
         sourceUrl: image.sourceUrl ?? null,
         sha256: image.sha256,
-        sortOrder: image.sortOrder,
+        sortOrder: nextSortOrder,
         isMain,
       });
+      nextSortOrder += 1;
+      remaining -= 1;
     }
 
     const mainUrl =
@@ -128,7 +160,13 @@ export async function POST(
     }
 
     return NextResponse.json(
-      { productId: id, created: toCreate.length, image: mainUrl },
+      {
+        productId: id,
+        created: toCreate.length,
+        ignored,
+        maxImages: MAX_IMAGES_PER_PRODUCT,
+        image: mainUrl,
+      },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {

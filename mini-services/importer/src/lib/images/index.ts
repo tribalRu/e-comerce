@@ -44,6 +44,8 @@ export interface ProcessImagesResult {
   accepted: number;
   /** Сколько новых записей создал сайт (при повторе может быть 0). */
   registered: number;
+  /** Пропущено как уже обработанное ранее (режим refresh). */
+  seenSkipped: number;
   skipped: ImageOutcome[];
   failed: ImageOutcome[];
 }
@@ -60,6 +62,10 @@ export interface ProcessImagesOptions {
   resolver?: AddressResolver;
   /** Для тестов: подменяемый HTTP dispatcher. */
   dispatcher?: Dispatcher;
+  /** refresh: обрабатывать только URL, которых нет в SeenImage. */
+  refreshOnly?: boolean;
+  /** Для тестов: не писать SeenImage в БД. */
+  trackSeen?: boolean;
 }
 
 interface PreparedImage {
@@ -86,10 +92,21 @@ export async function processImages(
   const register = options.register ?? registerImages;
   const deadline = options.deadline ?? Date.now() + IMAGE_ITEM_BUDGET_MS;
   const referer = new URL(item.sourceUrl).origin;
+  const trackSeen = options.trackSeen ?? true;
+  const seenBefore = options.refreshOnly
+    ? await loadSeenUrls(productId)
+    : new Set<string>();
+
+  // В режиме refresh уже обработанные URL не трогаем: так удалённое
+  // администратором фото не вернётся на страницу.
+  const available = options.refreshOnly
+    ? item.images.filter((image) => !seenBefore.has(image.url))
+    : item.images;
+  const seenSkipped = item.images.length - available.length;
 
   // Просматриваем не больше двух лимитов кандидатов: хватит на замену
   // мелких/битых, но не даст бесконечно долго перебирать весь список.
-  const candidates = item.images.slice(0, maxPerItem * 2);
+  const candidates = available.slice(0, maxPerItem * 2);
 
   const result: ProcessImagesResult = {
     productId,
@@ -97,12 +114,15 @@ export async function processImages(
     downloaded: 0,
     accepted: 0,
     registered: 0,
+    seenSkipped,
     skipped: [],
     failed: [],
   };
 
   const accepted: PreparedImage[] = [];
   const acceptedHashes = new Set<string>();
+  /** URL, которые обработаны окончательно (успех или постоянный отказ). */
+  const permanentUrls = new Set<string>();
 
   const agent = options.dispatcher
     ? null
@@ -151,6 +171,9 @@ export async function processImages(
             reason: failure.reason,
             contentType: failure.contentType,
           });
+          if (isPermanentFailure(failure.reason)) {
+            permanentUrls.add(candidate.url);
+          }
           continue;
         }
 
@@ -165,6 +188,7 @@ export async function processImages(
             reason: "duplicate",
             contentType: download.image.contentType || undefined,
           });
+          permanentUrls.add(candidate.url);
           continue;
         }
 
@@ -197,6 +221,10 @@ export async function processImages(
           } else {
             result.failed.push(outcome);
           }
+
+          if (error instanceof ImageConversionError) {
+            permanentUrls.add(candidate.url);
+          }
         }
       }
     }
@@ -204,6 +232,7 @@ export async function processImages(
     result.accepted = accepted.length;
 
     if (accepted.length === 0) {
+      await recordSeenImages(productId, permanentUrls, trackSeen);
       return result;
     }
 
@@ -220,12 +249,72 @@ export async function processImages(
     const response = await register(productId, images);
     result.registered = response.created;
 
+    for (const entry of accepted) permanentUrls.add(entry.sourceUrl);
+    await recordSeenImages(productId, permanentUrls, trackSeen);
+
     return result;
   } finally {
     await agent?.close().catch(() => {
       // Сокеты закроются вместе с процессом.
     });
   }
+}
+
+/** Причины, после которых URL больше не нужно пробовать (refresh). */
+function isPermanentFailure(reason: string): boolean {
+  if (
+    reason === "duplicate" ||
+    reason === "too_small" ||
+    reason === "invalid_image" ||
+    reason === "too_large" ||
+    reason === "invalid_url" ||
+    reason === "unsupported_protocol" ||
+    reason === "ssrf_blocked" ||
+    reason === "non_image_content_type" ||
+    reason === "missing_content_type_invalid_body" ||
+    reason === "unsupported_format" ||
+    reason === "blocked_html"
+  ) {
+    return true;
+  }
+
+  const http = /^http_(\d{3})$/.exec(reason);
+  if (http) {
+    const status = Number(http[1]);
+    return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  }
+
+  return false;
+}
+
+async function loadSeenUrls(productId: number): Promise<Set<string>> {
+  const { db } = await import("../db");
+  const rows = await db.seenImage.findMany({
+    where: { productId },
+    select: { sourceUrl: true },
+  });
+
+  return new Set(rows.map((row) => row.sourceUrl));
+}
+
+async function recordSeenImages(
+  productId: number,
+  urls: Set<string>,
+  trackSeen: boolean,
+): Promise<void> {
+  if (!trackSeen || urls.size === 0) return;
+
+  const { db } = await import("../db");
+  // SQLite не поддерживает skipDuplicates у createMany; upsert идемпотентен.
+  await db.$transaction(
+    [...urls].map((sourceUrl) =>
+      db.seenImage.upsert({
+        where: { productId_sourceUrl: { productId, sourceUrl } },
+        create: { productId, sourceUrl },
+        update: {},
+      }),
+    ),
+  );
 }
 
 /** Одна строка для лога: без query и фрагмента, чтобы не тащить токены. */

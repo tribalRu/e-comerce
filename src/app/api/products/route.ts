@@ -49,13 +49,24 @@ export async function GET(request: NextRequest) {
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
     // includeDrafts=1 действует только для авторизованного админа; иначе — published
+    const isAdmin = isAdminRequest(request);
     const includeDrafts =
-      isAdminRequest(request) &&
-      shouldIncludeDrafts(params.get(INCLUDE_DRAFTS_PARAM));
+      isAdmin && shouldIncludeDrafts(params.get(INCLUDE_DRAFTS_PARAM));
+    // status=draft|published — админский фильтр. Без админской cookie параметр
+    // игнорируется: витрина всегда видит только опубликованные товары.
+    const statusParam = params.get("status");
+    const adminStatus =
+      isAdmin && (statusParam === "draft" || statusParam === "published")
+        ? statusParam
+        : null;
     const limitRaw = params.get("limit");
     const limit = limitRaw !== null ? Number.parseInt(limitRaw, 10) : Number.NaN;
 
-    const where: Prisma.ProductWhereInput = includeDrafts ? {} : { ...PUBLISHED };
+    const where: Prisma.ProductWhereInput = adminStatus
+      ? { status: adminStatus }
+      : includeDrafts
+        ? {}
+        : { ...PUBLISHED };
     if (category) {
       where.category = { slug: category };
     }

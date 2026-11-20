@@ -48,13 +48,14 @@ const envSchema = z
     // ожидание блокировки вместо SQLITE_BUSY.
     IMPORTER_DATABASE_URL: z.string().min(1),
 
-    // Секрет подписи админской cookie km_admin (та же, что у сайта).
-    // Необязателен: без него API отдаёт 401.
-    ADMIN_SESSION_SECRET: optionalString,
-
-    // Внутренний API сайта: подпись HMAC-SHA256 и базовый URL.
+    // Секрет подписи запросов сайта к importer (общий с сайтом).
     INTERNAL_API_SECRET: z.string().min(32, "INTERNAL_API_SECRET — минимум 32 символа"),
     SITE_INTERNAL_URL: z.string().url(),
+
+    // Не больше стольких импортов kind=import за последний час.
+    IMPORT_MAX_PER_HOUR: z.coerce.number().int().positive().max(1_000).default(20),
+    // Пауза между refresh одного товара.
+    REFRESH_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().max(86_400).default(300),
 
     // Redis только через URL: redis://[:password@]host:port[/db].
     // Явный 127.0.0.1, а не localhost, чтобы не уйти в IPv6 (::1).

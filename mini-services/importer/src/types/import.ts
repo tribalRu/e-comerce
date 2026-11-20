@@ -28,6 +28,7 @@ export interface ImportItemDetails extends ImportItemResult {
 export interface CreateImportResult {
   importId: number;
   status: string;
+  kind: string;
   totalItems: number;
   items: ImportItemResult[];
 }
@@ -35,8 +36,23 @@ export interface CreateImportResult {
 export interface ImportDetailsResult {
   id: number;
   status: string;
+  kind: string;
   totalItems: number;
   createdAt: string;
   updatedAt: string;
   items: ImportItemDetails[];
+}
+
+export interface ImportListEntry {
+  id: number;
+  kind: string;
+  status: string;
+  totalItems: number;
+  createdAt: string;
+  updatedAt: string;
+  counts: Record<string, number>;
+}
+
+export interface ImportListResult {
+  imports: ImportListEntry[];
 }

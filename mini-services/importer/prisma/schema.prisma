@@ -20,6 +20,8 @@ datasource db {
 model Import {
   id         Int          @id @default(autoincrement())
   status     String       @default("pending") // pending | processing | completed | failed
+  // import — обычный импорт URL; refresh — обновление существующего товара
+  kind       String       @default("import")
   totalItems Int          @default(0)
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
@@ -27,6 +29,7 @@ model Import {
 
   @@index([status])
   @@index([createdAt])
+  @@index([kind])
 }
 
 // Один URL в составе импорта.
@@ -38,7 +41,7 @@ model ImportItem {
   import    Import   @relation(fields: [importId], references: [id], onDelete: Cascade)
   url       String
   source    String // amazon | walmart | target | mattel | youloveit
-  status    String   @default("pending") // pending | processing | created | skipped | failed
+  status    String   @default("pending") // pending | processing | created | skipped | updated | failed
   productId Int?
   error     String? // сообщение об ошибке обработки (без секретов и stack trace)
   createdAt DateTime @default(now())
@@ -47,4 +50,18 @@ model ImportItem {
   @@unique([importId, url])
   @@index([productId])
   @@index([status])
+}
+
+// Исходные URL картинок, которые для товара уже обработаны окончательно
+// (приняты либо отклонены навсегда). Refresh пропускает такие URL, поэтому
+// удалённое администратором фото не возвращается. Временные сбои
+// (таймаут, сеть, 5xx) сюда не попадают.
+model SeenImage {
+  id        Int    @id @default(autoincrement())
+  productId Int
+  sourceUrl String
+  createdAt DateTime @default(now())
+
+  @@unique([productId, sourceUrl])
+  @@index([productId])
 }

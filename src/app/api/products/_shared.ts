@@ -91,10 +91,13 @@ export type ParseResult =
 // Валидация тела запроса. partial=false (POST): name/description/price/image/categoryId
 // обязательны. partial=true (PUT): валидируются только переданные поля, slug не меняется.
 // currentPrice — текущая цена товара (в PUT нужна для проверки oldPrice против цены).
+// draft=true (PUT черновика): цена может быть 0, описание — пустым, фотографий
+// может не быть вовсе; name и categoryId при этом обязательны.
 export function parseProductInput(
   body: unknown,
-  options: { partial: boolean; currentPrice?: number }
+  options: { partial: boolean; currentPrice?: number; draft?: boolean }
 ): ParseResult {
+  const draft = options.draft === true;
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, error: "Некорректное тело запроса" };
   }
@@ -103,8 +106,8 @@ export function parseProductInput(
   const data: ProductInputData = {};
   const has = (key: string) => raw[key] !== undefined;
 
-  // name: обязательно в POST; trim, 1..200 символов
-  if (!options.partial || has("name")) {
+  // name: обязательно в POST и в черновике; trim, 1..200 символов
+  if (!options.partial || draft || has("name")) {
     if (typeof raw.name !== "string") {
       return { ok: false, error: "Название товара обязательно" };
     }
@@ -133,13 +136,14 @@ export function parseProductInput(
     data.brand = brand;
   }
 
-  // description: обязательно в POST; trim, 1..2000 символов
+  // description: обязательно в POST; в черновике допустимо пустое (товар
+  // можно сохранить до публикации); trim, до 2000 символов
   if (!options.partial || has("description")) {
     if (typeof raw.description !== "string") {
       return { ok: false, error: "Описание товара обязательно" };
     }
     const description = raw.description.trim();
-    if (description.length === 0) {
+    if (description.length === 0 && !draft) {
       return { ok: false, error: "Описание товара не может быть пустым" };
     }
     if (description.length > 2000) {
@@ -148,15 +152,20 @@ export function parseProductInput(
     data.description = description;
   }
 
-  // price: обязательно в POST; целое 1..10 000 000
+  // price: обязательно в POST; в черновике допустим 0
   if (!options.partial || has("price")) {
     if (
       typeof raw.price !== "number" ||
       !Number.isInteger(raw.price) ||
-      raw.price < 1 ||
+      raw.price < (draft ? 0 : 1) ||
       raw.price > 10_000_000
     ) {
-      return { ok: false, error: "Цена должна быть целым числом от 1 до 10 000 000" };
+      return {
+        ok: false,
+        error: draft
+          ? "Цена должна быть целым числом от 0 до 10 000 000"
+          : "Цена должна быть целым числом от 1 до 10 000 000",
+      };
     }
     data.price = raw.price;
   }
@@ -178,8 +187,9 @@ export function parseProductInput(
     }
   }
 
-  // categoryId: обязательно в POST; целое ≥ 1 (существование проверяет роут)
-  if (!options.partial || has("categoryId")) {
+  // categoryId: обязательно в POST и в черновике; целое ≥ 1
+  // (существование проверяет роут)
+  if (!options.partial || draft || has("categoryId")) {
     if (
       typeof raw.categoryId !== "number" ||
       !Number.isInteger(raw.categoryId) ||
@@ -204,7 +214,8 @@ export function parseProductInput(
     }
   }
 
-  // images: массив фотографий галереи (контракт Task 12) — 1..12 записей
+  // images: массив фотографий галереи (контракт Task 12) — 1..12 записей,
+  // в черновике допускается пустой массив (товар без фото до публикации);
   // { url, isMain? }; порядок массива = порядок галереи (sortOrder);
   // url — строки без дублей по IMAGE_PATTERN (файл проверяет роут);
   // isMain — boolean, максимум у одной; если ни у одной — первой становится первая
@@ -212,7 +223,7 @@ export function parseProductInput(
     if (!Array.isArray(raw.images)) {
       return { ok: false, error: "Добавьте хотя бы одно фото товара" };
     }
-    if (raw.images.length === 0) {
+    if (raw.images.length === 0 && !draft) {
       return { ok: false, error: "Добавьте хотя бы одно фото товара" };
     }
     if (raw.images.length > 12) {
@@ -248,7 +259,7 @@ export function parseProductInput(
     if (mainCount > 1) {
       return { ok: false, error: "Главная фотография может быть только одна" };
     }
-    if (mainCount === 0) {
+    if (mainCount === 0 && images.length > 0) {
       // Главная не указана — главной становится первая фотография
       images[0].isMain = true;
     }

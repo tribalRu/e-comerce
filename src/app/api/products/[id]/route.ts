@@ -115,6 +115,7 @@ export async function PUT(
     const parsed = parseProductInput(body, {
       partial: true,
       currentPrice: existing.price,
+      draft: existing.status === "draft",
     });
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -148,8 +149,18 @@ export async function PUT(
     }
 
     // Новый набор фотографий (полная замена): images — массив записей;
-    // image без images — единственная запись { url, isMain: true }
-    let imageRows: { url: string; sortOrder: number; isMain: boolean }[] | null = null;
+    // image без images — единственная запись { url, isMain: true }.
+    // sha256 и sourceUrl не приходят из браузера: сохраняем их у тех же url,
+    // чтобы refresh не терял дедупликацию и защиту от повторной загрузки.
+    let imageRows:
+      | {
+          url: string;
+          sortOrder: number;
+          isMain: boolean;
+          sha256: string | null;
+          sourceUrl: string | null;
+        }[]
+      | null = null;
     if (data.images !== undefined) {
       // Каждый файл из набора должен существовать
       for (const image of data.images) {
@@ -157,15 +168,37 @@ export async function PUT(
           return NextResponse.json({ error: "Фото не найдено" }, { status: 400 });
         }
       }
-      // Главное фото товара синхронизируем с набором
-      data.image = data.images.find((image) => image.isMain)?.url ?? data.images[0].url;
+
+      const existingImages = await db.productImage.findMany({
+        where: { productId },
+        select: { url: true, sha256: true, sourceUrl: true },
+      });
+      const sourceByUrl = new Map(
+        existingImages.map((image) => [image.url, image]),
+      );
+
+      // Главное фото товара синхронизируем с набором; пустой набор очищает его
+      data.image =
+        data.images.find((image) => image.isMain)?.url ??
+        data.images[0]?.url ??
+        "";
       imageRows = data.images.map((image, index) => ({
         url: image.url,
         sortOrder: index,
         isMain: image.isMain,
+        sha256: sourceByUrl.get(image.url)?.sha256 ?? null,
+        sourceUrl: sourceByUrl.get(image.url)?.sourceUrl ?? null,
       }));
     } else if (data.image !== undefined) {
-      imageRows = [{ url: data.image, sortOrder: 0, isMain: true }];
+      imageRows = [
+        {
+          url: data.image,
+          sortOrder: 0,
+          isMain: true,
+          sha256: null,
+          sourceUrl: null,
+        },
+      ];
     }
 
     // Пустое тело — просто возвращаем текущее состояние товара

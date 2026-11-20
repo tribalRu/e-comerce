@@ -15,7 +15,7 @@ import {
   normalizedItemSchema,
   type NormalizedItem,
 } from "../lib/scrapers";
-import { SiteApiError, createDraft, lookup } from "../lib/siteApi";
+import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
 import { finalizeImport, type ImportFinalStatus } from "./import-state";
 
@@ -32,11 +32,12 @@ export interface ProcessImportResult {
   status: ImportFinalStatus | "failed";
   created: number;
   skipped: number;
+  updated: number;
   failed: number;
   pending: number;
 }
 
-type ItemOutcome = "created" | "skipped" | "failed" | "retry";
+type ItemOutcome = "created" | "skipped" | "updated" | "failed" | "retry";
 
 interface ClassifiedError {
   retryable: boolean;
@@ -56,7 +57,7 @@ export async function processImport(job: Job<ScrapeJobData>): Promise<ProcessImp
 
   if (!record) {
     logger.warn({ importId, jobId: job.id }, "Импорт не найден — задача пропущена");
-    return { importId, status: "failed", created: 0, skipped: 0, failed: 0, pending: 0 };
+    return { importId, status: "failed", created: 0, skipped: 0, updated: 0, failed: 0, pending: 0 };
   }
 
   // Импорт, уже помеченный failed (например, очередь была недоступна), не трогаем.
@@ -65,7 +66,7 @@ export async function processImport(job: Job<ScrapeJobData>): Promise<ProcessImp
       { importId, jobId: job.id, status: record.status },
       "Импорт уже failed — задача завершается без работы",
     );
-    return { importId, status: "failed", created: 0, skipped: 0, failed: 0, pending: 0 };
+    return { importId, status: "failed", created: 0, skipped: 0, updated: 0, failed: 0, pending: 0 };
   }
 
   await db.import.update({
@@ -73,13 +74,13 @@ export async function processImport(job: Job<ScrapeJobData>): Promise<ProcessImp
     data: { status: "processing" },
   });
 
-  const counts = { created: 0, skipped: 0, failed: 0, pending: 0 };
+  const counts = { created: 0, skipped: 0, updated: 0, failed: 0, pending: 0 };
 
   for (const item of record.items) {
     // Повторная попытка задачи берёт только незавершённые элементы.
     if (item.status !== "pending" && item.status !== "processing") continue;
 
-    const outcome = await processItem(job, item);
+    const outcome = await processItem(job, item, record.kind);
     if (outcome === "retry") {
       counts.pending += 1;
     } else {
@@ -109,7 +110,11 @@ export async function processImport(job: Job<ScrapeJobData>): Promise<ProcessImp
   return { importId, status, ...counts };
 }
 
-async function processItem(job: Job<ScrapeJobData>, item: ImportItem): Promise<ItemOutcome> {
+async function processItem(
+  job: Job<ScrapeJobData>,
+  item: ImportItem,
+  kind: string,
+): Promise<ItemOutcome> {
   const finalAttempt = isFinalAttempt(job);
 
   await saveItem(item.id, { status: "processing", error: null });
@@ -119,6 +124,10 @@ async function processItem(job: Job<ScrapeJobData>, item: ImportItem): Promise<I
   );
 
   try {
+    if (kind === "refresh") {
+      return await processRefreshItem(item);
+    }
+
     const knownProductId = await findExistingProduct(item);
     if (knownProductId !== null) {
       await saveItem(item.id, {
@@ -219,14 +228,66 @@ async function processItem(job: Job<ScrapeJobData>, item: ImportItem): Promise<I
   }
 }
 
+/**
+ * Refresh существующего товара: без lookup и createDraft. Обновляем только
+ * данные источника (имя/бренд не трогаем), дописываем новые фото и помечаем
+ * элемент updated. Цена, статус и прочие поля каталога остаются за админом.
+ */
+async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
+  if (item.productId === null) {
+    await saveItem(item.id, {
+      status: "failed",
+      error: "Не указан товар для обновления",
+    });
+    return "failed";
+  }
+
+  const scraped = await scrape(item);
+
+  await updateScrapeData(item.productId, {
+    ...(scraped.originalPrice !== undefined
+      ? { originalPrice: scraped.originalPrice }
+      : {}),
+    ...(scraped.originalCurrency
+      ? { originalCurrency: scraped.originalCurrency }
+      : {}),
+    lastScrapedAt: new Date().toISOString(),
+    ...(scraped.description
+      ? { descriptionIfEmpty: scraped.description }
+      : {}),
+  });
+
+  await processImagesSafely(item, scraped, item.productId, true);
+
+  await saveItem(item.id, {
+    status: "updated",
+    productId: item.productId,
+    error: null,
+  });
+
+  logger.info(
+    {
+      importId: item.importId,
+      itemId: item.id,
+      productId: item.productId,
+      source: item.source,
+      status: "updated",
+    },
+    "Данные товара обновлены",
+  );
+
+  return "updated";
+}
+
 /** Pipeline изображений: статус элемента уже created, ошибки только логируются. */
 async function processImagesSafely(
   item: ImportItem,
   scraped: NormalizedItem,
   productId: number,
+  refreshOnly = false,
 ): Promise<void> {
   try {
-    const stats = await processImages(scraped, productId);
+    const stats = await processImages(scraped, productId, { refreshOnly });
 
     logger.info(
       {
@@ -237,6 +298,7 @@ async function processImagesSafely(
         downloaded: stats.downloaded,
         accepted: stats.accepted,
         registered: stats.registered,
+        seenSkipped: stats.seenSkipped,
         skipped: stats.skipped.length,
         failed: stats.failed.length,
         skipReasons: countReasons(stats.skipped),
@@ -358,6 +420,15 @@ function classifyError(error: unknown): ClassifiedError {
   }
 
   if (error instanceof SiteApiError) {
+    // 404 при refresh: товар удалён на сайте — повтор не поможет.
+    if (error.status === 404) {
+      return {
+        retryable: false,
+        code: error.code,
+        message: "Товар не найден",
+      };
+    }
+
     return {
       retryable: error.retryable,
       code: error.code,

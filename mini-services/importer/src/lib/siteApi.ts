@@ -42,6 +42,8 @@ export interface ScrapeDataInput {
   name?: string;
   brand?: string;
   description?: string;
+  /** Применяется только если текущее описание товара пустое. */
+  descriptionIfEmpty?: string;
   originalPrice?: number;
   originalCurrency?: string;
   lastScrapedAt?: string;

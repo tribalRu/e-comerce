@@ -4,7 +4,7 @@ import { logger } from "../lib/logger";
 /**
  * Итоговый статус импорта.
  *
- * Правило: completed — если есть хотя бы один created или skipped;
+ * Правило: completed — если есть хотя бы один created, updated или skipped;
  * failed — если все элементы failed. Функция вызывается только когда
  * незавершённых (pending/processing) элементов не осталось.
  */
@@ -18,7 +18,10 @@ export async function finalizeImport(importId: number): Promise<ImportFinalStatu
   });
 
   const status: ImportFinalStatus = items.some(
-    (item) => item.status === "created" || item.status === "skipped",
+    (item) =>
+      item.status === "created" ||
+      item.status === "updated" ||
+      item.status === "skipped",
   )
     ? "completed"
     : "failed";
@@ -35,6 +38,7 @@ export async function finalizeImport(importId: number): Promise<ImportFinalStatu
       items: items.length,
       created: items.filter((item) => item.status === "created").length,
       skipped: items.filter((item) => item.status === "skipped").length,
+      updated: items.filter((item) => item.status === "updated").length,
       failed: items.filter((item) => item.status === "failed").length,
     },
     "Импорт завершён",

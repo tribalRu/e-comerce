@@ -6,13 +6,13 @@ import {
   errorResponse,
 } from "@/lib/api/errors";
 import { serializeImportDetails } from "@/lib/api/serialize";
-import { requireAdmin } from "@/lib/auth";
+import { readSignedBody } from "@/lib/internal-auth";
 import { db } from "@/lib/db";
 
 /**
  * GET /api/imports/[id] — статус импорта и каждого его ImportItem.
  *
- * Доступ только для админа (cookie km_admin). Нечисловой id — 400,
+ * Доступ только по HMAC-подписи. Нечисловой id — 400,
  * несуществующий импорт — 404.
  */
 
@@ -24,7 +24,8 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   try {
-    requireAdmin(request);
+    const auth = await readSignedBody(request);
+    if (!auth.ok) return auth.response;
 
     const { id } = await context.params;
     const importId = parseImportId(id);

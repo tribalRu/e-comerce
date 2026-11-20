@@ -18,6 +18,8 @@ const scrapeDataSchema = z
     name: z.string().trim().min(1).max(200).optional(),
     brand: z.string().trim().min(1).max(80).optional(),
     description: z.string().max(20_000).optional(),
+    /** Заполняет описание только если оно сейчас пустое. */
+    descriptionIfEmpty: z.string().max(20_000).optional(),
     originalPrice: z.number().finite().nonnegative().max(100_000_000).optional(),
     originalCurrency: z
       .string()
@@ -50,7 +52,10 @@ export async function PATCH(
   }
 
   try {
-    const product = await db.product.findUnique({ where: { id }, select: { id: true } });
+    const product = await db.product.findUnique({
+      where: { id },
+      select: { id: true, description: true },
+    });
     if (!product) {
       return internalError(404, "NOT_FOUND", "Товар не найден");
     }
@@ -68,6 +73,13 @@ export async function PATCH(
     if (input.name !== undefined) data.name = input.name;
     if (input.brand !== undefined) data.brand = input.brand;
     if (input.description !== undefined) data.description = input.description;
+    // descriptionIfEmpty не перезаписывает отредактированное вручную описание.
+    if (
+      input.descriptionIfEmpty !== undefined &&
+      product.description.trim() === ""
+    ) {
+      data.description = input.descriptionIfEmpty;
+    }
     if (input.originalPrice !== undefined) data.originalPrice = input.originalPrice;
     if (input.originalCurrency !== undefined) data.originalCurrency = input.originalCurrency;
     if (input.lastScrapedAt !== undefined) data.lastScrapedAt = new Date(input.lastScrapedAt);
