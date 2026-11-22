@@ -11,14 +11,19 @@
 // липкая нижняя панель с кнопками. Уход с несохранёнными изменениями —
 // с подтверждением (AlertDialog).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
   ImageOff,
   Loader2,
   Lock,
   PackageSearch,
+  RefreshCw,
   Save,
+  Send,
   Sparkles,
 } from "lucide-react";
 import {
@@ -66,6 +71,12 @@ import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
+import {
+  formatImportDate,
+  formatOriginalPrice,
+  importSourceLabel,
+  safeHttpUrl,
+} from "./import-status";
 import { SpecOptionSelect } from "./spec-option-select";
 import { SpecOptionsProvider } from "./spec-options-context";
 import {
@@ -77,7 +88,7 @@ import {
   normalizeProductSpecs,
   normalizeSourceCodes,
 } from "../types";
-import type { CategoryWithCount, CollectionWithCount, Product } from "../types";
+import type { CategoryWithCount, CollectionWithCount, ImportDetails, Product } from "../types";
 
 const BADGE_OPTIONS = [
   { value: "none", label: "Без метки" },
@@ -225,6 +236,37 @@ const EMPTY_FORM: FormState = {
   specs: EMPTY_SPECS_FORM,
   sourceCodes: EMPTY_SOURCE_CODES_FORM,
 };
+
+/** Подпись статуса товара в блоке «Импорт» */
+function productStatusLabel(status: string): string {
+  if (status === "draft") return "Черновик";
+  if (status === "published") return "Опубликован";
+  return status;
+}
+
+interface PublishCheck {
+  field: string;
+  message: string;
+}
+
+/** Пауза, прерываемая AbortController (для опроса refresh) */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 /** Целое из строки с зажимом в диапазон (некорректное → fallback) */
 function toInt(value: string, fallback: number, min: number, max: number): number {
@@ -426,94 +468,129 @@ function ProductEditPageContent({
   const [confirmLeave, setConfirmLeave] = useState(false);
   // Модалка «Функция в разработке» для кнопки «Авторазнесение»
   const [devDialogOpen, setDevDialogOpen] = useState(false);
+  // Импорт и публикация
+  const [productStatus, setProductStatus] = useState("published");
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
+  const [sourceSite, setSourceSite] = useState<string | null>(null);
+  const [originalPrice, setOriginalPrice] = useState<number | null>(null);
+  const [originalCurrency, setOriginalCurrency] = useState<string | null>(null);
+  const [lastScrapedAt, setLastScrapedAt] = useState<string | null>(null);
+  // Сохранённый товар — источник чек-листа публикации (не текущая форма)
+  const [savedProduct, setSavedProduct] = useState<Product | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [publishChecks, setPublishChecks] = useState<PublishCheck[]>([]);
+  const [confirmPublish, setConfirmPublish] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshAbortRef = useRef<AbortController | null>(null);
+
+  // Применяет ответ API к форме и к сохранённому снимку товара (чек-лист,
+  // блок «Импорт»). Служебные поля импорта только читаются — форма их не шлёт.
+  const applyProduct = useCallback((data: Product) => {
+    const specs = normalizeProductSpecs(data.specs);
+    setForm({
+      name: data.name,
+      brand: data.brand,
+      categoryId: String(data.categoryId),
+      price: String(data.price),
+      oldPrice: data.oldPrice != null ? String(data.oldPrice) : "",
+      stock: String(data.stock),
+      ageMin: String(data.ageMin),
+      description: data.description,
+      badge: data.badge ?? "none",
+      featured: data.featured,
+      collectionIds: (data.collections ?? []).map((collection) => collection.id),
+      specs: {
+        dollType: specs.dollType,
+        productLine: specs.productLine,
+        license: specs.license,
+        character: specs.character,
+        characterGroup: specs.characterGroup,
+        theme: specs.theme.join(", "),
+        material: specs.material,
+        hairColor: specs.hairColor,
+        hairLength: specs.hairLength,
+        hairType: specs.hairType,
+        eyeColor: specs.eyeColor,
+        skinTone: specs.skinTone,
+        ageMax: numText(specs.ageMaxYears),
+        ageGroups: specs.ageGroups.join(", "),
+        chokingHazard: triValue(specs.chokingHazard),
+        pieces: numText(specs.pieces),
+        articulation: specs.articulation,
+        batteriesRequired: triValue(specs.batteriesRequired),
+        batteryType: specs.batteryType,
+        collectible: triValue(specs.collectible),
+        activity: specs.activity,
+        occasion: specs.occasion.join(", "),
+        packaging: specs.packaging,
+        warranty: specs.warranty,
+        highlights: specs.highlights.join("\n"),
+        heightIn: numText(specs.dimensions.heightIn),
+        widthIn: numText(specs.dimensions.widthIn),
+        depthIn: numText(specs.dimensions.depthIn),
+        heightCm: numText(specs.dimensions.heightCm),
+        widthCm: numText(specs.dimensions.widthCm),
+        depthCm: numText(specs.dimensions.depthCm),
+        weightLb: numText(specs.weightLb),
+        weightOz: numText(specs.weightOz),
+        weightKg: numText(specs.weightKg),
+      },
+      sourceCodes: normalizeSourceCodes(data.sourceCodes),
+    });
+    setAutoStats({ rating: data.rating, reviewsCount: data.reviewsCount });
+    setImages(
+      (data.images ?? []).map((image) => ({
+        key: uid(),
+        url: image.url,
+        preview: image.url,
+        isMain: image.isMain,
+      })),
+    );
+    setSlug(data.slug);
+    setSavedProduct(data);
+    setProductStatus(data.status ?? "published");
+    setSourceUrl(data.sourceUrl ?? null);
+    setSourceSite(data.sourceSite ?? null);
+    setOriginalPrice(data.originalPrice ?? null);
+    setOriginalCurrency(data.originalCurrency ?? null);
+    setLastScrapedAt(data.lastScrapedAt ?? null);
+    setDirty(false);
+  }, []);
+
+  const loadProduct = useCallback(
+    async (signal?: AbortSignal): Promise<Product> => {
+      const response = await fetch(`/api/products/${editId}?includeDrafts=1`, {
+        signal,
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("not found");
+      const data = (await response.json()) as Product;
+      applyProduct(data);
+      return data;
+    },
+    [editId, applyProduct],
+  );
 
   // Товар для редактирования: грузим с полным набором фотографий.
   // Компонент монтируется заново на каждый editId (key в AdminPanel),
   // поэтому состояние loading/notFound не нужно сбрасывать внутри эффекта.
   useEffect(() => {
     if (isNew) return;
-    let cancelled = false;
-    // includeDrafts=1 — админка редактирует товары любого статуса
-    fetch(`/api/products/${editId}?includeDrafts=1`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error("not found");
-        return (await res.json()) as Product;
-      })
-      .then((data) => {
-        if (cancelled) return;
-        const specs = normalizeProductSpecs(data.specs);
-        setForm({
-          name: data.name,
-          brand: data.brand,
-          categoryId: String(data.categoryId),
-          price: String(data.price),
-          oldPrice: data.oldPrice != null ? String(data.oldPrice) : "",
-          stock: String(data.stock),
-          ageMin: String(data.ageMin),
-          description: data.description,
-          badge: data.badge ?? "none",
-          featured: data.featured,
-          collectionIds: (data.collections ?? []).map((collection) => collection.id),
-          specs: {
-            dollType: specs.dollType,
-            productLine: specs.productLine,
-            license: specs.license,
-            character: specs.character,
-            characterGroup: specs.characterGroup,
-            theme: specs.theme.join(", "),
-            material: specs.material,
-            hairColor: specs.hairColor,
-            hairLength: specs.hairLength,
-            hairType: specs.hairType,
-            eyeColor: specs.eyeColor,
-            skinTone: specs.skinTone,
-            ageMax: numText(specs.ageMaxYears),
-            ageGroups: specs.ageGroups.join(", "),
-            chokingHazard: triValue(specs.chokingHazard),
-            pieces: numText(specs.pieces),
-            articulation: specs.articulation,
-            batteriesRequired: triValue(specs.batteriesRequired),
-            batteryType: specs.batteryType,
-            collectible: triValue(specs.collectible),
-            activity: specs.activity,
-            occasion: specs.occasion.join(", "),
-            packaging: specs.packaging,
-            warranty: specs.warranty,
-            highlights: specs.highlights.join("\n"),
-            heightIn: numText(specs.dimensions.heightIn),
-            widthIn: numText(specs.dimensions.widthIn),
-            depthIn: numText(specs.dimensions.depthIn),
-            heightCm: numText(specs.dimensions.heightCm),
-            widthCm: numText(specs.dimensions.widthCm),
-            depthCm: numText(specs.dimensions.depthCm),
-            weightLb: numText(specs.weightLb),
-            weightOz: numText(specs.weightOz),
-            weightKg: numText(specs.weightKg),
-          },
-          sourceCodes: normalizeSourceCodes(data.sourceCodes),
-        });
-        setAutoStats({ rating: data.rating, reviewsCount: data.reviewsCount });
-        setImages(
-          (data.images ?? []).map((image) => ({
-            key: uid(),
-            url: image.url,
-            preview: image.url,
-            isMain: image.isMain,
-          })),
-        );
-        setSlug(data.slug);
-        setLoading(false);
-      })
+    const controller = new AbortController();
+    loadProduct(controller.signal)
       .catch(() => {
-        if (!cancelled) {
-          setNotFound(true);
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setNotFound(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [editId, isNew]);
+    return () => controller.abort();
+  }, [isNew, loadProduct]);
+
+  // Останавливаем опрос refresh при уходе со страницы
+  useEffect(() => {
+    return () => refreshAbortRef.current?.abort();
+  }, []);
 
   // Библиотека фото магазина
   useEffect(() => {
@@ -617,6 +694,7 @@ function ProductEditPageContent({
   }, [dirty, onBack]);
 
   const handleSave = async () => {
+    const isDraft = productStatus === "draft";
     const name = form.name.trim();
     const description = form.description.trim();
     const price = Number(form.price.replace(",", "."));
@@ -627,19 +705,24 @@ function ProductEditPageContent({
       toast({ title: "Введите название", description: "Оно видно в каталоге и на странице товара" });
       return;
     }
-    if (!description) {
+    if (!description && !isDraft) {
       toast({ title: "Добавьте описание", description: "Описание показывается в «Об этом товаре»" });
       return;
     }
-    if (!Number.isFinite(price) || price < 1) {
-      toast({ title: "Укажите цену", description: "Цена — целое число в рублях" });
+    if (!Number.isFinite(price) || (isDraft ? price < 0 : price < 1)) {
+      toast({
+        title: isDraft ? "Проверьте цену" : "Укажите цену",
+        description: isDraft
+          ? "У черновика цена может быть 0 — целое число в рублях"
+          : "Цена — целое число в рублях",
+      });
       return;
     }
     if (!Number.isInteger(categoryId) || categoryId < 1) {
       toast({ title: "Выберите категорию" });
       return;
     }
-    if (images.length === 0) {
+    if (images.length === 0 && !isDraft) {
       toast({
         title: "Добавьте хотя бы одно фото",
         description: "Загрузите с компьютера или выберите из библиотеки магазина",
@@ -770,6 +853,7 @@ function ProductEditPageContent({
       });
       if (res.ok) {
         setDirty(false);
+        setPublishChecks([]);
         toast({
           title: isNew ? "Товар создан" : "Товар обновлён",
           description: name,
@@ -794,6 +878,224 @@ function ProductEditPageContent({
       setSaving(false);
     }
   };
+
+  // ---------- Публикация черновика ----------
+
+  const handlePublish = async () => {
+    setConfirmPublish(false);
+    if (dirty || publishing) return;
+    setPublishing(true);
+    setPublishChecks([]);
+
+    try {
+      const response = await fetch(`/api/products/${editId}/publish`, { method: "POST" });
+      const data = (await response.json().catch(() => null)) as
+        | {
+            alreadyPublished?: boolean;
+            warnings?: PublishCheck[];
+            error?: { message?: string; checks?: PublishCheck[] };
+          }
+        | null;
+
+      if (response.status === 422) {
+        const checks = Array.isArray(data?.error?.checks) ? data.error.checks : [];
+        setPublishChecks(checks);
+        toast({
+          title: "Товар не готов к публикации",
+          description:
+            checks.length > 0
+              ? "Исправьте пункты чек-листа под кнопкой «Опубликовать»"
+              : (data?.error?.message ?? "Проверьте карточку товара"),
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (!response.ok) {
+        toast({
+          title: "Не удалось опубликовать",
+          description: data?.error?.message ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const warnings = Array.isArray(data?.warnings)
+        ? data.warnings.map((warning) => warning.message).filter(Boolean)
+        : [];
+      setProductStatus("published");
+      toast({
+        title: data?.alreadyPublished ? "Товар уже опубликован" : "Товар опубликован",
+        description: warnings.length > 0 ? warnings.join("; ") : "Теперь он виден на витрине",
+      });
+      // Товар уже опубликован: сбой перечитывания не отменяет результат
+      await loadProduct().catch(() => {});
+      onSaved();
+    } catch {
+      toast({
+        title: "Не удалось опубликовать",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  // ---------- Обновление данных из источника ----------
+
+  const handleRefresh = async () => {
+    if (dirty || refreshing || !sourceUrl || sourceUrl.includes("#")) return;
+
+    const controller = new AbortController();
+    refreshAbortRef.current?.abort();
+    refreshAbortRef.current = controller;
+    setRefreshing(true);
+    setPublishChecks([]);
+
+    try {
+      const response = await fetch(`/api/products/${editId}/refresh`, {
+        method: "POST",
+        signal: controller.signal,
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { importId?: unknown; error?: { message?: string } }
+        | null;
+
+      if (!response.ok) {
+        const serverMessage = data?.error?.message;
+        if (response.status === 409) {
+          toast({
+            title: "Обновление уже идёт",
+            description: serverMessage ?? "Дождитесь завершения текущего обновления",
+          });
+        } else if (response.status === 429) {
+          toast({
+            title: "Слишком часто, повторите позже",
+            description: serverMessage ?? "Пауза между обновлениями ещё не прошла",
+          });
+        } else {
+          toast({
+            title: "Не удалось обновить данные",
+            description: serverMessage ?? "Попробуйте ещё раз",
+            variant: "destructive",
+          });
+        }
+        return;
+      }
+
+      const importId = typeof data?.importId === "number" ? data.importId : null;
+      if (importId === null) {
+        toast({
+          title: "Не удалось обновить данные",
+          description: "Сервис не вернул идентификатор импорта",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: "Обновление запущено",
+        description: "Данные обновятся автоматически после завершения",
+      });
+
+      let delay = 2_000;
+      while (!controller.signal.aborted) {
+        await sleep(delay, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const detailResponse = await fetch(`/api/importer/imports/${importId}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!detailResponse.ok) {
+          delay = Math.min(delay * 2, 15_000);
+          continue;
+        }
+
+        const details = (await detailResponse.json()) as ImportDetails;
+        if (details.status === "pending" || details.status === "processing") {
+          delay = 2_000;
+          continue;
+        }
+
+        const failedItem = details.items.find((item) => item.status === "failed");
+        if (details.status === "completed" && !failedItem) {
+          toast({ title: "Данные обновлены", description: "Карточка перечитана с источника" });
+        } else {
+          toast({
+            title: "Обновление завершилось с ошибкой",
+            description:
+              failedItem?.error ??
+              "Не удалось получить данные источника — попробуйте позже",
+            variant: "destructive",
+          });
+        }
+
+        await loadProduct().catch(() => {});
+        onSaved();
+        return;
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        toast({
+          title: "Не удалось обновить данные",
+          description: "Сервер недоступен — попробуйте ещё раз",
+          variant: "destructive",
+        });
+      }
+    } finally {
+      if (refreshAbortRef.current === controller) refreshAbortRef.current = null;
+      if (!controller.signal.aborted) setRefreshing(false);
+    }
+  };
+
+  // Чек-лист черновика — по сохранённым данным, а не по текущей форме
+  const publishChecklist = useMemo(() => {
+    if (!savedProduct) return [];
+    const gallery = savedProduct.images ?? [];
+    const hasMainImage = Boolean(savedProduct.image && savedProduct.image.trim());
+    const category = savedProduct.category;
+    return [
+      {
+        key: "price",
+        label: "Цена больше нуля",
+        ok: Number.isInteger(savedProduct.price) && savedProduct.price > 0,
+      },
+      {
+        key: "image",
+        label:
+          gallery.length > 0 && !hasMainImage
+            ? "Задайте главное фото"
+            : "Выбрано главное фото",
+        ok: hasMainImage,
+      },
+      {
+        key: "description",
+        label: "Добавлено описание",
+        ok: savedProduct.description.trim() !== "",
+      },
+      {
+        key: "category",
+        label:
+          !category
+            ? "Категория не найдена"
+            : category.slug === "imported"
+              ? "Выберите категорию вместо «Импорт»"
+              : "Категория не «Импорт»",
+        ok: Boolean(category) && category.slug !== "imported",
+      },
+    ];
+  }, [savedProduct]);
+
+  const refreshHasFragment = (sourceUrl ?? "").includes("#");
+  const refreshDisabledHint = dirty
+    ? "Сначала сохраните изменения"
+    : !sourceUrl
+      ? "Товар создан не через импорт"
+      : refreshHasFragment
+        ? "Ссылка содержит «#» — обновление недоступно"
+        : null;
 
   // Живой предпросмотр карточки на витрине (из текущей формы)
   const mainImage = images.find((image) => image.isMain) ?? images[0];
@@ -979,7 +1281,7 @@ function ProductEditPageContent({
                   <Input
                     id="pe-price"
                     type="number"
-                    min={1}
+                    min={productStatus === "draft" ? 0 : 1}
                     inputMode="numeric"
                     value={form.price}
                     onChange={(e) => set("price", e.target.value)}
@@ -1028,6 +1330,192 @@ function ProductEditPageContent({
               </div>
             </CardContent>
           </Card>
+
+          {!isNew && (productStatus === "draft" || Boolean(sourceUrl)) ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Импорт</CardTitle>
+                <CardDescription>
+                  Данные из источника. Цену в рублях заполняет администратор
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                      Статус
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-gray-900">
+                      {productStatusLabel(productStatus)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                      Источник
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-gray-900">
+                      {sourceSite ? importSourceLabel(sourceSite) : "—"}
+                    </p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                      Ссылка на источник
+                    </p>
+                    {sourceUrl ? (
+                      safeHttpUrl(sourceUrl) ? (
+                        <a
+                          href={safeHttpUrl(sourceUrl) as string}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 flex items-start gap-1 break-all text-sm text-gray-700 underline decoration-gray-300 underline-offset-2 hover:text-gray-900"
+                        >
+                          {sourceUrl}
+                          <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <p className="mt-1 break-all text-sm text-gray-700">{sourceUrl}</p>
+                      )
+                    ) : (
+                      <p className="mt-1 text-sm text-gray-500">—</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                      Цена источника
+                    </p>
+                    <p className="mt-1 text-sm text-gray-700">
+                      {formatOriginalPrice(originalPrice, originalCurrency) ?? "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                      Последнее обновление
+                    </p>
+                    <p className="mt-1 text-sm text-gray-700">{formatImportDate(lastScrapedAt)}</p>
+                  </div>
+                </div>
+
+                <div className="border-t border-gray-100 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!sourceUrl || refreshHasFragment || dirty || refreshing}
+                    onClick={() => void handleRefresh()}
+                    title={refreshDisabledHint ?? undefined}
+                    className="rounded-full"
+                  >
+                    {refreshing ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Обновляем…
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="size-4" aria-hidden="true" />
+                        Обновить данные из источника
+                      </>
+                    )}
+                  </Button>
+                  {refreshDisabledHint ? (
+                    <p className="mt-1.5 text-xs text-amber-700">{refreshDisabledHint}</p>
+                  ) : null}
+                  {refreshing ? (
+                    <p className="mt-1.5 text-xs text-gray-500" aria-live="polite">
+                      Запрашиваем данные источника — это может занять до минуты
+                    </p>
+                  ) : null}
+                  <p className="mt-2 text-xs leading-snug text-gray-400">
+                    Цена в рублях, название и описание не изменятся. Удалённые
+                    фотографии не вернутся.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {!isNew && productStatus === "draft" ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Публикация</CardTitle>
+                <CardDescription>
+                  Чек-лист по сохранённым данным. Публикация не меняет цену и остальные поля
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <ul className="space-y-2" aria-label="Чек-лист перед публикацией">
+                  {publishChecklist.map((check) => (
+                    <li key={check.key} className="flex items-start gap-2 text-sm">
+                      {check.ok ? (
+                        <CheckCircle2
+                          className="mt-0.5 size-4 shrink-0 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Circle
+                          className="mt-0.5 size-4 shrink-0 text-gray-300"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className={check.ok ? "text-gray-600" : "font-medium text-gray-900"}>
+                        {check.label}
+                      </span>
+                      <span className="sr-only">{check.ok ? "— готово" : "— не выполнено"}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {dirty ? (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Есть несохранённые изменения — чек-лист и публикация используют
+                    сохранённые данные. Сначала сохраните изменения.
+                  </p>
+                ) : null}
+
+                {publishChecks.length > 0 ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-[#F5C2C2] bg-[#FCE8E8] px-3 py-2 text-sm text-[#A80000]"
+                  >
+                    <p className="font-semibold">Публикация не прошла проверки:</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5">
+                      {publishChecks.map((check) => (
+                        <li key={`${check.field}:${check.message}`}>{check.message}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                <div>
+                  <Button
+                    type="button"
+                    disabled={dirty || publishing}
+                    onClick={() => setConfirmPublish(true)}
+                    title={dirty ? "Сначала сохраните изменения" : undefined}
+                    className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+                  >
+                    {publishing ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Публикуем…
+                      </>
+                    ) : (
+                      <>
+                        <Send className="size-4" aria-hidden="true" />
+                        Опубликовать
+                      </>
+                    )}
+                  </Button>
+                  {dirty ? (
+                    <p className="mt-1.5 text-xs text-amber-700">Сначала сохраните изменения</p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-gray-400">
+                      Товар станет виден на витрине. Повторная публикация безопасна.
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardHeader>
@@ -1690,6 +2178,31 @@ function ProductEditPageContent({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Подтверждение публикации черновика */}
+      <AlertDialog
+        open={confirmPublish}
+        onOpenChange={(open) => !open && setConfirmPublish(false)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Опубликовать товар?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Товар станет виден на витрине. Публикация не меняет цену, ссылку
+              источника и другие поля карточки.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handlePublish()}
+              className="bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              Опубликовать
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Уход с несохранёнными изменениями */}
       <AlertDialog open={confirmLeave} onOpenChange={(open) => !open && setConfirmLeave(false)}>

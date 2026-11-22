@@ -59,6 +59,83 @@ export interface Product {
    *  есть в ответах API, но витрина их не отображает — читает только админка */
   sourceCodes?: SourceCodes | null;
   createdAt?: string;
+  /** Статус товара: published — на витрине, draft — черновик импорта.
+   *  Присутствует в ответах API; неизвестное значение не должно ломать UI */
+  status?: string;
+  /** Исходная страница товара (импорт); у созданных вручную — null */
+  sourceUrl?: string | null;
+  /** Площадка-источник (amazon, walmart, target, mattel, youloveit) */
+  sourceSite?: string | null;
+  /** Оригинальная цена в валюте источника (рубли заполняются вручную) */
+  originalPrice?: number | null;
+  /** Валюта originalPrice */
+  originalCurrency?: string | null;
+  /** Когда данные источника обновлялись в последний раз */
+  lastScrapedAt?: string | null;
+}
+
+// ---------- Импорт (вкладка «Импорт» и блок импорта в форме товара) ----------
+
+/** Тип импорта: первичное создание черновика или обновление существующего */
+export type ImportKind = "import" | "refresh";
+
+/** Статус импорта; строка-union с запасным значением для неизвестных статусов */
+export type ImportStatus =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "partial"
+  | "failed";
+
+/** Статус отдельного элемента импорта */
+export type ImportItemStatus =
+  | "pending"
+  | "processing"
+  | "created"
+  | "skipped"
+  | "updated"
+  | "failed";
+
+/** Строка списка `GET /api/importer/imports` */
+export interface ImportSummary {
+  id: number;
+  kind: string;
+  status: string;
+  totalItems: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Счётчики элементов по статусам (все ключи присутствуют) */
+  counts: Record<string, number>;
+}
+
+/** Элемент импорта в деталях */
+export interface ImportItem {
+  id: number;
+  url: string;
+  source: string;
+  status: string;
+  productId: number | null;
+  error?: string | null;
+}
+
+/** Ответ `GET /api/importer/imports/[id]` */
+export interface ImportDetails {
+  id: number;
+  status: string;
+  kind: string;
+  totalItems: number;
+  createdAt: string;
+  updatedAt: string;
+  items: ImportItem[];
+}
+
+/** Ответ `POST /api/importer/imports` */
+export interface CreateImportResponse {
+  importId: number;
+  status: string;
+  kind: string;
+  totalItems: number;
+  items: ImportItem[];
 }
 
 // Характеристики карточки товара: усреднённый набор полей по скриншотам PDP

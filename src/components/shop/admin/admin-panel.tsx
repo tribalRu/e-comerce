@@ -1,7 +1,9 @@
 "use client";
 
 // Админ-панель «КуклаМаркет» — виртуальные роуты на единственном URL `/`:
-//   /?admin=1            — панель: «Товары» (таблица: поиск, удаление с подтверждением),
+//   /?admin=1            — панель: «Товары» (таблица: поиск, фильтр статуса,
+//                          черновики импорта, удаление с подтверждением),
+//                          «Импорт» (ссылки, очередь и статусы импорта),
 //                          «Баннеры» (редактор слайдера главной), «Категории»
 //                          (создание, правка, порядок, удаление пустых), «Коллекции»
 //                          (серии/тематики: список, назначение товаров) и «Функционал»
@@ -16,7 +18,19 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ArrowLeft, LogOut, Moon, PackageSearch, Pencil, Plus, Search, Star, Sun, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ImageOff,
+  LogOut,
+  Moon,
+  PackageSearch,
+  Pencil,
+  Plus,
+  Search,
+  Star,
+  Sun,
+  Trash2,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,6 +60,8 @@ import { StoreBannersTab } from "./banners-tab";
 import { CategoriesTab } from "./categories-tab";
 import { CollectionsTab } from "./collections-tab";
 import { ProductEditPage } from "./product-edit-page";
+import { ImportsTab } from "./imports-tab";
+import { formatOriginalPrice } from "./import-status";
 import { StoreSettingsTab } from "./settings-tab";
 import { BADGE_LABELS, formatPrice, pluralize } from "../utils";
 import type { CategoryWithCount, CollectionWithCount, Product, SiteSettings } from "../types";
@@ -104,6 +120,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const [collections, setCollections] = useState<CollectionWithCount[] | null>(null);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
   const [deleting, setDeleting] = useState<Product | null>(null);
   const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
   const setDark = (value: boolean) => writeStoredDark(value);
@@ -189,15 +206,23 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
     };
   }, [editTarget]);
 
+  const draftCount = useMemo(
+    () => (products ?? []).filter((product) => product.status === "draft").length,
+    [products],
+  );
+
   const filtered = useMemo(() => {
     if (products === null) return null;
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (product) =>
-        product.name.toLowerCase().includes(q) || product.brand.toLowerCase().includes(q),
-    );
-  }, [products, query]);
+    return products.filter((product) => {
+      if (statusFilter === "draft" && product.status !== "draft") return false;
+      if (statusFilter === "published" && product.status === "draft") return false;
+      if (!q) return true;
+      return (
+        product.name.toLowerCase().includes(q) || product.brand.toLowerCase().includes(q)
+      );
+    });
+  }, [products, query, statusFilter]);
 
   const confirmDelete = async () => {
     const product = deleting;
@@ -228,9 +253,13 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   // Навигация по виртуальным роутам админки (работают Назад/Вперёд браузера)
   const goList = useCallback(() => router.push("/?admin=1"), [router]);
   const goCreate = useCallback(() => router.push("/?admin=1&edit=new"), [router]);
-  const goEdit = useCallback(
-    (product: Product) => router.push(`/?admin=1&edit=${product.id}`),
+  const goEditId = useCallback(
+    (productId: number) => router.push(`/?admin=1&edit=${productId}`),
     [router],
+  );
+  const goEdit = useCallback(
+    (product: Product) => goEditId(product.id),
+    [goEditId],
   );
 
   return (
@@ -306,6 +335,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   Товары
                 </TabsTrigger>
                 <TabsTrigger
+                  value="import"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Импорт
+                </TabsTrigger>
+                <TabsTrigger
                   value="banners"
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
@@ -351,6 +386,34 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                         className="h-10 rounded-full border-transparent bg-[#F7F7F7] pl-9 text-sm"
                       />
                     </div>
+                    <div
+                      role="group"
+                      aria-label="Фильтр товаров по статусу"
+                      className="flex flex-wrap items-center gap-1 rounded-full bg-[#F0F0F0] p-1"
+                    >
+                      {(
+                        [
+                          { value: "all", label: "Все" },
+                          { value: "published", label: "Опубликованные" },
+                          { value: "draft", label: `Черновики (${draftCount})` },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => setStatusFilter(option.value)}
+                          aria-pressed={statusFilter === option.value}
+                          className={cn(
+                            "whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30",
+                            statusFilter === option.value
+                              ? "bg-white text-gray-900 shadow-sm"
+                              : "text-gray-500 hover:text-gray-800",
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
                     <Button
                       type="button"
                       onClick={goCreate}
@@ -372,11 +435,17 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                       <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 py-12 text-center">
                         <PackageSearch className="size-10 text-gray-300" aria-hidden="true" />
                         <p className="text-sm font-bold text-gray-900">
-                          {query ? "Ничего не нашлось" : "Товаров пока нет"}
+                          {query
+                            ? "Ничего не нашлось"
+                            : statusFilter === "draft"
+                              ? "Черновиков пока нет"
+                              : statusFilter === "published"
+                                ? "Опубликованных товаров нет"
+                                : "Товаров пока нет"}
                         </p>
                         <p className="max-w-xs text-xs text-gray-500">
-                          {query
-                            ? "Попробуйте изменить запрос."
+                          {query || statusFilter !== "all"
+                            ? "Попробуйте изменить запрос или фильтр."
                             : "Добавьте первый товар — он сразу появится на витрине."}
                         </p>
                       </div>
@@ -400,21 +469,35 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                               {filtered.map((product) => (
                                 <TableRow key={product.id} className="cursor-default">
                                   <TableCell>
-                                    <div className="relative size-12 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/70">
-                                      <Image
-                                        src={product.image}
-                                        alt=""
-                                        fill
-                                        sizes="48px"
-                                        unoptimized
-                                        className="object-cover"
-                                      />
+                                    <div className="relative flex size-12 items-center justify-center overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/70">
+                                      {product.image ? (
+                                        <Image
+                                          src={product.image}
+                                          alt=""
+                                          fill
+                                          sizes="48px"
+                                          unoptimized
+                                          className="object-cover"
+                                        />
+                                      ) : (
+                                        <ImageOff
+                                          className="size-5 text-gray-300"
+                                          aria-label="Нет фотографии"
+                                        />
+                                      )}
                                     </div>
                                   </TableCell>
                                   <TableCell className="max-w-[220px] sm:max-w-[280px]">
-                                    <p className="truncate text-sm font-semibold text-gray-900">
-                                      {product.name}
-                                    </p>
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <p className="truncate text-sm font-semibold text-gray-900">
+                                        {product.name}
+                                      </p>
+                                      {product.status === "draft" ? (
+                                        <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">
+                                          Черновик
+                                        </span>
+                                      ) : null}
+                                    </div>
                                     <p className="mt-0.5 truncate text-xs text-gray-500">
                                       {product.brand}
                                     </p>
@@ -426,6 +509,15 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                                     <p className="text-sm font-bold text-gray-900">
                                       {formatPrice(product.price)}
                                     </p>
+                                    {product.originalPrice != null ? (
+                                      <p className="text-xs text-gray-400">
+                                        {formatOriginalPrice(
+                                          product.originalPrice,
+                                          product.originalCurrency,
+                                        )}{" "}
+                                        (источник)
+                                      </p>
+                                    ) : null}
                                     {product.oldPrice ? (
                                       <p className="text-xs text-gray-400 line-through">
                                         {formatPrice(product.oldPrice)}
@@ -510,6 +602,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                     · изменения сразу видны на витрине
                   </p>
                 </div>
+              </TabsContent>
+
+              {/* ============ Импорт ============ */}
+              <TabsContent value="import" className="mt-5">
+                <ImportsTab onOpenProduct={goEditId} onImportsSettled={loadProducts} />
               </TabsContent>
 
               {/* ============ Баннеры ============ */}
