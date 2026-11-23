@@ -12,6 +12,8 @@ node_modules
 
 # testing
 /coverage
+mini-services/importer/coverage/
+mini-services/*/coverage/
 
 # next.js
 /.next/

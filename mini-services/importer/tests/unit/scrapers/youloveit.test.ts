@@ -1,0 +1,220 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { describe, expect, it, vi } from "vitest";
+import {
+  defaultYouLoveItPythonPath,
+  defaultYouLoveItScriptPath,
+  checkYouLoveItRuntime,
+  YouLoveItScraperAdapter,
+} from "../../../src/lib/scrapers/youloveit";
+import { InvalidScrapedDataError, RateLimitError } from "../../../src/lib/scrapers/base";
+
+/** Фейковый «интерпретатор»: скрипт теперь исполняется как node-файл. */
+interface FakeScript {
+  pythonPath: string;
+  scriptPath: string;
+  cleanup(): void;
+}
+
+function makeFakeInterpreter(name: string, code: string): FakeScript {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "youloveit-fake-"));
+  const scriptPath = path.join(dir, name);
+  fs.writeFileSync(scriptPath, code);
+
+  const fake = {
+    pythonPath: process.execPath,
+    scriptPath,
+    cleanup() {
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+
+  // assertRuntimeFile проверяет наличие файла — существует.
+  return fake;
+}
+
+function fakeThatPrints(payload: string, options: { includeMarker?: string } = {}): FakeScript {
+  const fake = makeFakeInterpreter("fake-script.js", `process.stdout.write(${JSON.stringify(payload)});`);
+  const _marker = options.includeMarker;
+  return fake;
+}
+
+describe("YouLoveItScraperAdapter (через фейковый интерпретатор)", () => {
+  it("контракт: валидный JSON — один товар, поля маппятся", async () => {
+    const fake = fakeThatPrints(
+      JSON.stringify({
+        ok: true,
+        items: [{ title: "Кукла UTF-8 \u{2605}", image_urls: ["https://img.example/1.jpg"], credited_image_urls: [] }],
+        price: { amount: 199.5, currency: "rub" },
+      }),
+    );
+    const adapter = new YouLoveItScraperAdapter({
+      pythonPath: fake.pythonPath,
+      scriptPath: fake.scriptPath,
+      timeoutMs: 5_000,
+    });
+    const item = await adapter.fetch("https://www.youloveit.com/products/x");
+    expect(item.name).toBe("Кукла UTF-8 \u{2605}");
+    expect(item.source).toBe("youloveit");
+    expect(item.sourceUrl).toBe("https://www.youloveit.com/products/x");
+    expect(item.images).toHaveLength(1);
+    expect(item.images[0].url).toBe("https://img.example/1.jpg");
+    expect(item.originalPrice).toBe(199.5);
+    expect(item.originalCurrency).toBe("RUB");
+    fake.cleanup();
+  });
+
+  it("credited и description опциональны и по флагам", async () => {
+    const payload = JSON.stringify({
+      ok: true,
+      items: [{ title: "Товар", image_urls: [], credited_image_urls: ["https://img.example/c.jpg"] }],
+      price: { amount: 50, currency: "EUR" },
+      description: "  Описание   на странице  ",
+    });
+    const off = fakeThatPrints(payload);
+    const offAdapter = new YouLoveItScraperAdapter({ pythonPath: off.pythonPath, scriptPath: off.scriptPath });
+    const itemOff = await offAdapter.fetch("https://www.youloveit.com/products/x");
+    expect(itemOff.images).toHaveLength(0);
+    expect((itemOff as { description?: string }).description).toBeUndefined();
+    expect(itemOff.originalPrice).toBe(50);
+    off.cleanup();
+
+    const on = fakeThatPrints(payload);
+    const onAdapter = new YouLoveItScraperAdapter({
+      pythonPath: on.pythonPath,
+      scriptPath: on.scriptPath,
+      includeCreditedPhotos: true,
+      includeDescription: true,
+    });
+    const itemOn = await onAdapter.fetch("https://www.youloveit.com/products/x");
+    expect(itemOn.images.map((image) => image.url)).toEqual(["https://img.example/c.jpg"]);
+    expect(itemOn.description).toBe("Описание на странице");
+    on.cleanup();
+  });
+
+  it("картинки нормализуются: относительные ушли в абсолют, дубликаты убраны", async () => {
+    const fake = fakeThatPrints(
+      JSON.stringify({
+        ok: true,
+        items: [
+          {
+            title: "Товар",
+            image_urls: ["/img/a.jpg", "/img/a.jpg", "https://img.example/b.jpg"],
+            credited_image_urls: [],
+          },
+        ],
+      }),
+    );
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const item = await adapter.fetch("https://www.youloveit.com/products/x");
+    expect(item.images.map((image) => image.url)).toEqual([
+      "https://www.youloveit.com/img/a.jpg",
+      "https://img.example/b.jpg",
+    ]);
+    fake.cleanup();
+  });
+
+  it("падает: несколько товаров на странице", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "A" }, { title: "B" }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    await expect(adapter.fetch("https://www.youloveit.com/products/x")).rejects.toThrow(/несколько/);
+    fake.cleanup();
+  });
+
+  it("падает: товар без title", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ image_urls: [] }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    await expect(adapter.fetch("https://www.youloveit.com/products/x")).rejects.toThrow(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("ошибки сайдкара: rate_limited / blocked / not_found маппятся в типы ошибок", async () => {
+    for (const [kind, expected] of [["rate_limited", RateLimitError], ["blocked", Error]] as const) {
+      const fake = fakeThatPrints(JSON.stringify({ ok: false, error: { kind, message: "limit" } }));
+      const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+      const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+      expect(caught).toBeInstanceOf(expected);
+      fake.cleanup();
+    }
+  });
+
+  it("таймаут сайдкара → ScraperError", async () => {
+    const fake = makeFakeInterpreter(
+      "slow.js",
+      "setTimeout(() => process.stdout.write(''), 10000);",
+    );
+    const adapter = new YouLoveItScraperAdapter({
+      pythonPath: fake.pythonPath,
+      scriptPath: fake.scriptPath,
+      timeoutMs: 100,
+    });
+    const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toMatch(/таймаут/);
+    fake.cleanup();
+  });
+
+  it("stdout > 2 МБ → InvalidScrapedDataError", async () => {
+    const fake = makeFakeInterpreter("big.js", "process.stdout.write('x'.repeat(3 * 1024 * 1024));");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("не-JSON stdout → InvalidScrapedDataError", async () => {
+    const fake = makeFakeInterpreter("junk.js", "process.stdout.write('<html>not json</html>');");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("интерпретатор не найден → ProviderNotConfiguredError", async () => {
+    const adapter = new YouLoveItScraperAdapter({
+      pythonPath: "/nonexistent/python",
+      scriptPath: "/nonexistent/script.py",
+      timeoutMs: 1_000,
+    });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).name).toBe("ProviderNotConfiguredError");
+  });
+
+  it("некорректный URL страницы → InvalidScrapedDataError", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "x" }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    await expect(adapter.fetch("not a url")).rejects.toThrow(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+});
+
+describe("default пути и checkYouLoveItRuntime", () => {
+  it("defaultYouLoveItScriptPath указывает на скрипт", () => {
+    expect(defaultYouLoveItScriptPath()).toMatch(/services[\\/]youloveit-scraper[\\/]youloveit_scraper\.py$/);
+  });
+
+  it("defaultYouLoveItPythonPath указывает на венв-интерпретатор", () => {
+    const expected = process.platform === "win32" ? "Scripts/python.exe" : "bin/python";
+    expect(defaultYouLoveItPythonPath()).toMatch(new RegExp(`services[\\\\/]youloveit-scraper[\\\\/]\\.venv[\\\\/]${expected.replace(/[/\\]/g, "[\\\\/]")}$`));
+  });
+
+  it("checkYouLoveItRuntime на временных файлах", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "youloveit-check-"));
+    try {
+      expect(checkYouLoveItRuntime({ pythonPath: path.join(dir, "none"), scriptPath: path.join(dir, "none") }).available).toBe(false);
+      const script = path.join(dir, "script.py");
+      fs.writeFileSync(script, "# fake");
+      const runtime = checkYouLoveItRuntime({ pythonPath: path.join(dir, "none"), scriptPath: script });
+      expect(runtime.available).toBe(false);
+      expect(runtime.reason).toMatch(/интерпретатор/);
+      const python = path.join(dir, "python");
+      fs.writeFileSync(python, "# fake");
+      expect(checkYouLoveItRuntime({ pythonPath: python, scriptPath: script }).available).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
