@@ -114,4 +114,28 @@ describe("siteApi", () => {
     ]);
     await server.close();
   });
+
+  it("readSuccess с битым JSON → SiteApiError INVALID_RESPONSE", async () => {
+    const server = await startServer({ verify: true });
+    server.respond("/api/internal/catalog/lookup", {
+      status: 200,
+      body: "{not json",
+      headers: { "content-type": "application/json" },
+    });
+    const error = await lookup(["https://a"]).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SiteApiError);
+    expect((error as SiteApiError).code).toBe("INVALID_RESPONSE");
+    await server.close();
+  });
+
+  it("ошибка сервера без JSON-тела → HTTP_<code>", async () => {
+    const server = await startServer({ verify: true });
+    server.respond("/api/internal/catalog/lookup", { status: 502, body: "", headers: { "content-type": "text/plain" } });
+    const error = await lookup(["https://a"]).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SiteApiError);
+    expect((error as SiteApiError).code).toBe("HTTP_502");
+    expect((error as SiteApiError).status).toBe(502);
+    expect((error as SiteApiError).retryable).toBe(true);
+    await server.close();
+  });
 });

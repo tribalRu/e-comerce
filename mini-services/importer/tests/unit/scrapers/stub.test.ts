@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { StubScraperAdapter } from "../../../src/lib/scrapers/stub";
+import { StubScraperAdapter, SLOW_SCRAPE_DELAY_MS } from "../../../src/lib/scrapers/stub";
 import { InvalidScrapedDataError, RateLimitError, ScraperError } from "../../../src/lib/scrapers/base";
 import { STUB_MARKERS } from "../../helpers/stub-markers";
 
@@ -47,5 +47,31 @@ describe("StubScraperAdapter", () => {
     const second = await adapter.fetch(url);
     expect(second.name).toBe(first.name);
     expect(second.originalPrice).toBe(first.originalPrice);
+  });
+
+  it("refresh-new-images: повторный fetch возвращает второе изображение", async () => {
+    const adapter = new StubScraperAdapter();
+    const imageUrl = "https://shop.mattel.com/products/refresh-new-images-mm";
+    const first = await adapter.fetch(imageUrl);
+    expect(first.images).toHaveLength(1);
+    const second = await adapter.fetch(imageUrl);
+    expect(second.images).toHaveLength(2);
+  });
+
+  it("refresh-new-price: повторный fetch увеличивает цену на 100", async () => {
+    const adapter = new StubScraperAdapter();
+    const priceUrl = "https://shop.mattel.com/products/refresh-new-price-mm";
+    const first = await adapter.fetch(priceUrl);
+    const second = await adapter.fetch(priceUrl);
+    expect(second.originalPrice).toBe((first.originalPrice ?? 0) + 100);
+  });
+
+  it("slow: fetch с маркером slow ждёт и возвращает товар", async () => {
+    const adapter = new StubScraperAdapter();
+    const slowUrl = "https://shop.mattel.com/products/slow-mm";
+    const started = Date.now();
+    const item = await adapter.fetch(slowUrl);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(SLOW_SCRAPE_DELAY_MS - 100);
+    expect(item.name.length).toBeGreaterThan(0);
   });
 });

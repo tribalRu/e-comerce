@@ -95,6 +95,24 @@ ScraperAPI не используется.
 | Mattel | Firecrawl |
 | YouLoveIt | Firecrawl |
 
+## Тестирование
+
+Тесты импортёра: Vitest (`vitest.config.ts` — проекты `unit` и `integration`).
+
+Правильные команды (корень монорепо — более короткие псевдонимы, чем `bun run test*` внутри `mini-services/importer`):
+
+```text
+bun run test:importer            # unit-тесты импортёра (Vitest, проект unit)
+bun run test:importer:coverage   # с coverage (text+html в coverage/)
+bun run test:python              # pytest services/youloveit-scraper/tests
+bun run test:all                 # test:python && test:importer
+```
+
+> ⚠️ `bun test` (без `run`) в этой среде запускает **встроенный раннер Bun**, а не Vitest.
+> `bun run test`/`bun run test:unit` внутри `mini-services/importer` имеют известные проблемы совместимости — используйте команды выше.
+
+Детали — `docs/steps/stage-8-testing.md` (архитектура, изоляция, таблица покрытия).
+
 ## Принципы кода
 
 - TypeScript strict mode.

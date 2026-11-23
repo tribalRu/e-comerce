@@ -18,7 +18,10 @@
     "redis:stop": "bun scripts/redis-ctl.ts stop",
     "redis:status": "bun scripts/redis-ctl.ts status",
     "redis:smoke": "bun mini-services/importer/scripts/redis-smoke.ts",
-    "test:python": "bun scripts/python-tests.mjs"
+    "test:python": "bun scripts/python-tests.mjs",
+    "test:importer": "cd mini-services/importer && bun run test:unit",
+    "test:importer:coverage": "cd mini-services/importer && bun run test:coverage",
+    "test:all": "bun run test:python && bun run test:importer"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

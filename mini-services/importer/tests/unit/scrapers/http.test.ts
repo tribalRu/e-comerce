@@ -1,3 +1,4 @@
+import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
 import { httpRequest } from "../../../src/lib/scrapers/http";
 import {
@@ -99,5 +100,41 @@ describe("httpRequest", () => {
     await httpRequest(`${server.url}/ok`, { provider: "Test" });
     expectLocalRequest(server.url);
     await server.close();
+  });
+
+  it("204 → ok, body пустой", async () => {
+    const server = await MockServer.start();
+    server.respond("/no-content", { status: 204, body: Buffer.alloc(0), headers: { "content-type": "text/plain" } });
+    const response = await httpRequest(`${server.url}/no-content`, { provider: "Test" });
+    expect(response.status).toBe(204);
+    expect(response.body).toBe("");
+    await server.close();
+  });
+
+  it("200 без тела → response.body === ''", async () => {
+    const server = await MockServer.start();
+    server.respond("/empty", { status: 200, body: Buffer.alloc(0), headers: { "content-type": "text/plain" } });
+    const response = await httpRequest(`${server.url}/empty`, { provider: "Test" });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe("");
+    await server.close();
+  });
+
+  it("устойчивость: закрытие соединения во время тела → ScraperError", async () => {
+    const server = createHttpServer((request: IncomingMessage, response: ServerResponse) => {
+      void request;
+      response.writeHead(200, { "content-type": "image/png" });
+      response.write(Buffer.from("partial-data"));
+      response.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as { port: number };
+
+    const error = await httpRequest(`http://127.0.0.1:${address.port}/x`, {
+      provider: "Test",
+      timeoutMs: 2_000,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ScraperError);
+    server.close();
   });
 });

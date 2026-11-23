@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMattelPage } from "../../../src/lib/scrapers/mattel";
+import { parseMattelPage, MattelScraperAdapter } from "../../../src/lib/scrapers/mattel";
 import { InvalidScrapedDataError } from "../../../src/lib/scrapers/base";
 import { MATTEL_BARBIE_FIXTURE, MATTEL_MONSTER_HIGH_FIXTURE, loadFixtureJson } from "../../helpers/fixtures";
 
@@ -117,5 +117,141 @@ describe("приоритет JSON-LD над OG/meta/HTML", () => {
       "https://a.example/1.jpg",
       "https://a.example/2.jpg",
     ]);
+  });
+
+  it("бренд из JSON-LD (в виде массива и объекта с name) берётся до OG", () => {
+    const asArray = parseMattelPage(html({ "@type": "Product", name: "X", brand: [{ name: "Mattel Inc" }] }), BARBIE_URL);
+    expect(asArray.brand).toBe("Mattel Inc");
+    const asObject = parseMattelPage(html({ "@type": "Product", name: "X", brand: { name: "Mattel Objs" } }), BARBIE_URL);
+    expect(asObject.brand).toBe("Mattel Objs");
+  });
+
+  it("бренд из OG, если в JSON-LD отсутствует; из DOM, если и OG нет", () => {
+    const htmlWithBrand = `<html><head><meta property="og:brand" content="OG Brand"></head><body><h1>X</h1></body></html>`;
+    const fromOg = parseMattelPage(htmlWithBrand, BARBIE_URL);
+    expect(fromOg.brand).toBe("OG Brand");
+    const fromDom = parseMattelPage(
+      `<html><body><h1>N</h1><div class="product__brand">Dom Brand</div></body></html>`,
+      BARBIE_URL,
+    );
+    expect(fromDom.brand).toBe("Dom Brand");
+  });
+
+  it("описание из JSON-LD берётся до OG и DOM", () => {
+    const fromJsonLd = parseMattelPage(html({ "@type": "Product", name: "X", description: "jsonld desc" }), BARBIE_URL);
+    expect(fromJsonLd.description).toBe("jsonld desc");
+  });
+
+  it("бренд обрезается до 80 символов", () => {
+    const item = parseMattelPage(html({ "@type": "Product", name: "X", brand: "B".repeat(300) }), BARBIE_URL);
+    expect(item.brand).toHaveLength(80);
+  });
+
+  it("images: дубликат по URL убирается, относительные уходят в абсолют", () => {
+    const item = parseMattelPage(
+      `<html><head><meta property="og:image" content="https://shop.mattel.com/a.jpg"></head><body>
+        <script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "X", image: "/a.jpg" })}</script>
+      </body></html>`,
+      "https://shop.mattel.com/products/x",
+    );
+    expect(item.images).toEqual([{ url: "https://shop.mattel.com/a.jpg" }]);
+  });
+
+  it("offers без цены — нет originalPrice/originalCurrency", () => {
+    const htmlNoPrice = (jsonLd: unknown) =>
+      `<html><head><meta property="og:brand" content="OG Brand"></head><body><h1>N</h1>` +
+      `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script></body></html>`;
+    const item = parseMattelPage(htmlNoPrice({ "@type": "Product", name: "X", offers: { priceSpecification: { priceCurrency: "USD" } } }), BARBIE_URL);
+    expect(item.originalPrice).toBeUndefined();
+    expect(item.originalCurrency).toBe("USD");
+  });
+
+  it("JSON-LD без описания: meta description; без brand: meta brand", () => {
+    const item = parseMattelPage(
+      `<html><head><meta property="og:title" content="Og Title"><meta property="og:brand" content="Og Brand"><meta property="og:description" content="Og description"></head><body>
+        <script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "Json" })}</script>
+      </body></html>`,
+      BARBIE_URL,
+    );
+    expect(item.name).toBe("Json");
+    expect(item.brand).toBe("Og Brand");
+    expect(item.description).toBe("Og description");
+  });
+
+  it("meta только: валюта product:price:currency", () => {
+    const item = parseMattelPage(
+      `<html><head><meta property="product:price:currency" content="EUR"><meta property="og:title" content="N"></head><body></body></html>`,
+      BARBIE_URL,
+    );
+    expect(item.originalCurrency).toBe("EUR");
+  });
+
+  it("DOM: изображения селектора товара", () => {
+    const item = parseMattelPage(
+      `<html><body><h1>N</h1><div class="product__media"><img src="https://dom.example/1.jpg" alt="A"/></div></body></html>`,
+      BARBIE_URL,
+    );
+    expect(item.images).toEqual([{ url: "https://dom.example/1.jpg", alt: "A" }]);
+  });
+
+  it("offer массив: берётся первый с ценой", () => {
+    const item = parseMattelPage(
+      html({ "@type": "Product", name: "X", offers: [{ price: "100", priceCurrency: "RUB" }, { price: "200", priceCurrency: "USD" }] }),
+      BARBIE_URL,
+    );
+    expect(item.originalPrice).toBe(100);
+    expect(item.originalCurrency).toBe("RUB");
+  });
+
+  it("обрезка описания до 20 000", () => {
+    const long = "D".repeat(21_000);
+    const item = parseMattelPage(html({ "@type": "Product", name: "X", description: long }), BARBIE_URL);
+    expect(item.description).toHaveLength(20_000);
+    expect(item.description?.endsWith("…")).toBe(true);
+  });
+});
+
+describe("mattel — доп. ветки покрытия", () => {
+  it("конструктор без клиента — new MattelScraperAdapter()", () => {
+    expect(new MattelScraperAdapter()).toBeInstanceOf(MattelScraperAdapter);
+  });
+
+  it("без name (JSON-LD + meta + DOM пустые) — ошибка", () => {
+    expect(() => parseMattelPage("<html><body></body></html>", BARBIE_URL)).toThrow(
+      InvalidScrapedDataError,
+    );
+  });
+
+  it("JSON-LD: скрипт с пустым текстом — пропущен", () => {
+    const item = parseMattelPage(
+      `<html><body><script type="application/ld+json"></script><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "X" })}</script></body></html>`,
+      BARBIE_URL,
+    );
+    expect(item.name).toBe("X");
+  });
+
+  it("JSON-LD: @graph — нода ищется рекурсивно", () => {
+    const item = parseMattelPage(
+      `<html><body><script type="application/ld+json">${JSON.stringify({ "@graph": [{ "@type": "Product", name: "Graph" }] })}</script></body></html>`,
+      BARBIE_URL,
+    );
+    expect(item.name).toBe("Graph");
+  });
+
+  it("JSON-LD: нестроковый @type — нода не найдена, нет name", () => {
+    expect(() =>
+      parseMattelPage(
+        `<html><body><script type="application/ld+json">${JSON.stringify({ "@type": 123, name: "X" })}</script></body></html>`,
+        BARBIE_URL,
+      ),
+    ).toThrow(InvalidScrapedDataError);
+  });
+
+  it("pickOffer: priceSpecification не объект — оферта игнорируется", () => {
+    const item = parseMattelPage(
+      `<html><body><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "X", offers: { priceSpecification: "nope" } })}</script></body></html>`,
+      BARBIE_URL,
+    );
+    expect(item.originalPrice).toBeUndefined();
   });
 });

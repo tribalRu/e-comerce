@@ -81,18 +81,19 @@ export function isLocalUrl(url: string): boolean {
 // окружении не разворачивает tsconfig paths, а алиас не работает —
 // все модули импортера используют именно относительные пути).
 
-// Применяем схему к временной БД (prisma db push), иначе db.create в тестах не найдёт таблицы.
+// Применяем реальные миграции importer к временной БД (migrate deploy —
+// идемпотентно; тестовые БД остаются своими, но используют продуктивную схему).
 import { spawnSync } from "node:child_process";
 const importerRoot = resolveFromRepoRoot("mini-services/importer");
 const prismaCli = path.join(importerRoot, "node_modules", "prisma", "build", "index.js");
-const dbPush = spawnSync(
+const migrateDeploy = spawnSync(
   process.execPath,
-  [prismaCli, "db", "push", "--skip-generate", "--schema=prisma/schema.prisma"],
+  [prismaCli, "migrate", "deploy", "--schema=prisma/schema.prisma"],
   { cwd: importerRoot, env: process.env, stdio: "pipe" },
 );
-if (dbPush.status !== 0) {
+if (migrateDeploy.status !== 0) {
   throw new Error(
-    `db push failed (status ${dbPush.status}):\n${String(dbPush.stdout)}\n${String(dbPush.stderr)}`,
+    `migrate deploy failed (status ${migrateDeploy.status}):\n${String(migrateDeploy.stdout)}\n${String(migrateDeploy.stderr)}`,
   );
 }
 

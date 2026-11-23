@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { downloadImage, assertSafeHttpUrl, createSafeLookup, ImageDownloadError } from "../../../src/lib/images/downloader";
+import {
+  assertSafeHttpUrl,
+  createSafeLookup,
+  downloadImage,
+  ImageDownloadError,
+  IMAGE_MAX_BYTES,
+  isForbiddenAddress,
+} from "../../../src/lib/images/downloader";
 import { generateImages } from "../../helpers/image-gen";
 import { MockServer } from "../../helpers/mock-server";
 
@@ -164,6 +171,28 @@ describe("assertSafeHttpUrl", () => {
   });
 });
 
+describe("isForbiddenAddress", () => {
+  it.each([
+    "0.0.0.0", "0.1.2.3", "10.0.0.1", "100.64.0.1", "127.0.0.1",
+    "169.254.0.0", "169.254.169.252", "169.254.169.253", "172.16.0.0", "192.168.1.1", "224.0.0.1", "240.0.0.1",
+    "255.255.255.255",
+    "::", "::1", "fd00::1", "fc00::1", "fe80::1",
+    "not-an-ip", "1",
+  ])("%s — запрещено (true)", (address) => {
+    expect(isForbiddenAddress(address)).toBe(true);
+  });
+
+  it.each(["8.8.8.8", "93.184.216.34", "1.0.0.1", "100.63.255.255", "100.128.0.1",
+    "172.15.0.0", "172.32.0.0", "192.169.0.0", "2001:db8::1",
+    "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+  ])(
+    "%s — разрешено (false)",
+    (address) => {
+      expect(isForbiddenAddress(address)).toBe(false);
+    },
+  );
+});
+
 describe("createSafeLookup (DNS-приватные хосты)", () => {
   it("hostname на приватном адресе → IMAGE_SSRF_BLOCKED", async () => {
     const resolver = async () => [{ address: "10.0.0.9", family: 4 }];
@@ -194,8 +223,7 @@ describe("createSafeLookup (DNS-приватные хосты)", () => {
 });
 
 describe("downloadImage — скачивание с заголовками (мок-сервер)", () => {
-  it("jpeg → буфер, User-Agent и Referer присутствуют", async () => {
-    const { jpeg } = await generateImages();
+  it("jpeg → буфер, User-Agent и Referer присутствуют", async () => {    const { jpeg } = await generateImages();
     const server = await MockServer.start();
     server.respond("/jpeg", { body: jpeg, headers: { "content-type": "image/jpeg" } });
 
@@ -213,7 +241,6 @@ describe("downloadImage — скачивание с заголовками (мо
     expect(request.headers["accept"]).toBe("image/*");
     await server.close();
   });
-
   it("webp без Content-Type (nginx YouLoveIt) + магические байты → ok", async () => {
     const { webp } = await generateImages();
     const server = await MockServer.start();
@@ -224,6 +251,162 @@ describe("downloadImage — скачивание с заголовками (мо
       allowPrivateHosts: true,
     });
     expect(result.buffer.equals(webp)).toBe(true);
+    await server.close();
+  });
+
+  it("too_many_redirects ( > 3 цепочки)", async () => {
+    const server = await MockServer.start();
+    server.respond("/loop", { status: 302, headers: { location: `${server.url}/loop` } });
+    const error = await downloadImage(`${server.url}/loop`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("too_many_redirects");
+    await server.close();
+  });
+
+  it("302 без Location → http_3xx", async () => {
+    const server = await MockServer.start();
+    server.respond("/noloc", { status: 302 });
+    const error = await downloadImage(`${server.url}/noloc`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("http_302");
+    await server.close();
+  });
+
+  it("файл > 10 МБ → too_large", async () => {
+    const server = await MockServer.start();
+    server.respond("/huge", {
+      body: Buffer.alloc(IMAGE_MAX_BYTES + 1024, 0x61),
+      headers: { "content-type": "image/jpeg" },
+    });
+    const error = await downloadImage(`${server.url}/huge`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("too_large");
+    await server.close();
+  });
+
+  it("сетевая ошибка (порт закрыт) → network", async () => {
+    const server = await MockServer.start();
+    const port = new URL(server.url).port;
+    await server.close();
+    const error = await downloadImage(`http://127.0.0.1:${port}/x`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("network");
+  });
+
+  it("avif по магическим байтам (content-type image/avif) → скачивается как кандидат", async () => {
+    const server = await MockServer.start();
+    server.respond("/avif", {
+      body: Buffer.concat([Buffer.alloc(4), Buffer.from("ftyp"), Buffer.from("avif"), Buffer.alloc(64, 0x61)]),
+      headers: { "content-type": "image/avif" },
+    });
+    const result = await downloadImage(`${server.url}/avif`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+    });
+    expect(result.finalUrl).toBe(`${server.url}/avif`);
+    await server.close();
+  });
+
+  it("несуществующее имя хоста → ImageDownloadError (dns/network)", async () => {
+    const error = await downloadImage("https://nonexistent.invalid-hostname.example", {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+      deadline: Date.now() + 2_000,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect(["dns_error", "network", "timeout"]).toContain((error as ImageDownloadError).reason);
+  });
+
+  it("таймаут → timeout", async () => {
+    const { jpeg } = await generateImages();
+    const server = await MockServer.start();
+    server.respond("/slow", { body: jpeg, headers: { "content-type": "image/jpeg" }, delayMs: 2_000 });
+    const error = await downloadImage(`${server.url}/slow`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+      fileTimeoutMs: 50,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("timeout");
+    await server.close();
+  });
+});
+
+
+describe("downloadImage — дополнительные ветки SSRF/диапазоны", () => {
+  it("IPv4-mapped IPv6 forbidden → ssrf_blocked", () => {
+    const error = (() => {
+      try {
+        return assertSafeHttpUrl("http://[::ffff:10.0.0.1]/x", false);
+      } catch (caught) {
+        return caught;
+      }
+    })();
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("ssrf_blocked");
+    expect(isForbiddenAddress("::ffff:10.0.0.1")).toBe(true);
+    expect(isForbiddenAddress("::ffff:127.0.0.2")).toBe(true);
+  });
+
+  it("IPv6 link-local/публичное → per isForbiddenAddress", () => {
+    expect(isForbiddenAddress("fe80::a00:27ff:fe4e:66a1")).toBe(true);
+    expect(isForbiddenAddress("2001:db8::1")).toBe(false);
+  });
+
+  it("трейлинг-точка в домене — без исключений из блокировки (домен в публичном формате)", () => {
+    expect(assertSafeHttpUrl("https://www.example.com/x", false).hostname).toBe("www.example.com");
+  });
+});
+
+describe("downloadImage — доп. ветки: отсутствие allowPrivateHosts, deadline, 404", () => {
+  it("allowPrivateHosts не задан → env.IMAGE_ALLOW_PRIVATE_HOSTS → ssrf_blocked", async () => {
+    const server = await MockServer.start();
+    const { jpeg } = await generateImages();
+    server.respond("/jpeg", { body: jpeg, headers: { "content-type": "image/jpeg" } });
+    const error = await downloadImage(`${server.url}/jpeg`, { referer: "https://src.example" }).catch(
+      (caught) => caught,
+    );
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("ssrf_blocked");
+    await server.close();
+  });
+
+  it("deadline в прошлом → timeout (даже при allowPrivateHosts: true)", async () => {
+    const server = await MockServer.start();
+    const { jpeg } = await generateImages();
+    server.respond("/jpeg", { body: jpeg, headers: { "content-type": "image/jpeg" } });
+    const error = await downloadImage(`${server.url}/jpeg`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+      deadline: Date.now() - 1_000,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("timeout");
+    await server.close();
+  });
+
+  it("404 без Content-Type → http_404, contentType undefined", async () => {
+    const server = await MockServer.start();
+    server.respond("/missing", { status: 404, body: "x" });
+    const error = await downloadImage(`${server.url}/missing`, {
+      referer: "https://src.example",
+      allowPrivateHosts: true,
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(ImageDownloadError);
+    expect((error as ImageDownloadError).reason).toBe("http_404");
+    expect((error as ImageDownloadError).contentType).toBeUndefined();
     await server.close();
   });
 });

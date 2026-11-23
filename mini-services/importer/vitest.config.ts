@@ -9,40 +9,53 @@
 //
 // setupFiles — изоляция окружения (временные БД, запрет исходящих
 // походов вне 127.0.0.1, настройки env) — перед импортами модулей.
+//
+// resolve.alias — поддержка путей "@/..." из tsconfig в тестах.
 
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-const importerRoot = process.cwd();
+const importerRoot = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   resolve: {
-    alias: [
-      {
-        find: /^@\/(.+)$/,
-        replacement: path.join(importerRoot, "src") + "/$1",
-      },
-      {
-        find: /^@$/,
-        replacement: path.join(importerRoot, "src"),
-      },
-    ],
-  },
-  test: {
     alias: {
       "@": path.join(importerRoot, "src"),
     },
+  },
+  test: {
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
       reportsDirectory: "coverage",
       include: ["src/**/*.ts"],
-      // Мягкие цели: в отчёте — фактические числа.
+      // Пороги — soft (warning, не блокируют CI): целевые числа по областям
+      // из техзадания 8a; фактические цифры — в таблице в docs/steps/stage-8-testing.md.
       thresholds: {
+        default: "warn",
         lines: 40,
         branches: 40,
         functions: 40,
         statements: 40,
+        "lib/validation/import.ts": { lines: 95, branches: 95 },
+        "lib/sources/index.ts": { lines: 95, branches: 95 },
+        "lib/internal-auth.ts": { lines: 95, branches: 95 },
+        "lib/scrapers/http.ts": { lines: 85, branches: 85 },
+        "lib/scrapers/normalize.ts": { lines: 85, branches: 85 },
+        "lib/scrapers/firecrawl.ts": { lines: 85, branches: 85 },
+        "lib/scrapers/mattel.ts": { lines: 85, branches: 85 },
+        "lib/scrapers/youloveit.ts": { lines: 85, branches: 85 },
+        "lib/scrapers/stub.ts": { lines: 85, branches: 85 },
+        "lib/scrapers/raw-response.ts": { lines: 85, branches: 85 },
+        "lib/images/downloader.ts": { lines: 85, branches: 85 },
+        "lib/images/converter.ts": { lines: 85, branches: 85 },
+        "lib/images/index.ts": { lines: 85, branches: 85 },
+        "lib/siteApi.ts": { lines: 85, branches: 85 },
+        "lib/storage/local.ts": { lines: 85, branches: 85 },
+        "lib/storage/s3.ts": { lines: 85, branches: 85 },
+        "lib/storage/index.ts": { lines: 85, branches: 85 },
+        "lib/env.ts": { lines: 85 },
       },
     },
     projects: [

@@ -24,10 +24,43 @@ export interface MockServer {
   close(): Promise<void>;
 }
 
-/**
- * Локальный HTTP-мок для unit-тестов. Поднимается на 127.0.0.1 — единственная
- * сеть, разрешённая сетевым guard из setup.ts.
- */
+// WHATWG «forbidden ports» — https://fetch.spec.whatwg.org/#forbidden-port —
+// Node/undici отклоняет connect к ним с TypeError «bad port»; включает
+// порты, попавшие в реальность на этом окружении: 4190, 6665–6669, 5060, 5061, 6566, 1719.
+const FORBIDDEN_PORTS = new Set<number>([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
+  87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137,
+  139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532,
+  540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723,
+  2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080,
+]);
+
+function bindable(address: AddressInfo | string | null): address is AddressInfo {
+  return (
+    !!address &&
+    typeof address !== "string" &&
+    Number.isInteger(address.port) &&
+    (address.port as number) > 0 &&
+    !FORBIDDEN_PORTS.has(address.port as number)
+  );
+}
+
+/** Поднимает сервер и возвращает валидный для fetch адрес; перепривязывает, пока порт запрещён. */
+async function listenBound(server: Server): Promise<AddressInfo> {
+  let address = server.address();
+  for (let attempt = 0; attempt < 50 && !bindable(address); attempt += 1) {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    address = server.address();
+  }
+  if (!bindable(address)) {
+    throw new Error("mock server did not bind a valid port");
+  }
+  return address;
+}
+
+/** Локальный HTTP-мок для unit-тестов. Поднимается на 127.0.0.1 — единственная
+ * сеть, разрешённая сетевым guard из setup.ts. */
 export async function startMockServer(options: { verify?: boolean } = {}): Promise<MockServer> {
   const requests: RecordedRequest[] = [];
   const routes = new Map<string, Route>();
@@ -72,9 +105,9 @@ export async function startMockServer(options: { verify?: boolean } = {}): Promi
     response.end(buffer);
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("mock server did not bind");
+  // Поднимаем сервер на первом валидном для fetch порту (перепривязка, если
+  // OS выдал запрещённый порт — см. listenBound).
+  const address = await listenBound(server);
 
   const mock: MockServer = {
     url: `http://127.0.0.1:${address.port}`,

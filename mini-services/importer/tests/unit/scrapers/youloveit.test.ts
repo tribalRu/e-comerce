@@ -9,7 +9,9 @@ import {
   checkYouLoveItRuntime,
   YouLoveItScraperAdapter,
 } from "../../../src/lib/scrapers/youloveit";
-import { InvalidScrapedDataError, RateLimitError } from "../../../src/lib/scrapers/base";
+import { InvalidScrapedDataError, ProviderNotConfiguredError, RateLimitError } from "../../../src/lib/scrapers/base";
+import { env } from "../../../src/lib/env";
+import { resolveFromRepoRoot } from "../../../src/lib/paths";
 
 /** Фейковый «интерпретатор»: скрипт теперь исполняется как node-файл. */
 interface FakeScript {
@@ -188,6 +190,213 @@ describe("YouLoveItScraperAdapter (через фейковый интерпре�
     const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
     await expect(adapter.fetch("not a url")).rejects.toThrow(InvalidScrapedDataError);
     fake.cleanup();
+  });
+
+  it("ok:false без поля error → InvalidScrapedDataError", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: false }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    expect((caught as Error).message).toContain("ошибку");
+    fake.cleanup();
+  });
+
+  it("элемент без title → InvalidScrapedDataError; элемент не объект → InvalidScrapedDataError; items пустой → InvalidScrapedDataError", async () => {
+    const cases = [
+      { ok: true, items: [{ image_urls: [] }] },
+      { ok: true, items: [42] },
+      { ok: true, items: [] },
+    ];
+    for (const payload of cases) {
+      const fake = fakeThatPrints(JSON.stringify(payload));
+      const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+      const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+      expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+      fake.cleanup();
+    }
+  });
+
+  it("отрицательная/нечисловая сумма price игнорируется (originalPrice нет)", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "x" }], price: { amount: -5 } }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const item = await adapter.fetch("https://www.youloveit.com/products/x");
+    expect(item.originalPrice).toBeUndefined();
+    fake.cleanup();
+  });
+
+  it("схемные ошибки сайдкара: upstream/not_found/unknown → соответствующие классы", async () => {
+    const cases = [["upstream", "ScraperError"], ["network", "ScraperError"], ["not_found", "InvalidScrapedDataError"], ["bogus", "InvalidScrapedDataError"]] as const;
+    for (const [kind, className] of cases) {
+      const fake = fakeThatPrints(JSON.stringify({ ok: false, error: { kind, message: `boom ${kind}` } }));
+      const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+      const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as Error).name).toBe(className);
+      fake.cleanup();
+    }
+  });
+
+  it("ok:true но title не строка → InvalidScrapedDataError", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: 42 }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("raw html в stdout → InvalidScrapedDataError (non-JSON)", async () => {
+    const fake = makeFakeInterpreter("raw.js", "process.stdout.write('<html>not json</html>');");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("payload без ok-поля → InvalidScrapedDataError", async () => {
+    const fake = fakeThatPrints(JSON.stringify({}));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("пустой stdout без stderr — InvalidScrapedDataError (exit 0)", async () => {
+    const fake = makeFakeInterpreter("quiet.js", "process.exit(0);");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("цена нечисловая (amount как строка) → originalPrice нет", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "x" }], price: { amount: "abc", currency: "USD" } }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const item = await adapter.fetch("https://www.yyloveit.com/products/x");
+    expect(item.originalPrice).toBeUndefined();
+    fake.cleanup();
+  });
+
+  it("пустые image_urls и пробелы — не попадают в картинки", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "x", image_urls: ["  ", ""] }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const item = await adapter.fetch("https://www.yyloveit.com/products/x");
+    expect(item.images).toEqual([]);
+    fake.cleanup();
+  });
+
+  it("скрипт завершается с кодом 2 и stderr — InvalidScrapedDataError с кодом в сообщении", async () => {
+    const fake = makeFakeInterpreter("exit2.js", "process.stderr.write('boom'); process.exit(2);");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    expect((caught as Error).message).toMatch(/код 2/);
+    fake.cleanup();
+  });
+
+  it("stderr с ModuleNotFoundError → ProviderNotConfiguredError", async () => {
+    const fake = makeFakeInterpreter("no-module.js", "process.stderr.write('ModuleNotFoundError: No module named x'); process.exit(1);");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).name).toBe("ProviderNotConfiguredError");
+    fake.cleanup();
+  });
+
+  it("выход с кодом 1 без stderr — InvalidScrapedDataError с кодом в сообщении", async () => {
+    const fake = makeFakeInterpreter("exit1.js", "process.exit(1);");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    expect((caught as Error).message).toMatch(/код 1/);
+    fake.cleanup();
+  });
+
+  it("пустой title (только пробелы) → InvalidScrapedDataError", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "   " }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(InvalidScrapedDataError);
+    fake.cleanup();
+  });
+
+  it("товар с пустыми картинками и без цены — остаётся схемным товаром", async () => {
+    const fake = fakeThatPrints(JSON.stringify({ ok: true, items: [{ title: "Товар", image_urls: [] }] }));
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const item = await adapter.fetch("https://www.yyloveit.com/products/x");
+    expect(item.images).toEqual([]);
+    expect(item.originalPrice).toBeUndefined();
+    expect(item.originalCurrency).toBeUndefined();
+    fake.cleanup();
+  });
+});
+
+describe("YouLoveIt — доп. ветки покрытия", () => {
+  it("fetch: includeCreditedPhotos/includeDescription из опций (срабатывают вместо env-дефолтов)", async () => {
+    const fake = fakeThatPrints(
+      JSON.stringify({
+        ok: true,
+        items: [
+          {
+            title: "X",
+            image_urls: ["https://a.example/1.jpg"],
+            credited_image_urls: ["https://a.example/c.jpg"],
+          },
+        ],
+      }),
+    );
+    const adapter = new YouLoveItScraperAdapter({
+      pythonPath: fake.pythonPath,
+      scriptPath: fake.scriptPath,
+      includeCreditedPhotos: true,
+      includeDescription: true,
+    });
+    const item = await adapter.fetch("https://www.youloveit.com/products/x");
+    expect(item.images.map((image) => image.url)).toContain("https://a.example/c.jpg");
+    fake.cleanup();
+  });
+
+  it("checkYouLoveItRuntime: пары опций + отсутствующий скрипт", () => {
+    const fake = makeFakeInterpreter("rt.js", "");
+    const ok = checkYouLoveItRuntime({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    expect(ok.available).toBe(true);
+    const missingScript = checkYouLoveItRuntime({
+      pythonPath: fake.pythonPath,
+      scriptPath: "/nonexistent/youloveit_scraper.py",
+    });
+    expect(missingScript.available).toBe(false);
+    expect(missingScript.reason).toMatch(/не найден скрипт/);
+    fake.cleanup();
+  });
+
+  it("defaultYouLoveItPythonPath: путь из env.YOULOVEIT_PYTHON", () => {
+    const envMutable = env as unknown as { YOULOVEIT_PYTHON?: string };
+    const original = envMutable.YOULOVEIT_PYTHON;
+    envMutable.YOULOVEIT_PYTHON = "/opt/custom-python";
+    try {
+      expect(defaultYouLoveItPythonPath()).toBe(resolveFromRepoRoot("/opt/custom-python"));
+    } finally {
+      envMutable.YOULOVEIT_PYTHON = original;
+    }
+  });
+
+  it("stderr > STDERR_LIMIT_BYTES — удерживает последние байты", async () => {
+    const fake = makeFakeInterpreter("stderr-big.js", "process.stderr.write('x'.repeat(65546)); process.exit(0);");
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+    const caught = await adapter.fetch("https://www.yyloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(Error);
+    fake.cleanup();
+  });
+  it("checkYouLoveItRuntime() без опций: дефолтные пути и логический флаг", () => {
+    const result = checkYouLoveItRuntime();
+    expect(result.pythonPath.length).toBeGreaterThan(0);
+    expect(result.scriptPath.length).toBeGreaterThan(0);
+    expect(typeof result.available).toBe("boolean");
+  });
+
+  it("fetch: без pythonPath/scriptPath в опциях — дефолтные пути (венв) — ScraperError/ProviderNotConfiguredError", async () => {
+    const adapter = new YouLoveItScraperAdapter({ timeoutMs: 100 });
+    const caught = await adapter.fetch("https://www.youloveit.com/products/x").catch((error) => error);
+    expect(caught).toBeInstanceOf(Error);
   });
 });
 

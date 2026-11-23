@@ -24,6 +24,15 @@ describe("detectSource", () => {
     },
   );
 
+  it("отвергает пустой URL «https://» (hostname равен '')", () => {
+    expect(() => detectSource("https://")).toThrow(UnsupportedSourceError);
+  });
+
+  it("отвергает «https://www.» — после стрипа «www.» hostname пустой", () => {
+    expect(new URL("https://www.").hostname).toBe("www.");
+    expect(() => detectSource("https://www.")).toThrow(UnsupportedSourceError);
+  });
+
   it.each([
     "https://www.amazon.de/dp/B0ABC12345",
     "https://amzn.to/xyz",

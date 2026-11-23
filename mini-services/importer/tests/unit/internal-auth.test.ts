@@ -127,6 +127,41 @@ describe("readSignedBody", () => {
     if (!bad.ok) expect(bad.response.status).toBe(413);
   });
 
+  it("отклоняет отсутствующие timestamp/signature (401)", async () => {
+    const base = new Request("http://127.0.0.1:9/api/imports", {
+      method: "GET",
+      headers: {},
+    });
+    expect((await readSignedBody(base)).ok).toBe(false);
+    expect((await readSignedBody(base)).ok).toBe(false);
+  });
+
+  it("отклоняет не-числовой timestamp (401)", async () => {
+    const request = new Request("http://127.0.0.1:9/api/imports", {
+      headers: {
+        [INTERNAL_TIMESTAMP_HEADER]: "abc",
+        [INTERNAL_SIGNATURE_HEADER]: forgeSignature(`${Date.now()}.GET./api/imports..e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, process.env.INTERNAL_API_SECRET as string),
+      },
+    });
+    expect((await readSignedBody(request)).ok).toBe(false);
+  });
+
+  it("отклоняет timestamp +90 с", async () => {
+    const future = makeSignedRequest({ path: "/api/imports", timestampDeltaSeconds: 90 });
+    const request = new Request("http://127.0.0.1:9/api/imports", { headers: future.headers });
+    expect((await readSignedBody(request)).ok).toBe(false);
+  });
+
+  it("отклоняет timestamp длиннее 12 цифр (401)", async () => {
+    const request = new Request("http://127.0.0.1:9/api/imports", {
+      headers: {
+        [INTERNAL_TIMESTAMP_HEADER]: "1234567890123",
+        [INTERNAL_SIGNATURE_HEADER]: forgeSignature(`1234567890123.GET./api/imports..e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, process.env.INTERNAL_API_SECRET as string),
+      },
+    });
+    expect((await readSignedBody(request)).ok).toBe(false);
+  });
+
   it("возвращает 503, если секрет короче 32 символов", async () => {
     const envMutable = env as unknown as { INTERNAL_API_SECRET: string };
     const originalSecret = envMutable.INTERNAL_API_SECRET;
@@ -146,5 +181,30 @@ describe("readSignedBody", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.response.status).toBe(503);
     envMutable.INTERNAL_API_SECRET = originalSecret;
+  });
+
+  it("declared Content-Length > 64 КБ → 413 до чтения тела", async () => {
+    const parts = makeSignedRequest({ method: "POST", path: "/api/imports", body: "{}" });
+    const request = new Request("http://127.0.0.1:9/api/imports", {
+      method: "POST",
+      headers: { ...parts.headers, "content-length": String(MAX_SIGNED_BODY_BYTES + 1) },
+      body: "{}",
+    });
+    const result = await readSignedBody(request);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.response.status).toBe(413);
+  });
+
+  it("тело уже прочитано (used body) → 400 INVALID_BODY", async () => {
+    const parts = makeSignedRequest({ method: "POST", path: "/api/imports", body: "{}" });
+    const request = new Request("http://127.0.0.1:9/api/imports", {
+      method: "POST",
+      headers: parts.headers,
+      body: "{}",
+    });
+    await request.text();
+    const result = await readSignedBody(request);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.response.status).toBe(400);
   });
 });
