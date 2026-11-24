@@ -1,0 +1,44 @@
+{
+  "drafts": {
+    "createRequest": {
+      "sourceUrl": "https://amazon.com/dp/B12345",
+      "sourceSite": "amazon",
+      "name": "Конструктор образовательный",
+      "brand": "BrandCo",
+      "description": "Описание конструктора для теста контракта",
+      "originalPrice": 1500.5,
+      "originalCurrency": "USD"
+    },
+    "createResponse": { "productId": 1, "existed": false },
+    "status": 201
+  },
+  "lookup": {
+    "request": {
+      "urls": ["https://amazon.com/dp/B12345", "https://walmart.com/ip/100"]
+    },
+    "response": { "found": { "https://amazon.com/dp/B12345": 1 } }
+  },
+  "images": {
+    "registerRequest": {
+      "images": [
+        {
+          "url": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp",
+          "sha256": "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8",
+          "sourceUrl": "https://amazon.com/dp/B12345",
+          "sortOrder": 0,
+          "isMain": true
+        }
+      ]
+    },
+    "registerResponse": { "created": 1, "ignored": 0, "image": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp" }
+  },
+  "scrapeData": {
+    "validRequest": {
+      "originalPrice": 1750.25,
+      "originalCurrency": "USD",
+      "lastScrapedAt": "2026-01-01T00:00:00.000Z",
+      "descriptionIfEmpty": "Описание, заполненное только для пустого товара"
+    },
+    "rejectedFields": ["price", "status", "slug", "categoryId"]
+  }
+}

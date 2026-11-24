@@ -83,21 +83,58 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 ## 2. Этап 8b (интеграция + сторона сайта)
 
-### Интеграция (`tests/integration/`)
+### Интеграция (`tests/integration/`) — Часть A
 
-1. Полный цикл через BullMQ на `TEST_REDIS_URL`:
-   `POST /api/imports` → очередь `scrape` (статус импорта меняется `pending → processing → completed/failed`).
-2. С маркером `fail-invalid` — элемент failed, остальные не страдают.
-3. Композитная проверка `processImport`: created/skipped/updated/failed по итогам.
-4. Повторный импорт — элементы `skipped`, `Product.sourceUrl` дедуп срабатывает со стороны сайта (2 фикстурные не создают дубли).
+- `api.test.ts` — API importer: `POST /api/imports` (201 + Import pending + задача в очереди), 401 без подписи / старый timestamp / плохая подпись, 400 (пустой urls, дубликаты), `GET /api/imports` + `GET /api/imports/[id]` (404 при отсутствии), `POST /api/refresh` (201, 401 без подписи), `GET /api/health`; Redis-down — 500 + Import failed, задачи нет.
+- `import-scenarios.test.ts` — полный цикл через BullMQ на FakeSite (воркер — дочерний процесс `bun src/worker/index.ts`): 3 URL → 3 created (draft, productId, originalPrice/USD); повторный POST → skipped; fail-invalid → failed у него, остальные created; все failed → Import failed; fail-ratelimit — задача повторяется; падение сайта посреди обработки (`crashDuringImages`) → возврат в pending, дообработка после запуска; восстановление зависшего импорта (stuck recovery); защита: Import failed — не обрабатывается; SIGTERM/IPC-shutdown доожидается.
+- `images.test.ts` — `processImages` дубликаты (повтор — idempotent, `accepted=0`, `registered=0`).
+- `setup.ts` — изоляция: временная БД импортёра (`os.tmpdir()`, `prisma migrate deploy`), env, гард fetch → 127.0.0.1, Redis-префикс `catalog-test-<pid>`.
+- `helpers/` — FakeSite (HMAC по формуле importer; catalog/lookup/drafts/images/scrape-data + прокси картинок, реальный PNG), worker-child (bun + `"ipc"` stdio + IPC-shutdown), signed-request.
 
-### Сторона сайта (`/api/internal/catalog/*`)
+### Сторона сайта (`/api/internal/catalog/*`) — Часть B
 
-1. `draft` + `originalPrice/originalCurrency` заполняются из скрапера; `price` — нет (вручную, рубли).
-2. Refresh (kind=refresh) обновляет `originalPrice/originalCurrency/lastScrapedAt`, не меняет `price`.
-3. Повторный draft — не создаёт дубль (`skipped`, `existed=true`).
+- `internal-catalog.test.ts` — HMAC (±60 с границами, 64 КБ), drafts create (201 / 200 existed idempotent), race — один productId, images (dedupe по URL + sha256), lookup dedupe, scrape-data (originalPrice/lastScrapedAt).
+- `importer-proxy.test.ts` — `/api/importer/*` (401/403/400/413/502/503).
+- `visibility.test.ts` — видимость черновиков (catalog / product by id / categories / collections counter / cart 400 / orders + 409).
+- `products-put.test.ts` — PUT /api/products/[id] — смягчённые правила черновика (name обязателен в published).
+- `publish.test.ts` — POST /api/products/[id]/publish (401 без Origin+Host).
+- Root: `vitest.config.ts` (site), `tests/setup.ts` (migrate deploy + env + guard), `tests/contract/internal-catalog.json` (контракты, общие для сайта и импортёра).
 
-### Критерии готовности 8a
+### Стабильность 8b
+
+- `bun run test:integration` — зелёвые прогоны — 21/21 тестов (3 файла) + перезапуск после мутаций-отката.
+- `bun run test:integration` — стабильность — **10 прогонов — 0 сбоев**.
+- `bun run test:site` — зелёвые прогоны — 53/53 (5 файлов) + перезапуски после мутаций-отката.
+- `bun run test:site` — стабильность — **10 прогонов — 0 сбоев**.
+
+### Мутации (5)
+
+- Мутация 1 — `mini-services/importer/src/lib/sources/index.ts` — ASIN `{10}` → `{9}` — падения: `POST /api/imports` — 400.
+- Мутация 2 — `mini-services/importer/src/lib/sources/index.ts` — `https://www.amazon.com` → `https://www.amazon.net` — падения: 12 тестов (api.test — тело URL; времянки на рефрешах).
+- Мутация 3 — `mini-services/importer/src/lib/images/converter.ts` — `MIN_SHORT_SIDE = 200` → `100_000` — падения: `images.test.ts` (too_small).
+- Мутация 4 — `src/lib/product-filters.ts` — `isPublished` инвертирован — падения: `visibility.test.ts` (`expect(item).toBeDefined()`).
+- Мутация 5 — `src/app/api/cart/route.ts` — корзина добавляет черновики (убрал `...PUBLISHED`) — падения: `visibility.test.ts` (`expected 200 to be 400`).
+- Каждая мутация — временная (`git checkout -- <file>`), откат проверен (`git diff -- src` пуст).
+
+### Критерии готовности 8b
+
+- Интеграция: `bun run test:integration` — зелёвые — 21/21.
+- Стабильность: 10 прогонов интеграции — 0 сбоев.
+- Сайт: `bun run test:site` — зелёвые — 53/53.
+- Мутации ×5 — падают — откат.
+- `tsc --noEmit` (importer — чисто; root — предустановленные ошибки в `examples/websocket/*` и `scripts/gen-images.ts` — не мои, не в статусе изменений — проверены `git status`).
+- `eslint` (importer — чисто; root — чисто).
+- `next build` (importer — чисто; сайт — чисто; Turbopack-предупреждение в `generated/prisma` — предыдущее).
+- Изоляция: временные БД (`os.tmpdir()`), Redis-префикс `catalog-test-<pid>`, временная директория хранилища; запрет 3000/3001 — проверено (см. «Изоляция»); рабочие БД (`prisma/dev.db`) не модифицированы; `git status` — без коммита.
+
+### Изоляция
+
+- Процессы до/после: изменения в процессах/портах отсутствуют — остались процессы, запущенные до начала (site dev: `bun.exe` `run dev` + `next dev -p 3000`); после прогонов — те же.
+- Порты: 3000 (сайт) — проверено, что интеграционные тесты не пишут в него — фейковый сайт/бурмиратор — `127.0.0.1` (сетевой guard в `tests/integration/setup.ts` — запрет `fetch` к чужим хостам; FakeSite на `127.0.0.1`).
+- Данные: рабочая БД `prisma/dev.db` — читалась? — нет — тесты пишут только во временные БД (`os.tmpdir()/kuklamarket-importer-test-<pid>-<ts>.db`). Сервер импортёра — не запущен (управляется рабочим деплоем, не тронут).
+
+Остаточные замечания (фикстуры 8b):
+- Ассерты `normalizeUrl` в `import-scenarios.test.ts` — используются только для построения ожидаемых ключей (`item.url` из `normalizeUrls` — canonical `https://www.amazon.com/dp/<ASIN>`); `normalizeUrl` с позиционными аргументами больше не вызывается в ассертах.
 
 - Все unit-тесты из списка техзадания реализованы и проходят.
 - `bun run test:importer` — 3 полных зелёвых прогона — 319/319 (17 файлов).

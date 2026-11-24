@@ -20,8 +20,10 @@
     "redis:smoke": "bun mini-services/importer/scripts/redis-smoke.ts",
     "test:python": "bun scripts/python-tests.mjs",
     "test:importer": "cd mini-services/importer && bun run test:unit",
+    "test:importer:integration": "cd mini-services/importer && bun run test:integration",
     "test:importer:coverage": "cd mini-services/importer && bun run test:coverage",
-    "test:all": "bun run test:python && bun run test:importer"
+    "test:site": "vitest run --project site",
+    "test:all": "bun run test:python && bun run test:importer && bun run test:importer:integration && bun run test:site"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -101,6 +103,7 @@
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

@@ -193,6 +193,14 @@ process.on("SIGTERM", () => {
   void shutdown("SIGTERM");
 });
 
+// IPC для на Windows: SIGTERM недоставим — воркер получает сообщение и вызывает
+// тот же shutdown (см. tests/integration — worker-child).
+process.on("message", (message: unknown) => {
+  if (message && typeof message === "object" && (message as { type?: string }).type === "shutdown") {
+    void shutdown("ipc");
+  }
+});
+
 void main().catch(async (error: unknown) => {
   logger.fatal({ err: error }, "Воркер импорта не смог запуститься");
   await shutdown("startup-error", 1);

@@ -103,10 +103,15 @@ ScraperAPI не используется.
 
 ```text
 bun run test:importer            # unit-тесты импортёра (Vitest, проект unit)
+bun run test:importer:integration # интеграционные тесты импортёра (Vitest, проект integration)
+bun run test:site                # контрактные тесты сайта (Vitest, проект site)
 bun run test:importer:coverage   # с coverage (text+html в coverage/)
 bun run test:python              # pytest services/youloveit-scraper/tests
-bun run test:all                 # test:python && test:importer
+bun run test:all                 # test:python && test:importer && test:importer:integration && test:site
 ```
+
+Стабильность (Этап 8b): интеграционные тесты и тесты сайта — 10 полных прогонов без сбоев —
+`bun run test:importer:integration` и `bun run test:site` в цикле ×10.
 
 > ⚠️ `bun test` (без `run`) в этой среде запускает **встроенный раннер Bun**, а не Vitest.
 > `bun run test`/`bun run test:unit` внутри `mini-services/importer` имеют известные проблемы совместимости — используйте команды выше.
