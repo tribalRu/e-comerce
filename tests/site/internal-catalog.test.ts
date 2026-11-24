@@ -276,3 +276,62 @@ describe("контрактная согласованность внутренн
     expect(scrape.status).toBe(200);
   });
 });
+
+describe("draft — категория «Импорт» (B3)", () => {
+  it("draft — категория «Импорт» (slug и name)", async () => {
+    const first = await callInternalRoute(DRAFTS_PATH, "POST", { ...fixtures.drafts.createRequest, sourceUrl: "https://amazon.com/dp/B-CAT-100" });
+    expect(first.status).toBe(201);
+    const productId = (first.body as { productId: number }).productId;
+    const product = await db.product.findUnique({ where: { id: productId }, select: { category: { select: { slug: true, name: true } } } });
+    expect(product?.category?.slug).toBe("imported");
+    expect(product?.category?.name).toBe("Импорт");
+  });
+});
+
+describe("scrape-data — strict и descriptionIfEmpty (Б8, Б10–Б11)", () => {
+  async function createRow(overrides: Record<string, unknown>): Promise<number> {
+    const category = await db.category.findFirst({ where: { slug: "imported" } });
+    const categoryId = category?.id ?? (await db.category.create({ data: { slug: "imported", name: "Импорт", sort: 999 } })).id;
+    const created = await db.product.create({
+      data: {
+        slug: `sd-${Math.floor(Math.random() * 1e9)}`,
+        name: "Товар scrape-data",
+        description: "",
+        price: 5,
+        image: "",
+        stock: 3,
+        status: "draft",
+        categoryId,
+        ...overrides,
+      },
+      select: { id: true },
+    });
+    return created.id;
+  }
+
+  it("scrape-data — strict — price запрещён (400)", async () => {
+    const id = await createRow({});
+    const response = await callInternalRoute(`/api/internal/catalog/products/${id}/scrape-data`, "PATCH", { price: 10 });
+    expect(response.status).toBe(400);
+  });
+
+  it("scrape-data — descriptionIfEmpty — заполняет только пустое описание", async () => {
+    const id = await createRow({});
+    const ok = await callInternalRoute(`/api/internal/catalog/products/${id}/scrape-data`, "PATCH", { descriptionIfEmpty: "Описание через descriptionIfEmpty" });
+    expect(ok.status).toBe(200);
+    const row = await db.product.findUnique({ where: { id }, select: { description: true } });
+    expect(row?.description).toBe("Описание через descriptionIfEmpty");
+    const second = await callInternalRoute(`/api/internal/catalog/products/${id}/scrape-data`, "PATCH", { descriptionIfEmpty: "Другое описание" });
+    expect(second.status).toBe(200);
+    const after = await db.product.findUnique({ where: { id }, select: { description: true } });
+    expect(after?.description).toBe("Описание через descriptionIfEmpty");
+  });
+
+  it("scrape-data — главная картинка (Product.image) не меняется", async () => {
+    const id = await createRow({ image: "/images/uploads/main.png" });
+    const response = await callInternalRoute(`/api/internal/catalog/products/${id}/scrape-data`, "PATCH", { originalPrice: 100 });
+    expect(response.status).toBe(200);
+    const row = await db.product.findUnique({ where: { id }, select: { image: true } });
+    expect(row?.image).toBe("/images/uploads/main.png");
+  });
+});

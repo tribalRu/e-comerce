@@ -167,3 +167,38 @@ describe("publish — успех и повтор", () => {
     expect(product?.status).toBe("published");
   });
 });
+
+describe("publish — дополнительно (Этап 8b)", () => {
+  it("publish: уже опубликован — alreadyPublished: true, warnings []", async () => {
+    const categoryId = (await ensureImportedCategory()).id;
+    const product = await db.product.create({
+      data: {
+        slug: `pub-already-${Math.floor(Math.random() * 1e9)}`,
+        name: "Уже опубликованный товар",
+        description: "",
+        price: 5,
+        image: "",
+        stock: 1,
+        status: "published",
+        categoryId,
+      },
+      select: { id: true },
+    });
+    const response = await POST(
+      new NextRequest(productUrl(product.id), { method: "POST", headers: { ...ADMIN_HEADERS } }),
+      { params: Promise.resolve({ id: String(product.id) }) },
+    );
+    expect(response.status).toBe(200);
+    const body: any = await response.json();
+    expect(body.alreadyPublished).toBe(true);
+    expect(body.warnings).toEqual([]);
+  });
+
+  it("publish: несуществующий товар — 404", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost:3000/api/products/999999/publish", { method: "POST", headers: { ...ADMIN_HEADERS } }),
+      { params: Promise.resolve({ id: "999999" }) },
+    );
+    expect(response.status).toBe(404);
+  });
+});

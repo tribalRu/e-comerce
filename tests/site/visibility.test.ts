@@ -209,3 +209,35 @@ describe("видимость черновиков (Этап 8b, Часть B)", 
     expect(failedOrder.status).toBe(409);
   });
 });
+
+describe("видимость — дополнительно (Этап 8b)", () => {
+  it("видимость: корзина — PATCH черновика — 404 (корзина продажи — только published)", async () => {
+    const publishedId = await createPublishedProduct();
+    const cartResponse = await cartPost(
+      request("http://127.0.0.1:3000/api/cart", {
+        method: "POST",
+        body: JSON.stringify({ productId: publishedId, quantity: 1 }),
+      }),
+    );
+    expect(cartResponse.status).toBeGreaterThanOrEqual(200);
+    expect(cartResponse.status).toBeLessThan(300);
+    const cartCookieValue = cookieJar.get("km_cart");
+    expect(cartCookieValue).toBeDefined();
+    const cartState = await cartGet();
+    const cart: any = await cartState.json();
+    const item = cart.items.find((row: { product: { id: number } }) => row.product.id === publishedId);
+    expect(item).toBeDefined();
+    const itemId = String(item.id);
+    // Товар снят с продажи (черновик) — позиция скрыта — PATCH → 404.
+    await db.product.update({ where: { id: publishedId }, data: { status: "draft" } });
+    const patched = await cartPatch(
+      request(`http://127.0.0.1:3000/api/cart/${itemId}`, {
+        method: "PATCH",
+        headers: { cookie: `km_cart=${cartCookieValue!}`, "content-type": "application/json" },
+        body: JSON.stringify({ quantity: 2 }),
+      }),
+      { params: Promise.resolve({ itemId }) },
+    );
+    expect(patched.status).toBe(404);
+  });
+});

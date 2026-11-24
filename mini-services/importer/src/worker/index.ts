@@ -194,12 +194,20 @@ process.on("SIGTERM", () => {
 });
 
 // IPC для на Windows: SIGTERM недоставим — воркер получает сообщение и вызывает
-// тот же shutdown (см. tests/integration — worker-child).
-process.on("message", (message: unknown) => {
-  if (message && typeof message === "object" && (message as { type?: string }).type === "shutdown") {
-    void shutdown("ipc");
-  }
-});
+// тот же shutdown (см. tests/integration — worker-child). Регистрируется
+// только при запуске с IPC-каналом и переменной WORKER_ENABLE_IPC_SHUTDOWN=1;
+// в production — не выставляется (см. tests/unit/worker/index.test.ts).
+if (
+  typeof process.send === "function" &&
+  process.env.WORKER_ENABLE_IPC_SHUTDOWN === "1" &&
+  process.env.NODE_ENV !== "production"
+) {
+  process.on("message", (message: unknown) => {
+    if (message && typeof message === "object" && (message as { type?: string }).type === "shutdown") {
+      void shutdown("ipc");
+    }
+  });
+}
 
 void main().catch(async (error: unknown) => {
   logger.fatal({ err: error }, "Воркер импорта не смог запуститься");

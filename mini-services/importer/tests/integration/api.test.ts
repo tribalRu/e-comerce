@@ -136,6 +136,19 @@ describe("API importer — /api/imports и /api/refresh", () => {
       expect(await getImportJobState(importId)).toBe("absent");
     }
   });
+
+  it("лимит импортов в час — 429 (IMPORT_MAX_PER_HOUR, kind=import)", async () => {
+    const original = env.IMPORT_MAX_PER_HOUR;
+    try {
+      const first = await importsPost(signedRequest("POST", "/api/imports", { urls: ["https://amazon.com/dp/B0APIRATE1"] }));
+      expect(first.status).toBe(201);
+      (env as unknown as { IMPORT_MAX_PER_HOUR: number }).IMPORT_MAX_PER_HOUR = 1;
+      const second = await importsPost(signedRequest("POST", "/api/imports", { urls: ["https://amazon.com/dp/B0APIRATE2"] }));
+      expect(second.status).toBe(429);
+    } finally {
+      (env as unknown as { IMPORT_MAX_PER_HOUR: number }).IMPORT_MAX_PER_HOUR = original;
+    }
+  });
 });
 
 

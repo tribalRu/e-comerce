@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../../src/lib/db";
+import { env } from "../../src/lib/env";
 import { getImportJobState } from "../../src/lib/queue";
 import { FakeSite } from "./helpers/fake-site";
 import { normalizeUrl } from "../../src/lib/sources";
@@ -231,6 +232,68 @@ describe("Refresh — воркер с поддельным сайтом (Эта�
     const importId = (await response.json()).importId as number;
     const record = await worker.waitForImport(importId, ["completed", "failed"]);
     expect(record.items[0]).toBeDefined();
+  });
+
+  it("refresh: price не отправляется (scrape-data strict — price запрещён)", async () => {
+    const url = "https://amazon.com/dp/B0RFRH0031";
+    await createAndComplete([url]);
+    const productId = site.getCatalog().find((e) => e.sourceUrl === normalizeUrl(url, "amazon"))!.id;
+    const response = await refreshPostForTest(productId, url);
+    expect(response.status).toBe(201);
+    const importId = (await response.json()).importId as number;
+    await worker.waitForImport(importId, ["completed"]);
+    const scrapeCalls = site.getScrapeCalls().filter((call) => call.productId === productId);
+    expect(scrapeCalls.length).toBeGreaterThanOrEqual(1);
+    for (const call of scrapeCalls) {
+      expect(call.data.price).toBeUndefined();
+      expect(call.data.originalPrice).toBeDefined();
+    }
+  });
+
+  it("refresh: SeenImage — удалённое не возвращается, новое добавляется", async () => {
+    const url = "https://amazon.com/dp/B0RFRH0032";
+    await createAndComplete([url]);
+    const productId = site.getCatalog().find((e) => e.sourceUrl === normalizeUrl(url, "amazon"))!.id;
+    await db.seenImage.create({
+      data: { productId, sourceUrl: `${site.url}/images/seen-32.jpg` },
+    });
+    const response = await refreshPostForTest(productId, url);
+    expect(response.status).toBe(201);
+    const importId = (await response.json()).importId as number;
+    const record = await worker.waitForImport(importId, ["completed"]);
+    expect(record.status).toBe("completed");
+    expect(site.getProductImages(productId).map((img) => img.url)).not.toContain(`${site.url}/images/seen-32.jpg`);
+  });
+
+  it("refresh: лимит 12 — обрабатывается не более 12 изображений", async () => {
+    const url = "https://amazon.com/dp/B0RFRH0033";
+    await createAndComplete([url]);
+    const productId = site.getCatalog().find((e) => e.sourceUrl === normalizeUrl(url, "amazon"))!.id;
+    const response = await refreshPostForTest(productId, url);
+    expect(response.status).toBe(201);
+    const importId = (await response.json()).importId as number;
+    await worker.waitForImport(importId, ["completed"]);
+    const registered = site.getProductImages(productId).length;
+    expect(registered).toBeGreaterThanOrEqual(1);
+    expect(registered).toBeLessThanOrEqual(12);
+  });
+
+  it("refresh: кулдаун — второй refresh — 429 (assertCooldown)", async () => {
+    const original = env.REFRESH_COOLDOWN_SECONDS;
+    (env as unknown as { REFRESH_COOLDOWN_SECONDS: number }).REFRESH_COOLDOWN_SECONDS = 120;
+    try {
+      const url = "https://amazon.com/dp/B0RFRH0034";
+      await createAndComplete([url]);
+      const productId = site.getCatalog().find((e) => e.sourceUrl === normalizeUrl(url, "amazon"))!.id;
+      const first = await refreshPostForTest(productId, url);
+      expect(first.status).toBe(201);
+      const firstId = (await first.json()).importId as number;
+      await worker.waitForImport(firstId, ["completed"]);
+      const second = await refreshPostForTest(productId, url);
+      expect(second.status).toBe(429);
+    } finally {
+      (env as unknown as { REFRESH_COOLDOWN_SECONDS: number }).REFRESH_COOLDOWN_SECONDS = original;
+    }
   });
 });
 

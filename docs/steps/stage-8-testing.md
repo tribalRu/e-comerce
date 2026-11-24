@@ -93,6 +93,76 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 ### Сторона сайта (`/api/internal/catalog/*`) — Часть B
 
+#### Трассируемость (сценарий → файл::тест → есть/нет)
+
+**Промпт-8b: «Пункты А (импортёр)»:**
+
+| # | Сценарий | Файл::тест | Есть/Нет |
+|---|---|---|---|
+| А1 | 3 URL → 3 черновика (draft, price 0, originalPrice/originalCurrency, productId) | `import-scenarios.test.ts` — «3 URL → 3 черновика…» | Есть |
+| А2 | повторный POST → skipped, дублей нет | `import-scenarios.test.ts` — «повторный POST → skipped» | Есть |
+| А3 | fail-invalid — 1 элемент failed, остальные created | `import-scenarios.test.ts` — «fail-invalid у одного…» | Есть |
+| А4 | все failed → Import failed | `import-scenarios.test.ts` — «все failed → Import failed» | Есть |
+| А5 | fail-ratelimit — 3 попытки, item в failed | `import-scenarios.test.ts` — «fail-ratelimit» | Есть |
+| А6 | падение сайта посреди обработки → pending → retry → completed | `import-scenarios.test.ts` — «падение сайта посреди обработки» | Есть |
+| А7 | Redis недоступен для продюсера — 500 + Import failed, задачи нет | `api.test.ts` — «Redis недоступен для продюсера» | Есть |
+| А8 | отсутствие задачи после запуска Redis (getImportJobState absent) | `api.test.ts` — то же (absent) | Есть |
+| А9 | восстановление зависшего импорта (stuck recovery) | `import-scenarios.test.ts` — «восстановление зависшего импорта» | Есть |
+| А10 | failed-импорт — воркер не обрабатывает | `import-scenarios.test.ts` — «защита: Import failed воркер не обрабатывает» | Есть |
+| А11 | SIGTERM/IPC-shutdown доожидается | `import-scenarios.test.ts` — «SIGTERM воркера дожидается, exit 0» | Есть (процесс остановлен) |
+| А12 | refresh: цена и lastScrapedAt обновляются | `import-scenarios.test.ts` — «refresh: originalPrice + lastScrapedAt» | Есть |
+| А13 | refresh: price не отправляется | `import-scenarios.test.ts` — «refresh: price не отправляется» | **Нет — NEW** |
+| А14 | refresh: description — только descriptionIfEmpty (сайт-сторона) | `internal-catalog.test.ts` — «scrape-data — descriptionIfEmpty» | Есть (сторона сайта) |
+| А15 | refresh: SeenImage — удалённое не возвращается, новое добавляется | `import-scenarios.test.ts` — «refresh: SeenImage» | **Нет — NEW** |
+| А16 | refresh: лимит 12 | `import-scenarios.test.ts` — «refresh: лимит 12» | **Нет — NEW** |
+| А17 | refresh: кулдаун — второй refresh — 429 | `import-scenarios.test.ts` — «refresh: кулдаун» | **Нет — NEW** |
+| А18 | refresh: параллельный — 409 | `import-scenarios.test.ts` — «refresh: активный refresh — 409» | Есть |
+| А19 | refresh: адрес с «#» — 400 | `import-scenarios.test.ts` — «refresh: sourceUrl с #» | Есть |
+| А20 | refresh: товар не найден — failed с сообщением | `import-scenarios.test.ts` — «refresh: товар не найден» | Есть |
+| А21 | API: все варианты 401 (no sig, старый ts, плохая подпись, без URL, дубликат) | `api.test.ts` — «без подпивы…» | Есть |
+| А22 | API: лимит импортов в час — 429 (только kind=import) | `api.test.ts` — «лимит импортов в час (IMPORT_MAX_PER_HOUR)» | **Нет — NEW** |
+| А23 | API: GET /api/imports, GET /api/imports/[id] (404), POST /api/refresh | `api.test.ts` | Есть |
+| А24 | API: GET /api/health — 200 | `api.test.ts` — «GET /api/health — 200» | Есть |
+| А25 | Изображения: Content-Type отсутствует + валидные magic bytes — принято | `images.test.ts` — «Content-Type отсутствует + magic bytes — принято» | **Нет — NEW** |
+
+**Промпт-8b: «Пункты Б (сайт)»:**
+
+| # | Сценарий | Файл::тест | Есть/Нет |
+|---|---|---|---|
+| Б1 | drafts — идемпотентность (200 existed, тот же productId, дублей нет) | `internal-catalog.test.ts` — «идемпотентный повтор» | Есть |
+| Б2 | drafts — P2002 (параллельный — один productId) | `internal-catalog.test.ts` — «гонка: параллельные POST — один productId» | Есть |
+| Б3 | drafts — категория «Импорт» (slug, name) | `internal-catalog.test.ts` — «draft — категория «Импорт»» | **Нет — NEW** |
+| Б4 | drafts — slug (окончание по urlHash) | `internal-catalog.test.ts` — «draft — slug» | Есть |
+| Б5 | lookup — по 1 URL / по 50 / 51 URL → 400 / шаблон — 400 | `internal-catalog.test.ts` — lookup-тесты | Есть |
+| Б6 | images — дедуп по URL + sha256 (second call — created=0) | `internal-catalog.test.ts` | Есть |
+| Б7 | images — лимит 12 (14 → created=12, ignored=2) | `internal-catalog.test.ts` — «изображения ограничены 12» | Есть |
+| Б8 | images — главная не меняется (Product.image) | `internal-catalog.test.ts` — «scrape-data — главная не меняется» | **Нет — NEW** |
+| Б9 | images — 404 для несуществующего продукта | `internal-catalog.test.ts` | Есть |
+| Б10 | scrape-data — strict — price запрещён | `internal-catalog.test.ts` — «scrape-data — strict — price запрещён (400)» | **Нет — NEW** |
+| Б11 | scrape-data — descriptionIfEmpty — только для пустого описания | `internal-catalog.test.ts` — «scrape-data — descriptionIfEmpty» | Есть + NEW |
+| Б12 | видимость черновиков — каталог (`/api/products`) | `visibility.test.ts` — «каталог /api/products» | Есть |
+| Б13 | видимость черновиков — товар по id (404 / 200) | `visibility.test.ts` — «товар по id» | Есть |
+| Б14 | видимость черновиков — категории «Импорт» | `visibility.test.ts` — «категории /api/categories» | Есть |
+| Б15 | видимость черновиков — коллекции (count 0/0/1) | `visibility.test.ts` — «коллекции /api/collections» | Есть |
+| Б16 | видимость — корзина: добавление (400 для draft) | `visibility.test.ts` — «корзина: черновик не добавляется» | Есть |
+| Б17 | видимость — корзина: изменение (PATCH — 404 для draft) | `visibility.test.ts` — «cart: PATCH — черновика — 404» | **Нет — NEW** |
+| Б18 | видисость — заказ (201 + 409 после снятия) | `visibility.test.ts` — «корзина: ... фигурирует в заказе» | Есть |
+| Б19 | Прокси: 401 (без cookie), 403 (без Origin) | `importer-proxy.test.ts` | Есть |
+| Б20 | Прокси: подпись с query — проксируется, fake проверяет | `importer-proxy.test.ts` — 200-тесты (?limit=3) | Есть (как написано) |
+| Б21 | Прокси: 503 (IMPORTER_URL закрытый порт) | `importer-proxy.test.ts` — «IMPORTER_URL — закрытый порт — 503» | Есть |
+| Б22 | Прокси: 4xx (id=2 → 403), 502 (id=5 → 500→502) | `importer-proxy.test.ts` | Есть |
+| Б23 | Прокси: тело >16 КБ — 413 | `importer-proxy.test.ts` | Есть |
+| Б24 | PUT черновика (draft — 200, name обязателен) | `products-put.test.ts` | Есть |
+| Б25 | PUT опубликованного (400) | `products-put.test.ts` | Есть |
+| Б26 | publish — нарушения каждое / все сразу — 422 + checks | `publish.test.ts` | Есть |
+| Б27 | publish — alreadyPublished (200, warnings []) | `publish.test.ts` — «publish: уже опубликован — alreadyPublished: true» | **Нет — NEW** |
+| Б28 | publish — 404 (несуществующий товар) | `publish.test.ts` — «publish: несуществующий товар — 404» | **Нет — NEW** |
+| Б29 | publish — stock 0 — warning, успешно published | `publish.test.ts` — «stock 0 — warning, успешно published» | Есть |
+| Б30 | publish — два параллельных вызова — один published | `publish.test.ts` — «публикация: два параллельных вызова» | Есть |
+| Б31 | Баннеры (hero) — GET/PUT /api/settings (SiteSettings.banners) | `src/app/api/settings/route.ts` (hero) | Есть (маршрут) |
+
+**Файлы для NEW-тестов:** А13–А17, А22, А25 → `mini-services/importer/tests/integration/{api,import-scenarios,images}.test.ts`; Б3, Б8, Б10–Б11, Б17 → `tests/site/{internal-catalog,visibility}.test.ts`; Б27, Б28 → `tests/site/publish.test.ts`.
+
 - `internal-catalog.test.ts` — HMAC (±60 с границами, 64 КБ), drafts create (201 / 200 existed idempotent), race — один productId, images (dedupe по URL + sha256), lookup dedupe, scrape-data (originalPrice/lastScrapedAt).
 - `importer-proxy.test.ts` — `/api/importer/*` (401/403/400/413/502/503).
 - `visibility.test.ts` — видимость черновиков (catalog / product by id / categories / collections counter / cart 400 / orders + 409).
@@ -115,6 +185,23 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 - Мутация 4 — `src/lib/product-filters.ts` — `isPublished` инвертирован — падения: `visibility.test.ts` (`expect(item).toBeDefined()`).
 - Мутация 5 — `src/app/api/cart/route.ts` — корзина добавляет черновики (убрал `...PUBLISHED`) — падения: `visibility.test.ts` (`expected 200 to be 400`).
 - Каждая мутация — временная (`git checkout -- <file>`), откат проверен (`git diff -- src` пуст).
+
+### Мутации (8: A–G из промпта + F)
+
+- Мутация A — `mini-services/importer/src/lib/internal-auth.ts` — снял проверку подписи в `readSignedBody` — падения: `api.test.ts` (3 сбоя — 401/400/500-тесты), `import-scenarios` — exit 1 — откат (`git checkout`).
+- Мутация B — `src/app/api/products/[id]/publish/route.ts` — снял `price > 0` — падения: `publish.test.ts` (2 сбоя) — откат.
+- Мутация C — `src/app/api/internal/catalog/drafts/route.ts` — `if (existing) return { productId: 999_999_999, existed: true }` — падения: `internal-catalog.test.ts` (1 сбой — идемпотентность) — откат.
+- Мутация D — `mini-services/importer/src/worker/processor.ts` — `updateScrapeData` + `name` — падения: интеграция (1) — откат.
+- Мутация E — `src/app/api/products/route.ts` — убрал `...PUBLISHED` из выдачи витрины — падения: `visibility.test.ts` (1) — откат.
+- Мутация F — `tests/contract/internal-catalog.json` — `createResponse.productId: 1 → 999999` — сбоев нет (контракт-тест не проверяет productId — отмечено) — откат.
+- Мутация G — `src/lib/admin-auth.ts` — `requireAdmin` — снял проверку Origin — падения: `importer-proxy.test.ts` (1) — откат.
+- Каждая мутация — временная (`git checkout -- <file>`); `git diff` по исходникам после возврата пуст.
+
+### Стабильность 8b
+
+- `bun run test:importer` (unit) — **322/322**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
+- `bun run test:integration` — **28/28** — 10 прогонов — 0 сбоев.
+- `bun run test:site` — **60/60** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
 
 ### Критерии готовности 8b
 
