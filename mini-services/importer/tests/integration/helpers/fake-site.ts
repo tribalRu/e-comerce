@@ -2,9 +2,45 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
 import http from "node:http";
 import type { Server } from "node:net";
+import fixtures from "../../../../../tests/contract/internal-catalog.json";
 
 /** Реальная картинка для тестового сервера изображений (sharp-сгенерированный PNG). */
 let IMAGE_BODY: Buffer = Buffer.alloc(0);
+
+type Shape = Record<string, unknown>;
+
+/** Ошибка сверки формы ответа: падает тест, а не превращается в 400. */
+export class FakeSiteShapeError extends Error {}
+
+/**
+ * Сверка формы ответа с фикстурой tests/contract/internal-catalog.json:
+ * множество ключей должно совпадать, тип каждого ключа — тип из формы.
+ * При несовпадении бросает FakeSiteShapeError, который роняет тест.
+ */
+export function assertBodyShape(label: string, body: unknown, expected: Shape): void {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new FakeSiteShapeError(`fake-site: форма «${label}» — ожидается объект, получено ${typeof body}`);
+  }
+  const record = body as Record<string, unknown>;
+  const actualKeys = Object.keys(record).sort();
+  const expectedKeys = Object.keys(expected).sort();
+  if (JSON.stringify(actualKeys) !== JSON.stringify(expectedKeys)) {
+    throw new FakeSiteShapeError(
+      `fake-site: форма «${label}» — ключи [${actualKeys.join(", ")}] не совпадают с фикстурой [${expectedKeys.join(", ")}]`,
+    );
+  }
+  for (const key of actualKeys) {
+    const expectedType = expected[key];
+    if (typeof expectedType === "string") {
+      const actualType = typeof record[key];
+      if (actualType !== expectedType) {
+        throw new FakeSiteShapeError(`fake-site: форма «${label}» — поле «${key}» имеет тип ${actualType}, ожидается ${expectedType}`);
+      }
+    } else {
+      assertBodyShape(`${label}.${key}`, record[key], expectedType as Shape);
+    }
+  }
+}
 
 /**
  * Поддельный сайт (Этап 8b, Часть A) — in-memory каталог с правильной
@@ -78,7 +114,9 @@ export class FakeSite {
       const rawBody = body;
       // Изображения скачиваются напрямую без подписи — подписываем только API-маршруты.
       if (!url.pathname.startsWith("/images/") && !fake.verifySignature(request, method, url, body)) {
-        fake.respondJson(response, 401, { error: { code: "UNAUTHORIZED", message: "Подпись неверна" } });
+        const body401 = { error: { code: "UNAUTHORIZED", message: "Подпись неверна" } };
+        assertBodyShape("error", body401, fixtures.forms.error);
+        fake.respondJson(response, 401, body401);
         return;
       }
       await fake.handle(response, url, method, rawBody);
@@ -174,7 +212,9 @@ export class FakeSite {
         this.draftCalls.push(json.sourceUrl);
         const existing = this.catalog.get(json.sourceUrl);
         if (existing) {
-          this.respondJson(response, 200, { productId: existing.id, existed: true });
+          const repeatBody = { productId: existing.id, existed: true };
+          assertBodyShape("drafts.repeat", repeatBody, fixtures.forms.draftRepeatResponse);
+          this.respondJson(response, fixtures.drafts.repeat.repeatStatus, repeatBody);
           return;
         }
         const id = this.catalog.size + 1;
@@ -182,7 +222,9 @@ export class FakeSite {
         this.products.set(id, { id, sourceUrl: json.sourceUrl });
         this.productImages.set(id, []);
         this.scrapeData.set(id, {});
-        this.respondJson(response, 201, { productId: id, existed: false });
+        const createBody = { productId: id, existed: false };
+        assertBodyShape("drafts.create", createBody, fixtures.forms.draftCreateResponse);
+        this.respondJson(response, fixtures.drafts.create.createStatus, createBody);
         return;
       }
       if (url.pathname === "/api/internal/catalog/lookup" && method === "POST") {
@@ -192,7 +234,9 @@ export class FakeSite {
           const entry = this.catalog.get(candidate);
           if (entry) found[candidate] = entry.id;
         }
-        this.respondJson(response, 200, { found });
+        const lookupBody = { found };
+        assertBodyShape("lookup", lookupBody, fixtures.forms.draftLookupResponse);
+        this.respondJson(response, fixtures.lookup.status, lookupBody);
         return;
       }
       if (segments[4] === "products" && segments[6] === "images" && method === "POST") {
@@ -206,34 +250,49 @@ export class FakeSite {
         }
         const json = JSON.parse(body) as { images: ImageRow[] };
         const rows = this.productImages.get(productId) ?? [];
-        const seen = new Set(rows.map((row) => row.url));
+        const seenHashes = new Set(rows.map((row) => row.sha256));
+        const seenUrls = new Set(rows.map((row) => row.url));
         let created = 0;
+        let ignored = 0;
         for (const image of json.images) {
-          if (seen.has(image.url)) continue;
-          seen.add(image.url);
+          if (seenHashes.has(image.sha256) || seenUrls.has(image.url)) {
+            ignored += 1;
+            continue;
+          }
+          seenHashes.add(image.sha256);
+          seenUrls.add(image.url);
           rows.push(image);
           created += 1;
         }
         this.productImages.set(productId, rows);
-        this.respondJson(response, 200, {
+        const imageBody = {
           productId,
           created,
+          ignored,
+          maxImages: 12,
           image: rows.find((row) => row.isMain)?.url ?? "",
-        });
+        };
+        assertBodyShape("images", imageBody, fixtures.forms.imagesRegisterResponse);
+        this.respondJson(response, 200, imageBody);
         return;
       }
       if (segments[4] === "products" && segments[6] === "scrape-data" && method === "PATCH") {
         const productId = Number(segments[5]);
-        this.scrapeCalls.push({ productId, data: JSON.parse(body) as Record<string, unknown> });
-        this.scrapeData.set(productId, JSON.parse(body) as Record<string, unknown>);
-        this.respondJson(response, 200, { productId });
+        const data = JSON.parse(body) as Record<string, unknown>;
+        this.scrapeCalls.push({ productId, data });
+        this.scrapeData.set(productId, data);
+        const scrapeBody = { productId };
+        assertBodyShape("scrapeData", scrapeBody, fixtures.forms.scrapeDataResponse);
+        this.respondJson(response, 200, scrapeBody);
         return;
       }
       if (segments[4] === "products" && method === "GET") {
         const productId = Number(segments[5]);
         const product = this.products.get(productId);
         if (!product) {
-          this.respondJson(response, 404, { error: { code: "NOT_FOUND", message: "Товар не найден" } });
+          const body404 = { error: { code: "NOT_FOUND", message: "Товар не найден" } };
+          assertBodyShape("error", body404, fixtures.forms.error);
+          this.respondJson(response, 404, body404);
           return;
         }
         this.respondJson(response, 200, {
@@ -253,8 +312,12 @@ export class FakeSite {
         headers.end(IMAGE_BODY);
         return;
       }
-      this.respondJson(response, 404, { error: { code: "NOT_FOUND", message: "Маршрут не найден" } });
-    } catch {
+      const body404 = { error: { code: "NOT_FOUND", message: "Маршрут не найден" } };
+      assertBodyShape("error", body404, fixtures.forms.error);
+      this.respondJson(response, 404, body404);
+    } catch (error) {
+      // Ошибка сверки формы — падаем: тест должен зафиксировать несовпадение.
+      if (error instanceof FakeSiteShapeError) throw error;
       this.respondJson(response, 400, { error: { code: "VALIDATION_ERROR", message: "Плохой JSON" } });
     }
   }

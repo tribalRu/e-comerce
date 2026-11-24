@@ -1,44 +1,119 @@
 {
-  "drafts": {
-    "createRequest": {
-      "sourceUrl": "https://amazon.com/dp/B12345",
-      "sourceSite": "amazon",
-      "name": "Конструктор образовательный",
-      "brand": "BrandCo",
-      "description": "Описание конструктора для теста контракта",
-      "originalPrice": 1500.5,
-      "originalCurrency": "USD"
+  "forms": {
+    "draftCreateResponse": { "productId": "number", "existed": "boolean" },
+    "draftRepeatResponse": { "productId": "number", "existed": "boolean" },
+    "draftLookupResponse": { "found": "object" },
+    "imagesRegisterResponse": {
+      "productId": "number",
+      "created": "number",
+      "ignored": "number",
+      "maxImages": "number",
+      "image": "string"
     },
-    "createResponse": { "productId": 1, "existed": false },
-    "status": 201
+    "scrapeDataResponse": { "productId": "number" },
+    "error": { "error": { "code": "string", "message": "string" } }
+  },
+  "drafts": {
+    "create": {
+      "request": {
+        "sourceUrl": "https://amazon.com/dp/B12345",
+        "sourceSite": "amazon",
+        "name": "Конструктор образовательный",
+        "brand": "BrandCo",
+        "description": "Описание конструктора для теста контракта",
+        "originalPrice": 1500.5,
+        "originalCurrency": "USD"
+      },
+      "createStatus": 201,
+      "response": { "productId": 1, "existed": false }
+    },
+    "repeat": {
+      "repeatStatus": 200,
+      "response": { "productId": 1, "existed": true }
+    }
   },
   "lookup": {
-    "request": {
-      "urls": ["https://amazon.com/dp/B12345", "https://walmart.com/ip/100"]
-    },
+    "request": { "urls": ["https://amazon.com/dp/B12345", "https://walmart.com/ip/100"] },
+    "status": 200,
     "response": { "found": { "https://amazon.com/dp/B12345": 1 } }
   },
   "images": {
-    "registerRequest": {
-      "images": [
-        {
-          "url": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp",
-          "sha256": "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8",
-          "sourceUrl": "https://amazon.com/dp/B12345",
-          "sortOrder": 0,
-          "isMain": true
-        }
-      ]
+    "first": {
+      "request": {
+        "images": [
+          {
+            "url": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp",
+            "sha256": "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8",
+            "sourceUrl": "https://amazon.com/dp/B12345",
+            "sortOrder": 0,
+            "isMain": true
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "productId": 1,
+        "created": 1,
+        "ignored": 0,
+        "maxImages": 12,
+        "image": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp"
+      }
     },
-    "registerResponse": { "created": 1, "ignored": 0, "image": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp" }
+    "repeat": {
+      "request": {
+        "images": [
+          {
+            "url": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp",
+            "sha256": "a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8",
+            "sourceUrl": "https://amazon.com/dp/B12345",
+            "sortOrder": 0,
+            "isMain": true
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "productId": 1,
+        "created": 0,
+        "ignored": 1,
+        "maxImages": 12,
+        "image": "/images/uploads/a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8.webp"
+      }
+    }
   },
   "scrapeData": {
+    "status": 200,
+    "response": { "productId": 1 },
+    "allowedFields": ["name", "brand", "description", "descriptionIfEmpty", "originalPrice", "originalCurrency", "lastScrapedAt"],
+    "rejectedFields": ["price", "status", "slug", "categoryId"],
     "validRequest": {
+      "name": "Обновлённое название",
+      "description": "Новое описание",
       "originalPrice": 1750.25,
       "originalCurrency": "USD",
-      "lastScrapedAt": "2026-01-01T00:00:00.000Z",
-      "descriptionIfEmpty": "Описание, заполненное только для пустого товара"
+      "lastScrapedAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "errors": {
+    "unauthorized": {
+      "status": 401,
+      "error": { "code": "UNAUTHORIZED", "message": "Неверная подпись запроса" }
     },
-    "rejectedFields": ["price", "status", "slug", "categoryId"]
+    "badRequest": {
+      "status": 400,
+      "error": { "code": "VALIDATION_ERROR", "message": "Некорректные данные запроса" }
+    },
+    "notFound": {
+      "status": 404,
+      "error": { "code": "NOT_FOUND", "message": "Товар не найден" }
+    },
+    "payloadTooLarge": {
+      "status": 413,
+      "error": { "code": "PAYLOAD_TOO_LARGE", "message": "Тело запроса слишком большое" }
+    },
+    "unavailable": {
+      "status": 503,
+      "error": { "code": "INTERNAL_API_UNAVAILABLE", "message": "Внутренний API временно недоступен" }
+    }
   }
 }
