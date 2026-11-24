@@ -148,7 +148,7 @@ describe("Сценарии Этапа 4 + Refresh — воркер с подде
   it("SIGTERM воркера дожидается, exit 0 (Windows: IPC — см. worker/index.ts)", async () => {
     const importId = await postImport(["https://amazon.com/dp/B0SCEN0008"]);
     await worker!.waitForImport(importId, ["completed"], 60_000);
-    await worker!.stop();
+    expect(await worker!.stop()).toBe(0);
   });
 });
 

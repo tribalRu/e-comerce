@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -63,7 +63,8 @@ export async function startWorkerChild(options: { env?: Record<string, string> }
   const { command, args } = workerSpawn();
   const child = spawn(command, [...args], {
     cwd: process.cwd(),
-    env: { ...process.env, ...options.env },
+    // WORKER_ENABLE_IPC_SHUTDOWN + NODE_ENV до options.env — тесты могут переопределить для отдельных случаев.
+    env: { ...process.env, WORKER_ENABLE_IPC_SHUTDOWN: "1", NODE_ENV: "test", ...options.env },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
 
@@ -99,12 +100,16 @@ export async function startWorkerChild(options: { env?: Record<string, string> }
         `Таймаут ожидания импорта #${importId}: текущий статус=${record?.status}; вывод: ${output.slice(-2000)}`,
       );
     },
-    async stop(): Promise<number> {
+    async stop(opts: { allowNonZero?: boolean } = {}): Promise<number> {
       if (child.exitCode !== null) return child.exitCode;
       handle.sendShutdownViaIpc();
       const code = await new Promise<number>((resolve) => {
         const timer = setTimeout(() => {
-          child.kill("SIGKILL");
+          if (process.platform === "win32") {
+            spawnSync(`taskkill /PID ${child.pid} /T /F`, { shell: true });
+          } else {
+            child.kill("SIGKILL");
+          }
           resolve(-9);
         }, 10_000);
         child.once("exit", (exitCode) => {
@@ -112,6 +117,10 @@ export async function startWorkerChild(options: { env?: Record<string, string> }
           resolve(exitCode ?? 0);
         });
       });
+      if (code === -9) throw new Error("Воркер не завершился за 10 с (принудительно убит)");
+      if (code !== 0 && !opts.allowNonZero) {
+        throw new Error(`Воркер завершился с кодом ${code}; вывод: ${output.slice(-1500)}`);
+      }
       return code;
     },
     sendShutdownViaIpc(): void {
