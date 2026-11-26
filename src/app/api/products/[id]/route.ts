@@ -3,7 +3,8 @@
 // includeDrafts=1 и видит черновики импорта.
 // Контракт (worklog.md): Product с вложенными category и images (orderBy sortOrder,
 // select url/isMain). Для старых товаров без записей ProductImage — фолбэк
-// images: [{ url: product.image, isMain: true }]. | 404 { error: "Товар не найден" }.
+// images: [{ url: product.image, isMain: true }] — у товара без фото массив пустой.
+// | 404 { error: "Товар не найден" }.
 // PUT /api/products/[id] — обновление товара (CMS): те же поля, что POST, но все
 // опциональны; slug не изменяется. images — полная замена набора фотографий
 // (в транзакции: update + deleteMany + createMany); image без images — замена
@@ -71,11 +72,13 @@ export async function GET(
       return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
     }
 
-    // Старые товары без записей ProductImage: фолбэк — единственное главное фото
+    // Старые товары без записей ProductImage: фолбэк — единственное главное фото.
+    // У товара без фото image пустой — тогда и галерея пустая: иначе в форме
+    // появляется «фантомное» фото без src, помеченное главным.
     if (product.images.length === 0) {
       return NextResponse.json({
         ...withCollections(product),
-        images: [{ url: product.image, isMain: true }],
+        images: product.image ? [{ url: product.image, isMain: true }] : [],
       });
     }
 
@@ -204,10 +207,11 @@ export async function PUT(
     // Пустое тело — просто возвращаем текущее состояние товара
     if (imageRows === null && Object.keys(data).length === 0) {
       // Старые товары без записей ProductImage: фолбэк из главного фото
+      // (у товара без фото главного фото нет — галерея пустая).
       if (existing.images.length === 0) {
         return NextResponse.json({
           ...withCollections(existing),
-          images: [{ url: existing.image, isMain: true }],
+          images: existing.image ? [{ url: existing.image, isMain: true }] : [],
         });
       }
       return NextResponse.json(withCollections(existing));

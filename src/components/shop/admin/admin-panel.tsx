@@ -266,7 +266,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
     <div className={cn("flex min-h-screen flex-col bg-[#F7F7F7]", dark && "dark")} suppressHydrationWarning>
       <header className="sticky top-0 z-40 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.08)]">
         <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
-        <div className="shop-container flex h-16 items-center gap-3">
+        <div className="shop-container flex min-h-16 flex-wrap items-center gap-3 py-2 sm:h-16 sm:flex-nowrap sm:py-0">
           <button
             type="button"
             onClick={onExit}

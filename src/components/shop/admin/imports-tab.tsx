@@ -146,6 +146,8 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
 
   const expandedRef = useRef(expanded);
   const hadActiveRef = useRef(false);
+  const detailsAbortRef = useRef(new Map<number, AbortController>());
+  const statusesRef = useRef(new Map<number, string>());
   const settledRef = useRef(onImportsSettled);
 
   useEffect(() => {
@@ -155,6 +157,15 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
   useEffect(() => {
     settledRef.current = onImportsSettled;
   }, [onImportsSettled]);
+
+  // Незавершённые запросы деталей отменяем при размонтировании.
+  useEffect(() => {
+    const controllers = detailsAbortRef.current;
+    return () => {
+      for (const controller of controllers.values()) controller.abort();
+      controllers.clear();
+    };
+  }, []);
 
   const loadImports = useCallback(async (signal: AbortSignal): Promise<ImportSummary[] | null> => {
     try {
@@ -185,7 +196,14 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
     }
   }, []);
 
-  const loadDetails = useCallback(async (importId: number, signal: AbortSignal) => {
+  const loadDetails = useCallback(async (importId: number) => {
+    // Свой контроллер на каждый импорт: остановка polling-цикла не должна
+    // прерывать последнюю догрузку деталей, иначе финальные статусы
+    // элементов остаются устаревшими.
+    detailsAbortRef.current.get(importId)?.abort();
+    const controller = new AbortController();
+    detailsAbortRef.current.set(importId, controller);
+
     setDetailsLoading((prev) => {
       const next = new Set(prev);
       next.add(importId);
@@ -194,9 +212,9 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
     try {
       const data = await requestJson<ImportDetails>(
         `/api/importer/imports/${importId}`,
-        signal,
+        controller.signal,
       );
-      if (signal.aborted) return;
+      if (controller.signal.aborted) return;
       setDetails((prev) => ({ ...prev, [importId]: data }));
       setDetailsErrors((prev) => {
         if (!(importId in prev)) return prev;
@@ -205,14 +223,14 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
         return next;
       });
     } catch (error) {
-      if (signal.aborted) return;
+      if (controller.signal.aborted) return;
       const apiError = error instanceof ApiError ? error : null;
       setDetailsErrors((prev) => ({
         ...prev,
         [importId]: apiError?.message ?? "Не удалось загрузить детали импорта",
       }));
     } finally {
-      if (!signal.aborted) {
+      if (!controller.signal.aborted) {
         setDetailsLoading((prev) => {
           if (!prev.has(importId)) return prev;
           const next = new Set(prev);
@@ -271,7 +289,7 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
         const toRefresh = list.filter((item) => expandedRef.current.has(item.id));
         for (const item of toRefresh) {
           if (cancelled) return;
-          await loadDetails(item.id, current.signal);
+          await loadDetails(item.id);
           if (cancelled) return;
         }
       }
@@ -288,6 +306,32 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
     };
   }, [activeKey, loadImports, loadDetails]);
 
+  // Статус импорта сменился (например, processing → completed): список уже
+  // актуален, а детали могли устареть — перезапрашиваем их для раскрытых
+  // импортов. Проверка по смене статуса, а не по каждому ответу списка,
+  // чтобы не делать лишние запросы.
+  useEffect(() => {
+    if (!imports) return;
+
+    const previous = statusesRef.current;
+    const next = new Map<number, string>();
+    let statusChanged = false;
+
+    for (const item of imports) {
+      next.set(item.id, item.status);
+      const before = previous.get(item.id);
+      if (before !== undefined && before !== item.status) statusChanged = true;
+    }
+
+    statusesRef.current = next;
+    if (!statusChanged) return;
+
+    for (const item of imports) {
+      if (!expandedRef.current.has(item.id)) continue;
+      void loadDetails(item.id);
+    }
+  }, [imports, loadDetails]);
+
   const toggleExpanded = (importId: number) => {
     const isOpen = expandedRef.current.has(importId);
     setExpanded((prev) => {
@@ -297,8 +341,7 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
       return next;
     });
     if (!isOpen) {
-      const controller = new AbortController();
-      void loadDetails(importId, controller.signal);
+      void loadDetails(importId);
     }
   };
 
@@ -356,8 +399,7 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
       const list = await loadImports(listController.signal);
       if (list) {
         setExpanded((prev) => new Set(prev).add(created.importId));
-        const detailController = new AbortController();
-        void loadDetails(created.importId, detailController.signal);
+        void loadDetails(created.importId);
       }
     } catch {
       const message = "Сервер недоступен — попробуйте ещё раз";
