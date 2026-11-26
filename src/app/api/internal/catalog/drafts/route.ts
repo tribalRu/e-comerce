@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { slugifyName } from "@/app/api/products/_shared";
+import {
+  parseSourceCodesInput,
+  parseSpecsInput,
+  slugifyName,
+} from "@/app/api/products/_shared";
+import { normalizeProductSpecs } from "@/components/shop/types";
 import { db } from "@/lib/db";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
+import { buildSearchTerms } from "@/lib/translit";
 import {
   invalidRequest,
   isHttpUrl,
@@ -16,6 +22,10 @@ import {
  *
  * Вызывается только importer'ом с HMAC-подписью. Повторный запрос с тем же
  * sourceUrl возвращает существующий productId и existed: true.
+ *
+ * Оригинал EN фиксируется на сайте: sourceName = name, sourceDescription =
+ * description, brandOriginal = brand. Перевод позже меняет name/description/brand
+ * (RU-варианты), оригинал остаётся неизменным для сверки и переревода.
  */
 
 export const dynamic = "force-dynamic";
@@ -48,6 +58,11 @@ const draftSchema = z
       .max(8)
       .transform((value) => value.toUpperCase())
       .optional(),
+    // Сырые характеристики источника (значения EN) — объект; сайт валидирует
+    // и пересчитывает метрические единицы так же, как в админском PUT
+    specs: z.unknown().optional(),
+    // Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC
+    sourceCodes: z.unknown().optional(),
   })
   .strict();
 
@@ -65,8 +80,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     return invalidRequest("Некорректные данные черновика");
   }
 
+  // specs/sourceCodes валидируем тем же кодом, что и админский PUT:
+  // метрические единицы пересчитываются, битые значения отклоняются
+  const specsJson = parseSpecsInput(parsed.data.specs ?? null);
+  if (!specsJson.ok) {
+    return invalidRequest(`Некорректные характеристики черновика: ${specsJson.error}`);
+  }
+  const sourceCodesJson = parseSourceCodesInput(parsed.data.sourceCodes ?? null);
+  if (!sourceCodesJson.ok) {
+    return invalidRequest(`Некорректные коды площадок: ${sourceCodesJson.error}`);
+  }
+
   try {
-    const result = await findOrCreateDraft(parsed.data);
+    const result = await findOrCreateDraft(parsed.data, {
+      specs: specsJson.json,
+      sourceCodes: sourceCodesJson.json,
+    });
     return NextResponse.json(result, {
       status: result.existed ? 200 : 201,
       headers: { "cache-control": "no-store" },
@@ -79,6 +108,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
 async function findOrCreateDraft(
   data: DraftInput,
+  enriched: { specs: string; sourceCodes: string },
 ): Promise<{ productId: number; existed: boolean }> {
   const existing = await db.product.findUnique({
     where: { sourceUrl: data.sourceUrl },
@@ -97,6 +127,10 @@ async function findOrCreateDraft(
     select: { id: true },
   });
 
+  // Характеристики источника: персонаж и линейка включаются в поисковый
+  // индекс, чтобы товар находился и по EN-написанию (Barbie и т.п.)
+  const specsValue = normalizeProductSpecs(enriched.specs);
+
   const slugBase = slugifyName(data.name).slice(0, 80) || "tovar";
   const urlHash = createHash("sha256")
     .update(data.sourceUrl)
@@ -112,12 +146,16 @@ async function findOrCreateDraft(
           slug,
           name: data.name,
           brand: data.brand ?? "КуклаМаркет",
+          brandOriginal: data.brand ?? null,
+          sourceName: data.name,
+          sourceDescription: data.description ?? "",
           description: data.description ?? "",
           price: 0,
           image: "",
           stock: 0,
           featured: false,
-          specs: "",
+          specs: enriched.specs,
+          sourceCodes: enriched.sourceCodes,
           categoryId: category.id,
           status: "draft",
           sourceUrl: data.sourceUrl,
@@ -125,6 +163,12 @@ async function findOrCreateDraft(
           lastScrapedAt: new Date(),
           originalPrice: data.originalPrice ?? null,
           originalCurrency: data.originalCurrency ?? null,
+          searchTerms: buildSearchTerms({
+            name: data.name,
+            brand: data.brand,
+            character: specsValue.character,
+            productLine: specsValue.productLine,
+          }),
         },
         select: { id: true },
       });

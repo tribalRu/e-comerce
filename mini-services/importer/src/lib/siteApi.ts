@@ -35,6 +35,10 @@ export interface DraftInput {
   description?: string;
   originalPrice?: number;
   originalCurrency?: string;
+  /** Сырые характеристики источника (значения EN); структуру приводит сайт */
+  specs?: Record<string, unknown>;
+  /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC */
+  sourceCodes?: Record<string, unknown>;
 }
 
 export interface RegisterImageInput {
@@ -54,6 +58,10 @@ export interface ScrapeDataInput {
   originalPrice?: number;
   originalCurrency?: string;
   lastScrapedAt?: string;
+  /** Сырые характеристики источника (значения EN); структуру приводит сайт */
+  specs?: Record<string, unknown>;
+  /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC */
+  sourceCodes?: Record<string, unknown>;
 }
 
 export class SiteApiError extends Error {
@@ -91,6 +99,32 @@ export async function lookup(
   return response.found;
 }
 
+/** Строка справочника характеристик (GET /api/internal/catalog/spec-options). */
+export interface SpecOptionRow {
+  id: number;
+  field: string;
+  value: string;
+  parentField: string;
+  parentValue: string;
+  sort: number;
+}
+
+/**
+ * Словарь RU-значений характеристик (этап 9): используется при маппинге
+ * EN-атрибутов источника. Только чтение; изменения — в админке сайта.
+ */
+export async function getSpecOptions(
+  options?: SiteApiRequestOptions,
+): Promise<SpecOptionRow[]> {
+  const response = await request<{ items: SpecOptionRow[] }>(
+    "GET",
+    "/api/internal/catalog/spec-options",
+    undefined,
+    options,
+  );
+  return response.items;
+}
+
 export async function createDraft(
   data: DraftInput,
   options?: SiteApiRequestOptions,
@@ -125,7 +159,7 @@ export async function updateScrapeData(
 }
 
 async function request<T>(
-  method: "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH",
   pathname: string,
   body: unknown,
   options: SiteApiRequestOptions = {},

@@ -15,6 +15,25 @@ export const normalizedImageSchema = z.object({
   alt: z.string().trim().max(500).optional(),
 });
 
+/**
+ * Характеристики источника в сыром виде (значения EN): произвольные пары
+ * ключ/значение из таблиц атрибутов Amazon/Target/Walmart. Структуру
+ * приводит к ProductSpecs сайт (внутренний API), поэтому здесь — свободная
+ * схема; известные ключи см. в docs этапа 9.
+ */
+export const scrapedSpecsSchema = z.record(z.string(), z.unknown());
+
+/** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC — как в источнике. */
+export const scrapedSourceCodesSchema = z
+  .object({
+    amazon: z.string().trim().min(1).max(32).optional(),
+    target: z.string().trim().min(1).max(32).optional(),
+    walmart: z.string().trim().min(1).max(32).optional(),
+    mattel: z.string().trim().min(1).max(32).optional(),
+    upc: z.string().trim().min(8).max(14).optional(),
+  })
+  .partial();
+
 export const normalizedItemSchema = z.object({
   name: z.string().trim().min(1).max(200),
   brand: z.string().trim().min(1).max(80).optional(),
@@ -24,9 +43,15 @@ export const normalizedItemSchema = z.object({
   images: z.array(normalizedImageSchema).max(50),
   sourceUrl: z.string().trim().url().max(2048),
   source: z.string().trim().min(1).max(32),
+  // Обогащение (этап 9): сырые характеристики и коды площадок — optional,
+  // адаптеры заполняют по мере возможностей
+  specs: scrapedSpecsSchema.optional(),
+  sourceCodes: scrapedSourceCodesSchema.optional(),
 });
 
 export type NormalizedImage = z.infer<typeof normalizedImageSchema>;
+export type ScrapedSpecs = z.infer<typeof scrapedSpecsSchema>;
+export type ScrapedSourceCodes = z.infer<typeof scrapedSourceCodesSchema>;
 export type NormalizedItem = z.infer<typeof normalizedItemSchema>;
 
 /** Адаптер одного источника: URL → нормализованные данные товара. */

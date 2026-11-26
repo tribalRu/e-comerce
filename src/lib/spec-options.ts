@@ -22,6 +22,7 @@ export const SPEC_OPTION_FIELD_KEYS = [
   "ageGroups",
   "articulation",
   "batteryType",
+  "countryOfOrigin",
   "activity",
   "occasion",
   "packaging",
@@ -59,6 +60,7 @@ export const SPEC_OPTION_FIELDS: Record<SpecOptionField, SpecOptionFieldMeta> = 
   ageGroups: { label: "Возрастные группы", maxLength: 40, multi: true, maxItems: 6 },
   articulation: { label: "Артикуляция", maxLength: 120 },
   batteryType: { label: "Тип батареек", maxLength: 60 },
+  countryOfOrigin: { label: "Страна производства", maxLength: 60 },
   activity: { label: "Сюжет игры", maxLength: 80 },
   occasion: { label: "Повод для подарка", maxLength: 60, multi: true, maxItems: 8 },
   packaging: { label: "Упаковка", maxLength: 120 },
@@ -161,6 +163,7 @@ const DEFAULT_VALUES: Record<SpecOptionField, readonly DefaultSpecOption[]> = {
     "Шарнирная",
   ],
   batteryType: ["2 × AAA (в комплекте)", "2 × AA", "3 × LR44", "Не требуются"],
+  countryOfOrigin: ["Китай", "Вьетнам", "Индонезия", "Малайзия", "Таиланд", "Мексика"],
   activity: [
     "Салон красоты",
     "Ветеринар",

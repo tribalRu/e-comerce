@@ -8,6 +8,9 @@ import path from "path";
 import { inToCm, lbOzToKg } from "@/components/shop/types";
 import { isPublicStorageUrl } from "@/lib/public-storage";
 
+// Транслитерация кириллицы и slug — общий модуль (нужен и поисковому индексу)
+export { slugifyName } from "@/lib/translit";
+
 // Допустимые метки товара (контракт worklog.md: hit | new | sale | deal)
 export const PRODUCT_BADGES = ["hit", "new", "sale", "deal"] as const;
 
@@ -25,27 +28,7 @@ export function isAllowedImageUrl(url: string): boolean {
   return IMAGE_PATTERN.test(url) || isPublicStorageUrl(url);
 }
 
-// Транслитерация кириллицы для генерации slug (RU → EN)
-const TRANSLIT: Record<string, string> = {
-  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i",
-  й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t",
-  у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "",
-  э: "e", ю: "yu", я: "ya",
-};
-
-// slug из названия: транслитерация → нижний регистр → не-буквоцифры в "-",
-// повторы "-" схлопываются, края обрезаются; пустой результат → "tovar"
-export function slugifyName(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .split("")
-    .map((char) => (TRANSLIT[char] !== undefined ? TRANSLIT[char] : char))
-    .join("")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug || "tovar";
-}
+// slug из названия: см. slugifyName в @/lib/translit (реэкспорт выше)
 
 // Проверяет, что фото товара доступно.
 //
@@ -79,6 +62,7 @@ export async function imageFileExists(image: string): Promise<boolean> {
 export type ProductInputData = {
   name?: string;
   brand?: string;
+  brandOriginal?: string | null;
   description?: string;
   price?: number;
   oldPrice?: number | null;
@@ -152,6 +136,20 @@ export function parseProductInput(
       return { ok: false, error: "Бренд не длиннее 80 символов" };
     }
     data.brand = brand;
+  }
+
+  // brandOriginal: бренд в написании источника («Barbie»); пустая строка
+  // означает «не задан» → null. Нужен расширенному поиску по вариантам написания
+  if (has("brandOriginal")) {
+    if (raw.brandOriginal !== null && typeof raw.brandOriginal !== "string") {
+      return { ok: false, error: "Бренд (оригинал) должен быть строкой" };
+    }
+    const brandOriginal =
+      typeof raw.brandOriginal === "string" ? raw.brandOriginal.trim() : "";
+    if (brandOriginal.length > 80) {
+      return { ok: false, error: "Бренд (оригинал) не длиннее 80 символов" };
+    }
+    data.brandOriginal = brandOriginal === "" ? null : brandOriginal;
   }
 
   // description: обязательно в POST; в черновике допустимо пустое (товар
@@ -417,6 +415,8 @@ const SPECS_STRING_LIMITS: Record<string, number> = {
   skinTone: 60,
   articulation: 120,
   batteryType: 60,
+  countryOfOrigin: 60,
+  series: 80,
   activity: 80,
   packaging: 120,
   warranty: 120,
@@ -438,6 +438,7 @@ const SPECS_BOOL_FIELDS = ["chokingHazard", "batteriesRequired", "collectible"] 
 const SPECS_NUMBER_LIMITS: Record<string, [number, number, boolean]> = {
   ageMaxYears: [0, 21, true],
   pieces: [0, 100_000, true],
+  releaseYear: [1900, 2100, true],
 };
 
 // Габариты: ось → [макс. дюймов, макс. сантиметров]
@@ -451,8 +452,9 @@ type SpecsJsonResult = { ok: true; json: string } | { ok: false; error: string }
 
 // Валидация объекта характеристик из тела запроса. Пустые значения пропускаются
 // (в JSON попадают только заполненные поля). Возвращает готовую JSON-строку
-// или текст ошибки (роут вернёт 400)
-function parseSpecsInput(value: unknown): SpecsJsonResult {
+// или текст ошибки (роут вернёт 400). Экспортируется для внутреннего API
+// импорта (drafts/scrape-data) — тот же код валидации, что и в админском PUT
+export function parseSpecsInput(value: unknown): SpecsJsonResult {
   // null — очистить характеристики
   if (value === null) {
     return { ok: true, json: "" };
@@ -616,8 +618,9 @@ function parseSpecsInput(value: unknown): SpecsJsonResult {
 
 type SourceCodesJsonResult = SpecsJsonResult;
 
-// Валидация кодов площадок: непустые строки с ограничением длины; UPC — цифры
-function parseSourceCodesInput(value: unknown): SourceCodesJsonResult {
+// Валидация кодов площадок: непустые строки с ограничением длины; UPC — цифры.
+// Экспортируется для внутреннего API импорта (drafts/scrape-data)
+export function parseSourceCodesInput(value: unknown): SourceCodesJsonResult {
   if (value === null) {
     return { ok: true, json: "" };
   }

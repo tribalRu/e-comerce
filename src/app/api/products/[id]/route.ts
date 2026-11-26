@@ -26,6 +26,8 @@ import {
   shouldIncludeDrafts,
 } from "@/lib/product-filters";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
+import { normalizeProductSpecs } from "@/components/shop/types";
+import { buildSearchTerms } from "@/lib/translit";
 import { imageFileExists, parseProductInput } from "../_shared";
 
 // Общий include для ответов: категория + фотографии галереи по порядку +
@@ -220,6 +222,27 @@ export async function PUT(
     // Скалярные поля товара (фотографии и коллекции обновляются отдельно)
     const { images: _images, collectionIds, ...productData } = data;
 
+    // Поисковый индекс пересобирается, если изменилось хоть одно из полей,
+    // из которых он строится (name/brand/brandOriginal/specs → character, line)
+    let searchTerms: string | undefined;
+    if (
+      data.name !== undefined ||
+      data.brand !== undefined ||
+      data.brandOriginal !== undefined ||
+      data.specs !== undefined
+    ) {
+      const specsValue = normalizeProductSpecs(data.specs ?? existing.specs);
+      searchTerms = buildSearchTerms({
+        name: data.name ?? existing.name,
+        sourceName: existing.sourceName,
+        brand: data.brand ?? existing.brand,
+        brandOriginal:
+          data.brandOriginal !== undefined ? data.brandOriginal : existing.brandOriginal,
+        character: specsValue.character,
+        productLine: specsValue.productLine,
+      });
+    }
+
     // Полная замена набора коллекций (m:n): снять старые связи и создать новые
     const collectionReplace = [
       db.productCollection.deleteMany({ where: { productId } }),
@@ -237,7 +260,8 @@ export async function PUT(
       await db.$transaction([
         db.product.update({
           where: { id: productId },
-          data: productData,
+          data:
+            searchTerms !== undefined ? { ...productData, searchTerms } : productData,
         }),
         ...collectionReplace,
       ]);
@@ -257,7 +281,8 @@ export async function PUT(
     await db.$transaction([
       db.product.update({
         where: { id: productId },
-        data: productData,
+        data:
+          searchTerms !== undefined ? { ...productData, searchTerms } : productData,
       }),
       ...collectionReplace,
       db.productImage.deleteMany({ where: { productId } }),

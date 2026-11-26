@@ -189,6 +189,12 @@ export interface ProductSpecs {
   batteryType: string;
   /** Коллекционный экземпляр */
   collectible: boolean | null;
+  /** Год выпуска (на упаковке/в описании источника) */
+  releaseYear: number | null;
+  /** Страна производства (значение из справочника SpecOption) */
+  countryOfOrigin: string;
+  /** Серия (например, «Dream Ella», свободное значение) */
+  series: string;
   /** Вид деятельности (сюжет игры: салон, ветеринар…) */
   activity: string;
   /** Поводы для подарка (несколько значений) */
@@ -228,6 +234,9 @@ export const EMPTY_PRODUCT_SPECS: ProductSpecs = {
   batteriesRequired: null,
   batteryType: "",
   collectible: null,
+  releaseYear: null,
+  countryOfOrigin: "",
+  series: "",
   activity: "",
   occasion: [],
   packaging: "",
@@ -290,6 +299,9 @@ export const SPEC_LABELS = {
   batteriesRequired: "Батарейки",
   batteryType: "Тип батареек",
   collectible: "Коллекционная кукла",
+  releaseYear: "Год выпуска",
+  countryOfOrigin: "Страна производства",
+  series: "Серия",
   activity: "Сюжет игры",
   occasion: "Повод для подарка",
   packaging: "Упаковка",
@@ -406,6 +418,9 @@ export function normalizeProductSpecs(value: unknown): ProductSpecs {
     batteriesRequired: specBool(record.batteriesRequired),
     batteryType: specString(record.batteryType, 60),
     collectible: specBool(record.collectible),
+    releaseYear: specNumber(record.releaseYear, 1900, 2100),
+    countryOfOrigin: specString(record.countryOfOrigin, 60),
+    series: specString(record.series, 80),
     activity: specString(record.activity, 80),
     occasion: specStringList(record.occasion, 8, 60),
     packaging: specString(record.packaging, 120),

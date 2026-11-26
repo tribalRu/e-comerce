@@ -59,6 +59,20 @@ model Product {
   originalPrice    Float? // цена в валюте источника, без конвертации
   originalCurrency String? // USD, EUR и т.д.
 
+  // --- Обогащение импорта (этап 9): оригинал EN, перевод, поисковый индекс ---
+  // brand — витринное имя (после перевода «Барби»), brandOriginal — как в
+  // источнике («Barbie»); при создании черновика оба равны EN-значению.
+  brandOriginal    String?
+  // Название и описание в том виде, в каком их вернул источник (EN):
+  // фиксируются при создании черновика и не меняются при переводе/редактировании.
+  sourceName       String?
+  sourceDescription String?
+  // Когда выполнен автоматический перевод (null — ещё не переводился).
+  translatedAt     DateTime?
+  // JSON-массив поисковых терминов: name/brand/character/line в RU и EN,
+  // транслитерация обоих направлений. Собирается сервером при каждом сохранении.
+  searchTerms      String    @default("")
+
   @@index([categoryId])
   @@index([featured])
 }

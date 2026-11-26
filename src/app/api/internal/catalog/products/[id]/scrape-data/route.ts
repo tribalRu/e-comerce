@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { parseSourceCodesInput, parseSpecsInput } from "@/app/api/products/_shared";
+import { normalizeProductSpecs } from "@/components/shop/types";
 import { db } from "@/lib/db";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
+import { buildSearchTerms } from "@/lib/translit";
 import { invalidRequest, parseJsonBody, parseProductId } from "../../../_shared";
 
 /**
  * PATCH /api/internal/catalog/products/[id]/scrape-data — обновить только
  * данные скрапинга. Цена, статус, slug, категория и любые неизвестные поля
  * запрещены: ими управляет администратор/сайт, а не importer.
+ *
+ * Оригинал EN (sourceName/sourceDescription/brandOriginal) и поля каталога,
+ * которые меняет только админ (price, status, slug, категория), importer
+ * перезаписать не может. specs/sourceCodes принимаются как сырые EN-данные
+ * источника и проходят ту же валидацию, что и админский PUT.
  */
 
 export const dynamic = "force-dynamic";
@@ -29,6 +37,9 @@ const scrapeDataSchema = z
       .transform((value) => value.toUpperCase())
       .optional(),
     lastScrapedAt: z.iso.datetime({ offset: true }).optional(),
+    // Сырые характеристики источника (EN) и коды площадок — объекты
+    specs: z.unknown().optional(),
+    sourceCodes: z.unknown().optional(),
   })
   .strict();
 
@@ -51,10 +62,29 @@ export async function PATCH(
     return invalidRequest("Недопустимые поля данных скрапинга");
   }
 
+  // specs/sourceCodes валидируем тем же кодом, что и админский PUT
+  const specsJson = parseSpecsInput(parsed.data.specs ?? null);
+  if (!specsJson.ok) {
+    return invalidRequest(`Некорректные характеристики: ${specsJson.error}`);
+  }
+  const sourceCodesJson = parseSourceCodesInput(parsed.data.sourceCodes ?? null);
+  if (!sourceCodesJson.ok) {
+    return invalidRequest(`Некорректные коды площадок: ${sourceCodesJson.error}`);
+  }
+
   try {
     const product = await db.product.findUnique({
       where: { id },
-      select: { id: true, description: true },
+      select: {
+        id: true,
+        name: true,
+        brand: true,
+        brandOriginal: true,
+        sourceName: true,
+        description: true,
+        specs: true,
+        sourceCodes: true,
+      },
     });
     if (!product) {
       return internalError(404, "NOT_FOUND", "Товар не найден");
@@ -68,6 +98,9 @@ export async function PATCH(
       originalPrice?: number;
       originalCurrency?: string;
       lastScrapedAt?: Date;
+      specs?: string;
+      sourceCodes?: string;
+      searchTerms?: string;
     } = {};
 
     if (input.name !== undefined) data.name = input.name;
@@ -83,6 +116,24 @@ export async function PATCH(
     if (input.originalPrice !== undefined) data.originalPrice = input.originalPrice;
     if (input.originalCurrency !== undefined) data.originalCurrency = input.originalCurrency;
     if (input.lastScrapedAt !== undefined) data.lastScrapedAt = new Date(input.lastScrapedAt);
+    if (input.specs !== undefined) data.specs = specsJson.json;
+    if (input.sourceCodes !== undefined) data.sourceCodes = sourceCodesJson.json;
+
+    // Поисковый индекс пересобирается, если изменилось хоть одно из полей,
+    // из которых он строится (name/brand/specs → character, productLine)
+    if (data.name !== undefined || data.brand !== undefined || data.specs !== undefined) {
+      const mergedName = data.name ?? product.name;
+      const mergedBrand = data.brand ?? product.brand;
+      const mergedSpecs = normalizeProductSpecs(data.specs ?? product.specs);
+      data.searchTerms = buildSearchTerms({
+        name: mergedName,
+        sourceName: product.sourceName,
+        brand: mergedBrand,
+        brandOriginal: product.brandOriginal,
+        character: mergedSpecs.character,
+        productLine: mergedSpecs.productLine,
+      });
+    }
 
     if (Object.keys(data).length > 0) {
       await db.product.update({ where: { id }, data });

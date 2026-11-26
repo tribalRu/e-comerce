@@ -159,6 +159,8 @@ async function processItem(
       description: scraped.description,
       originalPrice: scraped.originalPrice,
       originalCurrency: scraped.originalCurrency,
+      specs: scraped.specs,
+      sourceCodes: scraped.sourceCodes,
     });
 
     const status = draft.existed ? "skipped" : "created";
@@ -255,6 +257,10 @@ async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
     ...(scraped.description
       ? { descriptionIfEmpty: scraped.description }
       : {}),
+    // Сырые EN-характеристики и коды площадок: сайт приводит структуру,
+    // переводимые поля (name/description) при refresh не трогаем
+    ...(scraped.specs ? { specs: scraped.specs } : {}),
+    ...(scraped.sourceCodes ? { sourceCodes: scraped.sourceCodes } : {}),
   });
 
   await processImagesSafely(item, scraped, item.productId, true);

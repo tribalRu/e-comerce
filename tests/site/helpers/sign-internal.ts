@@ -10,7 +10,7 @@ import { createHash, createHmac } from "node:crypto";
  * Заголовки: x-internal-timestamp (unix сек.), x-internal-signature (hex).
  */
 export function signInternal(
-  method: "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH",
   path: string,
   body?: unknown,
 ): { "x-internal-timestamp": string; "x-internal-signature": string } {

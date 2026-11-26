@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { callInternalRoute } from "./helpers/call-internal-route";
+import { signInternal } from "./helpers/sign-internal";
 import { db } from "@/lib/db";
 import fixtures from "../contract/internal-catalog.json";
 
 const DRAFTS_PATH = "/api/internal/catalog/drafts";
 const LOOKUP_PATH = "/api/internal/catalog/lookup";
+const SPEC_OPTIONS_PATH = "/api/internal/catalog/spec-options";
 
 type Shape = Record<string, unknown>;
 
@@ -92,6 +94,73 @@ describe("drafts — POST /api/internal/catalog/drafts", () => {
     expect(secondBody[existedName]).toBe(fixtures.drafts.repeat.response.existed);
     expect(secondBody[productIdName]).toBe(firstBody[productIdName]);
     expect(await db.product.count({ where: { sourceUrl } })).toBe(1);
+  });
+
+  it("обогащение: specs/sourceCodes сохраняются, оригинал EN фиксируется, searchTerms построен", async () => {
+    const sourceUrl = `${fixtures.drafts.create.request.sourceUrl}-ENRICH`;
+    const request = {
+      ...fixtures.drafts.create.request,
+      sourceUrl,
+      name: "Barbie Dreamhouse 2024 Playset",
+      brand: "Barbie",
+      specs: {
+        character: "Barbie",
+        productLine: "Dreamhouse",
+        material: "Plastic",
+        releaseYear: 2024,
+        dimensions: { heightIn: 11.5 },
+      },
+      sourceCodes: { amazon: "B0ABCD1234", upc: "0887961701234" },
+    };
+    const response = await callInternalRoute(DRAFTS_PATH, "POST", request);
+    expect(response.status).toBe(fixtures.drafts.create.createStatus);
+
+    const body = response.body as Record<string, unknown>;
+    const productIdName = fieldsOf(fixtures.forms.draftCreateResponse)[0];
+    const productId = body[productIdName] as number;
+
+    const product = await db.product.findUnique({
+      where: { id: productId },
+      select: {
+        name: true,
+        brand: true,
+        brandOriginal: true,
+        sourceName: true,
+        sourceDescription: true,
+        specs: true,
+        sourceCodes: true,
+        searchTerms: true,
+      },
+    });
+    expect(product?.sourceName).toBe(request.name);
+    expect(product?.brand).toBe("Barbie");
+    expect(product?.brandOriginal).toBe("Barbie");
+
+    const specs = JSON.parse(product?.specs ?? "{}") as Record<string, unknown>;
+    expect(specs.character).toBe("Barbie");
+    expect(specs.releaseYear).toBe(2024);
+    // Метрические габариты пересчитаны из имперских на сервере
+    expect(specs.dimensions).toMatchObject({ heightIn: 11.5, heightCm: 29.2 });
+
+    const codes = JSON.parse(product?.sourceCodes ?? "{}") as Record<string, unknown>;
+    expect(codes).toEqual({ amazon: "B0ABCD1234", upc: "0887961701234" });
+
+    const terms = JSON.parse(product?.searchTerms ?? "[]") as string[];
+    expect(terms).toContain("barbie dreamhouse 2024 playset");
+    expect(terms).toContain("barbie");
+    expect(terms).toContain("dreamhouse");
+  });
+
+  it("обогащение: невалидный specs отклоняется — 400 VALIDATION_ERROR", async () => {
+    const sourceUrl = `${fixtures.drafts.create.request.sourceUrl}-BADSPECS`;
+    const response = await callInternalRoute(DRAFTS_PATH, "POST", {
+      ...fixtures.drafts.create.request,
+      sourceUrl,
+      specs: { releaseYear: "не число" },
+    });
+    expect(response.status).toBe(400);
+    const body = response.body as { error?: { code?: string } };
+    expect(body.error?.code).toBe("VALIDATION_ERROR");
   });
 
   it("гонка: параллельные POST с одинаковым sourceUrl — один productId, ровно один товар", async () => {
@@ -389,6 +458,73 @@ describe("scrape-data — strict и descriptionIfEmpty (Б8, Б10–Б11)", () =
     expect(response.status).toBe(fixtures.scrapeData.status);
     const row = await db.product.findUnique({ where: { id }, select: { image: true } });
     expect(row?.image).toBe("/images/uploads/main.png");
+  });
+
+  it("scrape-data — specs/sourceCodes сохраняются, searchTerms пересобирается (этап 9)", async () => {
+    const id = await createRow({
+      name: "Barbie Dreamhouse 2024",
+      brand: "Barbie",
+      brandOriginal: "Barbie",
+      sourceName: "Barbie Dreamhouse 2024",
+      specs: "",
+      searchTerms: "",
+    });
+    const response = await callInternalRoute(`/api/internal/catalog/products/${id}/scrape-data`, "PATCH", {
+      specs: { character: "Barbie", productLine: "Dreamhouse", releaseYear: 2024 },
+      sourceCodes: { amazon: "B0ABCD1234" },
+    });
+    expect(response.status).toBe(fixtures.scrapeData.status);
+
+    const row = await db.product.findUnique({
+      where: { id },
+      select: { specs: true, sourceCodes: true, searchTerms: true },
+    });
+    const specs = JSON.parse(row?.specs ?? "{}") as Record<string, unknown>;
+    expect(specs).toMatchObject({ character: "Barbie", releaseYear: 2024 });
+    expect(JSON.parse(row?.sourceCodes ?? "{}")).toEqual({ amazon: "B0ABCD1234" });
+
+    const terms = JSON.parse(row?.searchTerms ?? "[]") as string[];
+    // Индекс пересобран из объединённых полей (name из БД + character из specs)
+    expect(terms).toContain("barbie");
+    expect(terms).toContain("dreamhouse");
+  });
+
+  it("scrape-data — price в specs числом вне диапазона отклоняется (400)", async () => {
+    const id = await createRow({});
+    const response = await callInternalRoute(`/api/internal/catalog/products/${id}/scrape-data`, "PATCH", {
+      specs: { releaseYear: 999 },
+    });
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("spec-options — GET /api/internal/catalog/spec-options (этап 9)", () => {
+  it("подписанный GET возвращает словарь; countryOfOrigin досеивается", async () => {
+    const headers = new Headers(signInternal("GET", SPEC_OPTIONS_PATH));
+    const request = new Request(new URL(SPEC_OPTIONS_PATH, "http://127.0.0.1:3000"), {
+      method: "GET",
+      headers,
+    });
+    const { GET } = await import("../../../src/app/api/internal/catalog/spec-options/route");
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: Array<{ field: string; value: string }> };
+    expect(Array.isArray(body.items)).toBe(true);
+    expect(body.items.length).toBeGreaterThan(0);
+
+    const countries = body.items.filter((item) => item.field === "countryOfOrigin");
+    expect(countries.length).toBeGreaterThan(0);
+    expect(countries.some((item) => item.value === "Китай")).toBe(true);
+  });
+
+  it("без подписи — 401", async () => {
+    const request = new Request(new URL(SPEC_OPTIONS_PATH, "http://127.0.0.1:3000"), {
+      method: "GET",
+    });
+    const { GET } = await import("../../../src/app/api/internal/catalog/spec-options/route");
+    const response = await GET(request);
+    expect(response.status).toBe(fixtures.errors.unauthorized.status);
   });
 });
 

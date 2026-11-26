@@ -30,6 +30,8 @@ import {
   shouldIncludeDrafts,
 } from "@/lib/product-filters";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
+import { normalizeProductSpecs } from "@/components/shop/types";
+import { buildSearchTerms } from "@/lib/translit";
 import { imageFileExists, parseProductInput, slugifyName } from "./_shared";
 
 const SORT_ORDERS: Record<string, Prisma.ProductOrderByWithRelationInput[]> = {
@@ -94,8 +96,11 @@ export async function GET(request: NextRequest) {
     }));
 
     if (search) {
+      // searchTerms — автособираемый индекс (name/brand/character/line в RU и EN
+      // с транслитерацией); name/description — фолбэк для товаров без индекса
       products = products.filter(
         (product) =>
+          product.searchTerms.toLowerCase().includes(search) ||
           product.name.toLowerCase().includes(search) ||
           product.description.toLowerCase().includes(search)
       );
@@ -191,11 +196,15 @@ export async function POST(request: NextRequest) {
       })
     );
 
+    // Поисковый индекс строится из name/brand/brandOriginal + character/productLine
+    const specsValue = normalizeProductSpecs(data.specs ?? "");
+
     const product = await db.product.create({
       data: {
         slug,
         name: data.name ?? "",
         brand: data.brand ?? "КуклаМаркет",
+        brandOriginal: data.brandOriginal ?? null,
         description: data.description ?? "",
         price: data.price ?? 0,
         oldPrice: data.oldPrice ?? null,
@@ -210,6 +219,13 @@ export async function POST(request: NextRequest) {
         featured: data.featured ?? false,
         specs: data.specs ?? "",
         sourceCodes: data.sourceCodes ?? "",
+        searchTerms: buildSearchTerms({
+          name: data.name ?? "",
+          brand: data.brand ?? "КуклаМаркет",
+          brandOriginal: data.brandOriginal ?? null,
+          character: specsValue.character,
+          productLine: specsValue.productLine,
+        }),
         categoryId: category.id,
         // Товар, созданный вручную в CMS, сразу виден на витрине.
         // Черновики (status = "draft") создаёт только импортёр.

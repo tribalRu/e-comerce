@@ -8,7 +8,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
-import { defaultSpecOptionRows } from "@/lib/spec-options";
+import { ensureSpecOptionDefaults } from "@/lib/spec-options-server";
 import { findDuplicate, validateOptionInput } from "./_shared";
 
 const SELECT = {
@@ -20,19 +20,9 @@ const SELECT = {
   sort: true,
 } as const;
 
-async function ensureDefaults(): Promise<void> {
-  const count = await db.specOption.count();
-  if (count > 0) return;
-  try {
-    await db.specOption.createMany({ data: defaultSpecOptionRows() });
-  } catch {
-    // Параллельный запрос уже заполнил таблицу — это не ошибка
-  }
-}
-
 export async function GET() {
   try {
-    await ensureDefaults();
+    await ensureSpecOptionDefaults();
     const items = await db.specOption.findMany({
       select: SELECT,
       orderBy: [{ field: "asc" }, { sort: "asc" }, { value: "asc" }],
