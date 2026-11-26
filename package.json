@@ -10,6 +10,8 @@
     "build": "next build && node scripts/prepare-standalone.mjs",
     "start": "node scripts/start-standalone.mjs",
     "lint": "eslint .",
+    "lint:all": "eslint . && cd mini-services/importer && bun run lint",
+    "typecheck": "tsc --noEmit && cd mini-services/importer && bun run typecheck",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
