@@ -26,6 +26,7 @@ export * from "./base";
 export { AmazonScraperAdapter, parseAmazonProduct } from "./amazon";
 export { CrawlbaseClient, assertCrawlbaseStatus } from "./crawlbase";
 export { FirecrawlClient } from "./firecrawl";
+export { extractSourceCodes, mergeSourceCodes } from "./source-codes";
 export { parseMattelPage } from "./mattel";
 export { TargetScraperAdapter, parseTargetPage } from "./target";
 export { WalmartScraperAdapter, parseWalmartProduct } from "./walmart";
@@ -34,6 +35,7 @@ export {
   checkYouLoveItRuntime,
   defaultYouLoveItPythonPath,
   defaultYouLoveItScriptPath,
+  searchYouLoveIt,
 } from "./youloveit";
 
 const stubAdapter = new StubScraperAdapter();

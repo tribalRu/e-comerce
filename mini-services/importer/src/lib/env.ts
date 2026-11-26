@@ -105,6 +105,10 @@ const envSchema = z
     // Image pipeline (Этап 6). Сколько валидных картинок максимум регистрировать
     // у одного товара; порядок исходного списка сохраняется.
     IMAGE_MAX_PER_ITEM: z.coerce.number().int().positive().max(50).default(8),
+    // Обогащение (этап 9): порог авто-принятия кандидата youloveit (0..1) и
+    // сколько кандидатов картинок сохранять на элемент для ручного выбора.
+    IMAGE_AUTO_MATCH_THRESHOLD: z.coerce.number().min(0).max(1).default(0.55),
+    IMAGE_MAX_CANDIDATES_PER_ITEM: z.coerce.number().int().positive().max(50).default(24),
     // Разрешает скачивание с приватных адресов только для локальных тестов.
     // В production значение true запрещено ниже в superRefine.
     IMAGE_ALLOW_PRIVATE_HOSTS: z

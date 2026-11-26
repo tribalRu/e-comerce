@@ -46,6 +46,7 @@ model ImportItem {
   error     String? // сообщение об ошибке обработки (без секретов и stack trace)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  candidates ImageCandidate[]
 
   @@unique([importId, url])
   @@index([productId])
@@ -63,5 +64,37 @@ model SeenImage {
   createdAt DateTime @default(now())
 
   @@unique([productId, sourceUrl])
+  @@index([productId])
+}
+
+// Кандидаты картинок из youloveit.com / mattel.com (этап 9).
+// Воркер сохраняет всех найденных: уверенные сами становятся фото товара
+// (status = auto), остальные ждут выбора админа в карточке товара.
+// Незакреплённые кандидаты удаляются при уборке вместе с импортом.
+model ImageCandidate {
+  id         Int      @id @default(autoincrement())
+  itemId     Int
+  item       ImportItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  productId  Int?
+  // Статья-источник кандидата (youloveit.com/dolls/... или mattel.com/...)
+  pageUrl    String
+  title      String
+  // URL исходного изображения у источника; полный размер скачивается
+  // только для принятых кандидатов (auto/chosen)
+  sourceUrl  String
+  // Превью в хранилище importer (путь или URL; null — не скачалось)
+  previewPath String?
+  // Совпадение с товаром: 0..1
+  score      Float    @default(0)
+  // auto — принят воркером автоматически; chosen — выбран админом;
+  // rejected — отклонён админом; pending — ожидает решения
+  status     String   @default("pending")
+  // source: youloveit | mattel
+  source     String   @default("youloveit")
+  createdAt  DateTime @default(now())
+  decidedAt  DateTime?
+
+  @@unique([itemId, sourceUrl])
+  @@index([itemId, status])
   @@index([productId])
 }

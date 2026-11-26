@@ -754,6 +754,103 @@ def _run_stdout_json(page_url: str) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Поиск кандидатов (этап 9)
+# ---------------------------------------------------------------------------
+
+# Страницы статей youloveit: https://www.youloveit.com/<раздел>/<id>-<slug>.html
+ARTICLE_URL_RE = re.compile(
+    r"^https?://(?:www\.)?youloveit\.com/[a-z0-9-]+/\d+-[a-z0-9-]+\.html$",
+    re.IGNORECASE,
+)
+
+SEARCH_URL_TEMPLATE = "https://www.youloveit.com/index.php?do=search&subaction=search&story={query}"
+
+
+def parse_search_results(html: str, limit: int = 10) -> list[dict[str, Any]]:
+    """Разбирает выдачу поиска YouLoveIt (без сети).
+
+    Возвращает список кандидатов: {url, title, image}. URL только статей
+    (не разделов и не служебных страниц). Пустой результат — не ошибка.
+    """
+
+    if not isinstance(html, str) or not html.strip():
+        return []
+
+    try:
+        soup = BeautifulSoup(html, "lxml")
+    except Exception:  # pragma: no cover - зависит от lxml
+        return []
+
+    results: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+
+    for anchor in soup.find_all("a", href=True):
+        href = anchor.get("href") or ""
+        absolute = urljoin("https://www.youloveit.com/", href)
+        if not ARTICLE_URL_RE.match(absolute):
+            continue
+        if absolute in seen_urls:
+            continue
+
+        image = anchor.find("img")
+        title = (
+            (image.get("alt") if image else None)
+            or anchor.get("title")
+            or anchor.get_text(" ", strip=True)
+            or ""
+        ).strip()
+        if not title:
+            continue
+
+        seen_urls.add(absolute)
+        thumbnail = image.get("src") or image.get("data-src") if image else None
+        results.append(
+            {
+                "url": absolute,
+                "title": title[:300],
+                "image": urljoin(absolute, thumbnail) if thumbnail else None,
+            }
+        )
+        if len(results) >= limit:
+            break
+
+    return results
+
+
+def _run_search(query: str, limit: int) -> int:
+    try:
+        from urllib.parse import quote
+
+        search_url = SEARCH_URL_TEMPLATE.format(query=quote(query))
+        html = fetch_page(search_url)
+        results = parse_search_results(html, limit=limit)
+        payload: dict[str, Any] = {"ok": True, "results": results}
+    except ScrapeError as exc:
+        payload = {
+            "ok": False,
+            "error": {
+                "kind": exc.kind,
+                "status": exc.status,
+                "message": exc.message,
+            },
+        }
+    except Exception:
+        LOGGER.exception("Непредвиденная ошибка поиска")
+        payload = {
+            "ok": False,
+            "error": {
+                "kind": "invalid",
+                "status": None,
+                "message": "непредвиденная ошибка поиска",
+            },
+        }
+
+    print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+
+    return 0
+
+
 def _run_legacy(args: argparse.Namespace) -> int:
     try:
         html = fetch_page(args.url)
@@ -805,7 +902,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Скрапер картинок и метаданных со страниц youloveit.com",
     )
-    parser.add_argument("url", help="URL статьи (например, https://www.youloveit.com/dolls/...)")
+    parser.add_argument(
+        "url",
+        nargs="?",
+        default=None,
+        help="URL статьи (например, https://www.youloveit.com/dolls/...)",
+    )
+    parser.add_argument(
+        "--search",
+        default=None,
+        help="поисковый запрос по youloveit.com: выводит JSON со списком кандидатов "
+        "(url, title, image); взаимно исключает URL статьи",
+    )
+    parser.add_argument(
+        "--search-limit",
+        type=int,
+        default=10,
+        help="сколько кандидатов вернуть в режиме --search (по умолчанию 10)",
+    )
     parser.add_argument(
         "--stdout-json",
         action="store_true",
@@ -824,6 +938,13 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     _configure_logging()
+
+    if args.search is not None:
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+        return _run_search(args.search, max(1, min(args.search_limit, 25)))
+
+    if not args.url:
+        parser.error("укажите URL статьи или --search QUERY")
 
     if args.stdout_json:
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")

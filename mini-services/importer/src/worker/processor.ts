@@ -18,6 +18,7 @@ import {
 import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
+import { enrichImages } from "./enrich-images";
 import { finalizeImport, type ImportFinalStatus } from "./import-state";
 
 /**
@@ -195,7 +196,20 @@ async function processItem(
     // не меняет статус created и не должна приводить к повтору задачи: товар
     // уже существует на сайте.
     if (status === "created") {
-      await processImagesSafely(item, scraped, draft.productId);
+      // Обогащение (этап 9): выloveit/mattel как приоритетный источник фото.
+      // Сбой этапа не влияет на исход импорта — остаётся фолбек на картинки
+      // исходного URL.
+      const enrichment = await enrichImagesSafely({
+        itemId: item.id,
+        productId: draft.productId,
+        itemUrl: item.url,
+        source: item.source,
+        name: scraped.name,
+        brand: scraped.brand ?? null,
+      });
+
+      const imageItem = enrichment.autoItem ?? scraped;
+      await processImagesSafely(item, imageItem, draft.productId);
     }
 
     return status;
@@ -309,6 +323,7 @@ async function processImagesSafely(
         importId: item.importId,
         itemId: item.id,
         productId,
+        source: scraped.source,
         considered: stats.considered,
         downloaded: stats.downloaded,
         accepted: stats.accepted,
@@ -334,6 +349,43 @@ async function processImagesSafely(
       },
       "Изображения товара не обработаны — элемент остаётся created",
     );
+  }
+}
+
+/**
+ * Обогащение картинками (этап 9): ошибки этапа не меняют исход импорта —
+ * возвращается null, и картинки берутся из исходного URL.
+ */
+async function enrichImagesSafely(params: {
+  itemId: number;
+  productId: number;
+  itemUrl: string;
+  source: string;
+  name: string;
+  brand: string | null;
+}): Promise<{ autoItem: NormalizedItem | null }> {
+  try {
+    const result = await enrichImages(params);
+    if (result.warning) {
+      logger.info(
+        { itemId: params.itemId, productId: params.productId, warning: result.warning },
+        "Обогащение: источник фото не найден",
+      );
+    }
+    return { autoItem: result.autoItem };
+  } catch (error) {
+    logger.warn(
+      {
+        itemId: params.itemId,
+        productId: params.productId,
+        reason: error instanceof Error ? error.name : "unknown",
+        message: limitMessage(
+          error instanceof Error ? error.message : "неизвестная ошибка обогащения",
+        ),
+      },
+      "Обогащение не выполнено — картинки из исходного URL",
+    );
+    return { autoItem: null };
   }
 }
 

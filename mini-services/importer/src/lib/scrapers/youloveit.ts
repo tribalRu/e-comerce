@@ -54,6 +54,13 @@ interface ScriptRunInput {
   timeoutMs: number;
 }
 
+interface ScriptRunArgsInput {
+  pythonPath: string;
+  scriptPath: string;
+  args: string[];
+  timeoutMs: number;
+}
+
 interface YouLoveItItem {
   title: string;
   image_urls: string[];
@@ -115,6 +122,73 @@ export class YouLoveItScraperAdapter implements ScraperAdapter {
       this.options.includeDescription ?? env.YOULOVEIT_INCLUDE_DESCRIPTION,
     );
   }
+}
+
+export interface YouLoveItSearchCandidate {
+  /** URL статьи-кандидата на youloveit.com */
+  url: string;
+  /** Заголовок статьи (для матчинга и показа в админке) */
+  title: string;
+  /** Превью-картинка кандидата (может отсутствовать) */
+  image?: string | null;
+}
+
+export interface YouLoveItSearchOptions {
+  pythonPath?: string;
+  scriptPath?: string;
+  timeoutMs?: number;
+  /** Максимум кандидатов (1–25, дефолт 10) */
+  limit?: number;
+}
+
+/**
+ * Поиск статей-кандидатов на youloveit.com (этап 9).
+ *
+ * Сайдкар вызывается с `--search <query>` и возвращает тот же JSON-конверт,
+ * что и разбор страницы: { ok: true, results: [{ url, title, image }] }.
+ * Ошибки источника маппятся тем же mapScriptError.
+ */
+export async function searchYouLoveIt(
+  query: string,
+  options: YouLoveItSearchOptions = {},
+): Promise<YouLoveItSearchCandidate[]> {
+  const trimmed = query.trim();
+  if (trimmed === "") return [];
+
+  const pythonPath = options.pythonPath ?? defaultYouLoveItPythonPath();
+  const scriptPath = options.scriptPath ?? defaultYouLoveItScriptPath();
+  assertRuntimeFile(pythonPath, "интерпретатор Python");
+  assertRuntimeFile(scriptPath, "скрипт YouLoveIt");
+
+  const payload = await runScriptArgs({
+    pythonPath,
+    scriptPath,
+    args: ["--search", trimmed, "--search-limit", String(options.limit ?? 10)],
+    timeoutMs: options.timeoutMs ?? env.YOULOVEIT_TIMEOUT_MS,
+  });
+
+  if (!isRecord(payload) || typeof payload.ok !== "boolean") {
+    throw new InvalidScrapedDataError("YouLoveIt: скрипт вернул JSON без поля ok");
+  }
+  if (payload.ok === false) {
+    throw mapScriptError(payload.error);
+  }
+  if (!Array.isArray(payload.results)) {
+    throw new InvalidScrapedDataError("YouLoveIt: поиск вернул ответ без списка результатов");
+  }
+
+  const results: YouLoveItSearchCandidate[] = [];
+  for (const item of payload.results) {
+    if (!isRecord(item)) continue;
+    const url = typeof item.url === "string" ? item.url.trim() : "";
+    const title = typeof item.title === "string" ? item.title.trim() : "";
+    if (url === "" || title === "") continue;
+    const image =
+      typeof item.image === "string" && item.image.trim() !== "" ? item.image.trim() : null;
+    results.push({ url, title: title.slice(0, 300), image });
+  }
+
+  return results;
 }
 
 /** Проверка наличия интерпретатора и скрипта для предупреждения воркера. */
@@ -186,10 +260,19 @@ function isFile(filePath: string): boolean {
 // --- Запуск сайдкара --------------------------------------------------------
 
 function runScript(input: ScriptRunInput): Promise<unknown> {
+  return runScriptArgs({
+    pythonPath: input.pythonPath,
+    scriptPath: input.scriptPath,
+    args: ["--stdout-json", "--", input.url],
+    timeoutMs: input.timeoutMs,
+  });
+}
+
+function runScriptArgs(input: ScriptRunArgsInput): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       input.pythonPath,
-      [input.scriptPath, "--stdout-json", "--", input.url],
+      [input.scriptPath, ...input.args],
       {
         shell: false,
         windowsHide: true,

@@ -70,6 +70,7 @@ import { cn } from "@/lib/utils";
 import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
+import { CandidatePhotos } from "./candidate-photos";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
 import {
   formatImportDate,
@@ -2038,6 +2039,14 @@ function ProductEditPageContent({
               <ImageManager images={images} setImages={updateImages} library={library} />
             </CardContent>
           </Card>
+
+          {/* Фото из YouLoveIt (этап 9): кандидаты импорта для ручного выбора */}
+          {savedProduct !== null && savedProduct.sourceUrl !== null && savedProduct.sourceUrl !== undefined ? (
+            <CandidatePhotos
+              productId={savedProduct.id}
+              onChosen={() => void loadProduct().catch(() => {})}
+            />
+          ) : null}
         </div>
 
         {/* Правый сайдбар (десктоп): предпросмотр + показ на витрине + сохранение */}

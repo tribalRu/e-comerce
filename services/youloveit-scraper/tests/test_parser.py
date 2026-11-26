@@ -468,3 +468,109 @@ def test_stdout_json_error_object(
             "message": "источник ограничил частоту запросов",
         },
     }
+# --- Поиск кандидатов (этап 9) -----------------------------------------------
+
+
+def build_search_page(entries: str) -> str:
+    return (
+        "<!doctype html><html><body><div id='dle-content'>"
+        + entries
+        + "</div></body></html>"
+    )
+
+
+def search_entry(url: str, title: str, thumb: str = "/uploads/posts/thumb.jpg") -> str:
+    return (
+        f'<a href="{url}" title="{title}">'
+        f'<img src="{thumb}" alt="{title}">{title}</a>'
+    )
+
+
+def test_search_results_parse_absolute_urls_and_titles() -> None:
+    html = build_search_page(
+        search_entry(
+            "https://www.youloveit.com/dolls/5607-barbie-ballet-wishes-2027-doll.html",
+            "Barbie Ballet Wishes 2027",
+        )
+        + search_entry(
+            "https://www.youloveit.com/dolls/5102-monster-high-boo.html",
+            "Monster High Boo",
+        )
+    )
+
+    results = scraper.parse_search_results(html)
+
+    assert [item["url"] for item in results] == [
+        "https://www.youloveit.com/dolls/5607-barbie-ballet-wishes-2027-doll.html",
+        "https://www.youloveit.com/dolls/5102-monster-high-boo.html",
+    ]
+    assert results[0]["title"] == "Barbie Ballet Wishes 2027"
+    assert results[0]["image"].endswith("/uploads/posts/thumb.jpg")
+
+
+def test_search_results_skip_sections_and_duplicates() -> None:
+    html = build_search_page(
+        '<a href="https://www.youloveit.com/dolls/">Раздел кукол</a>'
+        + search_entry("https://www.youloveit.com/dolls/5607-barbie.html", "Barbie")
+        + '<a href="/dolls/5607-barbie.html" title="относительная">Дубль</a>'
+    )
+
+    results = scraper.parse_search_results(html)
+
+    assert len(results) == 1
+    assert results[0]["title"] == "Barbie"
+
+
+def test_search_results_empty_page_is_not_error() -> None:
+    assert scraper.parse_search_results("") == []
+    assert scraper.parse_search_results("<html><body>ничего не найдено</body></html>") == []
+
+
+def test_search_results_limit() -> None:
+    html = build_search_page(
+        "".join(
+            search_entry(
+                f"https://www.youloveit.com/dolls/{index}-doll-{index}.html", f"Doll {index}"
+            )
+            for index in range(1, 16)
+        )
+    )
+
+    assert len(scraper.parse_search_results(html, limit=10)) == 10
+    assert len(scraper.parse_search_results(html, limit=3)) == 3
+
+
+def test_run_search_outputs_envelope(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    html = build_search_page(
+        search_entry("https://www.youloveit.com/dolls/5607-barbie.html", "Barbie")
+    )
+    monkeypatch.setattr(scraper, "fetch_page", lambda url: html)
+
+    code = scraper._run_search("barbie", 5)
+    payload = json.loads(capsys.readouterr().out)
+
+    assert code == 0
+    assert payload["ok"] is True
+    assert payload["results"][0]["url"].endswith("5607-barbie.html")
+
+
+def test_run_search_error_envelope(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def blocked(url: str) -> str:
+        raise ScrapeError("blocked", "источник заблокировал запрос", 403)
+
+    monkeypatch.setattr(scraper, "fetch_page", blocked)
+
+    code = scraper._run_search("barbie", 5)
+    payload = json.loads(capsys.readouterr().out)
+
+    assert code == 0
+    assert payload == {
+        "ok": False,
+        "error": {"kind": "blocked", "status": 403, "message": "источник заблокировал запрос"},
+    }
