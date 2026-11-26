@@ -13,7 +13,7 @@ import {
   type NormalizedItem,
   type ScraperAdapter,
 } from "./base";
-import { cleanDescription, normalizeImages } from "./normalize";
+import { bounded, cleanDescription, normalizeImages } from "./normalize";
 import { saveRawResponse } from "./raw-response";
 
 /**
@@ -481,12 +481,6 @@ function stringArray(value: unknown): string[] {
     .filter((entry): entry is string => typeof entry === "string")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
-}
-
-function bounded(value: string, maxLength: number): string {
-  return value.length > maxLength
-    ? `${value.slice(0, maxLength - 1)}…`
-    : value;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
