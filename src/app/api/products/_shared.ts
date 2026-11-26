@@ -6,12 +6,24 @@ import path from "path";
 
 // Конверсия единиц (имперские → метрические) из общего модуля типов магазина
 import { inToCm, lbOzToKg } from "@/components/shop/types";
+import { isPublicStorageUrl } from "@/lib/public-storage";
 
 // Допустимые метки товара (контракт worklog.md: hit | new | sale | deal)
 export const PRODUCT_BADGES = ["hit", "new", "sale", "deal"] as const;
 
 // Регулярка пути фото (контракт: /images/products/<имя> или /images/uploads/<имя>)
 const IMAGE_PATTERN = /^\/images\/(products|uploads)\/[A-Za-z0-9._-]+$/;
+
+/**
+ * Допустимый URL фотографии товара.
+ *
+ * Локальный путь (файл лежит в public/) либо абсолютный URL публичного
+ * хранилища импортированных изображений (S3/MinIO/CDN) — см.
+ * src/lib/public-storage.ts.
+ */
+export function isAllowedImageUrl(url: string): boolean {
+  return IMAGE_PATTERN.test(url) || isPublicStorageUrl(url);
+}
 
 // Транслитерация кириллицы для генерации slug (RU → EN)
 const TRANSLIT: Record<string, string> = {
@@ -35,9 +47,15 @@ export function slugifyName(name: string): string {
   return slug || "tovar";
 }
 
-// Проверяет, что файл фото существует в public/images/products или
-// public/images/uploads (каталог определяется по префиксу url) и это именно файл
+// Проверяет, что фото товара доступно.
+//
+// Локальный путь (/images/...) — файл должен существовать в
+// public/images/products или public/images/uploads (каталог определяется по
+// префиксу url) и это именно файл. Абсолютный URL публичного хранилища
+// отдаёт внешний nginx/CDN: локальной проверки для него нет.
 export async function imageFileExists(image: string): Promise<boolean> {
+  if (isPublicStorageUrl(image)) return true;
+
   try {
     const dir = image.startsWith("/images/uploads/") ? "uploads" : "products";
     const info = await stat(
@@ -237,7 +255,7 @@ export function parseProductInput(
         return { ok: false, error: "Некорректный список фотографий" };
       }
       const entry = item as Record<string, unknown>;
-      if (typeof entry.url !== "string" || !IMAGE_PATTERN.test(entry.url)) {
+      if (typeof entry.url !== "string" || !isAllowedImageUrl(entry.url)) {
         return { ok: false, error: "Фото не найдено" };
       }
       if (seenUrls.has(entry.url)) {
@@ -267,11 +285,11 @@ export function parseProductInput(
   }
 
   // image: обязательно в POST, если не передан images (тогда image игнорируется
-  // и выводится из набора); путь вида /images/<products|uploads>/<файл>
-  // (файл проверяет роут)
+  // и выводится из набора); путь вида /images/<products|uploads>/<файл> или
+  // абсолютный URL публичного хранилища (файл проверяет роут)
   if (!options.partial || has("image")) {
     if (data.images === undefined) {
-      if (typeof raw.image !== "string" || !IMAGE_PATTERN.test(raw.image)) {
+      if (typeof raw.image !== "string" || !isAllowedImageUrl(raw.image)) {
         return { ok: false, error: "Фото не найдено" };
       }
       data.image = raw.image;

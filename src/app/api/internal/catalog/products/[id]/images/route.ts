@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
+import { isImportedImageUrl } from "@/lib/public-storage";
 import {
   invalidRequest,
   isHttpUrl,
@@ -13,7 +14,8 @@ import {
  * POST /api/internal/catalog/products/[id]/images — записать изображения,
  * уже скачанные и сконвертированные importer'ом.
  *
- * Разрешены только файлы /images/uploads/<sha256>.webp. Повтор по sha256 в
+ * Разрешены только файлы /images/uploads/<sha256>.webp (локальное хранилище)
+ * либо <PUBLIC_STORAGE_URL>/<sha256>.webp (S3/MinIO/CDN). Повтор по sha256 в
  * рамках товара игнорируется. Если у товара ещё нет главного изображения,
  * главным становится первое добавленное. Product.image синхронизируется с ним.
  */
@@ -22,11 +24,19 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
-const UPLOAD_URL_PATTERN = /^\/images\/uploads\/[a-f0-9]{64}\.webp$/;
+const MAX_IMAGE_URL_LENGTH = 2048;
 
 const imageSchema = z
   .object({
-    url: z.string().trim().max(128).regex(UPLOAD_URL_PATTERN, "Ожидается /images/uploads/<sha256>.webp"),
+    url: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_IMAGE_URL_LENGTH)
+      .refine(
+        (value) => value.startsWith("/images/uploads/") || /^https?:\/\//.test(value),
+        "Ожидается /images/uploads/<sha256>.webp или абсолютный URL хранилища",
+      ),
     sha256: z.string().trim().regex(SHA256_PATTERN, "sha256 — 64 hex-символа в нижнем регистре"),
     sourceUrl: z
       .string()
@@ -38,7 +48,7 @@ const imageSchema = z
     isMain: z.boolean(),
   })
   .strict()
-  .refine((image) => image.url === `/images/uploads/${image.sha256}.webp`, {
+  .refine((image) => isImportedImageUrl(image.url, image.sha256), {
     message: "URL изображения должен соответствовать sha256",
   });
 
