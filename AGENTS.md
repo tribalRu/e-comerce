@@ -171,8 +171,8 @@ e-comerce/
 ## Dev-окружение (Windows 11)
 
 - Пакетный менеджер — bun, зависимости ставятся из корня: `bun install` (workspaces `mini-services/*`).
-- Redis — только настоящий, версии ≥ 7: Redis 8 из Debian 13 в WSL2. Запуск из корня: `bun run redis:start` (также `redis:status`, `redis:stop`). Команда поднимает `redis-server` и держит WSL-дистрибутив живым (`scripts/redis-ctl.ts`, фоновый `sleep infinity`), иначе WSL гасит VM по простою и порт 6379 пропадает. Эмулятор `redis-local` не используется: BullMQ требует блокирующих команд, которых в нём нет.
-- Если Node получает `ECONNREFUSED 127.0.0.1:6379`, а `wsl -d Debian -- redis-cli ping` отвечает `PONG` — VM успела погаснуть: разбудите её (`wsl -d Debian -- true`) и выполните `bun run redis:start`.
+- Redis — только настоящий, версии ≥ 7: Redis 8 из Debian 13 в WSL2. Запуск из корня: `bun run redis:start` (также `redis:status`, `redis:stop`). Команда поднимает `redis-server` и держит WSL-дистрибутив живым (`scripts/redis-ctl.ts`: клиентская WSL-сессия `wsl.exe -d Debian -- /bin/sleep infinity` на стороне Windows), иначе WSL усыпляет (suspend) VM по простою и проброс `127.0.0.1:6379` в Windows пропадает. Эмулятор `redis-local` не используется: BullMQ требует блокирующих команд, которых в нём нет.
+- Если Node получает `ECONNREFUSED 127.0.0.1:6379`, а `wsl -d Debian -- redis-cli ping` отвечает `PONG` — VM уснула (проброс отвалился): выполните `bun run redis:start`, он поднимает WSL-сессию-холдер и проверяет PONG. Keepalive должен жить на стороне Windows: процессы внутри Debian (systemd, `nohup`) клиентской сессией WSL не считаются.
 - Сайт: `bun run dev` (порт 3000). Импортёр: `cd mini-services/importer && bun run dev` (порт 3001). Воркер: `cd mini-services/importer && bun run worker`.
 - Проверка BullMQ на живом Redis: `cd mini-services/importer && bun scripts/redis-smoke.ts` (7 проверок, ~40 с, два перезапуска Redis).
 

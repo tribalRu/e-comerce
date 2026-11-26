@@ -4,10 +4,16 @@
 //   bun run redis:stop    — остановить redis-server и keepalive
 //   bun run redis:status  — показать состояние сервиса, keepalive и PONG
 //
-// Зачем keepalive: WSL2 гасит дистрибутив по простою (проверено: ~75 с), и вместе
-// с ним исчезает проброс 127.0.0.1:6379 в Windows — Node получает ECONNREFUSED,
-// хотя Redis внутри WSL работает. `[wsl2] vmIdleTimeout` в WSL 3.0.5 не действует,
-// поэтому VM удерживает фоновый процесс `sleep infinity` внутри Debian.
+// Зачем keepalive: WSL2 приостанавливает (suspend) VM, если к дистрибутиву не
+// подключено ни одной клиентской сессии (проверено: ~90–120 с простоя). После
+// suspend ломается проброс 127.0.0.1:6379 в Windows: Redis внутри Debian
+// отвечает на PONG, а Node на Windows получает ECONNREFUSED (BullMQ/ioredis).
+// `[wsl2] vmIdleTimeout` в WSL 3.0.5 не помогает.
+//
+// Поэтому keepalive — это процесс на стороне Windows (`wsl.exe -d Debian --
+// /bin/sleep infinity`): он держит открытой клиентскую WSL-сессию, и VM не
+// засыпает. Процессы внутри Debian (systemd-юниты, `nohup`) для этого не
+// годятся — они не считаются клиентской сессией.
 //
 // PID keepalive хранится в .run/redis-keepalive.pid (каталог в .gitignore):
 // повторный start переиспользует процесс, stop убивает именно его.
@@ -20,17 +26,23 @@ import path from "node:path";
 
 const DISTRO = "Debian";
 const DEFAULT_REDIS_URL = "redis://127.0.0.1:6379";
-const KEEPALIVE_COMMAND = ["sleep", "infinity"] as const;
+const KEEPALIVE_COMMAND = ["/bin/sleep", "infinity"] as const;
 const KEEPALIVE_MARK = KEEPALIVE_COMMAND.join(" ");
 const PID_DIR = path.resolve(process.cwd(), ".run");
 const PID_FILE = path.join(PID_DIR, "redis-keepalive.pid");
 const PONG_TIMEOUT_MS = 10_000;
+const KEEPALIVE_START_TIMEOUT_MS = 15_000;
 
 interface RedisTarget {
   host: string;
   port: number;
   username?: string;
   password?: string;
+}
+
+interface WindowsProcess {
+  pid: number;
+  commandLine: string;
 }
 
 function redisTarget(): RedisTarget {
@@ -71,12 +83,45 @@ function service(action: "start" | "stop" | "status"): void {
   }
 }
 
-function keepalivePids(): string[] {
+/** Список процессов wsl.exe на стороне Windows: нужны для поиска keepalive. */
+function wslProcesses(): WindowsProcess[] {
+  const script = [
+    "Get-CimInstance Win32_Process -Filter \"Name='wsl.exe'\"",
+    "| ForEach-Object { \"{0}`t{1}\" -f $_.ProcessId, $_.CommandLine }",
+  ].join(" ");
+
+  let output: string;
   try {
-    return wslQuiet(["-u", "root", "--", "pgrep", "-f", KEEPALIVE_MARK]).split(/\s+/).filter(Boolean);
+    output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+    });
   } catch {
-    return []; // pgrep возвращает 1, если процессов нет
+    return [];
   }
+
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [pid, ...rest] = line.split("\t");
+      return { pid: Number(pid), commandLine: rest.join("\t") };
+    })
+    .filter((item) => Number.isInteger(item.pid) && item.pid > 0);
+}
+
+/** Keepalive-холдеры: wsl.exe-сессии с `sleep infinity` для нашего дистрибутива. */
+function keepaliveHolders(): WindowsProcess[] {
+  return wslProcesses().filter(
+    (item) => item.commandLine.includes(KEEPALIVE_MARK) && item.commandLine.includes(DISTRO),
+  );
+}
+
+/** PID из файла можно убивать, только если он всё ещё наш wsl.exe-процесс. */
+function isOurWslProcess(pid: number): boolean {
+  return wslProcesses().some((item) => item.pid === pid && item.commandLine.includes(DISTRO));
 }
 
 function readPidFile(): number | null {
@@ -103,25 +148,22 @@ function removePidFile(): void {
   }
 }
 
-function pidAlive(pid: number): boolean {
+function processAlive(pid: number): boolean {
   try {
-    execFileSync("wsl", ["-d", DISTRO, "-u", "root", "--", "kill", "-0", String(pid)], {
-      stdio: "ignore",
-      timeout: 30_000,
-    });
+    process.kill(pid, 0);
     return true;
   } catch {
     return false;
   }
 }
 
-/** Уже запущенный keepalive: сначала PID-файл, затем поиск по команде. */
+/** Уже запущенный keepalive: сначала PID-файл, затем поиск по процессу. */
 function existingKeepalive(): number | null {
   const fromFile = readPidFile();
-  if (fromFile && pidAlive(fromFile)) return fromFile;
+  if (fromFile && processAlive(fromFile)) return fromFile;
 
-  const pids = keepalivePids();
-  const pid = pids.length > 0 ? Number(pids[0]) : Number.NaN;
+  const holders = keepaliveHolders();
+  const pid = holders.length > 0 ? holders[0].pid : Number.NaN;
   if (!Number.isInteger(pid) || pid <= 0) return null;
 
   writePidFile(pid);
@@ -132,21 +174,27 @@ function startKeepalive(): number | null {
   const existing = existingKeepalive();
   if (existing) return existing;
 
-  const child = spawn("wsl", ["-d", DISTRO, "--", ...KEEPALIVE_COMMAND], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-  });
+  // Держатель — клиентская WSL-сессия на стороне Windows. `detached` + `unref`
+  // позволяют ему пережить завершение запускающего процесса (`bun run
+  // redis:start`), иначе VM снова засыпает и Windows теряет проброс 6379.
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn("wsl", ["-d", DISTRO, "--", ...KEEPALIVE_COMMAND], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+  } catch {
+    return null;
+  }
   child.unref();
 
-  // Ждём появления процесса: PID берём из pgrep, а не у wsl.exe.
   const started = Date.now();
-  while (Date.now() - started < 15_000) {
-    const pids = keepalivePids();
-    const pid = pids.length > 0 ? Number(pids[0]) : Number.NaN;
-    if (Number.isInteger(pid) && pid > 0) {
-      writePidFile(pid);
-      return pid;
+  while (Date.now() - started < KEEPALIVE_START_TIMEOUT_MS) {
+    const holders = keepaliveHolders();
+    if (holders.length > 0) {
+      writePidFile(holders[0].pid);
+      return holders[0].pid;
     }
     sleepSync(300);
   }
@@ -155,37 +203,55 @@ function startKeepalive(): number | null {
 }
 
 function stopKeepalive(): "killed" | "missing" | "failed" {
-  const pid = readPidFile();
+  const targets = new Set<number>();
 
-  if (pid !== null && pidAlive(pid)) {
-    try {
-      execFileSync("wsl", ["-d", DISTRO, "-u", "root", "--", "kill", "-TERM", String(pid)], {
-        stdio: "ignore",
-        timeout: 30_000,
-      });
-      removePidFile();
-      return "killed";
-    } catch {
-      return "failed";
-    }
-  }
+  for (const holder of keepaliveHolders()) targets.add(holder.pid);
 
-  // PID-файла нет, но keepalive мог остаться от старого запуска.
-  const pids = keepalivePids();
-  if (pids.length === 0) {
+  // PID из файла берём только если процесс всё ещё наш (PID мог переиспользовать
+  // сторонний процесс — убивать его нельзя).
+  const fromFile = readPidFile();
+  if (fromFile !== null && isOurWslProcess(fromFile)) targets.add(fromFile);
+
+  if (targets.size === 0) {
     removePidFile();
     return "missing";
   }
 
+  let failed = false;
+  for (const pid of targets) {
+    if (!processAlive(pid)) continue;
+    try {
+      execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", timeout: 30_000 });
+    } catch {
+      failed = true;
+    }
+  }
+
+  removePidFile();
+  return failed ? "failed" : "killed";
+}
+
+/** Состояние WSL-дистрибутива: Running / Stopped (Stopped = VM уснула). */
+function distroState(): string {
   try {
-    execFileSync("wsl", ["-d", DISTRO, "-u", "root", "--", "pkill", "-f", KEEPALIVE_MARK], {
-      stdio: "ignore",
+    // `wsl --list` пишет в пайп UTF-16LE без BOM — декодируем явно.
+    const buffer = execFileSync("wsl", ["--list", "--verbose"], {
+      encoding: "buffer",
+      stdio: ["ignore", "pipe", "pipe"],
       timeout: 30_000,
     });
-    removePidFile();
-    return "killed";
+    const output = buffer.toString("utf16le");
+    // Строка дистрибутива может начинаться с `*` (дистрибутив по умолчанию).
+    const line = output
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .find((item) => item.split(/\s+/).includes(DISTRO));
+    if (!line) return "неизвестно";
+    const parts = line.split(/\s+/);
+    const index = parts.indexOf(DISTRO);
+    return parts[index + 1] ?? "неизвестно";
   } catch {
-    return "failed";
+    return "неизвестно";
   }
 }
 
@@ -264,8 +330,8 @@ async function main(): Promise<void> {
 
     console.log(
       keepalivePid
-        ? `keepalive: pid ${keepalivePid} (\`${KEEPALIVE_MARK}\` в ${DISTRO}) — WSL не погасит VM по простою`
-        : "keepalive: не удалось запустить — VM может погаснуть по простою",
+        ? `keepalive: pid ${keepalivePid} (wsl.exe \`${KEEPALIVE_MARK}\`) — WSL-сессия держит VM, проброс 6379 не пропадёт`
+        : "keepalive: не удалось запустить — WSL может уснуть и отключить проброс 6379",
     );
     console.log(`Redis ${target.host}:${target.port} — ${pong ? "PONG" : "PONG не получен"}`);
 
@@ -294,13 +360,15 @@ async function main(): Promise<void> {
 
   if (command === "status") {
     service("status");
-    const pid = readPidFile();
-    const alive = pid !== null && pidAlive(pid);
+    // Ищем keepalive и по PID-файлу, и по списку процессов: PID-файл мог
+    // устареть после перезагрузки, а холдер продолжает работать.
+    const pid = existingKeepalive();
     console.log(
-      alive
+      pid
         ? `keepalive: работает (pid ${pid})`
-        : "keepalive: не запущен — WSL погасит VM по простою",
+        : "keepalive: не запущен — WSL уснёт и отключит проброс 6379",
     );
+    console.log(`WSL ${DISTRO}: ${distroState()}`);
     console.log(`Redis ${target.host}:${target.port} — ${(await redisPing(target)) ? "доступен" : "недоступен"}`);
     return;
   }

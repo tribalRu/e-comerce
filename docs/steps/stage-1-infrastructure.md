@@ -163,12 +163,14 @@ wsl -d Debian -- redis-cli ping        # PONG
 Ежедневный запуск — из корня репозитория:
 
 ```text
-bun run redis:start    # redis-server + keepalive (`sleep infinity` в Debian)
+bun run redis:start    # redis-server + keepalive (wsl.exe-сессия `sleep infinity` на стороне Windows)
 bun run redis:status
 bun run redis:stop     # останавливает и сервис, и keepalive
 ```
 
-`scripts/redis-ctl.ts` удерживает WSL-дистрибутив живым фоновым `sleep infinity`: WSL2 гасит VM по простою (~75 с), и вместе с ней пропадает проброс `127.0.0.1:6379` в Windows — Node получает `ECONNREFUSED`, хотя Redis и systemd внутри WSL работают. `[wsl2] vmIdleTimeout` в `%USERPROFILE%\.wslconfig` на WSL 3.0.5 не действует (проверено: VM всё равно останавливается), поэтому keepalive обязателен. Если Redis «пропал» — разбудите VM (`wsl -d Debian -- true`) и повторите `bun run redis:start`.
+`scripts/redis-ctl.ts` удерживает WSL-дистрибутив живым клиентской WSL-сессией на стороне Windows (`wsl.exe -d Debian -- /bin/sleep infinity`): без открытой сессии WSL2 **приостанавливает** (suspend) VM по простою (~90–120 с), и вместе с ней пропадает проброс `127.0.0.1:6379` в Windows — Node получает `ECONNREFUSED`, хотя Redis внутри WSL работает (`redis-cli ping` → `PONG`). `[wsl2] vmIdleTimeout` в `%USERPROFILE%\.wslconfig` на WSL 3.0.5 не действует (проверено: VM всё равно засыпает), поэтому keepalive обязателен.
+
+Keepalive должен быть именно клиентской сессией **с Windows**: процессы внутри Debian (systemd-юниты, `nohup`, `setsid`) WSL за клиентскую сессию не считает, VM засыпает вместе с ними, и проброс снова теряется. Если Redis «пропал» — выполните `bun run redis:start` (он поднимает холдер и заново проверяет PING через `127.0.0.1:6379`); `bun run redis:status` показывает состояние холдера и дистрибутива (`WSL Debian: Running`).
 
 Смоук-тест BullMQ на настоящем Redis (7 проверок: PING/CONFIG, обработка задачи, ретраи с backoff, дубль `jobId`, `enableOfflineQueue:false`, `delay` + рестарт Redis, выживание воркера):
 
