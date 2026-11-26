@@ -19,7 +19,7 @@
 - `sourceSite String?`
 - `status String @default("draft")`
 - `lastScrapedAt DateTime?`
-- `originalPrice Int?` — оригинальная цена в валюте источника
+- `originalPrice Float?` — оригинальная цена в валюте источника
 - `originalCurrency String?` — валюта оригинала
 
 **Импорт НЕ конвертирует валюту.** Поле `price` (в рублях) заполняется вручную администратором при публикации. Импорт не трогает `price`.
@@ -31,7 +31,7 @@
 | Компонент | Технология |
 |---|---|
 | Фронтенд и API | Next.js App Router, TypeScript |
-| База данных | SQLite + Prisma ORM (одна БД, общая схема) |
+| База данных | SQLite + Prisma ORM (две БД и две схемы: сайт — `prisma/schema.prisma`, importer — `mini-services/importer/prisma/schema.prisma`; обмен только через подписанный внутренний API сайта) |
 | Очередь задач | BullMQ + Redis |
 | Воркер | Отдельный Node.js-процесс |
 | Обработка изображений | sharp |
@@ -40,7 +40,7 @@
 | Скрапинг Walmart | Crawlbase |
 | Скрапинг Target | Crawlbase Target Scraper |
 | Скрапинг Mattel | Firecrawl |
-| Скрапинг YouLoveIt | Firecrawl |
+| Скрапинг YouLoveIt | Python-сайдкар `services/youloveit-scraper` (curl_cffi — проверка TLS-отпечатка) |
 | Валидация | zod |
 | Логирование | pino |
 | Пакетный менеджер | bun |
@@ -49,10 +49,13 @@
 ## 4. Архитектура
 
 ```text
-Админка импорта: форма с URL
+Админка импорта (сайт: /admin → вкладка «Импорт»): форма с URL
               |
               v
-API: POST /api/imports
+API сайта: POST /api/importer/imports (прокси, серверная HMAC-подпись)
+              |
+              v
+API importer'а: POST /api/imports
               |
               v
 BullMQ: очередь scrape
@@ -62,16 +65,20 @@ Node.js Worker: отдельный процесс
               |
               +--> ScraperAdapter
               |       |
-              |       +--> Amazon / Walmart / Target / Mattel / YouLoveIt
+              |       +--> Amazon / Walmart / Target (Crawlbase), Mattel (Firecrawl),
+              |       |   YouLoveIt (Python-сайдкар)
               |       |
               |       +--> NormalizedItem (с originalPrice, originalCurrency)
               |
               +--> Image Pipeline
               |       |
               |       +--> скачивание, sha256, WebP
-              |       +--> сохранение как ProductImage
+              |       +--> сохранение как ProductImage (внутренний API сайта)
               |
-              +--> SQLite (Product со status = draft)
+              +--> Внутренний API сайта /api/internal/catalog/* (HMAC)
+                      |
+                      v
+              SQLite сайта (Product со status = draft)
 ```
 
 ## 5. Провайдеры
@@ -82,7 +89,7 @@ Node.js Worker: отдельный процесс
 | Walmart | Crawlbase |
 | Target | Crawlbase (target-product-details) |
 | Mattel | Firecrawl |
-| YouLoveIt | Firecrawl |
+| YouLoveIt | Python-сайдкар (`services/youloveit-scraper`, curl_cffi) |
 
 ## 6. Последовательность реализации
 

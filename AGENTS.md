@@ -59,7 +59,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - LocalDiskStorage (dev) / MinIO S3 (prod)
 - sharp для обработки изображений
 - Crawlbase для Amazon, Walmart, Target
-- Firecrawl для Mattel и YouLoveIt
+- Firecrawl для Mattel; YouLoveIt — Python-сайдкар `services/youloveit-scraper` (curl_cffi)
 - zod для валидации
 - pino для логирования
 - Vitest для тестов
@@ -93,7 +93,7 @@ ScraperAPI не используется.
 | Walmart | Crawlbase |
 | Target | Crawlbase (target-product-details) |
 | Mattel | Firecrawl |
-| YouLoveIt | Firecrawl |
+| YouLoveIt | Python-сайдкар `services/youloveit-scraper` (curl_cffi) |
 
 ## Тестирование
 

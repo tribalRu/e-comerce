@@ -2,7 +2,7 @@
 
 ## 0. Архитектура тестов (фактическая, после этапа 8a)
 
-- Два проекта: `unit` (`tests/unit/**`) и `integration` (`tests/integration/**`, пустой).
+- Два проекта: `unit` (`tests/unit/**`, 23 файла / 411 тестов) и `integration` (`tests/integration/**`, 5 файлов / 36 тестов).
 - Разделение: **8a — unit** (импортёр в рамках сервиса) и **8b — интеграция** (полный цикл)
   + **сторона сайта** (`/api/internal/catalog/*` через сервер импортёра).
 - Redis — локальный через `TEST_REDIS_URL` (БД SQLite — временные БД в `os.tmpdir()`).
@@ -19,7 +19,8 @@ processImages, hash, storage), env, worker/import-state.
 ### Подпроекты и изоляция
 
 ```text
-vitest.config.ts          — проекты: unit, integration (пустой); setupFiles: tests/setup.ts, tests/integration/setup.ts
+vitest.config.ts          — проекты: unit (23 файла / 411 тестов), integration (5 файлов / 36 тестов);
+                            setupFiles: tests/setup.ts, tests/integration/setup.ts
 tests/setup.ts            — падает на DATABASE_URL / IMPORTER_DATABASE_URL → prisma/dev.db, prisma/importer.db, dev.db;
                             временная БД в os.tmpdir() применением `prisma migrate deploy`; Redis-префикс catalog-test-<pid>;
                             запрет исходящих походов кроме 127.0.0.1 (fetch + mock-серверы); дефолты env
@@ -52,21 +53,29 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 | validation (`lib/validation/import.ts`) | ≥95 stmt, ≥95 branch | 100/100 | Да |
 | sources (`lib/sources/index.ts`) | ≥95 branch | 100/100 | Да |
 | internal-auth (`lib/internal-auth.ts`) | ≥95 stmt/branch | 100/100 | Да |
-| scrapers/http | ≥85 | 93.55/85.11 | Да |
-| scrapers/normalize | ≥85 | 96.10/93.42 | Да |
-| scrapers/firecrawl | ≥85 | 100/86.36 | Да |
-| scrapers/mattel | ≥85 | 91.85/88.46 | Да |
-| scrapers/youloveit | ≥85 | 89.17/85.83 | Да |
+| scrapers/http | ≥85 | 93.65/85.10 | Да |
+| scrapers/normalize | ≥85 | 96.25/93.75 | Да |
+| scrapers/firecrawl | ≥85 | 100/90.90 | Да |
+| scrapers/mattel | ≥85 | 100/100 | Да |
+| scrapers/crawlbase (5b) | ≥85 | 100/90.56 | Да |
+| scrapers/amazon (5b) | ≥85 | 100/95.00 | Да |
+| scrapers/walmart (5b) | ≥85 | 100/100 | Да |
+| scrapers/target (5b) | ≥85 | 100/100 | Да |
+| scrapers/html-product (5b) | ≥85 | 96.03/93.81 | Да |
+| scrapers/extractor (5b) | ≥85 | 100/94.87 | Да |
+| scrapers/youloveit | ≥85 | 89.10/86.40 | Да |
 | scrapers/stub | ≥85 | 100/100 | Да |
-| scrapers/raw-response | ≥85 | 88.24/100 | Да |
-| images/downloader | ≥85 | 90.95/84.92 | Да |
+| scrapers/raw-response | ≥85 | 88.23/100 | Да |
+| images/downloader | ≥85 | 89.30/84.52 | Да |
 | images/converter | ≥85 | 100/81.25 | Нет — ветки 73/80/81 недостижимы (см. пояснения в конце) |
 | images/hash | ≥85 | 100/100 | Да |
-| images/index | ≥85 | 98.13/94.94 | Да |
-| siteApi | ≥85 | 94.74/85.19 | Да |
+| images/index | ≥85 | 98.13/94.93 | Да |
+| siteApi | ≥85 | 94.82/85.18 | Да |
 | storage (local/s3/index) | soft | 100/75 | soft — ветка `if (!storage)` (повторный getStorage) |
-| worker/import-state | (8b) | 0% | — |
-| worker/processor.ts, worker/index.ts | (8b) | 0% | Покрываются в 8b |
+| worker/import-state | ≥85 | 100/100 | Да |
+| worker/index.ts | soft | 43.63/54.54 | soft — пути процесса (ретраи, рестарт) проверяются в 8b |
+| worker/processor.ts, worker/shutdown.ts | soft | 0/0 | Покрываются интеграционными тестами (8b) |
+| Всего по importer'у | soft | 70.58 stmt / 74.80 branch | soft |
 
 Остаточные ветки без покрытия (линии):
 - `scrapers/youloveit`: 153, 208, 257, 266, 317, 333, 348, 350, 410, 452, 464, 466 — платформные/spawn/закрытие/kill-ветки и редкие ветки `mapScriptError`/`childEnvironment` (детали — по v8/lcov, на данной ОС: `win32`).
@@ -75,9 +84,13 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 Пороги в `vitest.config.ts` — soft (warning), не блокируют CI.
 
+> Текстовый репортер v8 скрывает файлы со 100 % покрытия — полные цифры видны в
+> HTML-отчёте (`coverage/`) или в `coverage-summary.json`
+> (`bun run test:importer:coverage --coverage.reporter=json-summary`).
+
 ### Статус прогонов (8a)
 
-- Зелёвые прогоны: `bun run test:importer` — 3 полных зелёвых прогона — 319/319 тестов (17 файлов); shuffle-прогон — 319/319.
+- Зелёные прогоны: `bun run test:importer` — 411/411 тестов (23 файла); shuffle-прогон — 411/411.
 - Стабильность: `http.test.ts` — **0 сбоев**: repro 300 прогонов — до правки 7 сбоев/300 (loop3 — 1/60, полный прогон с shuffle — 1/318). Причина: OS выдаёт порты из WHATWG forbidden list (Node/undici — TypeError: fetch failed, cause: Error: bad port; эмпирически подтверждены порты 4190, 5060, 5061, 6666–6669, 6566, 1719 — даже без сервера: node -e fetch('http://127.0.0.1:<порт>/x') → bad port). MockServer перепривязывает, пока порт недопустим для fetch (listenBound + FORBIDDEN_PORTS — https://fetch.spec.whatwg.org/#forbidden-port; 4190 и 6566 — после эмпирической проверки). Результат после правки: **300/300 прогонов http.test.ts — 0 сбоев**; фикс — `tests/helpers/mock-server.ts`.
 - Python: `pytest services/youloveit-scraper/tests` — 26 passed.
 
@@ -172,9 +185,9 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 ### Стабильность 8b
 
-- `bun run test:integration` — зелёвые прогоны — 21/21 тестов (3 файла) + перезапуск после мутаций-отката.
+- `bun run test:integration` — зелёвые прогоны — 36/36 тестов (5 файлов) + перезапуск после мутаций-отката.
 - `bun run test:integration` — стабильность — **10 прогонов — 0 сбоев**.
-- `bun run test:site` — зелёвые прогоны — 53/53 (5 файлов) + перезапуски после мутаций-отката.
+- `bun run test:site` — зелёвые прогоны — 76/76 (7 файлов) + перезапуски после мутаций-отката.
 - `bun run test:site` — стабильность — **10 прогонов — 0 сбоев**.
 
 ### Мутации (5)
@@ -199,20 +212,20 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 ### Стабильность 8b
 
-- `bun run test:importer` (unit) — **322/322**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
-- `bun run test:integration` — **28/28** — 10 прогонов — 0 сбоев.
-- `bun run test:site` — **60/60** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
+- `bun run test:importer` (unit) — **411/411**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
+- `bun run test:integration` — **36/36** — 10 прогонов — 0 сбоев.
+- `bun run test:site` — **76/76** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
 
 ### Критерии готовности 8b
 
-- Интеграция: `bun run test:integration` — зелёвые — 21/21.
+- Интеграция: `bun run test:integration` — зелёвые — 36/36.
 - Стабильность: 10 прогонов интеграции — 0 сбоев.
-- Сайт: `bun run test:site` — зелёвые — 53/53.
+- Сайт: `bun run test:site` — зелёвые — 76/76.
 - Мутации ×5 — падают — откат.
-- `tsc --noEmit` (importer — чисто; root — предустановленные ошибки в `examples/websocket/*` и `scripts/gen-images.ts` — не мои, не в статусе изменений — проверены `git status`).
+- `tsc --noEmit` (корень и importer — чисто; `examples/` исключён из tsconfig, тип `size` в `scripts/gen-images.ts` исправлен).
 - `eslint` (importer — чисто; root — чисто).
 - `next build` (importer — чисто; сайт — чисто; Turbopack-предупреждение в `generated/prisma` — предыдущее).
-- Изоляция: временные БД (`os.tmpdir()`), Redis-префикс `catalog-test-<pid>`, временная директория хранилища; запрет 3000/3001 — проверено (см. «Изоляция»); рабочие БД (`prisma/dev.db`) не модифицированы; `git status` — без коммита.
+- Изоляция: временные БД (`os.tmpdir()`), Redis-префикс `catalog-test-<pid>`, временная директория хранилища; запрет 3000/3001 — проверено (см. «Изоляция»); рабочие БД (`prisma/dev.db`) не модифицированы; изменения закоммичены отдельными коммитами.
 
 ### Изоляция
 
