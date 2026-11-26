@@ -1,4 +1,12 @@
 :81 {
+	# Внутренний API каталога (/api/internal/catalog/*) вызывает только
+	# importer с localhost:3001. Наружу он не публикуется — здесь 404.
+	# Для nginx правило аналогично:
+	#   location /api/internal/ { return 404; }
+	handle /api/internal* {
+		respond 404
+	}
+
 	@transform_port_query {
 		query XTransformPort=*
 	}
