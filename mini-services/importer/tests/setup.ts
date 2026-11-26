@@ -84,8 +84,9 @@ export function isLocalUrl(url: string): boolean {
 // Применяем реальные миграции importer к временной БД (migrate deploy —
 // идемпотентно; тестовые БД остаются своими, но используют продуктивную схему).
 import { spawnSync } from "node:child_process";
+import { resolvePrismaCli } from "./helpers/prisma-cli";
 const importerRoot = resolveFromRepoRoot("mini-services/importer");
-const prismaCli = path.join(importerRoot, "node_modules", "prisma", "build", "index.js");
+const prismaCli = resolvePrismaCli(importerRoot);
 const migrateDeploy = spawnSync(
   process.execPath,
   [prismaCli, "migrate", "deploy", "--schema=prisma/schema.prisma"],

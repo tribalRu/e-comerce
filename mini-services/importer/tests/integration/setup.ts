@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll } from "vitest";
+import { resolveFromRepoRoot } from "../../src/lib/paths";
+import { resolvePrismaCli } from "../helpers/prisma-cli";
 
 /**
  * Изоляция интеграционных тестов импортёра (Этап 8b, Часть A):
@@ -37,7 +39,12 @@ process.env.REDIS_URL = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6379";
 // Настоящие миграции на временной ББД импортёра.
 execFileSync(
   "node",
-  ["node_modules/prisma/build/index.js", "migrate", "deploy", "--schema=prisma/schema.prisma"],
+  [
+    resolvePrismaCli(resolveFromRepoRoot("mini-services/importer")),
+    "migrate",
+    "deploy",
+    "--schema=prisma/schema.prisma",
+  ],
   { stdio: "pipe", cwd: process.cwd() },
 );
 
