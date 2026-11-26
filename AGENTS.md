@@ -105,6 +105,7 @@ ScraperAPI не используется.
 bun run test:importer            # unit-тесты импортёра (Vitest, проект unit)
 bun run test:importer:integration # интеграционные тесты импортёра (Vitest, проект integration)
 bun run test:site                # контрактные тесты сайта (Vitest, проект site)
+bun run test:site:coverage       # coverage импортного контура сайта (text+html+json-summary в coverage/)
 bun run test:importer:coverage   # coverage только unit-проекта (text+html в coverage/)
 bun run test:importer:coverage:all # coverage unit + integration — полная картина по коду
 bun run test:python              # pytest services/youloveit-scraper/tests
@@ -175,7 +176,7 @@ e-comerce/
 
 ## Dev-окружение (Windows 11)
 
-- Пакетный менеджер — bun, зависимости ставятся из корня: `bun install` (workspaces `mini-services/*`).
+- Пакетный менеджер — bun, зависимости ставятся из корня: `bun install --linker=hoisted` (workspaces `mini-services/*`). **Именно `--linker=hoisted`**: при isolated-раскладке Bun (junction'ы в `node_modules/.bun`) Turbopack Next.js 16 не находит `next/package.json` и сборка падает с «We couldn't find the Next.js package (next/package.json) from the project directory». После установки клиент Prisma сайта перегенерируется: `bun run db:generate`.
 - Redis — только настоящий, версии ≥ 7: Redis 8 из Debian 13 в WSL2. Запуск из корня: `bun run redis:start` (также `redis:status`, `redis:stop`). Команда поднимает `redis-server` и держит WSL-дистрибутив живым (`scripts/redis-ctl.ts`: клиентская WSL-сессия `wsl.exe -d Debian -- /bin/sleep infinity` на стороне Windows), иначе WSL усыпляет (suspend) VM по простою и проброс `127.0.0.1:6379` в Windows пропадает. Эмулятор `redis-local` не используется: BullMQ требует блокирующих команд, которых в нём нет.
 - Если Node получает `ECONNREFUSED 127.0.0.1:6379`, а `wsl -d Debian -- redis-cli ping` отвечает `PONG` — VM уснула (проброс отвалился): выполните `bun run redis:start`, он поднимает WSL-сессию-холдер и проверяет PONG. Keepalive должен жить на стороне Windows: процессы внутри Debian (systemd, `nohup`) клиентской сессией WSL не считаются.
 - Сайт: `bun run dev` (порт 3000). Импортёр: `cd mini-services/importer && bun run dev` (порт 3001). Воркер: `cd mini-services/importer && bun run worker`.

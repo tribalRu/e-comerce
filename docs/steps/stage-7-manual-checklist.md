@@ -199,7 +199,7 @@ production-сборка), importer — `cd mini-services/importer && bun run dev
 | `bun run build` (mini-services/importer) | успешно |
 | `bun run test:importer` | успешно (433) |
 | `bun run test:importer:integration` | успешно (36) |
-| `bun run test:site` | успешно (76) |
+| `bun run test:site` | успешно (98) |
 | `bun run test:python` | успешно (26) |
 | `bun run test:all` | успешно (все наборы) |
 | Стабильность 8b: 10 × `test:importer:integration` | 10/10 без сбоев (повторно после правки HMAC — 26.11.2026) |

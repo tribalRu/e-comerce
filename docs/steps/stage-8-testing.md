@@ -66,7 +66,7 @@ Next-сервер в интеграционных тестах).
 | scrapers/target (5b) | ≥85 | 100/100 | Да |
 | scrapers/html-product (5b) | ≥85 | 96.03/93.81 | Да |
 | scrapers/extractor (5b) | ≥85 | 100/94.87 | Да |
-| scrapers/youloveit | ≥85 | 89.10/86.40 | Да |
+| scrapers/youloveit | ≥85 | 88.46/85.60 | Да |
 | scrapers/stub | ≥85 | 100/100 | Да |
 | scrapers/raw-response | ≥85 | 88.23/100 | Да |
 | images/downloader | ≥85 | 89.30/85.31 | Да |
@@ -83,7 +83,11 @@ Next-сервер в интеграционных тестах).
 | app/api/health (роут импортера) | soft | 72.22/33.33 | soft — ветки деградации (storage/redis) |
 | lib/queue.ts | soft | 82.05/67.85 | soft — продюсер BullMQ в тестах заменён заглушкой |
 | lib/scrapers/index.ts (реестр адаптеров) | soft | 10.52/0 | soft — `getScraper` в тестах заменён моком; проверяется в интеграции |
-| Всего по importer'у | soft | **90.26 stmt / 86.15 branch / 91.26 func / 91.29 lines** | soft |
+| Всего по importer'у | soft | **≈90.2 stmt / ≈86.1 branch / 91.26 func / 91.29 lines** | soft |
+
+Цифры по отдельным файлам стабильны; итоговые проценты «плавают» на ±0.3 п.п.
+между прогонами (v8-инструментация + параллельные проекты unit/integration),
+поэтому итог указан с округлением.
 
 Отдельно — только unit-проект (`bun run test:importer:coverage`): 70.58 stmt /
 74.80 branch. Разница с сводным прогоном — это вклад интеграционных тестов
@@ -137,19 +141,19 @@ Next-сервер в интеграционных тестах).
 | А10 | failed-импорт — воркер не обрабатывает | `import-scenarios.test.ts` — «защита: Import failed воркер не обрабатывает» | Есть |
 | А11 | SIGTERM/IPC-shutdown доожидается | `import-scenarios.test.ts` — «SIGTERM воркера дожидается, exit 0» | Есть (процесс остановлен) |
 | А12 | refresh: цена и lastScrapedAt обновляются | `import-scenarios.test.ts` — «refresh: originalPrice + lastScrapedAt» | Есть |
-| А13 | refresh: price не отправляется | `import-scenarios.test.ts` — «refresh: price не отправляется» | **Нет — NEW** |
+| А13 | refresh: price не отправляется | `import-scenarios.test.ts` — «refresh: price не отправляется» | Есть |
 | А14 | refresh: description — только descriptionIfEmpty (сайт-сторона) | `internal-catalog.test.ts` — «scrape-data — descriptionIfEmpty» | Есть (сторона сайта) |
-| А15 | refresh: SeenImage — удалённое не возвращается, новое добавляется | `import-scenarios.test.ts` — «refresh: SeenImage» | **Нет — NEW** |
-| А16 | refresh: лимит 12 | `import-scenarios.test.ts` — «refresh: лимит 12» | **Нет — NEW** |
-| А17 | refresh: кулдаун — второй refresh — 429 | `import-scenarios.test.ts` — «refresh: кулдаун» | **Нет — NEW** |
+| А15 | refresh: SeenImage — удалённое не возвращается, новое добавляется | `import-scenarios.test.ts` — «refresh: SeenImage» | Есть |
+| А16 | refresh: лимит 12 | `import-scenarios.test.ts` — «refresh: лимит 12» | Есть |
+| А17 | refresh: кулдаун — второй refresh — 429 | `import-scenarios.test.ts` — «refresh: кулдаун» | Есть |
 | А18 | refresh: параллельный — 409 | `import-scenarios.test.ts` — «refresh: активный refresh — 409» | Есть |
 | А19 | refresh: адрес с «#» — 400 | `import-scenarios.test.ts` — «refresh: sourceUrl с #» | Есть |
 | А20 | refresh: товар не найден — failed с сообщением | `import-scenarios.test.ts` — «refresh: товар не найден» | Есть |
 | А21 | API: все варианты 401 (no sig, старый ts, плохая подпись, без URL, дубликат) | `api.test.ts` — «без подпивы…» | Есть |
-| А22 | API: лимит импортов в час — 429 (только kind=import) | `api.test.ts` — «лимит импортов в час (IMPORT_MAX_PER_HOUR)» | **Нет — NEW** |
+| А22 | API: лимит импортов в час — 429 (только kind=import) | `api.test.ts` — «лимит импортов в час (IMPORT_MAX_PER_HOUR)» | Есть |
 | А23 | API: GET /api/imports, GET /api/imports/[id] (404), POST /api/refresh | `api.test.ts` | Есть |
 | А24 | API: GET /api/health — 200 | `api.test.ts` — «GET /api/health — 200» | Есть |
-| А25 | Изображения: Content-Type отсутствует + валидные magic bytes — принято | `images.test.ts` — «Content-Type отсутствует + magic bytes — принято» | **Нет — NEW** |
+| А25 | Изображения: Content-Type отсутствует + валидные magic bytes — принято | `images.test.ts` — «Content-Type отсутствует + magic bytes — принято» | Есть |
 
 **Промпт-8b: «Пункты Б (сайт)»:**
 
@@ -157,21 +161,21 @@ Next-сервер в интеграционных тестах).
 |---|---|---|---|
 | Б1 | drafts — идемпотентность (200 existed, тот же productId, дублей нет) | `internal-catalog.test.ts` — «идемпотентный повтор» | Есть |
 | Б2 | drafts — P2002 (параллельный — один productId) | `internal-catalog.test.ts` — «гонка: параллельные POST — один productId» | Есть |
-| Б3 | drafts — категория «Импорт» (slug, name) | `internal-catalog.test.ts` — «draft — категория «Импорт»» | **Нет — NEW** |
+| Б3 | drafts — категория «Импорт» (slug, name) | `internal-catalog.test.ts` — «draft — категория «Импорт»» | Есть |
 | Б4 | drafts — slug (окончание по urlHash) | `internal-catalog.test.ts` — «draft — slug» | Есть |
 | Б5 | lookup — по 1 URL / по 50 / 51 URL → 400 / шаблон — 400 | `internal-catalog.test.ts` — lookup-тесты | Есть |
 | Б6 | images — дедуп по URL + sha256 (second call — created=0) | `internal-catalog.test.ts` | Есть |
 | Б7 | images — лимит 12 (14 → created=12, ignored=2) | `internal-catalog.test.ts` — «изображения ограничены 12» | Есть |
-| Б8 | images — главная не меняется (Product.image) | `internal-catalog.test.ts` — «scrape-data — главная не меняется» | **Нет — NEW** |
+| Б8 | images — главная не меняется (Product.image) | `internal-catalog.test.ts` — «дедуп по sha256 и url: … главная не меняется» | Есть |
 | Б9 | images — 404 для несуществующего продукта | `internal-catalog.test.ts` | Есть |
-| Б10 | scrape-data — strict — price запрещён | `internal-catalog.test.ts` — «scrape-data — strict — price запрещён (400)» | **Нет — NEW** |
-| Б11 | scrape-data — descriptionIfEmpty — только для пустого описания | `internal-catalog.test.ts` — «scrape-data — descriptionIfEmpty» | Есть + NEW |
+| Б10 | scrape-data — strict — price запрещён | `internal-catalog.test.ts` — «scrape-data — strict — price запрещён (400)» | Есть |
+| Б11 | scrape-data — descriptionIfEmpty — только для пустого описания | `internal-catalog.test.ts` — «scrape-data — descriptionIfEmpty» | Есть |
 | Б12 | видимость черновиков — каталог (`/api/products`) | `visibility.test.ts` — «каталог /api/products» | Есть |
 | Б13 | видимость черновиков — товар по id (404 / 200) | `visibility.test.ts` — «товар по id» | Есть |
 | Б14 | видимость черновиков — категории «Импорт» | `visibility.test.ts` — «категории /api/categories» | Есть |
 | Б15 | видимость черновиков — коллекции (count 0/0/1) | `visibility.test.ts` — «коллекции /api/collections» | Есть |
 | Б16 | видимость — корзина: добавление (400 для draft) | `visibility.test.ts` — «корзина: черновик не добавляется» | Есть |
-| Б17 | видимость — корзина: изменение (PATCH — 404 для draft) | `visibility.test.ts` — «cart: PATCH — черновика — 404» | **Нет — NEW** |
+| Б17 | видимость — корзина: изменение (PATCH — 404 для draft) | `visibility.test.ts` — «корзина — PATCH черновика — 404» | Есть |
 | Б18 | видисость — заказ (201 + 409 после снятия) | `visibility.test.ts` — «корзина: ... фигурирует в заказе» | Есть |
 | Б19 | Прокси: 401 (без cookie), 403 (без Origin) | `importer-proxy.test.ts` | Есть |
 | Б20 | Прокси: подпись с query — проксируется, fake проверяет | `importer-proxy.test.ts` — 200-тесты (?limit=3) | Есть (как написано) |
@@ -181,26 +185,58 @@ Next-сервер в интеграционных тестах).
 | Б24 | PUT черновика (draft — 200, name обязателен) | `products-put.test.ts` | Есть |
 | Б25 | PUT опубликованного (400) | `products-put.test.ts` | Есть |
 | Б26 | publish — нарушения каждое / все сразу — 422 + checks | `publish.test.ts` | Есть |
-| Б27 | publish — alreadyPublished (200, warnings []) | `publish.test.ts` — «publish: уже опубликован — alreadyPublished: true» | **Нет — NEW** |
-| Б28 | publish — 404 (несуществующий товар) | `publish.test.ts` — «publish: несуществующий товар — 404» | **Нет — NEW** |
+| Б27 | publish — alreadyPublished (200, warnings []) | `publish.test.ts` — «publish: уже опубликован — alreadyPublished: true, warnings []» | Есть |
+| Б28 | publish — 404 (несуществующий товар) | `publish.test.ts` — «publish: несуществующий товар — 404» | Есть |
 | Б29 | publish — stock 0 — warning, успешно published | `publish.test.ts` — «stock 0 — warning, успешно published» | Есть |
 | Б30 | publish — два параллельных вызова — один published | `publish.test.ts` — «публикация: два параллельных вызова» | Есть |
 | Б31 | Баннеры (hero) — GET/PUT /api/settings (SiteSettings.banners) | `src/app/api/settings/route.ts` (hero) | Есть (маршрут) |
 
-**Файлы для NEW-тестов:** А13–А17, А22, А25 → `mini-services/importer/tests/integration/{api,import-scenarios,images}.test.ts`; Б3, Б8, Б10–Б11, Б17 → `tests/site/{internal-catalog,visibility}.test.ts`; Б27, Б28 → `tests/site/publish.test.ts`.
+**Реализовано по всем пунктам:** А13–А17, А22, А25 → `mini-services/importer/tests/integration/{api,import-scenarios,images}.test.ts`; Б3, Б8, Б10–Б11, Б17 → `tests/site/{internal-catalog,visibility}.test.ts`; Б27, Б28 → `tests/site/publish.test.ts`.
 
 - `internal-catalog.test.ts` — HMAC (±60 с границами, 64 КБ), drafts create (201 / 200 existed idempotent), race — один productId, images (dedupe по URL + sha256), lookup dedupe, scrape-data (originalPrice/lastScrapedAt).
 - `importer-proxy.test.ts` — `/api/importer/*` (401/403/400/413/502/503).
 - `visibility.test.ts` — видимость черновиков (catalog / product by id / categories / collections counter / cart 400 / orders + 409).
 - `products-put.test.ts` — PUT /api/products/[id] — смягчённые правила черновика (name обязателен в published).
 - `publish.test.ts` — POST /api/products/[id]/publish (401 без Origin+Host).
+- `admin-auth.test.ts` — вход/сессия/выход админа (CSRF по Origin, лимит 5 попыток, httpOnly-cookie, закрытая админка без env).
+- `product-refresh.test.ts` — POST /api/products/[id]/refresh (401/403/404/400 NOT_IMPORTED/400 INVALID_SOURCE_URL, проксирование в importer, 503 при недоступном importer).
 - Root: `vitest.config.ts` (site), `tests/setup.ts` (migrate deploy + env + guard), `tests/contract/internal-catalog.json` (контракты, общие для сайта и импортёра).
+
+### Coverage стороны сайта
+
+`bun run test:site:coverage` — покрытие импортного контура сайта (внутренний
+API каталога, прокси к импортеру, админ-авторизация, refresh товара, фильтры
+видимости). Витринный код (React-компоненты, корзина, коллекции) в отчёт не
+включается — тестами этапа 8b он не покрыт.
+
+| Модуль | stmt / branch |
+|---|---|
+| `app/api/internal/catalog/drafts` | 85.36 / 76.92 |
+| `app/api/internal/catalog/lookup` | 80.95 / 62.50 |
+| `app/api/internal/catalog/products/[id]/images` | 90.32 / 82.75 |
+| `app/api/internal/catalog/products/[id]/scrape-data` | 85.71 / 85.71 |
+| `app/api/internal/catalog/_shared` | 73.33 / 85.71 |
+| `app/api/importer/imports` | 94.44 / 100 |
+| `app/api/importer/imports/[id]` | 90.90 / 75 |
+| `app/api/importer/_shared` | 78.26 / 77.77 |
+| `app/api/admin/login` | 95.45 / 94.11 |
+| `app/api/admin/session` | 100 / 100 |
+| `app/api/admin/logout` | 100 / 100 |
+| `app/api/products/[id]/refresh` | 100 / 94.44 |
+| `app/api/products/[id]/publish` | 88.46 / 84.09 |
+| `lib/internal-auth` | 86.84 / 84.61 |
+| `lib/importer-client` | 88.09 / 74.07 |
+| `lib/public-storage` | 86.66 / 80 |
+| `lib/admin-auth` | 82.82 / 79.03 |
+| `lib/product-filters` | 100 / 50 |
+| `app/api/products/route.ts` и `products/_shared.ts` | 30.37 / 20.20 и 28.17 / 24.85 — CRUD витрины, покрыт частично |
+| **Итого по контуру** | **62.51 stmt / 49.43 branch / 64.32 lines** |
 
 ### Стабильность 8b
 
 - `bun run test:importer:integration` — зелёвые прогоны — 36/36 тестов (5 файлов) + перезапуск после мутаций-отката.
 - `bun run test:importer:integration` — стабильность — **10 прогонов — 0 сбоев**.
-- `bun run test:site` — зелёвые прогоны — 76/76 (7 файлов) + перезапуски после мутаций-отката.
+- `bun run test:site` — зелёвые прогоны — 98/98 (9 файлов) + перезапуски после мутаций-отката.
 - `bun run test:site` — стабильность — **10 прогонов — 0 сбоев**.
 - Повторная проверка после выравнивания HMAC-подписи (query-строка входит в подпись, коммит `b7e4eba`): 26.11.2026 — ещё **10 × интеграция (36/36)** и **10 × сайт (76/76)** — 0 сбоев (лог `stability-8b-final.log`).
 
@@ -228,13 +264,13 @@ Next-сервер в интеграционных тестах).
 
 - `bun run test:importer` (unit) — **433/433**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
 - `bun run test:importer:integration` — **36/36** — 10 прогонов — 0 сбоев.
-- `bun run test:site` — **76/76** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
+- `bun run test:site` — **98/98** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
 
 ### Критерии готовности 8b
 
 - Интеграция: `bun run test:importer:integration` — зелёвые — 36/36.
 - Стабильность: 10 прогонов интеграции — 0 сбоев.
-- Сайт: `bun run test:site` — зелёвые — 76/76.
+- Сайт: `bun run test:site` — зелёвые — 98/98.
 - Мутации ×5 — падают — откат.
 - `tsc --noEmit` (корень и importer — чисто; `examples/` исключён из tsconfig, тип `size` в `scripts/gen-images.ts` исправлен).
 - `eslint` (importer — чисто; root — чисто).
