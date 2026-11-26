@@ -65,6 +65,8 @@ export default defineConfig({
         "lib/storage/s3.ts": { lines: 85, branches: 85 },
         "lib/storage/index.ts": { lines: 85, branches: 85 },
         "lib/env.ts": { lines: 85 },
+        "worker/processor.ts": { lines: 90, branches: 75 },
+        "worker/shutdown.ts": { lines: 95, branches: 95 },
       },
     },
     projects: [

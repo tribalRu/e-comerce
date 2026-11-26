@@ -24,6 +24,7 @@
     "test:importer": "cd mini-services/importer && bun run test:unit",
     "test:importer:integration": "cd mini-services/importer && bun run test:integration",
     "test:importer:coverage": "cd mini-services/importer && bun run test:coverage",
+    "test:importer:coverage:all": "cd mini-services/importer && bun run test:coverage:all",
     "test:site": "vitest run --project site",
     "test:all": "bun run test:python && bun run test:importer && bun run test:importer:integration && bun run test:site"
   },
