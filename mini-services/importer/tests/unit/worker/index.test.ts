@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Worker — условная регистрация IPC-хендлера (Этап 8b, п.3):
@@ -41,6 +41,12 @@ describe("worker/index — IPC shutdown registration", () => {
     (process as unknown as { send?: () => void }).send = undefined;
   });
 
+  // NODE_ENV в типах Node объявлен readonly — меняем через vi.stubEnv,
+  // чтобы окружение восстановилось после каждого теста.
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("не регистрирует handler, если WORKER_ENABLE_IPC_SHUTDOWN не выставлен", async () => {
     const before = messageListeners();
     delete process.env.WORKER_ENABLE_IPC_SHUTDOWN;
@@ -52,17 +58,17 @@ describe("worker/index — IPC shutdown registration", () => {
   it("не регистрирует handler в NODE_ENV=production даже с WORKER_ENABLE_IPC_SHUTDOWN=1", async () => {
     const before = messageListeners();
     process.env.WORKER_ENABLE_IPC_SHUTDOWN = "1";
-    process.env.NODE_ENV = "production";
+    vi.stubEnv("NODE_ENV", "production");
     (process as unknown as { send?: () => void }).send = () => undefined;
     await importWorker();
     expect(messageListeners()).toBe(before);
-    process.env.NODE_ENV = "development";
+    vi.stubEnv("NODE_ENV", "development");
   });
 
   it("регистрирует handler с WORKER_ENABLE_IPC_SHUTDOWN=1 и process.send; игнорирует инородные сообщения", async () => {
     const before = messageListeners();
     process.env.WORKER_ENABLE_IPC_SHUTDOWN = "1";
-    process.env.NODE_ENV = "development";
+    vi.stubEnv("NODE_ENV", "development");
     (process as unknown as { send?: () => void }).send = () => undefined;
     await importWorker();
     expect(messageListeners()).toBe(before + 1);

@@ -19,6 +19,16 @@ function fieldsOf(form: Shape): string[] {
   return Object.keys(form);
 }
 
+/**
+ * Значение поля объекта по имени.
+ *
+ * Имя приходит из фикстуры строкой, а тип ответа — узкий объект
+ * ({ productId, existed }), поэтому обращение идёт через Record<string, unknown>.
+ */
+function field(source: object, name: string): unknown {
+  return (source as Record<string, unknown>)[name];
+}
+
 describe("siteApi — разбор ответов фейкового сайта по форме фикстуры", () => {
   let site: FakeSite;
   const originalSiteUrl = process.env.SITE_INTERNAL_URL ?? "";
@@ -38,8 +48,8 @@ describe("siteApi — разбор ответов фейкового сайта 
     const form = fixtures.forms.draftCreateResponse;
     assertBodyShape("drafts.create", result, form);
     const [productIdName, existedName] = fieldsOf(form);
-    expect(result[productIdName]).toBe(fixtures.drafts.create.response.productId);
-    expect(result[existedName]).toBe(fixtures.drafts.create.response.existed);
+    expect(field(result, productIdName)).toBe(fixtures.drafts.create.response.productId);
+    expect(field(result, existedName)).toBe(fixtures.drafts.create.response.existed);
   });
 
   it("createDraft (повтор): existed — из формы фикстуры (drafts.repeat)", async () => {
@@ -47,8 +57,8 @@ describe("siteApi — разбор ответов фейкового сайта 
     const form = fixtures.forms.draftCreateResponse;
     assertBodyShape("drafts.repeat", result, form);
     const [productIdName, existedName] = fieldsOf(form);
-    expect(result[productIdName]).toBe(fixtures.drafts.create.response.productId);
-    expect(result[existedName]).toBe(fixtures.drafts.repeat.response.existed);
+    expect(field(result, productIdName)).toBe(fixtures.drafts.create.response.productId);
+    expect(field(result, existedName)).toBe(fixtures.drafts.repeat.response.existed);
   });
 
   it("registerImages: created — из формы фикстуры (images.first / images.repeat)", async () => {
@@ -58,11 +68,11 @@ describe("siteApi — разбор ответов фейкового сайта 
 
     const first = await registerImages(productId, fixtures.images.first.request.images);
     assertBodyShape("images", first, form);
-    expect(first[createdName]).toBe(fixtures.images.first.response.created);
+    expect(field(first, createdName)).toBe(fixtures.images.first.response.created);
 
     const repeat = await registerImages(productId, fixtures.images.repeat.request.images);
     assertBodyShape("images", repeat, form);
-    expect(repeat[createdName]).toBe(fixtures.images.repeat.response.created);
+    expect(field(repeat, createdName)).toBe(fixtures.images.repeat.response.created);
   });
 
   it("lookup: found — из формы фикстуры", async () => {
@@ -77,7 +87,7 @@ describe("siteApi — разбор ответов фейкового сайта 
     );
     const form = fixtures.forms.scrapeDataResponse;
     assertBodyShape("scrapeData", result, form);
-    expect(result[fieldsOf(form)[0]]).toBe(fixtures.drafts.create.response.productId);
+    expect(field(result, fieldsOf(form)[0])).toBe(fixtures.drafts.create.response.productId);
   });
 
   it("самопроверка «имена полей берутся из фикстуры»: подмена имени в копии — сверка падает", () => {

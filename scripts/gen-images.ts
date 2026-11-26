@@ -8,7 +8,7 @@
  *
  * Run: bun scripts/gen-images.ts
  */
-import ZAI from 'z-ai-web-dev-sdk';
+import ZAI, { type CreateImageGenerationBody } from 'z-ai-web-dev-sdk';
 import sharp from 'sharp';
 import fs from 'fs';
 
@@ -25,7 +25,8 @@ async function main() {
 
   const response = await zai.images.generations.create({
     prompt: HERO_PROMPT,
-    size: GEN_SIZE,
+    // 1472x736 принимается бэкендом, но не входит в типовое объединение SDK.
+    size: GEN_SIZE as CreateImageGenerationBody['size'],
   });
 
   const base64 = response.data?.[0]?.base64;
