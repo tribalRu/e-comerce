@@ -117,6 +117,15 @@ async function main(): Promise<void> {
         "YouLoveIt: окружение Python не настроено — импорт youloveit будет завершаться ошибкой",
       );
     }
+
+    // Так же и Crawlbase: без токена amazon/walmart/target завершаются
+    // ProviderNotConfiguredError без повторов, остальные источники работают.
+    if (!env.CRAWLBASE_TOKEN) {
+      logger.warn(
+        {},
+        "Crawlbase: не задан CRAWLBASE_TOKEN — импорт amazon/walmart/target будет завершаться ошибкой",
+      );
+    }
   }
 
   // Проверяем БД importer и хранилище до подключения к очереди: если инфраструктура

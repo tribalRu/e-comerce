@@ -31,6 +31,12 @@ export interface HttpRequestOptions {
   body?: string;
   timeoutMs?: number;
   maxBytes?: number;
+  /**
+   * Дополнительная проверка ответа до стандартной классификации статуса.
+   * Используется провайдерами с двумя уровнями статуса (Crawlbase: HTTP-статус
+   * API и cb_status самого обхода) — хук может бросить свой класс ошибки.
+   */
+  inspectResponse?: (status: number, headers: Headers) => void;
 }
 
 export interface HttpResponse {
@@ -66,6 +72,7 @@ export async function httpRequest(
   }
 
   const text = await readBody(response, provider, maxBytes);
+  options.inspectResponse?.(response.status, response.headers);
   assertSuccessStatus(response.status, provider);
 
   return { status: response.status, headers: response.headers, body: text };

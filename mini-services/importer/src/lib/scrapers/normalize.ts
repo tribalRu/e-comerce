@@ -187,6 +187,21 @@ export function decodeEntities(value: string): string {
   });
 }
 
+/**
+ * Обрезает строку до максимальной длины контракта.
+ *
+ * Длинные названия и описания не отбрасываются: вместо них сохраняется
+ * усечённый текст с многоточием, чтобы администратор видел, что поле было.
+ */
+export function bounded(
+  value: string | undefined,
+  maxLength: number,
+): string | undefined {
+  if (!value) return undefined;
+
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+}
+
 /** Первое непустое значение из списка кандидатов. */
 export function firstDefined<T>(values: Array<T | undefined | null>): T | undefined {
   for (const value of values) {

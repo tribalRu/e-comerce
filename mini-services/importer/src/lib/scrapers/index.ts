@@ -1,27 +1,34 @@
 import { env } from "../env";
 import { SOURCE_DOMAINS } from "../sources";
 import {
-  ProviderNotConfiguredError,
   UnsupportedSourceError,
   type ScraperAdapter,
 } from "./base";
+import { AmazonScraperAdapter } from "./amazon";
 import { MattelScraperAdapter } from "./mattel";
 import { StubScraperAdapter } from "./stub";
+import { TargetScraperAdapter } from "./target";
+import { WalmartScraperAdapter } from "./walmart";
 import { YouLoveItScraperAdapter } from "./youloveit";
 
 /**
  * Фабрика адаптеров источника.
  *
  * SCRAPER_MODE=stub — детерминированная заглушка (dev, проверки Этапа 4).
- * SCRAPER_MODE=real — настоящие адаптеры. Mattel работает через Firecrawl
- * (5a), YouLoveIt — через Python-сайдкар (5c). Amazon, Walmart и Target
- * ждут Этапа 5b (Crawlbase) и пока получают адаптер, который сразу бросает
- * ProviderNotConfiguredError.
+ * SCRAPER_MODE=real — настоящие адаптеры:
+ *   amazon, walmart — Crawlbase со встроенным экстрактором (5b);
+ *   target — Crawlbase отдаёт HTML, разбираем его сами (5b);
+ *   mattel — Firecrawl (5a);
+ *   youloveit — Python-сайдкар (5c).
  */
 
 export * from "./base";
+export { AmazonScraperAdapter, parseAmazonProduct } from "./amazon";
+export { CrawlbaseClient, assertCrawlbaseStatus } from "./crawlbase";
 export { FirecrawlClient } from "./firecrawl";
 export { parseMattelPage } from "./mattel";
+export { TargetScraperAdapter, parseTargetPage } from "./target";
+export { WalmartScraperAdapter, parseWalmartProduct } from "./walmart";
 export {
   YouLoveItScraperAdapter,
   checkYouLoveItRuntime,
@@ -31,22 +38,8 @@ export {
 
 const stubAdapter = new StubScraperAdapter();
 
-/** Адаптер ненастроенного источника: нересурсная ошибка без повторов. */
-class NotConfiguredScraperAdapter implements ScraperAdapter {
-  private readonly message: string;
-
-  constructor(source: string) {
-    this.message = `Источник ${source}: провайдер не настроен (Этап 5b — Crawlbase)`;
-  }
-
-  async fetch(): Promise<never> {
-    throw new ProviderNotConfiguredError(this.message);
-  }
-}
-
-const notConfiguredAdapters = new Map<string, ScraperAdapter>();
-let mattelAdapter: ScraperAdapter | null = null;
-let youLoveItAdapter: ScraperAdapter | null = null;
+/** Клиенты и адаптеры создаются один раз на процесс. */
+const realAdapters = new Map<string, ScraperAdapter>();
 
 export function getScraper(source: string): ScraperAdapter {
   if (!(source in SOURCE_DOMAINS)) {
@@ -57,21 +50,29 @@ export function getScraper(source: string): ScraperAdapter {
     return stubAdapter;
   }
 
-  if (source === "mattel") {
-    mattelAdapter ??= new MattelScraperAdapter();
-    return mattelAdapter;
-  }
+  const existing = realAdapters.get(source);
+  if (existing) return existing;
 
-  if (source === "youloveit") {
-    youLoveItAdapter ??= new YouLoveItScraperAdapter();
-    return youLoveItAdapter;
-  }
-
-  let adapter = notConfiguredAdapters.get(source);
-  if (!adapter) {
-    adapter = new NotConfiguredScraperAdapter(source);
-    notConfiguredAdapters.set(source, adapter);
-  }
+  const adapter = createRealAdapter(source);
+  realAdapters.set(source, adapter);
 
   return adapter;
+}
+
+/** Настоящий адаптер источника; ключ проверяется в getScraper. */
+function createRealAdapter(source: string): ScraperAdapter {
+  switch (source) {
+    case "amazon":
+      return new AmazonScraperAdapter();
+    case "walmart":
+      return new WalmartScraperAdapter();
+    case "target":
+      return new TargetScraperAdapter();
+    case "mattel":
+      return new MattelScraperAdapter();
+    case "youloveit":
+      return new YouLoveItScraperAdapter();
+    default:
+      throw new UnsupportedSourceError(source);
+  }
 }

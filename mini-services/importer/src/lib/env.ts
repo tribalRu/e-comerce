@@ -77,6 +77,12 @@ const envSchema = z
       .transform((value) => value === "true"),
 
     CRAWLBASE_TOKEN: optionalString,
+    // Базовый URL Crawlbase без завершающего слеша. В тестах подменяется
+    // локальным mock-сервером, в production — https://api.crawlbase.com.
+    CRAWLBASE_BASE_URL: z.string().url().default("https://api.crawlbase.com"),
+    // Таймаут одного обхода. Провайдер рекомендует не меньше 90 с: среднее
+    // время ответа 4–10 с, но тяжёлые страницы с JS-рендерингом идут дольше.
+    CRAWLBASE_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(90_000),
     FIRECRAWL_API_KEY: optionalString,
     // Базовый URL Firecrawl без завершающего слеша. В тестах подменяется
     // локальным mock-сервером, в production — https://api.firecrawl.dev.

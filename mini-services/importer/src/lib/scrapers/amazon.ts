@@ -1,0 +1,124 @@
+import {
+  InvalidScrapedDataError,
+  type NormalizedItem,
+  type ScraperAdapter,
+} from "./base";
+import { assertCrawlbaseVerdict, CrawlbaseClient } from "./crawlbase";
+import {
+  buildDescription,
+  parseExtractorBody,
+  pickArray,
+  pickInteger,
+  pickString,
+  stringArray,
+  validateNormalizedItem,
+} from "./extractor";
+import {
+  bounded,
+  cleanText,
+  normalizeCurrency,
+  normalizeImages,
+  parsePrice,
+} from "./normalize";
+import { saveRawResponse } from "./raw-response";
+
+/**
+ * Адаптер Amazon через Crawlbase.
+ *
+ * Используется встроенный экстрактор `amazon-product-details`. Живой ответ
+ * провайдера (25.11.2026) — конверт `{ original_status, cb_status, body }`,
+ * где в `body` лежат поля `name`, `brand`, `price`, `rawPrice`, `currency`,
+ * `mainImage`, `images`, `highResolutionImages`, `features`, `description`.
+ * Документация провайдера описывает «плоский» ответ — поддержаны оба вида.
+ *
+ * Валюта не конвертируется: `originalPrice` хранит цену источника, `price` в
+ * рублях администратор заполняет вручную на сайте.
+ */
+
+export const AMAZON_SOURCE = "amazon";
+export const AMAZON_EXTRACTOR = "amazon-product-details";
+
+export class AmazonScraperAdapter implements ScraperAdapter {
+  private readonly client: CrawlbaseClient;
+
+  constructor(client: CrawlbaseClient = new CrawlbaseClient()) {
+    this.client = client;
+  }
+
+  async fetch(url: string): Promise<NormalizedItem> {
+    const result = await this.client.scrapeWithExtractor(url, AMAZON_EXTRACTOR);
+    const payload = parseExtractorBody(result.body, AMAZON_SOURCE);
+
+    // Статусы провайдера дублируются в теле ответа — учитываем и их.
+    const cbStatus = pickInteger(payload.envelope.cb_status);
+    if (cbStatus !== undefined) {
+      assertCrawlbaseVerdict(cbStatus, pickInteger(payload.envelope.original_status));
+    }
+
+    await saveRawResponse({
+      source: AMAZON_SOURCE,
+      url,
+      data: payload.envelope,
+      provider: { name: "Crawlbase", endpoint: result.endpoint },
+      statusCode: result.originalStatus,
+    });
+
+    return parseAmazonProduct(payload.body, url);
+  }
+}
+
+/**
+ * Маппинг данных экстрактора Amazon в NormalizedItem.
+ *
+ * `name` обязателен: без него товар определить нельзя. Цена и картинки могут
+ * отсутствовать — это не ошибка (импорт продолжится, price на сайте останется 0).
+ */
+export function parseAmazonProduct(data: unknown, url: string): NormalizedItem {
+  const body =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+
+  const name = bounded(cleanText(pickString(body, ["name", "title"])), 200);
+
+  if (!name) {
+    throw new InvalidScrapedDataError(
+      "Amazon: экстрактор не вернул название товара (name)",
+    );
+  }
+
+  const item: Record<string, unknown> = {
+    name,
+    images: normalizeImages(
+      [
+        pickString(body, ["mainImage", "main_image"]),
+        ...stringArray(pickArray(body, ["highResolutionImages"])),
+        ...stringArray(pickArray(body, ["images"])),
+      ],
+      url,
+    ),
+    sourceUrl: url,
+    source: AMAZON_SOURCE,
+  };
+
+  const brand = bounded(cleanText(pickString(body, ["brand"])), 80);
+  if (brand) item.brand = brand;
+
+  const description = buildDescription(
+    pickString(body, ["description"]),
+    pickArray(body, ["features", "bulletPoints"]),
+  );
+  if (description) item.description = description;
+
+  // price — текущая цена источника, rawPrice — запасной вариант.
+  // originalPrice провайдера не берём: это цена до скидки.
+  const price = parsePrice(pickString(body, ["price", "rawPrice"]));
+  if (price !== undefined) item.originalPrice = price;
+
+  const currency =
+    normalizeCurrency(pickString(body, ["currency"])) ??
+    normalizeCurrency(pickString(body, ["price", "rawPrice"]));
+  if (currency) item.originalCurrency = currency;
+
+  return validateNormalizedItem(item, AMAZON_SOURCE);
+}

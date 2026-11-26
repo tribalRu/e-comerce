@@ -8,21 +8,25 @@
 | Часть | Провайдер | Источники | Статус |
 |---|---|---|---|
 | 5a | Firecrawl | Mattel (`creations.mattel.com`) | реализовано |
-| 5b | Crawlbase | Amazon, Walmart, Target | не реализовано |
+| 5b | Crawlbase | Amazon, Walmart, Target | реализовано |
 | 5c | Python-сайдкар (`curl_cffi`) | YouLoveIt (`youloveit.com`) | реализовано |
 
-В режиме `SCRAPER_MODE=real` источники из 5b получают адаптер-заглушку,
-которая сразу бросает `ProviderNotConfiguredError` (без повторов).
+В режиме `SCRAPER_MODE=real` источники из 5b работают через Crawlbase
+(см. раздел 9), а не бросают `ProviderNotConfiguredError`.
 
 ## 2. Режимы
 
 - `SCRAPER_MODE=stub` — детерминированная заглушка (`stub.ts`), используется
   в dev и в проверках Этапа 4. Поведение не меняется.
 - `SCRAPER_MODE=real` — настоящие адаптеры:
-  `mattel` → `MattelScraperAdapter`,
-  `youloveit` → `YouLoveItScraperAdapter` (Python-сайдкар),
-  `amazon`/`walmart`/`target` → `NotConfiguredScraperAdapter`
-  (`ProviderNotConfiguredError`).
+  `mattel` → `MattelScraperAdapter` (Firecrawl),
+  `amazon`/`walmart` → адаптеры Crawlbase со встроенным экстрактором,
+  `target` → адаптер Crawlbase с собственным разбором HTML,
+  `youloveit` → `YouLoveItScraperAdapter` (Python-сайдкар).
+
+Без `CRAWLBASE_TOKEN` источники 5b завершаются `ProviderNotConfiguredError`
+(без повторов); без `FIRECRAWL_API_KEY` — Mattel, без venv — YouLoveIt.
+Отсутствие ключа одного провайдера не мешает остальным источникам.
 
 ## 3. Файлы
 
@@ -36,6 +40,12 @@ mini-services/importer/src/lib/scrapers/
 ├── raw-response.ts  # сохранение сырого ответа в logs/{source}/...
 ├── firecrawl.ts     # клиент Firecrawl v2 (fetch, без SDK)
 ├── mattel.ts        # адаптер Mattel: JSON-LD → Open Graph/meta → HTML
+├── crawlbase.ts     # клиент Crawlbase (Crawling API): token/url/scraper, cb_status
+├── extractor.ts     # общие помощники для JSON-экстракторов Crawlbase
+├── amazon.ts        # адаптер Amazon: встроенный экстрактор amazon-product-details
+├── walmart.ts       # адаптер Walmart: встроенный экстрактор walmart-product-details
+├── target.ts        # адаптер Target: Crawlbase отдаёт HTML, разбираем сами
+├── html-product.ts  # общий разбор HTML страницы товара (JSON-LD → meta → DOM)
 └── youloveit.ts     # адаптер YouLoveIt: spawn Python-скрипта + маппинг JSON
 
 services/youloveit-scraper/
@@ -46,8 +56,8 @@ services/youloveit-scraper/
 └── fixtures/              # gzip-HTML обеих живых страниц
 ```
 
-Новые зависимости importer'а: `cheerio` (Mattel). YouLoveIt новых npm-пакетов
-не требует: вызывается `node:child_process`.
+Новые зависимости importer'а: `cheerio` (Mattel, Target). YouLoveIt новых
+npm-пакетов не требует: вызывается `node:child_process`.
 
 ## 4. Контракт NormalizedItem
 
@@ -142,16 +152,166 @@ interface NormalizedImage {
 Ключ не попадает ни в логи (pino `redact`), ни в `ImportItem.error`, ни в
 сохранённые сырые ответы.
 
-## 9. YouLoveIt: Python-сайдкар (5c)
+## 9. Crawlbase: Amazon, Walmart, Target (5b)
 
-### 9.1 Почему Python
+### 9.1 Проверенный контракт
+
+Сверено с документацией провайдера (docs.crawlbase.com/docs/status-codes и
+/docs/scrapers/*), 25.11.2026:
+
+- `GET https://api.crawlbase.com/?token=<token>&url=<url-encoded>`;
+- `GET https://api.crawlbase.com/?token=<token>&url=<url-encoded>&scraper=<name>`;
+- ключ передаётся только в query-параметре `token`; в логи, ошибки и сырые
+  ответы попадает адрес без токена;
+- тело ответа — JSON встроенного экстрактора или HTML страницы;
+- заголовки ответа: `cb_status` (вердикт Crawlbase), `original_status`
+  (HTTP-статус целевого сайта), `url` (финальный URL после редиректов);
+- таймаут обхода — `CRAWLBASE_TIMEOUT_MS` (по умолчанию 90 000: провайдер
+  рекомендует не меньше 90 с, среднее время ответа 4–10 с).
+
+### 9.2 Выбор экстрактора
+
+| Источник | Параметр `scraper` | Тело ответа |
+|---|---|---|
+| Amazon | `amazon-product-details` | JSON экстрактора |
+| Walmart | `walmart-product-details` | JSON экстрактора |
+| Target | — (не задан) | HTML страницы |
+
+Встроенного экстрактора для Target у Crawlbase нет, поэтому Target получает
+обычный HTML и разбирается общим модулем `html-product.ts` (JSON-LD → Open
+Graph/meta → DOM), как Mattel. Селекторы Target — `data-test`
+(`product-title`, `product-price`, `product-description`, `product-image`);
+для Target DOM-селекторы важнее Open Graph: `og:title` содержит название
+магазина вместе с названием товара.
+
+### 9.3 Формат ответа экстракторов
+
+Живой вызов провайдера (25.11.2026) показал: встроенный экстрактор возвращает
+не «плоский» объект, а «конверт» — служебные поля обхода и данные товара в
+`body`:
+
+```json
+{
+  "original_status": 200,
+  "pc_status": 200,
+  "cb_status": 200,
+  "url": "https://www.amazon.com/dp/B0CHX2XFLN",
+  "domain_complexity": "moderate",
+  "body": { "name": "...", "mainImage": "...", "images": ["..."] }
+}
+```
+
+Документация провайдера описывает «плоский» ответ, поэтому разбор
+(`extractor.ts`) поддерживает оба варианта: если `body` нет, полезной
+нагрузкой считается корень ответа. Статусы обхода дублируются в теле ответа —
+они учитываются наравне с заголовками (`assertCrawlbaseVerdict`).
+
+Имена полей в живом ответе — camelCase, в документации — snake_case, поэтому
+адаптеры ищут оба варианта (`mainImage`/`main_image`, `rawPrice`/`price`).
+
+Amazon (`amazon-product-details`), поля в `body`:
+
+| Поле | Значение |
+|---|---|
+| `name` | название товара (обязательное) |
+| `brand` | бренд |
+| `price` / `rawPrice` | текущая цена источника (может быть `null`) |
+| `originalPrice` | цена до скидки — не сохраняется |
+| `currency` | валюта (может быть `null`) |
+| `mainImage` | главное фото |
+| `highResolutionImages`, `images` | остальные фото |
+| `features`, `description` | особенности и описание |
+| `canonicalUrl`, `asin`, `parentAsin` | идентификаторы товара |
+
+Walmart (`walmart-product-details`), поля в `body`:
+
+| Поле | Значение |
+|---|---|
+| `title` | название товара (обязательное) |
+| `brand` | бренд (у Walmart часто это «Visit the … Store») |
+| `price` | текущая цена источника |
+| `currency` | валюта |
+| `thumbnail` | главное фото |
+| `images` | остальные фото |
+| `description`, `features` | описание и особенности |
+| `soldBy`, `ratings`, `reviewsCount` | продавец и рейтинг |
+
+### 9.4 Маппинг в NormalizedItem
+
+- `name` ← `name` (Amazon) / `title` (Walmart); нет названия —
+  `InvalidScrapedDataError` (повтор не поможет).
+- `brand` ← `brand` (до 80 символов).
+- `description` ← `description` + список `features` (по строке на пункт).
+- `originalPrice` ← текущая цена источника (`price`), без конвертации.
+- `originalCurrency` ← валюта из строки цены (`$` → `USD`).
+- `images` ← `mainImage` + `highResolutionImages` + `images` (Amazon),
+  `thumbnail` + `images` (Walmart); относительные URL → абсолютные,
+  дубликаты по URL убираются.
+- `original_price` Walmart (цена до скидки) не сохраняется: в `originalPrice`
+  попадает та цена, которую видит покупатель.
+- Target: те же правила, но из HTML (общий модуль `html-product.ts`).
+- Результат валидируется `normalizedItemSchema` в каждом адаптере.
+
+### 9.5 Статусы и классы ошибок
+
+HTTP-статус (уровень API):
+
+| Ситуация | Класс | Повтор |
+|---|---|---|
+| `400` — некорректный запрос | `InvalidScrapedDataError` | нет |
+| `401`/`403` — токен или аккаунт отклонён | `ProviderAuthError` | нет |
+| `402` — исчерпан лимит | `ProviderQuotaError` | нет |
+| `429` — rate limit | `RateLimitError` | да |
+| `500`/`503`/`504`/`520` — временная ошибка | `ScraperError` | да |
+| Нет `CRAWLBASE_TOKEN` | `ProviderNotConfiguredError` | нет |
+
+cb_status (вердикт обхода; HTTP 200 или 520):
+
+| cb_status | Значение | Класс | Повтор |
+|---|---|---|---|
+| `200` | страница получена | — | — |
+| `207` | пустое тело | `InvalidScrapedDataError` | нет |
+| `704` | сайт ответил ошибкой (`original_status`) | `ScraperError`; `InvalidScrapedDataError`, если 404/410 | да / нет |
+| `705` | сайт ответил 403 | `ScraperError` | да |
+| `706` | сайт ответил 429 | `RateLimitError` | да |
+| `503` | распознан блок или капча | `ScraperError` | да |
+| `595` | не найден `css_click_selector` | `InvalidScrapedDataError` | нет |
+| `599` и прочие | внутренняя ошибка Crawlbase | `ScraperError` | да |
+
+При `cb_status = 200` и `original_status` 404/410 (товара по такому URL нет) —
+`InvalidScrapedDataError` без повторов.
+
+Статусы `cb_status` и `original_status` читаются и из заголовков ответа, и
+из тела JSON-ответа (конверт экстрактора, см. 9.3): один и тот же вердикт
+не должен зависеть от того, откуда провайдер его прислал.
+
+### 9.6 Переменные окружения
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `CRAWLBASE_TOKEN` | — | токен Crawlbase (обязателен для источников 5b) |
+| `CRAWLBASE_BASE_URL` | `https://api.crawlbase.com` | адрес Crawling API (в тестах — mock-сервер) |
+| `CRAWLBASE_TIMEOUT_MS` | `90000` | таймаут обхода, мс |
+
+### 9.7 Тесты
+
+Unit-тесты на локальном mock-сервере (живые вызовы провайдера не выполняются):
+`tests/unit/scrapers/{crawlbase,extractor,amazon,walmart,target}.test.ts` —
+query-параметры запроса, классификация `cb_status` и HTTP-статусов (в том числе
+статусов из тела ответа), разбор «конверта» экстрактора (`extractor.ts`),
+маппинг полей экстракторов в обоих форматах ответа, отсутствие токена в логах и
+сырых ответах, разбор HTML Target.
+
+## 10. YouLoveIt: Python-сайдкар (5c)
+
+### 10.1 Почему Python
 
 `youloveit.com` проверяет TLS-отпечаток клиента. `curl_cffi` с
 `impersonate="chrome"` уже проверен на живых страницах, поэтому разбор
 страницы остаётся в Python, а importer вызывает скрипт дочерним процессом.
 HTTP-сервис не поднимается: один вызов — один процесс.
 
-### 9.2 Запуск из importer
+### 10.2 Запуск из importer
 
 - `node:child_process.spawn` без `shell`, аргументы массивом:
   `[script, "--stdout-json", "--", url]`. Разделитель `--` гарантирует, что
@@ -168,7 +328,7 @@ HTTP-сервис не поднимается: один вызов — один 
   detached-группа и `process.kill(-pid)` на Linux.
 - `stdout` читается как UTF-8 с лимитом 2 МБ; логи скрипта идут в `stderr`.
 
-### 9.3 JSON-контракт `--stdout-json`
+### 10.3 JSON-контракт `--stdout-json`
 
 Один объект в stdout, без файлов и без скачивания картинок; код выхода 0 при
 выведенном JSON. Логи — только в stderr, без эмодзи.
@@ -213,7 +373,7 @@ HTTP-сервис не поднимается: один вызов — один 
 }
 ```
 
-### 9.4 Классификация ошибок Python → importer
+### 10.4 Классификация ошибок Python → importer
 
 | `kind` | Причина | Класс importer | Повтор |
 |---|---|---|---|
@@ -227,7 +387,7 @@ HTTP-сервис не поднимается: один вызов — один 
 | — | невалидный/отсутствующий JSON, пустой `items` | `InvalidScrapedDataError` | нет |
 | — | `items.length > 1` | `InvalidScrapedDataError` («Страница описывает несколько товаров (N): импорт линеек пока не поддерживается») | нет |
 
-### 9.5 Правила разбора статьи
+### 10.5 Правила разбора статьи
 
 Проверяются на реальном HTML обеих страниц (фикстуры), а не принимаются на
 веру.
@@ -264,7 +424,7 @@ HTTP-сервис не поднимается: один вызов — один 
   распознанная валюта.
 - **Дата**: «Release date: …» может отсутствовать.
 
-### 9.6 Маппинг в `NormalizedItem`
+### 10.6 Маппинг в `NormalizedItem`
 
 - `name` ← `title` (проверенный `h1` статьи/раздела).
 - `images` ← `normalizeImages(image_urls)`; при
@@ -282,7 +442,7 @@ HTTP-сервис не поднимается: один вызов — один 
 - Раскрытие одной статьи в несколько товаров в этот этап не входит: при
   `items.length > 1` импорт падает с понятной ошибкой без повторов.
 
-### 9.7 Переменные окружения
+### 10.7 Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
@@ -295,7 +455,7 @@ HTTP-сервис не поднимается: один вызов — один 
 пишет предупреждение, если Python/venv не найдены. Воркер при этом не падает,
 `/api/health` не затрагивается.
 
-### 9.8 Развёртывание (Debian 13)
+### 10.8 Развёртывание (Debian 13)
 
 ```bash
 apt install python3-venv
@@ -307,7 +467,7 @@ services/youloveit-scraper/.venv/bin/pip install -r services/youloveit-scraper/r
 бинарники и shebang). На Windows venv — `Services\...` через
 `python -m venv`; интерпретатор подхватывается по умолчанию.
 
-### 9.9 Фикстуры и тесты
+### 10.9 Фикстуры и тесты
 
 - HTML обеих живых страниц сжимается gzip; из него удаляются `<script>`,
   `<style>` и счётчики, разметка статьи сохраняется. После очистки офлайн-
@@ -317,7 +477,7 @@ services/youloveit-scraper/.venv/bin/pip install -r services/youloveit-scraper/r
   `image_urls`, цена, дата, описание, страница без цены, пустая страница,
   не-ASCII название.
 
-## 10. Сырые ответы
+## 11. Сырые ответы
 
 `logs/{source}/{timestamp}-{urlHash}.json` в корне importer
 (`mini-services/importer/logs/`, каталог в `.gitignore`).
@@ -325,29 +485,54 @@ services/youloveit-scraper/.venv/bin/pip install -r services/youloveit-scraper/r
 Содержимое: `source`, `url`, `fetchedAt`, провайдер, `statusCode`,
 `creditsUsed`, `html`. Для YouLoveIt — нормализованный JSON скрипта целиком
 (`title`, `release_date`, `price`, `description`, `items`), без HTML и без
-окружения. Заголовки запроса/ответа и ключи не сохраняются. Запись сырого
-ответа — best-effort: сбой записи не ломает импорт.
+окружения. Для Amazon и Walmart — JSON встроенного экстрактора Crawlbase
+(`data`, без ключа и без заголовков ответа); для Target — HTML страницы.
+Заголовки запроса/ответа и ключи не сохраняются. Запись сырого ответа —
+best-effort: сбой записи не ломает импорт.
 
-## 11. Фикстуры
+## 12. Фикстуры
 
 Очищенные сырые ответы живых страниц сохраняются в
 `mini-services/importer/tests/fixtures/{source}/` (Mattel — JSON) и в
 `services/youloveit-scraper/fixtures/` (YouLoveIt — gzip-HTML; распаковка в
 тестах на лету) и используются в Этапе 7 (тесты парсинга без сети).
 
-## 12. Критерии готовности
+Для источников 5b фикстуры — это JSON-ответы встроенных экстракторов Crawlbase
+(`amazon-product-details`, `walmart-product-details`) и сохранённый HTML
+Target. До первого живого вызова (токена у разработчика нет) парсеры проверяются
+unit-тестами на mock-сервере с теми же формами ответа.
+
+## 13. Критерии готовности
 
 ### 5a
 
 - `SCRAPER_MODE=real` + Mattel URL → `NormalizedItem` с `name`, `brand`,
   `description`, `originalPrice` (number), `originalCurrency` (ISO).
 - Валидация `normalizedItemSchema` в адаптере.
-- Amazon/Walmart/Target в `real` → `ProviderNotConfiguredError`, `failed`,
-  без повторов.
+- Amazon/Walmart/Target в `real` обслуживаются адаптерами Crawlbase (5b).
 - `429`/`5xx`/таймаут → повтор; `401`/`402` → `failed` без повторов.
 - Без `FIRECRAWL_API_KEY` → `failed` без повторов.
 - Ключ не найден в `logs/` и в выводе процесса.
 - `tsc --noEmit`, `eslint`, `next build` importer; `redis:smoke`.
+
+### 5b
+
+- `SCRAPER_MODE=real` + Amazon URL → `NormalizedItem` с `name`, `brand`,
+  `description`, `originalPrice` (number), `originalCurrency` (ISO), фото.
+- Walmart: `title` → `name`, текущая цена (`original_price` не берётся).
+- Target: HTML без встроенного экстрактора разбирается нашими селекторами
+  (`data-test`) и общим модулем HTML-продукта.
+- Запрос уходит на `https://api.crawlbase.com/` с параметрами `token`, `url`,
+  `scraper` (`amazon-product-details`, `walmart-product-details`).
+- Валидация `normalizedItemSchema` в каждом адаптере.
+- `cb_status` 704/705/706/503/595/599 и HTTP-статусы API дают нужный класс
+  ошибки; `429`/`5xx`/таймаут → повтор, `401`/`402`/`400` → `failed`
+  без повторов.
+- Без `CRAWLBASE_TOKEN` → `ProviderNotConfiguredError`, `failed`, без
+  повторов; остальные источники продолжают работать.
+- Токен не найден в `logs/` и в выводе процесса.
+- Unit-тесты на mock-сервере зелёные (живые вызовы провайдера не нужны).
+- `tsc --noEmit`, `eslint`, `next build` importer.
 
 ### 5c
 
@@ -368,7 +553,7 @@ services/youloveit-scraper/.venv/bin/pip install -r services/youloveit-scraper/r
   в окружении дочернего процесса нет секретов.
 - `tsc --noEmit`, `eslint`, `next build` importer; `redis:smoke`.
 
-## 13. Порядок реализации
+## 14. Порядок реализации
 
 1. `docs/steps/stage-5-scrapers.md` (этот файл).
 2. 5a: `base.ts` (классы ошибок) и `processor.ts` (классификация).
@@ -376,16 +561,18 @@ services/youloveit-scraper/.venv/bin/pip install -r services/youloveit-scraper/r
 4. 5a: `firecrawl.ts`, `mattel.ts`, `index.ts`.
 5. 5a: `env.ts`, `.env.example`, `.gitignore`, `cheerio`.
 6. 5a: mock-сервер, живые URL, фикстуры, интеграция `POST /api/imports`.
-7. 5c: живой HTML обеих страниц → фикстуры → таблица групп изображений
+7. 5b: `crawlbase.ts` (клиент, cb_status), `extractor.ts`.
+8. 5b: `amazon.ts`, `walmart.ts`, общий `html-product.ts` + `target.ts`.
+9. 5b: `index.ts`, env, `.env.example`, unit-тесты на mock-сервере.
+10. 5c: живой HTML обеих страниц → фикстуры → таблица групп изображений
    (согласование до правки фильтрации).
-8. 5c: `parse_page`, `--stdout-json`, ошибки, `requirements.txt`, README,
+11. 5c: `parse_page`, `--stdout-json`, ошибки, `requirements.txt`, README,
    pytest.
-9. 5c: `youloveit.ts`, env, `index.ts`, предупреждение воркера, интеграция и
+12. 5c: `youloveit.ts`, env, `index.ts`, предупреждение воркера, интеграция и
    проверки.
 
-## 14. Что остаётся на 5b и далее
+## 15. Что остаётся далее
 
-- `Crawlbase`-клиент и адаптеры Amazon/Walmart/Target.
 - Раскрытие статьи YouLoveIt в несколько товаров (линейки) — вне 5c:
   сейчас это `InvalidScrapedDataError` без повторов.
 - Этап 6: скачивание картинок, sha256 и `registerImages`; сейчас `images`
