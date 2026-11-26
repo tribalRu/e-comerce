@@ -185,8 +185,8 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 ### Стабильность 8b
 
-- `bun run test:integration` — зелёвые прогоны — 36/36 тестов (5 файлов) + перезапуск после мутаций-отката.
-- `bun run test:integration` — стабильность — **10 прогонов — 0 сбоев**.
+- `bun run test:importer:integration` — зелёвые прогоны — 36/36 тестов (5 файлов) + перезапуск после мутаций-отката.
+- `bun run test:importer:integration` — стабильность — **10 прогонов — 0 сбоев**.
 - `bun run test:site` — зелёвые прогоны — 76/76 (7 файлов) + перезапуски после мутаций-отката.
 - `bun run test:site` — стабильность — **10 прогонов — 0 сбоев**.
 
@@ -213,18 +213,24 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 ### Стабильность 8b
 
 - `bun run test:importer` (unit) — **411/411**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
-- `bun run test:integration` — **36/36** — 10 прогонов — 0 сбоев.
+- `bun run test:importer:integration` — **36/36** — 10 прогонов — 0 сбоев.
 - `bun run test:site` — **76/76** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
 
 ### Критерии готовности 8b
 
-- Интеграция: `bun run test:integration` — зелёвые — 36/36.
+- Интеграция: `bun run test:importer:integration` — зелёвые — 36/36.
 - Стабильность: 10 прогонов интеграции — 0 сбоев.
 - Сайт: `bun run test:site` — зелёвые — 76/76.
 - Мутации ×5 — падают — откат.
 - `tsc --noEmit` (корень и importer — чисто; `examples/` исключён из tsconfig, тип `size` в `scripts/gen-images.ts` исправлен).
 - `eslint` (importer — чисто; root — чисто).
-- `next build` (importer — чисто; сайт — чисто; Turbopack-предупреждение в `generated/prisma` — предыдущее).
+- `next build` (импортер и сайт — успешно). У импортера остаётся одно
+  предупреждение Turbopack: «Overly broad patterns…» в
+  `src/generated/prisma/index.js` (строка `config.dirname = path.join(process.cwd(), alternativePath)`).
+  Причина — сгенерированный Prisma-клиент импортера лежит в проекте
+  (`output = "../src/generated/prisma"`, отдельный генератор нужен из-за двух
+  разных схем в монорепо) и попадает в бандл Turbopack; править сгенерированный
+  код нельзя, сборка при этом успешна.
 - Изоляция: временные БД (`os.tmpdir()`), Redis-префикс `catalog-test-<pid>`, временная директория хранилища; запрет 3000/3001 — проверено (см. «Изоляция»); рабочие БД (`prisma/dev.db`) не модифицированы; изменения закоммичены отдельными коммитами.
 
 ### Изоляция
@@ -237,7 +243,7 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 - Ассерты `normalizeUrl` в `import-scenarios.test.ts` — используются только для построения ожидаемых ключей (`item.url` из `normalizeUrls` — canonical `https://www.amazon.com/dp/<ASIN>`); `normalizeUrl` с позиционными аргументами больше не вызывается в ассертах.
 
 - Все unit-тесты из списка техзадания реализованы и проходят.
-- `bun run test:importer` — 3 полных зелёвых прогона — 319/319 (17 файлов).
+- `bun run test:importer` — 411/411 тестов (23 файла); 3 полных зелёных прогона.
 - Критерии стабильности: `http.test.ts` — 300 прогонов — 0 failures (до правки — 7 сбоев/300; фикс — `tests/helpers/mock-server.ts`).
 - Python: `pytest services/youloveit-scraper/tests` — 26 passed.
 - `tsc --noEmit`, `eslint`, `next build` (importer) — чисто.

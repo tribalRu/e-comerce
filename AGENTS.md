@@ -114,7 +114,11 @@ bun run test:all                 # test:python && test:importer && test:importer
 `bun run test:importer:integration` и `bun run test:site` в цикле ×10.
 
 > ⚠️ `bun test` (без `run`) в этой среде запускает **встроенный раннер Bun**, а не Vitest.
-> `bun run test`/`bun run test:unit` внутри `mini-services/importer` имеют известные проблемы совместимости — используйте команды выше.
+> Внутри `mini-services/importer` скрипты `test:unit`/`test:integration` — это
+> `vitest run --project <unit|integration>` и работают корректно (корневые
+> псевдонимы `bun run test:importer` / `bun run test:importer:integration`
+> вызывают именно их); `bun run test` без проекта гоняет оба проекта сразу —
+> для быстрых проверок используйте команды выше.
 
 Детали — `docs/steps/stage-8-testing.md` (архитектура, изоляция, таблица покрытия).
 
