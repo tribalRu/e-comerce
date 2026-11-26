@@ -124,6 +124,26 @@ function isOurWslProcess(pid: number): boolean {
   return wslProcesses().some((item) => item.pid === pid && item.commandLine.includes(DISTRO));
 }
 
+/**
+ * Живая WSL-сессия: процесс `sleep infinity` существует внутри Debian.
+ *
+ * Процесс на стороне Windows может остаться висеть после того, как сессия
+ * WSL уже закрыта (например, после перезапуска сервера). Только наличие
+ * процесса в Debian означает, что VM удерживается и проброс портов работает.
+ */
+function wslSessionAlive(): boolean {
+  try {
+    const output = execFileSync(
+      "wsl",
+      ["-d", DISTRO, "-u", "root", "--", "pgrep", "-f", KEEPALIVE_MARK],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 },
+    );
+    return output.trim().length > 0;
+  } catch {
+    return false; // pgrep возвращает 1, если процесса нет
+  }
+}
+
 function readPidFile(): number | null {
   try {
     const raw = fs.readFileSync(PID_FILE, "utf8").trim();
@@ -157,15 +177,27 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Уже запущенный keepalive: сначала PID-файл, затем поиск по процессу. */
+/**
+ * Уже запущенный keepalive.
+ *
+ * Холдером считается только wsl.exe-процесс на стороне Windows, у которого
+ * внутри Debian действительно живёт `sleep infinity`. PID-файл — подсказка,
+ * а не доказательство: PID мог переиспользовать сторонний процесс.
+ */
 function existingKeepalive(): number | null {
-  const fromFile = readPidFile();
-  if (fromFile && processAlive(fromFile)) return fromFile;
-
   const holders = keepaliveHolders();
-  const pid = holders.length > 0 ? holders[0].pid : Number.NaN;
-  if (!Number.isInteger(pid) || pid <= 0) return null;
+  if (holders.length === 0) {
+    removePidFile();
+    return null;
+  }
 
+  if (!wslSessionAlive()) {
+    // Процесс на Windows есть, но сессия WSL уже закрыта — холдер бесполезен.
+    return null;
+  }
+
+  const fromFile = readPidFile();
+  const pid = fromFile && holders.some((item) => item.pid === fromFile) ? fromFile : holders[0].pid;
   writePidFile(pid);
   return pid;
 }
@@ -192,7 +224,7 @@ function startKeepalive(): number | null {
   const started = Date.now();
   while (Date.now() - started < KEEPALIVE_START_TIMEOUT_MS) {
     const holders = keepaliveHolders();
-    if (holders.length > 0) {
+    if (holders.length > 0 && wslSessionAlive()) {
       writePidFile(holders[0].pid);
       return holders[0].pid;
     }
@@ -212,11 +244,6 @@ function stopKeepalive(): "killed" | "missing" | "failed" {
   const fromFile = readPidFile();
   if (fromFile !== null && isOurWslProcess(fromFile)) targets.add(fromFile);
 
-  if (targets.size === 0) {
-    removePidFile();
-    return "missing";
-  }
-
   let failed = false;
   for (const pid of targets) {
     if (!processAlive(pid)) continue;
@@ -227,7 +254,18 @@ function stopKeepalive(): "killed" | "missing" | "failed" {
     }
   }
 
+  // Подчищаем возможный «хвост» сессии внутри Debian.
+  try {
+    execFileSync("wsl", ["-d", DISTRO, "-u", "root", "--", "pkill", "-f", KEEPALIVE_MARK], {
+      stdio: "ignore",
+      timeout: 30_000,
+    });
+  } catch {
+    // pgrep/pkill возвращает 1, если процесса нет — это не ошибка.
+  }
+
   removePidFile();
+  if (targets.size === 0) return "missing";
   return failed ? "failed" : "killed";
 }
 
@@ -360,13 +398,16 @@ async function main(): Promise<void> {
 
   if (command === "status") {
     service("status");
-    // Ищем keepalive и по PID-файлу, и по списку процессов: PID-файл мог
-    // устареть после перезагрузки, а холдер продолжает работать.
+    // Холдер считается рабочим только если он есть на стороне Windows И
+    // внутри Debian живёт его `sleep infinity` (иначе сессия уже закрыта).
     const pid = existingKeepalive();
+    const session = wslSessionAlive();
     console.log(
       pid
-        ? `keepalive: работает (pid ${pid})`
-        : "keepalive: не запущен — WSL уснёт и отключит проброс 6379",
+        ? `keepalive: работает (pid ${pid}), WSL-сессия жива`
+        : session
+          ? "keepalive: сессия WSL жива, но холдер на Windows не найден"
+          : "keepalive: не запущен — WSL уснёт и отключит проброс 6379",
     );
     console.log(`WSL ${DISTRO}: ${distroState()}`);
     console.log(`Redis ${target.host}:${target.port} — ${(await redisPing(target)) ? "доступен" : "недоступен"}`);
