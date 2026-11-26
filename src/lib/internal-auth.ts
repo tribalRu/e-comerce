@@ -5,10 +5,15 @@ import { NextResponse } from "next/server";
  * HMAC-подпись внутреннего API каталога.
  *
  * Сайт и importer — разные процессы и разные БД. importer пишет в каталог
- * только через эти эндпоинты. Подпись покрывает метод, путь и тело запроса:
+ * только через эти эндпоинты. Подпись покрывает метод, путь с query-строкой
+ * и тело запроса:
  *
  *   sha256hex(body)
- *   HMAC-SHA256(secret, `${timestamp}.${METHOD}.${pathname}.${sha256hex(body)}`)
+ *   HMAC-SHA256(secret, `${timestamp}.${METHOD}.${pathname}${search}.${sha256hex(body)}`)
+ *
+ * Формула совпадает с подписью запросов сайта к API importer
+ * (src/lib/importer-client.ts → mini-services/importer/src/lib/internal-auth.ts):
+ * query-строка покрыта подписью, поэтому её нельзя подменить после подписания.
  *
  * Заголовки: X-Internal-Timestamp (unix секунды) и X-Internal-Signature (hex).
  * Окно — ±60 секунд. Тело читается один раз как сырые байты, максимум 1 МиБ,
@@ -104,9 +109,9 @@ export async function readInternalBody(
     };
   }
 
-  const pathname = new URL(request.url).pathname;
+  const url = new URL(request.url);
   const bodyHash = createHash("sha256").update(bytes).digest("hex");
-  const payload = `${timestampHeader}.${request.method.toUpperCase()}.${pathname}.${bodyHash}`;
+  const payload = `${timestampHeader}.${request.method.toUpperCase()}.${url.pathname}${url.search}.${bodyHash}`;
   const expected = createHmac("sha256", secret).update(payload).digest();
   const provided = Buffer.from(signatureHeader, "hex");
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHash, createHmac } from "node:crypto";
 import { createDraft, lookup, registerImages, SiteApiError } from "../../src/lib/siteApi";
 import { env } from "../../src/lib/env";
 import { MockServer } from "../helpers/mock-server";
@@ -38,6 +39,28 @@ describe("siteApi", () => {
     const request = server.requests[0];
     expect(request.headers["x-internal-timestamp"]).toBeTruthy();
     expect(request.headers["x-internal-signature"]).toMatch(/^[a-f0-9]{64}$/);
+    await server.close();
+  });
+
+  it("подпись соответствует документированной формуле (pathname + search)", async () => {
+    const server = await startServer({ verify: true });
+    server.respond("/api/internal/catalog/lookup", {
+      status: 200,
+      body: JSON.stringify({ found: {} }),
+      headers: { "content-type": "application/json" },
+    });
+
+    const urls = ["https://amazon.com/dp/B0ABC12345"];
+    await lookup(urls);
+
+    const request = server.requests[0];
+    const timestamp = request.headers["x-internal-timestamp"];
+    const body = JSON.stringify({ urls });
+    const bodyHash = createHash("sha256").update(body).digest("hex");
+    const payload = `${timestamp}.POST./api/internal/catalog/lookup.${bodyHash}`;
+    const expected = createHmac("sha256", env.INTERNAL_API_SECRET).update(payload).digest("hex");
+
+    expect(request.headers["x-internal-signature"]).toBe(expected);
     await server.close();
   });
 

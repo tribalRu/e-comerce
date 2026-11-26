@@ -8,6 +8,13 @@ import { logger } from "./logger";
  * Каталог принадлежит сайту, поэтому importer не пишет в Product/ProductImage
  * напрямую. Каждый запрос подписывается HMAC-SHA256; секрет и подпись не
  * попадают в логи. По умолчанию — до 3 попыток только для 5xx и сетевых ошибок.
+ *
+ * Формула подписи — общая для обоих направлений (сайт ↔ importer):
+ *
+ *   payload   = `${timestamp}.${METHOD}.${pathname}${search}.${sha256hex(body)}`
+ *   signature = HMAC-SHA256(INTERNAL_API_SECRET, payload)
+ *
+ * Проверяет подпись сайт: src/lib/internal-auth.ts.
  */
 
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -135,11 +142,13 @@ async function request<T>(
   const rawBody = JSON.stringify(body);
   const url = new URL(pathname, env.SITE_INTERNAL_URL);
   const requestPath = url.pathname;
+  // Подпись покрывает и query-строку: её нельзя подменить после подписания.
+  const signedPath = `${url.pathname}${url.search}`;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const bodyHash = createHash("sha256").update(rawBody).digest("hex");
-    const payload = `${timestamp}.${method}.${requestPath}.${bodyHash}`;
+    const payload = `${timestamp}.${method}.${signedPath}.${bodyHash}`;
     const signature = createHmac("sha256", secret).update(payload).digest("hex");
 
     let retryable: SiteApiError | null = null;
