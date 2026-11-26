@@ -505,7 +505,7 @@ describe("spec-options — GET /api/internal/catalog/spec-options (этап 9)",
       method: "GET",
       headers,
     });
-    const { GET } = await import("../../../src/app/api/internal/catalog/spec-options/route");
+    const { GET } = await import("../../src/app/api/internal/catalog/spec-options/route");
     const response = await GET(request);
 
     expect(response.status).toBe(200);
@@ -522,7 +522,7 @@ describe("spec-options — GET /api/internal/catalog/spec-options (этап 9)",
     const request = new Request(new URL(SPEC_OPTIONS_PATH, "http://127.0.0.1:3000"), {
       method: "GET",
     });
-    const { GET } = await import("../../../src/app/api/internal/catalog/spec-options/route");
+    const { GET } = await import("../../src/app/api/internal/catalog/spec-options/route");
     const response = await GET(request);
     expect(response.status).toBe(fixtures.errors.unauthorized.status);
   });

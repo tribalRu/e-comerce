@@ -173,6 +173,9 @@ describe("worker/processor — обработка импорта", () => {
       description: "Описание товара",
       originalPrice: 59.99,
       originalCurrency: "USD",
+      // Обогащение (этап 9): specs нет, коды площадок извлечены из URL
+      specs: undefined,
+      sourceCodes: { amazon: "B000TEST01" },
     });
     expect(mocks.itemUpdate).toHaveBeenCalledWith({
       where: { id: 100 },

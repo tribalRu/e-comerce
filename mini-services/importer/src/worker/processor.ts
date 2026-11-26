@@ -15,6 +15,7 @@ import {
   normalizedItemSchema,
   type NormalizedItem,
 } from "../lib/scrapers";
+import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
 import { finalizeImport, type ImportFinalStatus } from "./import-state";
@@ -149,6 +150,12 @@ async function processItem(
     }
 
     const scraped = await scrape(item);
+    // Коды площадок: URL даёт ASIN/TCIN/itemId детерминированно, адаптер
+    // может дополнить кодами из тела страницы (его значения приоритетнее)
+    const sourceCodes = mergeSourceCodes(
+      extractSourceCodes(item.source, item.url),
+      scraped.sourceCodes,
+    );
     const draft = await createDraft({
       // Идентичность товара — нормализованный URL из ImportItem: по нему же
       // работает lookup, поэтому дубликатов не будет.
@@ -160,7 +167,7 @@ async function processItem(
       originalPrice: scraped.originalPrice,
       originalCurrency: scraped.originalCurrency,
       specs: scraped.specs,
-      sourceCodes: scraped.sourceCodes,
+      sourceCodes,
     });
 
     const status = draft.existed ? "skipped" : "created";
@@ -260,7 +267,9 @@ async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
     // Сырые EN-характеристики и коды площадок: сайт приводит структуру,
     // переводимые поля (name/description) при refresh не трогаем
     ...(scraped.specs ? { specs: scraped.specs } : {}),
-    ...(scraped.sourceCodes ? { sourceCodes: scraped.sourceCodes } : {}),
+    ...(Object.keys(mergeSourceCodes(extractSourceCodes(item.source, item.url), scraped.sourceCodes)).length > 0
+      ? { sourceCodes: mergeSourceCodes(extractSourceCodes(item.source, item.url), scraped.sourceCodes) }
+      : {}),
   });
 
   await processImagesSafely(item, scraped, item.productId, true);
