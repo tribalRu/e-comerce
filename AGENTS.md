@@ -105,7 +105,8 @@ ScraperAPI не используется.
 bun run test:importer            # unit-тесты импортёра (Vitest, проект unit)
 bun run test:importer:integration # интеграционные тесты импортёра (Vitest, проект integration)
 bun run test:site                # контрактные тесты сайта (Vitest, проект site)
-bun run test:importer:coverage   # с coverage (text+html в coverage/)
+bun run test:importer:coverage   # coverage только unit-проекта (text+html в coverage/)
+bun run test:importer:coverage:all # coverage unit + integration — полная картина по коду
 bun run test:python              # pytest services/youloveit-scraper/tests
 bun run test:all                 # test:python && test:importer && test:importer:integration && test:site
 ```

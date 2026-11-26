@@ -197,7 +197,7 @@ production-сборка), importer — `cd mini-services/importer && bun run dev
 | `bun run lint:all` (eslint . + importer) | успешно, 0 замечаний |
 | `bun run build` (сайт) | успешно |
 | `bun run build` (mini-services/importer) | успешно |
-| `bun run test:importer` | успешно (411) |
+| `bun run test:importer` | успешно (433) |
 | `bun run test:importer:integration` | успешно (36) |
 | `bun run test:site` | успешно (76) |
 | `bun run test:python` | успешно (26) |

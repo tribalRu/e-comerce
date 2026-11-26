@@ -2,7 +2,7 @@
 
 ## 0. Архитектура тестов (фактическая, после этапа 8a)
 
-- Два проекта: `unit` (`tests/unit/**`, 23 файла / 411 тестов) и `integration` (`tests/integration/**`, 5 файлов / 36 тестов).
+- Два проекта: `unit` (`tests/unit/**`, 25 файлов / 433 тестов) и `integration` (`tests/integration/**`, 5 файлов / 36 тестов).
 - Разделение: **8a — unit** (импортёр в рамках сервиса) и **8b — интеграция** (полный цикл)
   + **сторона сайта** (`/api/internal/catalog/*` через сервер импортёра).
 - Redis — локальный через `TEST_REDIS_URL` (БД SQLite — временные БД в `os.tmpdir()`).
@@ -19,7 +19,7 @@ processImages, hash, storage), env, worker/import-state.
 ### Подпроекты и изоляция
 
 ```text
-vitest.config.ts          — проекты: unit (23 файла / 411 тестов), integration (5 файлов / 36 тестов);
+vitest.config.ts          — проекты: unit (25 файлов / 433 тестов), integration (5 файлов / 36 тестов);
                             setupFiles: tests/setup.ts, tests/integration/setup.ts
 tests/setup.ts            — падает на DATABASE_URL / IMPORTER_DATABASE_URL → prisma/dev.db, prisma/importer.db, dev.db;
                             временная БД в os.tmpdir() применением `prisma migrate deploy`; Redis-префикс catalog-test-<pid>;
@@ -41,12 +41,15 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 | Скраперы — `tests/unit/scrapers/` | http (классификация, таймаут, 5 МБ), normalize, firecrawl, mattel (реальные фикстуры 1–2 МБ), raw-response, stub (маркеры), youloveit (фейковый интерпретатор) |
 | Изображения — `tests/unit/images/` | downloader (Content-Type, magic bytes, SSRF, редиректы, UA/Referer), converter (webp, gif-first-frame, too_small), index/processImages (порядок, dedupe, refreshOnly/SeenImage) |
 | Storage (`tests/unit/storage/index.test.ts`) | LocalDiskStorage (писать, ping, path traversal), S3Storage (HeadBucket ping, public URL), getStorage |
-| Worker (`tests/unit/worker/import-state.test.ts`) | finalizeImport: completed / failed / updated=completed |
+| Worker (`tests/unit/worker/`) | import-state: finalizeImport (completed / failed / updated=completed); processor: создание/пропуск черновика, ретраи, классификация ошибок, refresh, ошибки pipeline изображений; shutdown: порядок закрытия ресурсов, код выхода, таймаут; index: регистрация IPC-handler |
 | Env (`tests/unit/env.test.ts`) | SCRAPER_MODE=stub, REDIS_QUEUE_PREFIX=catalog-test-<pid>, остальные дефолты |
 
-### Coverage (фактическое, 8a)
+### Coverage (фактическое, 8a + 8b)
 
-Цели и фактические значения (из последнего полного прогона `bun run test:importer`):
+Цели и фактические значения — из сводного прогона **unit + integration**
+(`bun run test:importer:coverage:all`): так в отчёт попадает и код, который
+выполняется в дочерних процессах (HTTP-роуты импортера — через поднятый
+Next-сервер в интеграционных тестах).
 
 | Область | Цель (stmt/branch) | Факт (stmt/branch) | Достаточно? |
 |---|---|---|---|
@@ -66,31 +69,41 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 | scrapers/youloveit | ≥85 | 89.10/86.40 | Да |
 | scrapers/stub | ≥85 | 100/100 | Да |
 | scrapers/raw-response | ≥85 | 88.23/100 | Да |
-| images/downloader | ≥85 | 89.30/84.52 | Да |
+| images/downloader | ≥85 | 89.30/85.31 | Да |
 | images/converter | ≥85 | 100/81.25 | Нет — ветки 73/80/81 недостижимы (см. пояснения в конце) |
 | images/hash | ≥85 | 100/100 | Да |
 | images/index | ≥85 | 98.13/94.93 | Да |
-| siteApi | ≥85 | 94.82/85.18 | Да |
-| storage (local/s3/index) | soft | 100/75 | soft — ветка `if (!storage)` (повторный getStorage) |
+| siteApi | ≥85 | 96.55/85.18 | Да |
+| storage (local/s3/index) | soft | 89.28/83.33, 94.11/84.61, 100/100 | soft — ветки S3 и повторный `getStorage()` |
 | worker/import-state | ≥85 | 100/100 | Да |
+| worker/processor.ts | ≥90 lines, ≥75 branch | 93.06/78.26 | Да |
+| worker/shutdown.ts | ≥95 | 100/100 | Да |
 | worker/index.ts | soft | 43.63/54.54 | soft — пути процесса (ретраи, рестарт) проверяются в 8b |
-| worker/processor.ts, worker/shutdown.ts | soft | 0/0 | Покрываются интеграционными тестами (8b) |
-| Всего по importer'у | soft | 70.58 stmt / 74.80 branch | soft |
+| app/api/imports (роуты импортера) | soft | 84.93/75, 81.81/70, 82.35/80 | soft — проверяются интеграционными тестами |
+| app/api/health (роут импортера) | soft | 72.22/33.33 | soft — ветки деградации (storage/redis) |
+| lib/queue.ts | soft | 82.05/67.85 | soft — продюсер BullMQ в тестах заменён заглушкой |
+| lib/scrapers/index.ts (реестр адаптеров) | soft | 10.52/0 | soft — `getScraper` в тестах заменён моком; проверяется в интеграции |
+| Всего по importer'у | soft | **90.26 stmt / 86.15 branch / 91.26 func / 91.29 lines** | soft |
+
+Отдельно — только unit-проект (`bun run test:importer:coverage`): 70.58 stmt /
+74.80 branch. Разница с сводным прогоном — это вклад интеграционных тестов
+(HTTP-роуты импортера, очередь, реальные вызовы внутреннего API).
 
 Остаточные ветки без покрытия (линии):
 - `scrapers/youloveit`: 153, 208, 257, 266, 317, 333, 348, 350, 410, 452, 464, 466 — платформные/spawn/закрытие/kill-ветки и редкие ветки `mapScriptError`/`childEnvironment` (детали — по v8/lcov, на данной ОС: `win32`).
 - `images/converter`: 73 — тернар `error instanceof Error ? error.message : 'не удалось разобрать'` — ветка «не-Error» недостижима: sharp для всех входов (в т.ч. пустой буфер) бросает Error; 80, 81 — `metadata.width/height ?? 0` — sharp возвращает определённые width/height всегда, когда metadata() не бросает — на распознанных входах ?? 0 не возникает.
-- `storage/index`: 26 — ветка `if (!storage)` (повторный `getStorage()`).
+- `worker/processor.ts`: ветки классификации ошибок провайдеров (`RateLimitError`, `ProviderAuthError`, `ProviderQuotaError`, `ProviderNotConfiguredError`, `UnsupportedSourceError`) не покрыты — на каждый тип ошибки нужен отдельный адаптер; проверяются в интеграции с провайдерами.
+- `worker/index.ts`: 44.44 % — ветки перезапуска/ретрая очереди; проверяются интеграционным тестом остановки воркера.
 
 Пороги в `vitest.config.ts` — soft (warning), не блокируют CI.
 
 > Текстовый репортер v8 скрывает файлы со 100 % покрытия — полные цифры видны в
 > HTML-отчёте (`coverage/`) или в `coverage-summary.json`
-> (`bun run test:importer:coverage --coverage.reporter=json-summary`).
+> (`bun run test:importer:coverage:all --coverage.reporter=json-summary`).
 
 ### Статус прогонов (8a)
 
-- Зелёные прогоны: `bun run test:importer` — 411/411 тестов (23 файла); shuffle-прогон — 411/411.
+- Зелёные прогоны: `bun run test:importer` — 433/433 тестов (25 файлов); shuffle-прогон — 433/433.
 - Стабильность: `http.test.ts` — **0 сбоев**: repro 300 прогонов — до правки 7 сбоев/300 (loop3 — 1/60, полный прогон с shuffle — 1/318). Причина: OS выдаёт порты из WHATWG forbidden list (Node/undici — TypeError: fetch failed, cause: Error: bad port; эмпирически подтверждены порты 4190, 5060, 5061, 6666–6669, 6566, 1719 — даже без сервера: node -e fetch('http://127.0.0.1:<порт>/x') → bad port). MockServer перепривязывает, пока порт недопустим для fetch (listenBound + FORBIDDEN_PORTS — https://fetch.spec.whatwg.org/#forbidden-port; 4190 и 6566 — после эмпирической проверки). Результат после правки: **300/300 прогонов http.test.ts — 0 сбоев**; фикс — `tests/helpers/mock-server.ts`.
 - Python: `pytest services/youloveit-scraper/tests` — 26 passed.
 
@@ -213,7 +226,7 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 
 ### Стабильность 8b
 
-- `bun run test:importer` (unit) — **411/411**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
+- `bun run test:importer` (unit) — **433/433**, 20 прогонов — 0 сбоев (включая 3 новых `worker/index.test.ts`).
 - `bun run test:importer:integration` — **36/36** — 10 прогонов — 0 сбоев.
 - `bun run test:site` — **76/76** — 10 прогонов — 0 сбоев (включая 7 новых тестов из п.1).
 
@@ -244,7 +257,7 @@ tests/helpers/            — mock-сервер (HTTP на 127.0.0.1 + HMAC-пр
 - Ассерты `normalizeUrl` в `import-scenarios.test.ts` — используются только для построения ожидаемых ключей (`item.url` из `normalizeUrls` — canonical `https://www.amazon.com/dp/<ASIN>`); `normalizeUrl` с позиционными аргументами больше не вызывается в ассертах.
 
 - Все unit-тесты из списка техзадания реализованы и проходят.
-- `bun run test:importer` — 411/411 тестов (23 файла); 3 полных зелёных прогона.
+- `bun run test:importer` — 433/433 тестов (25 файлов); 3 полных зелёных прогона.
 - Критерии стабильности: `http.test.ts` — 300 прогонов — 0 failures (до правки — 7 сбоев/300; фикс — `tests/helpers/mock-server.ts`).
 - Python: `pytest services/youloveit-scraper/tests` — 26 passed.
 - `tsc --noEmit`, `eslint`, `next build` (importer) — чисто.
