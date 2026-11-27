@@ -31,6 +31,7 @@ import {
   importStatusClasses,
   importStatusLabel,
   isImportActive,
+  photoSourceLabel,
   safeHttpUrl,
   shortenUrl,
 } from "./import-status";
@@ -632,6 +633,26 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
                                       {shortenUrl(element.url)}
                                     </p>
                                   )}
+                                  {element.details ? (
+                                    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+                                      <span className="rounded-full bg-gray-100 px-2 py-0.5">
+                                        Фото: {photoSourceLabel(element.details.photoSource)}
+                                      </span>
+                                      <span className="rounded-full bg-gray-100 px-2 py-0.5">
+                                        Описание: {importSourceLabel(element.details.descriptionSource)}
+                                      </span>
+                                      <span className="rounded-full bg-gray-100 px-2 py-0.5">
+                                        {element.details.translationProvider
+                                          ? `Перевод: ${element.details.translationProvider}`
+                                          : "Перевод: не выполнялся"}
+                                      </span>
+                                      {element.details.translationWarnings > 0 ? (
+                                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">
+                                          Проверить значений: {element.details.translationWarnings}
+                                        </span>
+                                      ) : null}
+                                    </p>
+                                  ) : null}
                                   {element.error ? (
                                     <p className="mt-1 text-xs text-[#A80000]">{element.error}</p>
                                   ) : null}

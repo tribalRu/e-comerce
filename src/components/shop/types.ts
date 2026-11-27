@@ -116,6 +116,18 @@ export interface ImportSummary {
   counts: Record<string, number>;
 }
 
+/** Детали обогащения элемента импорта (этап 9): источники и переводчик */
+export interface ImportItemDetails {
+  /** Откуда взялись фото товара */
+  photoSource: "original" | "youloveit" | "mattel";
+  /** Площадка-источник описания и характеристик */
+  descriptionSource: string;
+  /** Провайдер перевода (null — перевод не выполнялся) */
+  translationProvider: string | null;
+  /** Сколько значений характеристик помечено «[ПРОВЕРИТЬ]» */
+  translationWarnings: number;
+}
+
 /** Элемент импорта в деталях */
 export interface ImportItem {
   id: number;
@@ -124,6 +136,8 @@ export interface ImportItem {
   status: string;
   productId: number | null;
   error?: string | null;
+  /** Детали обогащения (источники фото/описания, провайдер перевода) */
+  details?: ImportItemDetails | null;
 }
 
 /** Ответ `GET /api/importer/imports/[id]` */

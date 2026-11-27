@@ -79,6 +79,17 @@ export function importSourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source;
 }
 
+/** Источник фотографий товара (этап 9) */
+const PHOTO_SOURCE_LABELS: Record<string, string> = {
+  original: "исходный URL",
+  youloveit: "YouLoveIt",
+  mattel: "Mattel",
+};
+
+export function photoSourceLabel(source: string): string {
+  return PHOTO_SOURCE_LABELS[source] ?? source;
+}
+
 /** URL, который безопасно вставлять в href (только http/https) */
 export function safeHttpUrl(value: string | null | undefined): string | null {
   if (!value) return null;

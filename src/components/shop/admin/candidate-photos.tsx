@@ -118,7 +118,6 @@ export function CandidatePhotos(props: {
             >
               <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-[#F9F9F9]">
                 {candidate.preview ? (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={candidate.preview}
                     alt={candidate.title}

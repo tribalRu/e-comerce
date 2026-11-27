@@ -44,6 +44,9 @@ model ImportItem {
   status    String   @default("pending") // pending | processing | created | skipped | updated | failed
   productId Int?
   error     String? // сообщение об ошибке обработки (без секретов и stack trace)
+  // JSON деталей обогащения (этап 9): откуда взялись фото и описание,
+  // каким провайдером переведено. null — стадии не выполнялись.
+  details   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   candidates ImageCandidate[]

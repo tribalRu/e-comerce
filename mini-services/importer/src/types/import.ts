@@ -1,4 +1,5 @@
 import type { SourceName } from "@/lib/sources";
+import type { ItemDetails } from "@/lib/item-details";
 
 /**
  * Контракты модуля импорта.
@@ -23,6 +24,8 @@ export interface ImportItemResult {
 
 export interface ImportItemDetails extends ImportItemResult {
   error: string | null;
+  /** Детали обогащения (источники фото/описания, провайдер перевода) */
+  details: ItemDetails | null;
 }
 
 export interface CreateImportResult {

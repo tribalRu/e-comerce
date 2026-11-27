@@ -86,6 +86,9 @@ mini-services/importer/src/generated/prisma/
 # Runtime state (PID-файлы redis-ctl и т.п.)
 .run/
 
+# Леджер и артефакты выполнения планов (scratch)
+.superpowers/
+
 # Dependencies and builds
 /node_modules/
 /.next/

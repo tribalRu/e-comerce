@@ -1,4 +1,5 @@
 import type { SourceName } from "@/lib/sources";
+import { parseItemDetails } from "@/lib/item-details";
 import type {
   CreateImportResult,
   ImportDetailsResult,
@@ -20,6 +21,7 @@ interface ImportItemRecord {
   status: string;
   productId: number | null;
   error: string | null;
+  details?: string | null;
 }
 
 interface ImportItemsRecord {
@@ -88,6 +90,7 @@ export function serializeImportDetails(
   const items: ImportItemDetails[] = record.items.map((item) => ({
     ...serializeImportItem(item),
     error: item.error,
+    details: parseItemDetails(item.details),
   }));
 
   return {

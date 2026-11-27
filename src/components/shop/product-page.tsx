@@ -871,6 +871,12 @@ function SpecsBlock({ product }: { product: Product }) {
   addPair(SPEC_LABELS.batteryType, specs.batteryType);
   addPair(SPEC_LABELS.chokingHazard, yesNo(specs.chokingHazard));
   addPair(SPEC_LABELS.collectible, yesNo(specs.collectible));
+  // Новые поля (этап 9): год выпуска, страна производства, серия
+  if (specs.releaseYear !== null) {
+    addPair(SPEC_LABELS.releaseYear, String(specs.releaseYear));
+  }
+  addPair(SPEC_LABELS.countryOfOrigin, specs.countryOfOrigin);
+  addPair(SPEC_LABELS.series, specs.series);
   addPair(SPEC_LABELS.packaging, specs.packaging);
   addPair(SPEC_LABELS.occasion, specs.occasion.length > 0 ? specs.occasion.join(", ") : "");
   addPair("Габариты (В × Ш × Г)", dimensionsText);

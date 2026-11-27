@@ -18,6 +18,7 @@ import {
   Circle,
   ExternalLink,
   ImageOff,
+  Info,
   Loader2,
   Lock,
   PackageSearch,
@@ -153,6 +154,10 @@ interface SpecsForm {
   batteriesRequired: string;
   batteryType: string;
   collectible: string;
+  /** Этап 9: год выпуска (строка — как в инпутах), страна, серия */
+  releaseYear: string;
+  countryOfOrigin: string;
+  series: string;
   activity: string;
   occasion: string;
   packaging: string;
@@ -190,6 +195,9 @@ const EMPTY_SPECS_FORM: SpecsForm = {
   batteriesRequired: "unknown",
   batteryType: "",
   collectible: "unknown",
+  releaseYear: "",
+  countryOfOrigin: "",
+  series: "",
   activity: "",
   occasion: "",
   packaging: "",
@@ -286,6 +294,23 @@ function toNumber(value: string): number | null {
 /** Число в строку для инпута (null → пустая строка) */
 function numText(value: number | null): string {
   return value == null ? "" : String(value);
+}
+
+/** Заполнено ли значение характеристики (для мягких предупреждений публикации) */
+function isFilledValue(value: unknown): boolean {
+  if (typeof value === "boolean") return true;
+  if (typeof value === "number") return value > 0;
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== null && value !== undefined;
+}
+
+/** Пункт чек-листа публикации; advisory — мягкое предупреждение (не блокирует) */
+interface ChecklistItem {
+  key: string;
+  label: string;
+  ok: boolean;
+  advisory?: boolean;
 }
 
 /** Tri-state boolean → значение селекта в форме */
@@ -522,6 +547,9 @@ function ProductEditPageContent({
         batteriesRequired: triValue(specs.batteriesRequired),
         batteryType: specs.batteryType,
         collectible: triValue(specs.collectible),
+        releaseYear: specs.releaseYear == null ? "" : String(specs.releaseYear),
+        countryOfOrigin: specs.countryOfOrigin,
+        series: specs.series,
         activity: specs.activity,
         occasion: specs.occasion.join(", "),
         packaging: specs.packaging,
@@ -792,6 +820,9 @@ function ProductEditPageContent({
     pushTri("batteriesRequired", form.specs.batteriesRequired);
     pushText("batteryType", form.specs.batteryType);
     pushTri("collectible", form.specs.collectible);
+    pushNumber("releaseYear", form.specs.releaseYear);
+    pushText("countryOfOrigin", form.specs.countryOfOrigin);
+    pushText("series", form.specs.series);
     pushText("activity", form.specs.activity);
     pushList("occasion", form.specs.occasion, ",");
     pushText("packaging", form.specs.packaging);
@@ -1105,12 +1136,42 @@ function ProductEditPageContent({
   };
 
   // Чек-лист черновика — по сохранённым данным, а не по текущей форме
-  const publishChecklist = useMemo(() => {
+  const publishChecklist = useMemo<ChecklistItem[]>(() => {
     if (!savedProduct) return [];
     const gallery = savedProduct.images ?? [];
     const hasMainImage = Boolean(savedProduct.image && savedProduct.image.trim());
     const category = savedProduct.category;
-    return [
+    const specs = normalizeProductSpecs(savedProduct.specs);
+    const filledSpecs = [
+      specs.dollType,
+      specs.productLine,
+      specs.license,
+      specs.character,
+      specs.characterGroup,
+      specs.theme,
+      specs.material,
+      specs.hairColor,
+      specs.hairLength,
+      specs.hairType,
+      specs.eyeColor,
+      specs.skinTone,
+      specs.ageMaxYears,
+      specs.ageGroups,
+      specs.pieces,
+      specs.articulation,
+      specs.batteryType,
+      specs.collectible,
+      specs.releaseYear,
+      specs.countryOfOrigin,
+      specs.series,
+      specs.activity,
+      specs.occasion,
+      specs.packaging,
+      specs.warranty,
+      specs.highlights,
+    ].filter(isFilledValue).length;
+
+    const items: ChecklistItem[] = [
       {
         key: "price",
         label: "Цена больше нуля",
@@ -1140,6 +1201,30 @@ function ProductEditPageContent({
         ok: Boolean(category) && category.slug !== "imported",
       },
     ];
+
+    // Мягкие предупреждения (этап 9): перевод и характеристики
+    if (savedProduct.sourceName) {
+      const translated = Boolean(savedProduct.translatedAt);
+      items.push({
+        key: "translation",
+        label: translated
+          ? "Название и описание переведены на русский"
+          : "Перевод на русский не выполнен",
+        ok: translated,
+        advisory: true,
+      });
+    }
+    items.push({
+      key: "specs",
+      label:
+        filledSpecs > 0
+          ? `Характеристики заполнены (${filledSpecs})`
+          : "Характеристики не заполнены",
+      ok: filledSpecs > 0,
+      advisory: true,
+    });
+
+    return items;
   }, [savedProduct]);
 
   const refreshHasFragment = (sourceUrl ?? "").includes("#");
@@ -1521,6 +1606,40 @@ function ProductEditPageContent({
                     )}
                   </div>
                 ) : null}
+
+                {/* Оригинал (EN): база хранит исходные данные источника,
+                    витрина и поиск работают по русским полям и вариантам написания */}
+                {savedProduct?.sourceName || savedProduct?.brandOriginal ? (
+                  <div className="border-t border-gray-100 pt-4">
+                    <details>
+                      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-gray-400 hover:text-gray-600">
+                        Оригинал (EN)
+                      </summary>
+                      <dl className="mt-2 space-y-2 text-sm text-gray-700">
+                        {savedProduct.brandOriginal ? (
+                          <div>
+                            <dt className="text-xs text-gray-400">Бренд в источнике</dt>
+                            <dd>{savedProduct.brandOriginal}</dd>
+                          </div>
+                        ) : null}
+                        {savedProduct.sourceName ? (
+                          <div>
+                            <dt className="text-xs text-gray-400">Название</dt>
+                            <dd>{savedProduct.sourceName}</dd>
+                          </div>
+                        ) : null}
+                        {savedProduct.sourceDescription ? (
+                          <div>
+                            <dt className="text-xs text-gray-400">Описание</dt>
+                            <dd className="whitespace-pre-line break-words">
+                              {savedProduct.sourceDescription}
+                            </dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    </details>
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
           ) : null}
@@ -1542,13 +1661,23 @@ function ProductEditPageContent({
                           className="mt-0.5 size-4 shrink-0 text-emerald-600"
                           aria-hidden="true"
                         />
+                      ) : check.advisory ? (
+                        <Info className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
                       ) : (
                         <Circle
                           className="mt-0.5 size-4 shrink-0 text-gray-300"
                           aria-hidden="true"
                         />
                       )}
-                      <span className={check.ok ? "text-gray-600" : "font-medium text-gray-900"}>
+                      <span
+                        className={
+                          check.ok
+                            ? "text-gray-600"
+                            : check.advisory
+                              ? "font-medium text-amber-800"
+                              : "font-medium text-gray-900"
+                        }
+                      >
                         {check.label}
                       </span>
                       <span className="sr-only">{check.ok ? "— готово" : "— не выполнено"}</span>
@@ -1790,6 +1919,37 @@ function ProductEditPageContent({
                     field="packaging"
                     value={form.specs.packaging}
                     onChange={(value) => setSpec("packaging", value)}
+                  />
+                </div>
+              </div>
+
+              {/* Производство (этап 9): год выпуска, страна и серия */}
+              <div>
+                <SpecGroupTitle>Производство</SpecGroupTitle>
+                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+                  <SpecField
+                    id="pe-spec-releaseyear"
+                    label={SPEC_LABELS.releaseYear}
+                    value={form.specs.releaseYear}
+                    onChange={(value) => setSpec("releaseYear", value)}
+                    placeholder="2024"
+                    numeric
+                    maxLength={4}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-country"
+                    label={SPEC_LABELS.countryOfOrigin}
+                    field="countryOfOrigin"
+                    value={form.specs.countryOfOrigin}
+                    onChange={(value) => setSpec("countryOfOrigin", value)}
+                  />
+                  <SpecField
+                    id="pe-spec-series"
+                    label={SPEC_LABELS.series}
+                    value={form.specs.series}
+                    onChange={(value) => setSpec("series", value)}
+                    placeholder="Dream Ella"
+                    maxLength={80}
                   />
                 </div>
               </div>

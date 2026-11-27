@@ -361,7 +361,17 @@ describe("worker/processor — обработка импорта", () => {
     );
     expect(mocks.itemUpdate).toHaveBeenCalledWith({
       where: { id: 100 },
-      data: { status: "updated", productId: 12, error: null },
+      data: {
+        status: "updated",
+        productId: 12,
+        error: null,
+        details: JSON.stringify({
+          photoSource: "original",
+          descriptionSource: "amazon",
+          translationProvider: null,
+          translationWarnings: 0,
+        }),
+      },
     });
     expect(result.updated).toBe(1);
     expect(result.status).toBe("completed");

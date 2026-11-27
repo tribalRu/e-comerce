@@ -16,6 +16,7 @@ import {
   type NormalizedItem,
 } from "../lib/scrapers";
 import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
+import type { ItemDetails } from "../lib/item-details";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
 import { translateProduct } from "../lib/translate";
@@ -214,7 +215,20 @@ async function processItem(
 
       // Перевод (этап 9): name/description/brand/specs → RU. Мягкая стадия:
       // без настроенных провайдеров или при ошибке черновик остаётся EN.
-      await translateSafely(draft.productId, scraped);
+      const translation = await translateSafely(draft.productId, scraped);
+
+      // Детали для админки: источники фото/описания и провайдер перевода
+      await saveItem(item.id, {
+        status,
+        productId: draft.productId,
+        error: null,
+        details: JSON.stringify({
+          photoSource: enrichment.autoSource ?? "original",
+          descriptionSource: item.source,
+          translationProvider: translation.provider,
+          translationWarnings: translation.warnings,
+        } satisfies ItemDetails),
+      });
     }
 
     return status;
@@ -297,6 +311,12 @@ async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
     status: "updated",
     productId: item.productId,
     error: null,
+    details: JSON.stringify({
+      photoSource: "original",
+      descriptionSource: item.source,
+      translationProvider: null,
+      translationWarnings: 0,
+    } satisfies ItemDetails),
   });
 
   logger.info(
@@ -357,11 +377,20 @@ async function processImagesSafely(
   }
 }
 
+/** Результат стадии перевода для деталей элемента импорта */
+interface TranslationOutcome {
+  provider: string | null;
+  warnings: number;
+}
+
 /**
  * Перевод черновика (этап 9): RU-значения уходят тем же scrape-data PATCH.
  * Ошибки только логируются — админ перереводит кнопкой в карточке товара.
  */
-async function translateSafely(productId: number, scraped: NormalizedItem): Promise<void> {
+async function translateSafely(
+  productId: number,
+  scraped: NormalizedItem,
+): Promise<TranslationOutcome> {
   try {
     const translated = await translateProduct({
       name: scraped.name,
@@ -375,7 +404,7 @@ async function translateSafely(productId: number, scraped: NormalizedItem): Prom
         { productId },
         "Перевод пропущен: провайдеры не настроены или SCRAPER_MODE=stub",
       );
-      return;
+      return { provider: null, warnings: 0 };
     }
 
     await updateScrapeData(productId, {
@@ -394,6 +423,8 @@ async function translateSafely(productId: number, scraped: NormalizedItem): Prom
       },
       "Черновик переведён на русский",
     );
+
+    return { provider: translated.provider, warnings: translated.warnings.length };
   } catch (error) {
     logger.warn(
       {
@@ -405,6 +436,7 @@ async function translateSafely(productId: number, scraped: NormalizedItem): Prom
       },
       "Перевод не выполнен — черновик остаётся с EN-данными",
     );
+    return { provider: null, warnings: 0 };
   }
 }
 
@@ -419,7 +451,7 @@ async function enrichImagesSafely(params: {
   source: string;
   name: string;
   brand: string | null;
-}): Promise<{ autoItem: NormalizedItem | null }> {
+}): Promise<{ autoItem: NormalizedItem | null; autoSource: "youloveit" | "mattel" | null }> {
   try {
     const result = await enrichImages(params);
     if (result.warning) {
@@ -428,7 +460,7 @@ async function enrichImagesSafely(params: {
         "Обогащение: источник фото не найден",
       );
     }
-    return { autoItem: result.autoItem };
+    return { autoItem: result.autoItem, autoSource: result.autoSource };
   } catch (error) {
     logger.warn(
       {
@@ -441,7 +473,7 @@ async function enrichImagesSafely(params: {
       },
       "Обогащение не выполнено — картинки из исходного URL",
     );
-    return { autoItem: null };
+    return { autoItem: null, autoSource: null };
   }
 }
 
@@ -580,7 +612,12 @@ function limitMessage(message: string): string {
 /** Каждый переход статуса — отдельная запись: прогресс виден сразу. */
 async function saveItem(
   itemId: number,
-  data: { status: string; productId?: number; error: string | null },
+  data: {
+    status: string;
+    productId?: number;
+    error: string | null;
+    details?: string | null;
+  },
 ): Promise<void> {
   await db.importItem.update({
     where: { id: itemId },
