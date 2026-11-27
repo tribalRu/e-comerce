@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHash, createHmac } from "node:crypto";
-import { createDraft, lookup, registerImages, SiteApiError } from "../../src/lib/siteApi";
+import {
+  createDraft,
+  getSpecOptions,
+  lookup,
+  registerImages,
+  SiteApiError,
+} from "../../src/lib/siteApi";
 import { env } from "../../src/lib/env";
 import { MockServer } from "../helpers/mock-server";
 
@@ -159,6 +165,22 @@ describe("siteApi", () => {
     expect((error as SiteApiError).code).toBe("HTTP_502");
     expect((error as SiteApiError).status).toBe(502);
     expect((error as SiteApiError).retryable).toBe(true);
+    await server.close();
+  });
+
+  it("GET без тела подписывается пустым телом и проходит проверку подписи", async () => {
+    const server = await startServer({ verify: true });
+    server.respond("/api/internal/catalog/spec-options", {
+      status: 200,
+      body: JSON.stringify({ items: [{ id: 1, field: "dollType", value: "Кукла" }] }),
+      headers: { "content-type": "application/json" },
+    });
+
+    const items = await getSpecOptions();
+
+    expect(items).toHaveLength(1);
+    expect(items[0]?.value).toBe("Кукла");
+    expect(server.requests[0]?.method).toBe("GET");
     await server.close();
   });
 });

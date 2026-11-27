@@ -175,7 +175,10 @@ async function request<T>(
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
-  const rawBody = JSON.stringify(body);
+  // GET идёт без тела: подписываем пустую строку (так же, как сайт в
+  // importer-client). JSON.stringify(undefined) вернул бы undefined, и
+  // подпись невозможно было бы посчитать.
+  const rawBody = body === undefined ? "" : JSON.stringify(body);
   const url = new URL(pathname, env.SITE_INTERNAL_URL);
   const requestPath = url.pathname;
   // Подпись покрывает и query-строку: её нельзя подменить после подписания.
@@ -197,7 +200,8 @@ async function request<T>(
           "x-internal-timestamp": timestamp,
           "x-internal-signature": signature,
         },
-        body: rawBody,
+        // GET не принимает тело (fetch бросает TypeError).
+        ...(method === "GET" ? {} : { body: rawBody }),
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),
       });
