@@ -67,6 +67,22 @@ model SeenImage {
   @@index([productId])
 }
 
+// Кэш переводов (этап 9): hash входа + версии шаблона → готовый RU-результат.
+// Повторный импорт/refresh того же текста не тратит LLM-вызовы. Поля входа
+// хранятся целиком, чтобы админ мог переревести без повторного скрапинга.
+model Translation {
+  id               Int      @id @default(autoincrement())
+  hash             String   @unique
+  inputName        String
+  inputDescription String   @default("")
+  inputSpecs       String   @default("") // JSON сырых EN-характеристик
+  // JSON результата: { nameRu, descriptionRu, brandRu?, specs, warnings }
+  output           String
+  provider         String
+  templateVersion  Int
+  createdAt        DateTime @default(now())
+}
+
 // Кандидаты картинок из youloveit.com / mattel.com (этап 9).
 // Воркер сохраняет всех найденных: уверенные сами становятся фото товара
 // (status = auto), остальные ждут выбора админа в карточке товара.

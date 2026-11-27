@@ -482,6 +482,7 @@ function ProductEditPageContent({
   const [publishChecks, setPublishChecks] = useState<PublishCheck[]>([]);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const refreshAbortRef = useRef<AbortController | null>(null);
 
   // Применяет ответ API к форме и к сохранённому снимку товара (чек-лист,
@@ -944,6 +945,58 @@ function ProductEditPageContent({
   };
 
   // ---------- Обновление данных из источника ----------
+
+  // Перевод карточки (этап 9): EN-оригинал → RU через importer. Оригинал
+  // (sourceName/sourceDescription/brandOriginal) остаётся в базе неизменным.
+  const handleTranslate = async () => {
+    if (dirty || translating || !savedProduct?.sourceName) return;
+
+    setTranslating(true);
+    try {
+      const response = await fetch(`/api/products/${editId}/translate`, {
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { translated?: boolean; provider?: string; warnings?: string[]; reason?: string; error?: { message?: string } }
+        | null;
+
+      if (!response.ok) {
+        toast({
+          title: "Не удалось перевести карточку",
+          description: data?.error?.message ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (!data?.translated) {
+        toast({
+          title: "Перевод недоступен",
+          description: data?.reason ?? "Переводчики не настроены",
+        });
+        return;
+      }
+
+      const warnings = data.warnings ?? [];
+      toast({
+        title: "Карточка переведена",
+        description:
+          warnings.length > 0
+            ? `Провайдер: ${data.provider}. Проверьте значения с пометкой (их: ${warnings.length})`
+            : `Провайдер: ${data.provider}`,
+      });
+      await loadProduct().catch(() => {});
+      onSaved();
+    } catch {
+      toast({
+        title: "Не удалось перевести карточку",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setTranslating(false);
+    }
+  };
 
   const handleRefresh = async () => {
     if (dirty || refreshing || !sourceUrl || sourceUrl.includes("#")) return;
@@ -1430,6 +1483,44 @@ function ProductEditPageContent({
                     фотографии не вернутся.
                   </p>
                 </div>
+
+                {/* Перевод (этап 9): доступен для импортированных товаров с оригиналом */}
+                {savedProduct?.sourceName ? (
+                  <div className="border-t border-gray-100 pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={dirty || translating}
+                      onClick={() => void handleTranslate()}
+                      title={dirty ? "Сначала сохраните изменения" : undefined}
+                      className="rounded-full"
+                    >
+                      {translating ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          Переводим…
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="size-4" aria-hidden="true" />
+                          {savedProduct.translatedAt ? "Перевести заново" : "Перевести на русский"}
+                        </>
+                      )}
+                    </Button>
+                    {savedProduct.translatedAt ? (
+                      <p className="mt-1.5 text-xs text-gray-500">
+                        Автоперевод: {formatImportDate(savedProduct.translatedAt)}. Оригинал EN
+                        сохранён в базе — кнопка «Перевести заново» применит его к текущим
+                        значениям из источника.
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-gray-400">
+                        Переведёт название, описание и характеристики на русский. Цена и
+                        другие ручные поля не изменятся.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
           ) : null}

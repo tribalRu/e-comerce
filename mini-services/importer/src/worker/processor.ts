@@ -18,6 +18,7 @@ import {
 import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
+import { translateProduct } from "../lib/translate";
 import { enrichImages } from "./enrich-images";
 import { finalizeImport, type ImportFinalStatus } from "./import-state";
 
@@ -210,6 +211,10 @@ async function processItem(
 
       const imageItem = enrichment.autoItem ?? scraped;
       await processImagesSafely(item, imageItem, draft.productId);
+
+      // Перевод (этап 9): name/description/brand/specs → RU. Мягкая стадия:
+      // без настроенных провайдеров или при ошибке черновик остаётся EN.
+      await translateSafely(draft.productId, scraped);
     }
 
     return status;
@@ -348,6 +353,57 @@ async function processImagesSafely(
         ),
       },
       "Изображения товара не обработаны — элемент остаётся created",
+    );
+  }
+}
+
+/**
+ * Перевод черновика (этап 9): RU-значения уходят тем же scrape-data PATCH.
+ * Ошибки только логируются — админ перереводит кнопкой в карточке товара.
+ */
+async function translateSafely(productId: number, scraped: NormalizedItem): Promise<void> {
+  try {
+    const translated = await translateProduct({
+      name: scraped.name,
+      description: scraped.description ?? null,
+      brand: scraped.brand ?? null,
+      specs: scraped.specs ?? null,
+    });
+
+    if (translated === null) {
+      logger.info(
+        { productId },
+        "Перевод пропущен: провайдеры не настроены или SCRAPER_MODE=stub",
+      );
+      return;
+    }
+
+    await updateScrapeData(productId, {
+      name: translated.nameRu,
+      brand: translated.brandRu ?? undefined,
+      description: translated.descriptionRu,
+      specs: translated.specs,
+      translatedAt: new Date().toISOString(),
+    });
+
+    logger.info(
+      {
+        productId,
+        provider: translated.provider,
+        warnings: translated.warnings.length,
+      },
+      "Черновик переведён на русский",
+    );
+  } catch (error) {
+    logger.warn(
+      {
+        productId,
+        reason: error instanceof Error ? error.name : "unknown",
+        message: limitMessage(
+          error instanceof Error ? error.message : "неизвестная ошибка перевода",
+        ),
+      },
+      "Перевод не выполнен — черновик остаётся с EN-данными",
     );
   }
 }

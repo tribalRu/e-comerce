@@ -37,6 +37,9 @@ const scrapeDataSchema = z
       .transform((value) => value.toUpperCase())
       .optional(),
     lastScrapedAt: z.iso.datetime({ offset: true }).optional(),
+    // Момент автоматического перевода (этап 9): importer ставит его вместе
+    // с RU-значениями name/description/specs
+    translatedAt: z.iso.datetime({ offset: true }).optional(),
     // Сырые характеристики источника (EN) и коды площадок — объекты
     specs: z.unknown().optional(),
     sourceCodes: z.unknown().optional(),
@@ -98,6 +101,7 @@ export async function PATCH(
       originalPrice?: number;
       originalCurrency?: string;
       lastScrapedAt?: Date;
+      translatedAt?: Date;
       specs?: string;
       sourceCodes?: string;
       searchTerms?: string;
@@ -116,6 +120,7 @@ export async function PATCH(
     if (input.originalPrice !== undefined) data.originalPrice = input.originalPrice;
     if (input.originalCurrency !== undefined) data.originalCurrency = input.originalCurrency;
     if (input.lastScrapedAt !== undefined) data.lastScrapedAt = new Date(input.lastScrapedAt);
+    if (input.translatedAt !== undefined) data.translatedAt = new Date(input.translatedAt);
     if (input.specs !== undefined) data.specs = specsJson.json;
     if (input.sourceCodes !== undefined) data.sourceCodes = sourceCodesJson.json;
 

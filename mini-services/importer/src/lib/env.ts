@@ -109,6 +109,15 @@ const envSchema = z
     // сколько кандидатов картинок сохранять на элемент для ручного выбора.
     IMAGE_AUTO_MATCH_THRESHOLD: z.coerce.number().min(0).max(1).default(0.55),
     IMAGE_MAX_CANDIDATES_PER_ITEM: z.coerce.number().int().positive().max(50).default(24),
+
+    // Перевод (этап 9). Цепочка провайдеров: zai (нужен .z-ai-config) и
+    // openai-compat (любой OpenAI-совместимый эндпоинт: Ollama, LM Studio,
+    // облачные провайдеры). Ни один не настроен — перевод пропускается.
+    TRANSLATE_PROVIDER_CHAIN: optionalString,
+    TRANSLATE_BASE_URL: optionalString,
+    TRANSLATE_API_KEY: optionalString,
+    TRANSLATE_MODEL: optionalString,
+    TRANSLATE_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(120_000),
     // Разрешает скачивание с приватных адресов только для локальных тестов.
     // В production значение true запрещено ниже в superRefine.
     IMAGE_ALLOW_PRIVATE_HOSTS: z

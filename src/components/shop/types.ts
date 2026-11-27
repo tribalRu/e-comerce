@@ -72,6 +72,14 @@ export interface Product {
   originalCurrency?: string | null;
   /** Когда данные источника обновлялись в последний раз */
   lastScrapedAt?: string | null;
+  /** Когда выполнен автоматический перевод (null — не переводился) */
+  translatedAt?: string | null;
+  /** Бренд в написании источника («Barbie»); brand — витринный (RU) */
+  brandOriginal?: string | null;
+  /** Название источника (EN), зафиксировано при импорте */
+  sourceName?: string | null;
+  /** Описание источника (EN), зафиксировано при импорте */
+  sourceDescription?: string | null;
 }
 
 // ---------- Импорт (вкладка «Импорт» и блок импорта в форме товара) ----------

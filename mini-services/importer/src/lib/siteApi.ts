@@ -58,7 +58,9 @@ export interface ScrapeDataInput {
   originalPrice?: number;
   originalCurrency?: string;
   lastScrapedAt?: string;
-  /** Сырые характеристики источника (значения EN); структуру приводит сайт */
+  /** Момент автоматического перевода (этап 9). */
+  translatedAt?: string;
+  /** RU-характеристики (после перевода) или EN-сырьё — структуру приводит сайт */
   specs?: Record<string, unknown>;
   /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC */
   sourceCodes?: Record<string, unknown>;
