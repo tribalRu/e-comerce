@@ -11,8 +11,13 @@ import { signedRequest } from "./helpers/signed-request";
  *
  * SCRAPER_MODE=real выставляется ДО импорта модулей: в режиме stub перевод
  * пропускается до проверки провайдеров и контракт не проверяется.
+ *
+ * Цепочка провайдеров тоже задаётся ДО импорта: тест проверяет случай «ни один
+ * провайдер не настроен», а локальный .env разработчика с настроенным
+ * OpenRouter иначе увёл бы запрос в сеть (тестовый guard её блокирует).
  */
 process.env.SCRAPER_MODE = "real";
+process.env.TRANSLATE_PROVIDER_CHAIN = "none";
 
 const { POST } = await import("../../src/app/api/translate/route");
 
