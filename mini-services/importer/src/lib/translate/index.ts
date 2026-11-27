@@ -100,7 +100,10 @@ export async function translateProduct(
       provider: "dictionary",
     };
   } else {
-    output = await runLlm(input, resolved.ru, mapped, unmatched, chain);
+    const translated = await runLlm(input, resolved.ru, mapped, unmatched, chain);
+    // Ни один провайдер не настроен — мягкая стадия: карточка остаётся EN.
+    if (translated === null) return null;
+    output = translated;
   }
 
   output.brandRu = output.brandRu ?? resolved.ru;
@@ -114,7 +117,7 @@ async function runLlm(
   mapped: Record<string, string>,
   unmatched: Record<string, string>,
   chain: ReturnType<typeof translationChain>,
-): Promise<TranslatedProduct> {
+): Promise<TranslatedProduct | null> {
   const system = buildSystemPrompt(brandRu, unmatched);
   const nameProtected = protectText(input.name, collectProtectedPhrases(input));
   const nameWithCodes = protectCodes(nameProtected.protected);
@@ -139,6 +142,7 @@ async function runLlm(
   });
 
   const errors: string[] = [];
+  let notConfigured = 0;
   for (const provider of chain) {
     try {
       const raw = await provider.complete(system, user);
@@ -163,6 +167,17 @@ async function runLlm(
         provider: provider.name,
       };
     } catch (error) {
+      // Провайдер не настроен (нет SDK/конфига) — это не поломка: идём к
+      // следующему провайдеру цепочки.
+      if (error instanceof ProviderNotConfiguredError) {
+        notConfigured += 1;
+        logger.info(
+          { provider: provider.name, reason: error.message },
+          "Провайдер перевода не настроен — пропускаем",
+        );
+        continue;
+      }
+
       const message = error instanceof Error ? error.message : "неизвестная ошибка";
       errors.push(`${provider.name}: ${message}`);
       logger.warn(
@@ -170,6 +185,15 @@ async function runLlm(
         "Провайдер перевода не ответил — следующий по цепочке",
       );
     }
+  }
+
+  // Реальных ошибок не было — значит настроить перевод нечего: мягкий пропуск.
+  if (errors.length === 0) {
+    logger.info(
+      { providers: chain.length, notConfigured },
+      "Перевод пропущен: ни один провайдер не настроен",
+    );
+    return null;
   }
 
   throw new ScraperError(`Ни один провайдер перевода не сработал (${errors.join("; ")})`);

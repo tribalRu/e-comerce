@@ -49,7 +49,7 @@ vi.mock("../../src/lib/siteApi", async (importOriginal) => {
 });
 
 import { resetTranslateState, translateProduct } from "../../src/lib/translate";
-import { ScraperError } from "../../src/lib/scrapers/base";
+import { ProviderNotConfiguredError, ScraperError } from "../../src/lib/scrapers/base";
 
 const INPUT = {
   name: "Barbie Dreamtop Doll",
@@ -180,6 +180,25 @@ describe("translateProduct", () => {
   it("ошибка всех провайдеров не проходит молча", async () => {
     mocks.translationChain.mockReturnValue([
       providerFailing("zai", new Error("z-ai не настроен")),
+      providerFailing("openai-compat", new Error("HTTP 500")),
+    ]);
+
+    await expect(translateProduct(INPUT)).rejects.toBeInstanceOf(ScraperError);
+  });
+
+  it("не настроенный провайдер — перевод пропускается, ошибки нет", async () => {
+    mocks.translationChain.mockReturnValue([
+      providerFailing("zai", new ProviderNotConfiguredError("z-ai не настроен")),
+    ]);
+
+    const result = await translateProduct(INPUT);
+
+    expect(result).toBeNull();
+  });
+
+  it("реальная ошибка провайдера после не настроенного — ошибка не теряется", async () => {
+    mocks.translationChain.mockReturnValue([
+      providerFailing("zai", new ProviderNotConfiguredError("z-ai не настроен")),
       providerFailing("openai-compat", new Error("HTTP 500")),
     ]);
 
