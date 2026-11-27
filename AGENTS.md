@@ -47,6 +47,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `originalCurrency String?` — валюта оригинала
 - `updatedAt DateTime @default(now()) @updatedAt` — меняется при любом обновлении товара
 
+Обогащение (этап 9) добавило в `Product`:
+- `brandOriginal String?` — бренд в написании источника (EN); `brand` — витринный (RU)
+- `sourceName String?` / `sourceDescription String?` — EN-оригинал, зафиксированный при импорте
+- `translatedAt DateTime?` — когда выполнен автоперевод
+- `searchTerms String?` — JSON-массив вариантов поиска (RU + EN + транслит)
+- характеристики `releaseYear` (число), `countryOfOrigin` (справочник), `series` (строка)
+
 **Импорт НЕ конвертирует валюту.** Поле `price` (в рублях) заполняется вручную администратором при публикации. Импорт не трогает `price`.
 
 Сайт показывает только `Product` со `status = "published"`.
@@ -84,6 +91,14 @@ ScraperAPI не используется.
 - Перед вызовом API проверяется существование `Product` по `sourceUrl`.
 - `refresh` — отдельная операция.
 - Хранилище — интерфейс `Storage` с `LocalDiskStorage` (dev) и `S3Storage` (prod), выбор через `STORAGE_DRIVER`.
+
+**Обогащение (этап 9)** — мягкие стадии: сбой не ломает импорт, товар остаётся черновиком:
+
+- Перевод EN→RU: цепочка провайдеров `TRANSLATE_PROVIDER_CHAIN` (`zai` → `openai-compat`), шаблон с защитой брендов/кодов плейсхолдерами `⟦N⟧`, кэш в `Translation` (БД importer). Ни один провайдер не настроен — стадия пропускается.
+- EN-оригинал (`sourceName`, `sourceDescription`, `brandOriginal`) хранится в каталоге; витрина показывает RU (`brand`), поиск — по `searchTerms` (RU + EN + транслит).
+- Фото: приоритет `youloveit.com` → `mattel.com` (только Mattel-бренды) → исходный URL; все кандидаты — в `ImageCandidate` (БД importer) и доступны для ручного выбора в карточке товара.
+- `SCRAPER_MODE=stub` полностью отключает обогащение и перевод.
+- Детали — `docs/steps/stage-9-enrichment.md`.
 
 ## Провайдеры
 
@@ -204,6 +219,7 @@ e-comerce/
 6. stage-6-image-pipeline.md
 7. stage-7-admin.md
 8. stage-8-testing.md
+9. stage-9-enrichment.md
 
 ## Формат работы
 

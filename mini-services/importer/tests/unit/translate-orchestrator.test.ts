@@ -1,0 +1,188 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Оркестратор перевода — `src/lib/translate/index.ts`.
+ *
+ * Проверяются решения оркестратора: режим stub, обход цепочки провайдеров,
+ * разбор ответа модели, кэш в БД importer (повторный перевод не тратит
+ * вызовы) и отказ, когда не сработал ни один провайдер.
+ *
+ * Зависимости (БД, сайт-API, цепочка провайдеров, окружение) заменены
+ * моками — внешних вызовов в тестах нет.
+ */
+
+const mocks = vi.hoisted(() => ({
+  env: {
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    SCRAPER_MODE: "real" as "stub" | "real",
+    TRANSLATE_PROVIDER_CHAIN: "zai,openai-compat",
+    TRANSLATE_BASE_URL: "",
+    TRANSLATE_API_KEY: "",
+    TRANSLATE_MODEL: "",
+    TRANSLATE_TIMEOUT_MS: 1_000,
+  },
+  translationChain: vi.fn(),
+  findUnique: vi.fn(),
+  upsert: vi.fn(),
+  getSpecOptions: vi.fn(),
+}));
+
+vi.mock("../../src/lib/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/env")>();
+  return { ...actual, env: mocks.env };
+});
+
+vi.mock("../../src/lib/translate/providers", () => ({
+  translationChain: mocks.translationChain,
+}));
+
+vi.mock("../../src/lib/db", () => ({
+  db: {
+    translation: { findUnique: mocks.findUnique, upsert: mocks.upsert },
+  },
+}));
+
+vi.mock("../../src/lib/siteApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/siteApi")>();
+  return { ...actual, getSpecOptions: mocks.getSpecOptions };
+});
+
+import { resetTranslateState, translateProduct } from "../../src/lib/translate";
+import { ScraperError } from "../../src/lib/scrapers/base";
+
+const INPUT = {
+  name: "Barbie Dreamtop Doll",
+  description: "Doll for fun play",
+  brand: "Barbie",
+};
+
+/** Провайдер, отвечающий заданным текстом. */
+function providerReturning(name: string, response: string) {
+  return {
+    name,
+    isConfigured: () => true,
+    complete: vi.fn(async () => response),
+  };
+}
+
+/** Провайдер, который падает с заданной ошибкой. */
+function providerFailing(name: string, error: Error) {
+  return {
+    name,
+    isConfigured: () => true,
+    complete: vi.fn(async () => {
+      throw error;
+    }),
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetTranslateState();
+  mocks.env.SCRAPER_MODE = "real";
+  mocks.env.TRANSLATE_PROVIDER_CHAIN = "zai,openai-compat";
+  mocks.getSpecOptions.mockResolvedValue([]);
+  mocks.translationChain.mockReturnValue([]);
+  mocks.findUnique.mockResolvedValue(null);
+  mocks.upsert.mockResolvedValue({});
+});
+
+describe("translateProduct", () => {
+  it("в режиме stub перевод не выполняется", async () => {
+    mocks.env.SCRAPER_MODE = "stub";
+
+    const result = await translateProduct(INPUT);
+
+    expect(result).toBeNull();
+    expect(mocks.translationChain).not.toHaveBeenCalled();
+  });
+
+  it("без настроенных провайдеров возвращает null", async () => {
+    const result = await translateProduct(INPUT);
+
+    expect(result).toBeNull();
+    expect(mocks.translationChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("берёт следующий провайдер, если первый не ответил", async () => {
+    const first = providerFailing("zai", new Error("z-ai не настроен"));
+    const second = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла ⟦1⟧ Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        brandRu: null,
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([first, second]);
+
+    const result = await translateProduct(INPUT);
+
+    expect(first.complete).toHaveBeenCalledTimes(1);
+    expect(second.complete).toHaveBeenCalledTimes(1);
+    expect(result?.provider).toBe("openai-compat");
+    // Плейсхолдер бренда восстановлен 1:1
+    expect(result?.nameRu).toBe("Кукла Barbie Dreamtop");
+    expect(result?.brandRu).toBe("Барби");
+  });
+
+  it("разбирает ответ модели с markdown-обёрткой", async () => {
+    const provider = providerReturning(
+      "openai-compat",
+      "```json\n" +
+        JSON.stringify({
+          nameRu: "Кукла Barbie Dreamtop",
+          descriptionRu: "Описание товара на русском.",
+          specs: {},
+        }) +
+        "\n```",
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    const result = await translateProduct(INPUT);
+
+    expect(result?.nameRu).toBe("Кукла Barbie Dreamtop");
+    expect(result?.descriptionRu).toBe("Описание товара на русском.");
+  });
+
+  it("повторный перевод берётся из кэша без вызова провайдера", async () => {
+    const cache = new Map<string, { output: string }>();
+    mocks.findUnique.mockImplementation(async ({ where }: { where: { hash: string } }) =>
+      cache.get(where.hash) ?? null,
+    );
+    mocks.upsert.mockImplementation(
+      async ({ where, create }: { where: { hash: string }; create: { output: string } }) => {
+        cache.set(where.hash, { output: create.output });
+        return {};
+      },
+    );
+
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Описание товара на русском.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    const first = await translateProduct(INPUT);
+    const second = await translateProduct(INPUT);
+
+    expect(provider.complete).toHaveBeenCalledTimes(1);
+    expect(first?.nameRu).toBe("Кукла Barbie Dreamtop");
+    expect(second?.nameRu).toBe("Кукла Barbie Dreamtop");
+  });
+
+  it("ошибка всех провайдеров не проходит молча", async () => {
+    mocks.translationChain.mockReturnValue([
+      providerFailing("zai", new Error("z-ai не настроен")),
+      providerFailing("openai-compat", new Error("HTTP 500")),
+    ]);
+
+    await expect(translateProduct(INPUT)).rejects.toBeInstanceOf(ScraperError);
+  });
+});

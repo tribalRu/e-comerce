@@ -52,7 +52,17 @@ function zaiProvider(): TranslationProvider {
       return true;
     },
     async complete(system, user) {
-      const ZAI = (await import("z-ai-web-dev-sdk")).default;
+      // SDK может быть не установлен (или не лежать в node_modules) — это
+      // тоже «провайдер не настроен», а не падение пайплайна импорта.
+      let ZAI: { create(): Promise<unknown> };
+      try {
+        ZAI = (await import("z-ai-web-dev-sdk")).default;
+      } catch (error) {
+        throw new ProviderNotConfiguredError(
+          `z-ai не настроен (нет SDK z-ai-web-dev-sdk): ${error instanceof Error ? error.message : "ошибка"}`,
+        );
+      }
+
       let client: { chat: { completions: { create(body: unknown): Promise<ChatResponse> } } };
       try {
         client = (await ZAI.create()) as unknown as typeof client;
