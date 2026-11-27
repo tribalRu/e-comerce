@@ -3,7 +3,7 @@ import { db } from "../db";
 import { env } from "../env";
 import { logger } from "../logger";
 import { resolveBrand } from "../brands";
-import { mapSpecs } from "../spec-map";
+import { loadSpecDictionary, mapSpecs, normalizeSpecValue } from "../spec-map";
 import { getSpecOptions, type SpecOptionRow } from "../siteApi";
 import {
   ProviderNotConfiguredError,
@@ -32,6 +32,20 @@ import { translationChain } from "./providers";
  * остаётся с EN-данными, это мягкая стадия пайплайна.
  */
 
+/** Маркер значения, которого нет в справочнике характеристик. */
+export const REVIEW_MARKER = "[ПРОВЕРИТЬ]";
+
+/** Лимит длины значения по умолчанию (как на сайте, src/lib/spec-options.ts). */
+const DEFAULT_MAX_LENGTH = 80;
+
+/** Лимиты полей — совпадают с лимитами сайта (src/lib/spec-options.ts). */
+const MAX_LENGTHS: Record<string, number> = {
+  dollType: 80, productLine: 80, license: 80, character: 80, characterGroup: 80,
+  theme: 60, material: 80, hairColor: 60, hairLength: 60, hairType: 60, eyeColor: 60,
+  skinTone: 60, ageGroups: 40, articulation: 120, batteryType: 60, countryOfOrigin: 60,
+  series: 80, activity: 80, occasion: 60, packaging: 120, warranty: 120,
+};
+
 export interface TranslateInput {
   name: string;
   description?: string | null;
@@ -54,22 +68,21 @@ export interface TranslatedProduct {
 
 export async function translateProduct(
   input: TranslateInput,
-  options: { dictionary?: SpecOptionRow[] } = {},
+  options: { dictionary?: SpecOptionRow[] | null } = {},
 ): Promise<TranslatedProduct | null> {
   if (env.SCRAPER_MODE === "stub") return null;
 
   const resolved = resolveBrand(input.brand);
 
-  // Словарь SpecOption: передан явно (тесты) или загружается с сайта
-  const dictionary = options.dictionary ?? (await loadDictionary());
-  if (dictionary !== null && dictionary.length > 0) {
-    const { loadSpecDictionary } = await import("../spec-map");
-    loadSpecDictionary(dictionary);
-  }
+  // shortcut: справочник берётся свежим на каждый товар (один HTTP-запрос),
+  // при большом потоке — кэш с TTL.
+  const dictionary =
+    options.dictionary !== undefined ? options.dictionary : await fetchSpecDictionary();
+  loadSpecDictionary(dictionary ?? []);
 
   const { mapped, unmatched } = mapSpecs(input.specs ?? {});
 
-  const cacheKey = translationHash(input);
+  const cacheKey = translationHash(input, dictionaryFingerprint(dictionary));
   const cached = await readCache(cacheKey);
   if (cached) {
     logger.debug({ hash: cacheKey.slice(0, 12) }, "Перевод взят из кэша");
@@ -90,17 +103,18 @@ export async function translateProduct(
 
   if (!needsLlm) {
     // Имя/описание уже на русском либо отсутствуют, словарь покрыл всё:
-    // LLM не нужен
+    // LLM не нужен — значения проходят ту же проверку по справочнику.
+    const { specs, warnings } = validateSpecsOutput({}, mapped, dictionary);
     output = {
       nameRu: input.name,
       descriptionRu: input.description ?? "",
       brandRu: resolved.ru,
-      specs: mapped,
-      warnings: [],
+      specs,
+      warnings,
       provider: "dictionary",
     };
   } else {
-    const translated = await runLlm(input, resolved.ru, mapped, unmatched, chain);
+    const translated = await runLlm(input, resolved.ru, mapped, unmatched, dictionary, chain);
     // Ни один провайдер не настроен — мягкая стадия: карточка остаётся EN.
     if (translated === null) return null;
     output = translated;
@@ -116,6 +130,7 @@ async function runLlm(
   brandRu: string | null,
   mapped: Record<string, string>,
   unmatched: Record<string, string>,
+  dictionary: SpecOptionRow[] | null,
   chain: ReturnType<typeof translationChain>,
 ): Promise<TranslatedProduct | null> {
   const system = buildSystemPrompt(brandRu, unmatched);
@@ -155,7 +170,7 @@ async function runLlm(
         parsed,
       );
 
-      const { specs, warnings } = validateSpecsOutput(parsed, unmatched);
+      const { specs, warnings } = validateSpecsOutput(parsed, mapped, dictionary);
       return {
         nameRu: texts.nameRu,
         descriptionRu: texts.descriptionRu,
@@ -257,61 +272,101 @@ function parseModelJson(raw: string): Record<string, unknown> {
 }
 
 /**
- * Значения specs из ответа модели: словарные значения проходят, значения с
- * пометкой [ПРОВЕРИТЬ] попадают в warnings. Числовые/булевы поля
- * переносятся как есть.
+ * Значения specs из ответа модели + словарный маппинг.
+ *
+ * Словарное значение приоритетно над ответом модели. Строковое значение
+ * сверяется со справочником поля: есть — остаётся как есть, нет — помечается
+ * «[ПРОВЕРИТЬ]» и попадает в warnings. Числовые/булевы поля переносятся как
+ * есть. Справочник недоступен (null) — проверка пропускается.
  */
-function validateSpecsOutput(
+export function validateSpecsOutput(
   parsed: Record<string, unknown>,
-  unmatched: Record<string, string>,
+  mapped: Record<string, string>,
+  dictionary: SpecOptionRow[] | null,
 ): { specs: Record<string, unknown>; warnings: string[] } {
   const specs: Record<string, unknown> = {};
   const warnings: string[] = [];
 
+  // Значения модели: строки (без маркера модели), числа и булевы.
+  const modelValues = new Map<string, { value: string | number | boolean; flagged: boolean }>();
   const rawSpecs = parsed.specs;
-  if (typeof rawSpecs !== "object" || rawSpecs === null || Array.isArray(rawSpecs)) {
-    return { specs, warnings };
+  if (typeof rawSpecs === "object" && rawSpecs !== null && !Array.isArray(rawSpecs)) {
+    for (const [field, rawValue] of Object.entries(rawSpecs as Record<string, unknown>)) {
+      if (rawValue === null || rawValue === undefined || rawValue === "") continue;
+
+      if (typeof rawValue === "number" || typeof rawValue === "boolean") {
+        modelValues.set(field, { value: rawValue, flagged: false });
+        continue;
+      }
+
+      if (typeof rawValue !== "string") continue; // массивы и прочее — отбрасываются
+
+      const trimmed = rawValue.trim();
+      if (trimmed === "") continue;
+      const flagged = trimmed.includes(REVIEW_MARKER);
+      const clean = trimmed.replace(REVIEW_MARKER, "").trim();
+      if (clean === "") continue;
+      modelValues.set(field, { value: clean, flagged });
+    }
   }
 
-  const maxLengths: Record<string, number> = {
-    dollType: 80, productLine: 80, license: 80, character: 80, characterGroup: 80,
-    material: 80, hairColor: 60, hairLength: 60, hairType: 60, eyeColor: 60,
-    skinTone: 60, articulation: 120, batteryType: 60, countryOfOrigin: 60,
-    series: 80, activity: 80, packaging: 120, warranty: 120,
-  };
+  // Слияние: словарное значение приоритетно над ответом модели.
+  const values = new Map(modelValues);
+  for (const [field, value] of Object.entries(mapped)) {
+    const model = modelValues.get(field);
+    if (model && model.value !== value) {
+      logger.debug(
+        { field, model: model.value, mapped: value },
+        "Значение модели заменено словарным",
+      );
+    }
+    values.set(field, { value, flagged: false });
+  }
 
-  for (const [field, rawValue] of Object.entries(rawSpecs as Record<string, unknown>)) {
-    if (rawValue === null || rawValue === undefined || rawValue === "") continue;
+  const known = dictionary === null ? null : dictionaryValues(dictionary);
 
-    if (typeof rawValue === "string") {
-      const value = rawValue.trim();
-      const flagged = value.includes("[ПРОВЕРИТЬ]");
-      const clean = value.replace("[ПРОВЕРИТЬ]", "").trim();
-      if (clean === "") continue;
-      const limit = maxLengths[field] ?? 80;
-      if (clean.length > limit) continue;
-      specs[field] = clean;
-      if (flagged) warnings.push(`${field}: «${clean}» — нет в справочнике, проверьте`);
+  for (const [field, entry] of values) {
+    if (typeof entry.value !== "string") {
+      specs[field] = entry.value;
       continue;
     }
 
-    if (typeof rawValue === "number" || typeof rawValue === "boolean") {
-      specs[field] = rawValue;
-    }
-  }
+    const limit = MAX_LENGTHS[field] ?? DEFAULT_MAX_LENGTH;
+    const limited = entry.value.slice(0, limit);
 
-  // Значения, которые модель не перевела, но словарь сопоставил ранее,
-  // сохраняются маппингом (см. merge в translateProduct)
-  for (const field of Object.keys(unmatched)) {
-    if (!specs[field]) continue;
+    // Справочник недоступен (known === null) — проверка пропускается, маркер
+    // модели сохраняется. Иначе значение сверяется со справочником поля.
+    const inDictionary =
+      known !== null && known.get(field)?.has(normalizeSpecValue(limited)) === true;
+    const needsReview = known === null ? entry.flagged : !inDictionary;
+
+    if (!needsReview) {
+      specs[field] = limited;
+      continue;
+    }
+
+    const base = limited.slice(0, Math.max(0, limit - REVIEW_MARKER.length - 1));
+    specs[field] = `${base} ${REVIEW_MARKER}`;
+    warnings.push(`${field}: «${base}» — нет в справочнике, проверьте`);
   }
 
   return { specs, warnings };
 }
 
+/** Индекс справочника: поле → нормализованные значения этого поля. */
+function dictionaryValues(rows: SpecOptionRow[]): Map<string, Set<string>> {
+  const index = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const values = index.get(row.field) ?? new Set<string>();
+    values.add(normalizeSpecValue(row.value));
+    index.set(row.field, values);
+  }
+  return index;
+}
+
 // --- Кэш --------------------------------------------------------------------
 
-function translationHash(input: TranslateInput): string {
+function translationHash(input: TranslateInput, dictionary: string): string {
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -320,9 +375,19 @@ function translationHash(input: TranslateInput): string {
         description: (input.description ?? "").trim().toLowerCase(),
         brand: (input.brand ?? "").trim().toLowerCase(),
         specs: input.specs ?? {},
+        dictionary,
       }),
     )
     .digest("hex");
+}
+
+/** Отпечаток справочника: правка значения → новый ключ кэша → новый перевод. */
+function dictionaryFingerprint(rows: SpecOptionRow[] | null): string {
+  if (rows === null) return "none";
+  const parts = rows
+    .map((row) => `${row.field}\0${row.value}\0${row.parentField}\0${row.parentValue}`)
+    .sort();
+  return createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 16);
 }
 
 async function readCache(hash: string): Promise<TranslatedProduct | null> {
@@ -364,25 +429,17 @@ async function writeCache(hash: string, input: TranslateInput, output: Translate
 
 // --- Утилиты ----------------------------------------------------------------
 
-let dictionaryCache: SpecOptionRow[] | null = null;
-
-async function loadDictionary(): Promise<SpecOptionRow[] | null> {
-  if (dictionaryCache !== null) return dictionaryCache;
+/** Справочник характеристик с сайта; недоступен — null (проверка пропускается). */
+async function fetchSpecDictionary(): Promise<SpecOptionRow[] | null> {
   try {
-    dictionaryCache = await getSpecOptions();
-    return dictionaryCache;
+    return await getSpecOptions();
   } catch (error) {
     logger.info(
       { reason: error instanceof Error ? error.message : "unknown" },
-      "Словарь spec-options недоступен — маппинг только по встроенным алиасам",
+      "Словарь spec-options недоступен — характеристики без проверки по справочнику",
     );
     return null;
   }
-}
-
-/** Сбрасывает кэш словаря (для тестов). */
-export function resetTranslateState(): void {
-  dictionaryCache = null;
 }
 
 function cyrillicNeeded(text: string): boolean {

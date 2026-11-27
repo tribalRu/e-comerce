@@ -12,7 +12,7 @@
 import { resolveBrand } from "../brands";
 import { ScraperError } from "../scrapers/base";
 
-export const TEMPLATE_VERSION = 1;
+export const TEMPLATE_VERSION = 2;
 
 const MAX_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;

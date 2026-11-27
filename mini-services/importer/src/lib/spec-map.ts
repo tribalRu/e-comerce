@@ -21,7 +21,8 @@ export interface MappedSpecValue {
   needsReview: boolean;
 }
 
-const normalize = (value: string): string =>
+/** Нормализация значения для сравнения: регистр, пунктуация и пробелы. */
+export const normalizeSpecValue = (value: string): string =>
   value
     .toLowerCase()
     .replace(/[.,'’`!]/g, "")
@@ -105,7 +106,7 @@ const DICTIONARY_BY_RU = new Map<string, SpecOptionRow[]>();
 export function loadSpecDictionary(rows: SpecOptionRow[]): void {
   DICTIONARY_BY_RU.clear();
   for (const row of rows) {
-    const key = normalize(row.value);
+    const key = normalizeSpecValue(row.value);
     const bucket = DICTIONARY_BY_RU.get(key);
     if (bucket) {
       bucket.push(row);
@@ -130,7 +131,7 @@ export function mapSpecValue(field: string, value: string): MappedSpecValue {
   const trimmed = value.trim();
   if (trimmed === "") return { value: null, needsReview: false };
 
-  const normalized = normalize(trimmed);
+  const normalized = normalizeSpecValue(trimmed);
 
   // 1. Значение уже есть в словаре (в т.ч. RU-вариант от админа)
   if (DICTIONARY_BY_RU.get(normalized)) {
@@ -143,7 +144,7 @@ export function mapSpecValue(field: string, value: string): MappedSpecValue {
   //    словаре этого поля (словарь может быть заужен админом)
   const aliasRu = ALIAS_TO_RU[normalized];
   if (aliasRu !== undefined) {
-    const rows = DICTIONARY_BY_RU.get(normalize(aliasRu));
+    const rows = DICTIONARY_BY_RU.get(normalizeSpecValue(aliasRu));
     if (rows?.some((row) => row.field === field)) {
       return { value: aliasRu, needsReview: false };
     }

@@ -48,8 +48,9 @@ vi.mock("../../src/lib/siteApi", async (importOriginal) => {
   return { ...actual, getSpecOptions: mocks.getSpecOptions };
 });
 
-import { resetTranslateState, translateProduct } from "../../src/lib/translate";
+import { translateProduct } from "../../src/lib/translate";
 import { ProviderNotConfiguredError, ScraperError } from "../../src/lib/scrapers/base";
+import type { SpecOptionRow } from "../../src/lib/siteApi";
 
 const INPUT = {
   name: "Barbie Dreamtop Doll",
@@ -77,9 +78,18 @@ function providerFailing(name: string, error: Error) {
   };
 }
 
+/** Строка справочника характеристик. */
+const row = (field: string, value: string): SpecOptionRow => ({
+  id: 1,
+  field,
+  value,
+  parentField: "",
+  parentValue: "",
+  sort: 0,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
-  resetTranslateState();
   mocks.env.SCRAPER_MODE = "real";
   mocks.env.TRANSLATE_PROVIDER_CHAIN = "zai,openai-compat";
   mocks.getSpecOptions.mockResolvedValue([]);
@@ -203,5 +213,56 @@ describe("translateProduct", () => {
     ]);
 
     await expect(translateProduct(INPUT)).rejects.toBeInstanceOf(ScraperError);
+  });
+
+  it("в ответе модели характеристики дополняются словарными значениями", async () => {
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    const result = await translateProduct(
+      { ...INPUT, specs: { dollType: "Fashion Doll", material: "Plastic" } },
+      { dictionary: [row("dollType", "Кукла моды"), row("material", "Пластик")] },
+    );
+
+    expect(result?.specs.dollType).toBe("Кукла моды");
+    expect(result?.specs.material).toBe("Пластик");
+    expect(result?.warnings).toEqual([]);
+  });
+
+  it("изменение справочника меняет ключ кэша — перевод повторяется", async () => {
+    const cache = new Map<string, { output: string }>();
+    mocks.findUnique.mockImplementation(async ({ where }: { where: { hash: string } }) =>
+      cache.get(where.hash) ?? null,
+    );
+    mocks.upsert.mockImplementation(
+      async ({ where, create }: { where: { hash: string }; create: { output: string } }) => {
+        cache.set(where.hash, { output: create.output });
+        return {};
+      },
+    );
+
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Описание товара на русском.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    await translateProduct(INPUT, { dictionary: [row("dollType", "Кукла моды")] });
+    await translateProduct(INPUT, {
+      dictionary: [row("dollType", "Кукла моды"), row("material", "Пластик")],
+    });
+
+    expect(provider.complete).toHaveBeenCalledTimes(2);
   });
 });
