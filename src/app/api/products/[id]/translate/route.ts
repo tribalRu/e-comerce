@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
-import { importerRequest } from "@/lib/importer-client";
+import { importerRequest, longImporterTimeoutMs } from "@/lib/importer-client";
 import { normalizeProductSpecs, normalizeSourceCodes } from "@/components/shop/types";
 import { buildSearchTerms } from "@/lib/translit";
 import { importerErrorResponse, proxyError } from "@/app/api/importer/_shared";
@@ -55,12 +55,18 @@ export async function POST(
   }
 
   try {
-    const response = await importerRequest<TranslateResponseBody>("POST", "/api/translate", {
-      name: product.sourceName,
-      description: product.sourceDescription ?? "",
-      brand: product.brandOriginal ?? product.brand,
-      specs: parseSpecsObject(product.specs),
-    });
+    const response = await importerRequest<TranslateResponseBody>(
+      "POST",
+      "/api/translate",
+      {
+        name: product.sourceName,
+        description: product.sourceDescription ?? "",
+        brand: product.brandOriginal ?? product.brand,
+        specs: parseSpecsObject(product.specs),
+      },
+      // Перевод — это LLM-вызов: ждём дольше общего таймаута прокси.
+      { timeoutMs: longImporterTimeoutMs() },
+    );
 
     const body = response.body;
     if (!body.translated) {

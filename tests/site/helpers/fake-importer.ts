@@ -15,6 +15,10 @@ import type { Server } from "node:net";
  *   PATCH .../products/[id]/scrape-data;
  * - прокси-маршруты /api/importer/imports[/[id]] — для тестов видимости через прокси
  *   (200 из каталога, 403 для id=2, 500 для id=5);
+ * - POST /api/translate — перевод карточки (200 «переводчики не настроены» либо
+ *   готовый перевод; задержка ответа задаётся setTranslateResult);
+ * - POST /api/candidates/1/choose — принятие фото-кандидата (задержка задаётся
+ *   setCandidateChooseResult);
  * - injectDraftError(sourceUrl): следующий черновик по этому URL — 500.
  */
 
@@ -40,6 +44,16 @@ export class FakeImporter {
   private readonly scrapeData = new Map<number, Record<string, unknown>>();
   private readonly draftErrors = new Set<string>();
   private calls: Array<{ method: string; path: string; body: string }> = [];
+  private translateResult: { status: number; body: unknown } = {
+    status: 200,
+    body: { translated: false, reason: "Переводчики не настроены" },
+  };
+  private translateDelayMs = 0;
+  private candidateChooseResult: { status: number; body: unknown } = {
+    status: 200,
+    body: { candidateId: 1, status: "chosen", registered: 1 },
+  };
+  private candidateChooseDelayMs = 0;
 
   constructor(server: Server) {
     this.server = server;
@@ -94,6 +108,24 @@ export class FakeImporter {
 
   injectDraftError(sourceUrl: string): void {
     this.draftErrors.add(sourceUrl);
+  }
+
+  /** Ответ фейкового importer'а на POST /api/translate (задержка — для проверки таймаутов). */
+  setTranslateResult(
+    body: unknown,
+    options?: { status?: number; delayMs?: number },
+  ): void {
+    this.translateResult = { status: options?.status ?? 200, body };
+    this.translateDelayMs = options?.delayMs ?? 0;
+  }
+
+  /** Ответ фейкового importer'а на POST /api/candidates/1/choose. */
+  setCandidateChooseResult(
+    body: unknown,
+    options?: { status?: number; delayMs?: number },
+  ): void {
+    this.candidateChooseResult = { status: options?.status ?? 200, body };
+    this.candidateChooseDelayMs = options?.delayMs ?? 0;
   }
 
   async stopAndRestart(): Promise<void> {
@@ -197,6 +229,16 @@ export class FakeImporter {
         this.respondJson(response, 201, { importId: 7, status: "processing" });
         return;
       }
+      if (url.pathname === "/api/translate" && method === "POST") {
+        await delay(this.translateDelayMs);
+        this.respondJson(response, this.translateResult.status, this.translateResult.body);
+        return;
+      }
+      if (url.pathname === "/api/candidates/1/choose" && method === "POST") {
+        await delay(this.candidateChooseDelayMs);
+        this.respondJson(response, this.candidateChooseResult.status, this.candidateChooseResult.body);
+        return;
+      }
       this.respondJson(response, 404, { error: { code: "NOT_FOUND", message: "Маршрут не найден" } });
     } catch {
       this.respondJson(response, 400, { error: { code: "VALIDATION_ERROR", message: "Плохой JSON" } });
@@ -253,4 +295,10 @@ export class FakeImporter {
 
 function pathnameProducts(url: URL): boolean {
   return url.pathname.startsWith("/api/internal/catalog/products/") && url.pathname.endsWith("/");
+}
+
+/** Задержка ответа фейкового importer'а (проверка таймаутов прокси). */
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

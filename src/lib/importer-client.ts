@@ -7,12 +7,39 @@ import { createHash, createHmac } from "node:crypto";
  * пересылает запрос уже с HMAC-подписью. Подпись покрывает метод, путь вместе
  * с query и sha256 тела.
  *
- * Сеть и таймаут (5 с) — одна попытка; такие ошибки превращаются в
+ * Сеть и таймаут — одна попытка; такие ошибки превращаются в
  * ImporterUnavailableError, чтобы прокси ответил 503, а не висел.
+ *
+ * Таймаут по умолчанию — 5 с (быстрые справочные запросы). Долгие операции
+ * importer'а (перевод через LLM, скачивание фото-кандидата) идут через
+ * longImporterTimeoutMs(): общий таймаут обрывал бы их раньше importer'а.
  */
 
 const DEFAULT_TIMEOUT_MS = 5_000;
+/** Долгие операции: LLM-перевод (до 120 с у провайдера) + скачивание фото (до 30 с). */
+const DEFAULT_LONG_TIMEOUT_MS = 180_000;
+const MAX_LONG_TIMEOUT_MS = 600_000;
 const MIN_SECRET_LENGTH = 32;
+
+export interface ImporterRequestOptions {
+  /** Таймаут ожидания ответа importer'а, мс. */
+  timeoutMs?: number;
+}
+
+/**
+ * Таймаут прокси для долгих операций importer'а.
+ *
+ * Настраивается переменной IMPORTER_LONG_TIMEOUT_MS (мс). Значение по
+ * умолчанию заведомо больше бюджета провайдера перевода (TRANSLATE_TIMEOUT_MS
+ * = 120 с), иначе сайт обрывал бы перевод раньше importer'а.
+ */
+export function longImporterTimeoutMs(): number {
+  const raw = process.env.IMPORTER_LONG_TIMEOUT_MS;
+  if (typeof raw !== "string" || raw.trim() === "") return DEFAULT_LONG_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_LONG_TIMEOUT_MS;
+  return Math.min(Math.floor(parsed), MAX_LONG_TIMEOUT_MS);
+}
 
 export class ImporterUnavailableError extends Error {
   constructor(message = "Сервис импорта недоступен", options?: ErrorOptions) {
@@ -59,6 +86,7 @@ export async function importerRequest<T = unknown>(
   method: "GET" | "POST",
   pathWithQuery: string,
   body?: unknown,
+  options?: ImporterRequestOptions,
 ): Promise<ImporterResponse<T>> {
   const secret = internalSecret();
   const url = new URL(pathWithQuery, importerBaseUrl());
@@ -67,6 +95,7 @@ export async function importerRequest<T = unknown>(
   const bodyHash = createHash("sha256").update(rawBody).digest("hex");
   const payload = `${timestamp}.${method}.${url.pathname}${url.search}.${bodyHash}`;
   const signature = createHmac("sha256", secret).update(payload).digest("hex");
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   let response: Response;
   try {
@@ -79,7 +108,7 @@ export async function importerRequest<T = unknown>(
       },
       ...(method === "POST" ? { body: rawBody } : {}),
       cache: "no-store",
-      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new ImporterUnavailableError("Сервис импорта недоступен", {

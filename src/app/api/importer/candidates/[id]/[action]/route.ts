@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAdminRequest } from "@/lib/admin-auth";
-import { importerRequest } from "@/lib/importer-client";
+import { importerRequest, longImporterTimeoutMs } from "@/lib/importer-client";
 import { importerErrorResponse, proxyError } from "../../../_shared";
 
 /**
@@ -45,6 +45,9 @@ export async function POST(
       "POST",
       `/api/candidates/${id}/${action}`,
       {},
+      // Приём кандидата скачивает полноразмерное фото и конвертирует его —
+      // это дольше общего таймаута прокси; отклонение кандидата быстрое.
+      action === "choose" ? { timeoutMs: longImporterTimeoutMs() } : undefined,
     );
 
     return NextResponse.json(response.body, {

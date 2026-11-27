@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAdminRequest } from "@/lib/admin-auth";
-import { importerRequest } from "@/lib/importer-client";
+import { importerRequest, longImporterTimeoutMs } from "@/lib/importer-client";
 import { importerErrorResponse, proxyError, readProxyJsonBody } from "../_shared";
 
 /**
@@ -27,7 +27,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!body.ok) return body.response;
 
   try {
-    const response = await importerRequest("POST", "/api/translate", body.body);
+    // Перевод — LLM-вызов importer'а: таймаут прокси длиннее общего.
+    const response = await importerRequest("POST", "/api/translate", body.body, {
+      timeoutMs: longImporterTimeoutMs(),
+    });
     return NextResponse.json(response.body, {
       status: response.status,
       headers: { "cache-control": "no-store" },
