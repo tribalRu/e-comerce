@@ -95,8 +95,19 @@
 | `zai` | SDK `z-ai-web-dev-sdk` + файл `.z-ai-config` | `ProviderNotConfiguredError` → следующий провайдер |
 | `openai-compat` | `TRANSLATE_BASE_URL` (Ollama, LM Studio, облако) | провайдер отфильтровывается как ненастроенный |
 
-Ни один провайдер не настроен → `translateProduct()` возвращает `null`: стадия
-пропускается, черновик остаётся с EN-данными.
+Сигналы различаются намеренно:
+
+- **провайдер не настроен** (`ProviderNotConfiguredError`) — не поломка: провайдер
+  пропускается, цепочка идёт дальше;
+- **провайдер ответил ошибкой** (HTTP, таймаут, невалидный JSON) — настоящая
+  ошибка, она попадает в лог и в сообщение об ошибке.
+
+Если настроить перевод нечего (все провайдеры «не настроены»), стадия
+пропускается: `translateProduct()` возвращает `null`, importer отвечает
+`200 { translated: false, reason }`, сайт возвращает то же тело, а админка
+показывает «Перевод недоступен» с причиной. Реальная ошибка провайдера после
+исчерпания цепочки по-прежнему поднимается как `ScraperError` (500 → 502 у
+прокси сайта) — тихая потеря ошибки недопустима.
 
 ### 4.3. Ручной перевод в админке
 
@@ -104,6 +115,12 @@
 перевод применяется к товару: RU-имя, RU-описание, RU-бренд, RU-характеристики,
 `translatedAt`, пересборка `searchTerms`. EN-оригинал (`sourceName`,
 `sourceDescription`, `brandOriginal`) остаётся в базе.
+
+Перевод — это LLM-вызов, поэтому прокси сайта ждёт дольше общего таймаута
+(5 с): `IMPORTER_LONG_TIMEOUT_MS` (по умолчанию 180000 мс — заведомо больше
+бюджета провайдера `TRANSLATE_TIMEOUT_MS` = 120 с). Тем же таймаутом идёт приём
+фото-кандидата (`POST /api/importer/candidates/[id]/choose`): там importer
+скачивает полноразмерный файл и конвертирует его.
 
 ## 5. Фото
 
@@ -164,7 +181,9 @@ API сайта для админки:
 Миграции: `20261126213342_image_candidates`, `translation_cache`,
 `20261127120000_import_item_details`.
 
-## 8. Переменные окружения (importer)
+## 8. Переменные окружения
+
+Importer (`mini-services/importer/.env`):
 
 ```text
 IMAGE_AUTO_MATCH_THRESHOLD=0.55      # порог авто-принятия кандидата фото
@@ -176,7 +195,15 @@ TRANSLATE_MODEL=
 TRANSLATE_TIMEOUT_MS=120000
 ```
 
-Шаблон — `mini-services/importer/.env.example`. Секреты в репозиторий не попадают.
+Сайт (`.env`):
+
+```text
+IMPORTER_URL=http://127.0.0.1:3001   # адрес importer'а для прокси
+IMPORTER_LONG_TIMEOUT_MS=180000      # таймаут долгих операций (перевод, фото)
+```
+
+Шаблон — `mini-services/importer/.env.example` и `.env.example` в корне.
+Секреты в репозиторий не попадают.
 
 ## 9. Админка
 
@@ -198,7 +225,10 @@ bun run test:python              # режим --search сайдкара YouLoveI
 ```
 
 Новые файлы: `tests/unit/translate-template.test.ts`,
-`tests/unit/translate-orchestrator.test.ts`, `tests/unit/translate-providers.test.ts`.
+`tests/unit/translate-orchestrator.test.ts`, `tests/unit/translate-providers.test.ts`,
+`tests/integration/translate-api.test.ts` (контракт мягкой стадии перевода),
+`tests/site/product-translate.test.ts` (прокси перевода, таймауты, применение
+перевода к товару).
 
 ## 11. Критерии готовности
 
