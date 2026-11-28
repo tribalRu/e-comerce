@@ -123,9 +123,8 @@ const envSchema = z
     TRANSLATE_LOCAL_BASE_URL: optionalString,
     TRANSLATE_LOCAL_API_KEY: optionalString,
     TRANSLATE_LOCAL_MODEL: optionalString,
-    // Бюджет времени на всю цепочку перевода. Должен оставаться меньше
-    // таймаута прокси сайта IMPORTER_LONG_TIMEOUT_MS (180000), иначе сайт
-    // отвалится раньше импортёра.
+    // Бюджет времени на всю цепочку перевода: держать ниже 180000 — таймаута
+    // прокси сайта IMPORTER_LONG_TIMEOUT_MS, иначе сайт отвалится раньше импортёра.
     TRANSLATE_TOTAL_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(150_000),
     // Разрешает скачивание с приватных адресов только для локальных тестов.
     // В production значение true запрещено ниже в superRefine.

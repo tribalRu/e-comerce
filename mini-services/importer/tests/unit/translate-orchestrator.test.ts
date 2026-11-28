@@ -79,6 +79,21 @@ function providerFailing(name: string, error: Error) {
   };
 }
 
+/**
+ * Провайдер, который тратит весь бюджет времени цепочки и падает:
+ * часы сдвигаются за дедлайн, дальше цепочка идти не должна.
+ */
+function providerSpendingBudget(name: string, error: Error, spentMs: number) {
+  return {
+    name,
+    isConfigured: () => true,
+    complete: vi.fn(async () => {
+      vi.setSystemTime(new Date(Date.now() + spentMs));
+      throw error;
+    }),
+  };
+}
+
 /** Строка справочника характеристик. */
 const row = (field: string, value: string): SpecOptionRow => ({
   id: 1,
@@ -93,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.env.SCRAPER_MODE = "real";
   mocks.env.TRANSLATE_PROVIDER_CHAIN = "zai,openai-compat";
+  mocks.env.TRANSLATE_TOTAL_TIMEOUT_MS = 150_000;
   mocks.getSpecOptions.mockResolvedValue([]);
   mocks.translationChain.mockReturnValue([]);
   mocks.findUnique.mockResolvedValue(null);
@@ -214,6 +230,33 @@ describe("translateProduct", () => {
     ]);
 
     await expect(translateProduct(INPUT)).rejects.toBeInstanceOf(ScraperError);
+  });
+
+  it("бюджет времени исчерпан — следующий провайдер не вызывается", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      mocks.env.TRANSLATE_TOTAL_TIMEOUT_MS = 1_000;
+
+      // Первый провайдер съедает бюджет времени и падает; без проверки
+      // дедлайна цепочка ушла бы ко второму провайдеру.
+      const first = providerSpendingBudget("openai-compat", new Error("HTTP 429"), 2_000);
+      const second = providerReturning(
+        "openai-compat-local",
+        JSON.stringify({
+          nameRu: "Кукла Barbie Dreamtop",
+          descriptionRu: "Описание товара на русском.",
+          specs: {},
+        }),
+      );
+      mocks.translationChain.mockReturnValue([first, second]);
+
+      await expect(translateProduct(INPUT)).rejects.toThrow(/бюджет времени исчерпан/);
+      expect(first.complete).toHaveBeenCalledTimes(1);
+      expect(second.complete).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("в ответе модели характеристики дополняются словарными значениями", async () => {
