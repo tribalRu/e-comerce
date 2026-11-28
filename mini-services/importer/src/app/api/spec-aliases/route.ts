@@ -6,9 +6,10 @@ import {
   errorResponse,
 } from "@/lib/api/errors";
 import {
-  assertAliasValues,
-  fetchSpecDictionary,
+  fetchSiteSpecDictionary,
   parseJsonBody,
+  resolveAliasValue,
+  runDb,
   serializeSpecAlias,
 } from "@/lib/api/spec-aliases";
 import { readSignedBody } from "@/lib/internal-auth";
@@ -41,9 +42,11 @@ export async function GET(request: Request): Promise<NextResponse> {
     const auth = await readSignedBody(request);
     if (!auth.ok) return auth.response;
 
-    const rows = await db.specAlias.findMany({
-      orderBy: [{ field: "asc" }, { enValue: "asc" }],
-    });
+    const rows = await runDb(() =>
+      db.specAlias.findMany({
+        orderBy: [{ field: "asc" }, { enValue: "asc" }],
+      }),
+    );
 
     return NextResponse.json(
       { items: rows.map(serializeSpecAlias) },
@@ -68,15 +71,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const { field, enValue, ruValue } = parsed.data;
-    const dictionary = await fetchSpecDictionary();
-    assertAliasValues(field, ruValue, dictionary);
+    const dictionary = await fetchSiteSpecDictionary();
+    // Сохраняем значение ровно так, как его отдаёт справочник сайта.
+    const canonicalValue = resolveAliasValue(field, ruValue, dictionary);
 
-    const existing = await db.specAlias.findUnique({
-      where: { field_enValue: { field, enValue } },
-    });
+    const existing = await runDb(() =>
+      db.specAlias.findUnique({
+        where: { field_enValue: { field, enValue } },
+      }),
+    );
     if (existing) throw new ConflictError("Такой алиас уже существует");
 
-    const row = await db.specAlias.create({ data: { field, enValue, ruValue } });
+    // Гонка двух одинаковых POST'ов: уникальный индекс → 409 (runDb).
+    const row = await runDb(() =>
+      db.specAlias.create({ data: { field, enValue, ruValue: canonicalValue } }),
+    );
 
     return NextResponse.json(
       { item: serializeSpecAlias(row) },

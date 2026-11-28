@@ -7,9 +7,10 @@ import {
   errorResponse,
 } from "@/lib/api/errors";
 import {
-  assertAliasValues,
-  fetchSpecDictionary,
+  fetchSiteSpecDictionary,
   parseJsonBody,
+  resolveAliasValue,
+  runDb,
   serializeSpecAlias,
 } from "@/lib/api/spec-aliases";
 import { readSignedBody } from "@/lib/internal-auth";
@@ -55,26 +56,35 @@ export async function PUT(
       );
     }
 
-    const current = await db.specAlias.findUnique({ where: { id: aliasId } });
+    const current = await runDb(() =>
+      db.specAlias.findUnique({ where: { id: aliasId } }),
+    );
     if (!current) throw new NotFoundError("Алиас не найден");
 
     const enValue = parsed.data.enValue ?? current.enValue;
-    const ruValue = parsed.data.ruValue ?? current.ruValue;
+    // RU-значение сверяем со справочником только если его прислали: сохранённое
+    // значение могло выпасть из справочника, и правку EN всё равно пускаем.
+    let ruValue = current.ruValue;
+    if (parsed.data.ruValue !== undefined) {
+      const dictionary = await fetchSiteSpecDictionary();
+      ruValue = resolveAliasValue(current.field, parsed.data.ruValue, dictionary);
+    }
 
-    const dictionary = await fetchSpecDictionary();
-    assertAliasValues(current.field, ruValue, dictionary);
-
-    const duplicate = await db.specAlias.findUnique({
-      where: { field_enValue: { field: current.field, enValue } },
-    });
+    const duplicate = await runDb(() =>
+      db.specAlias.findUnique({
+        where: { field_enValue: { field: current.field, enValue } },
+      }),
+    );
     if (duplicate && duplicate.id !== aliasId) {
       throw new ConflictError("Такой алиас уже существует");
     }
 
-    const row = await db.specAlias.update({
-      where: { id: aliasId },
-      data: { enValue, ruValue },
-    });
+    const row = await runDb(() =>
+      db.specAlias.update({
+        where: { id: aliasId },
+        data: { enValue, ruValue },
+      }),
+    );
 
     return NextResponse.json(
       { item: serializeSpecAlias(row) },
@@ -95,10 +105,12 @@ export async function DELETE(
 
     const aliasId = await parseId(context.params);
 
-    const existing = await db.specAlias.findUnique({ where: { id: aliasId } });
+    const existing = await runDb(() =>
+      db.specAlias.findUnique({ where: { id: aliasId } }),
+    );
     if (!existing) throw new NotFoundError("Алиас не найден");
 
-    await db.specAlias.delete({ where: { id: aliasId } });
+    await runDb(() => db.specAlias.delete({ where: { id: aliasId } }));
 
     return new NextResponse(null, {
       status: 204,
@@ -112,8 +124,13 @@ export async function DELETE(
 /** id алиаса — положительное целое число; иначе 400. */
 async function parseId(params: Promise<{ id: string }>): Promise<number> {
   const { id } = await params;
-  if (!/^\d+$/.test(id) || Number(id) < 1) {
+  if (!/^\d+$/.test(id)) {
     throw new ValidationError("id алиаса должен быть положительным целым числом");
   }
-  return Number(id);
+
+  const aliasId = Number(id);
+  if (!Number.isSafeInteger(aliasId) || aliasId <= 0) {
+    throw new ValidationError("id алиаса должен быть положительным целым числом");
+  }
+  return aliasId;
 }

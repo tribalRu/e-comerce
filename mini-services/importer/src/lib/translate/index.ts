@@ -84,10 +84,13 @@ export async function translateProduct(
   // при большом потоке — кэш с TTL.
   const dictionary =
     options.dictionary !== undefined ? options.dictionary : await fetchSpecDictionary();
-  loadSpecDictionary(dictionary ?? []);
-
   // Ручные алиасы EN→RU из БД importer'а: приоритет над встроенными.
   const aliases = await fetchSpecAliases();
+
+  // Словарь и алиасы грузим без await между загрузкой и маппингом: при
+  // параллельных задачах один товар не должен сопоставляться по глобальному
+  // состоянию другого.
+  loadSpecDictionary(dictionary ?? []);
   loadSpecAliases(aliases);
 
   const { mapped, unmatched } = mapSpecs(input.specs ?? {});
@@ -485,7 +488,10 @@ async function fetchSpecDictionary(): Promise<SpecOptionRow[] | null> {
  */
 async function fetchSpecAliases(): Promise<SpecAliasRow[]> {
   try {
-    return await db.specAlias.findMany();
+    // shortcut: алиасы, отличающиеся только регистром/пунктуацией, не
+    // отсекаются — побеждает более новый; при необходимости — UNIQUE по
+    // нормализованному значению.
+    return await db.specAlias.findMany({ orderBy: { id: "asc" } });
   } catch (error) {
     logger.warn(
       { reason: error instanceof Error ? error.message : "unknown" },

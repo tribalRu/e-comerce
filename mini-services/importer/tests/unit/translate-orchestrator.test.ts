@@ -362,4 +362,35 @@ describe("translateProduct", () => {
     expect(mocks.findManySpecAlias).toHaveBeenCalled();
     expect(result?.provider).toBe("openai-compat");
   });
+
+  it("алиасы читаются по возрастанию id — побеждает более новый", async () => {
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+    // Два алиаса отличаются только регистром EN-значения: порядок чтения
+    // решает, какой из них победит.
+    mocks.findManySpecAlias.mockResolvedValue([
+      { id: 1, field: "dollType", enValue: "Fashion Doll", ruValue: "Кукла моды" },
+      { id: 2, field: "dollType", enValue: "fashion doll", ruValue: "Кукла-малыш" },
+    ]);
+
+    const result = await translateProduct(
+      { ...INPUT, specs: { dollType: "Fashion Doll" } },
+      {
+        dictionary: [
+          row("dollType", "Кукла моды"),
+          { ...row("dollType", "Кукла-малыш"), id: 2 },
+        ],
+      },
+    );
+
+    expect(mocks.findManySpecAlias).toHaveBeenCalledWith({ orderBy: { id: "asc" } });
+    expect(result?.specs.dollType).toBe("Кукла-малыш");
+  });
 });

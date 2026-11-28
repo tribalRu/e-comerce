@@ -117,6 +117,7 @@ export function errorResponse(error: unknown): NextResponse<ErrorBody> {
   }
 
   if (error instanceof ServiceUnavailableError) {
+    logger.warn({ err: error.cause ?? error, code: error.code }, error.message);
     return jsonError(503, error.code, error.message);
   }
 
