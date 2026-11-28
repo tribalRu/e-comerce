@@ -165,5 +165,20 @@ describe("прокси /api/importer/spec-aliases", () => {
       expect(response.status).toBe(401);
       expect(fake.getCalls()).toHaveLength(0);
     });
+
+    it("неположительный и небезопасный id → 400 без обращения к importer", async () => {
+      fake = await startFake();
+      for (const id of ["0", "99999999999999999999"]) {
+        const response = await aliasDelete(
+          new NextRequest(`http://localhost:3000/api/importer/spec-aliases/${id}`, {
+            method: "DELETE",
+            headers: { ...ORIGIN_HEADERS, cookie: ADMIN_COOKIE },
+          }),
+          { params: Promise.resolve({ id }) },
+        );
+        expect(response.status).toBe(400);
+      }
+      expect(fake.getCalls()).toHaveLength(0);
+    });
   });
 });

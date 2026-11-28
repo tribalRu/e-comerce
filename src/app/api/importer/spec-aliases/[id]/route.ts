@@ -14,6 +14,13 @@ import { importerErrorResponse, proxyError, readProxyJsonBody } from "../../_sha
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** id алиаса — положительное целое число (та же проверка, что в importer'е). */
+function isAliasId(id: string): boolean {
+  if (!/^\d+$/.test(id)) return false;
+  const aliasId = Number(id);
+  return Number.isSafeInteger(aliasId) && aliasId > 0;
+}
+
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -26,7 +33,7 @@ export async function PUT(
   }
 
   const { id } = await params;
-  if (!/^\d+$/.test(id)) {
+  if (!isAliasId(id)) {
     return proxyError(400, "VALIDATION_ERROR", "id алиаса должен быть положительным целым числом");
   }
 
@@ -57,7 +64,7 @@ export async function DELETE(
   }
 
   const { id } = await params;
-  if (!/^\d+$/.test(id)) {
+  if (!isAliasId(id)) {
     return proxyError(400, "VALIDATION_ERROR", "id алиаса должен быть положительным целым числом");
   }
 

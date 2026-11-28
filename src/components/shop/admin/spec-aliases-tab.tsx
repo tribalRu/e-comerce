@@ -88,7 +88,8 @@ export function SpecAliasesTab() {
       const data = (await response.json()) as { items?: SpecAlias[] };
       setAliases(Array.isArray(data.items) ? data.items : []);
     } catch (error) {
-      setAliases([]);
+      // Список не очищаем: неудачная перезагрузка не должна выглядеть как
+      // «алиасов нет» — админ решит, что их удалили, и создаст заново.
       toast({
         title: "Словарь не загрузился",
         description: error instanceof Error ? error.message : undefined,
