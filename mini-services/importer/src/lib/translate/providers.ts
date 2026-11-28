@@ -75,7 +75,14 @@ function zaiProvider(): TranslationProvider {
       // провайдер цепочки.
       return true;
     },
-    async complete(system, user) {
+    async complete(system, user, completeOptions) {
+      // Бюджет цепочки проверяем до SDK: истёкший дедлайн — настоящая ошибка
+      // (ScraperError), а не «провайдер не настроен».
+      const timeoutMs = attemptTimeout(completeOptions?.deadline);
+      if (timeoutMs === null) {
+        throw new ScraperError("zai: бюджет времени исчерпан");
+      }
+
       // SDK может быть не установлен (или не лежать в node_modules) — это
       // тоже «провайдер не настроен», а не падение пайплайна импорта.
       let ZAI: { create(): Promise<unknown> };
@@ -96,13 +103,17 @@ function zaiProvider(): TranslationProvider {
         );
       }
 
-      const completion = await client.chat.completions.create({
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        thinking: { type: "disabled" },
-      });
+      const completion = await withTimeout(
+        client.chat.completions.create({
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          thinking: { type: "disabled" },
+        }),
+        timeoutMs,
+        `zai: таймаут ${timeoutMs} мс`,
+      );
 
       const content = completion.choices?.[0]?.message?.content;
       if (typeof content !== "string" || content.trim() === "") {
@@ -265,6 +276,27 @@ function attemptTimeout(deadline?: number): number | null {
   const remaining = deadline - Date.now();
   if (remaining <= 0) return null;
   return Math.max(1, Math.min(limit, Math.ceil(remaining)));
+}
+
+/**
+ * Гонка промиса с таймером: по истечении — ScraperError.
+ * shortcut: запрос SDK не отменяется по таймауту — висящее обещание остаётся
+ * в фоне; отменять можно, когда SDK примет AbortSignal.
+ */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ScraperError(message)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 /** Код сетевой ошибки (ECONNREFUSED, ENOTFOUND…): самой ошибки, cause или errors. */

@@ -126,7 +126,7 @@ describe("validateSpecsOutput", () => {
     ]);
   });
 
-  it("warning показывает исходное значение, в характеристиках — обрезанное", () => {
+  it("warning показывает обрезанное значение", () => {
     const long =
       "Очень длинное название серии коллекционной куклы с дополнительными аксессуарами и подарком";
     expect(long.length).toBeGreaterThan(80);
@@ -135,8 +135,21 @@ describe("validateSpecsOutput", () => {
 
     expect((result.specs.series as string).length).toBeLessThanOrEqual(80);
     expect(result.warnings).toEqual([
-      `series: «${long}» — нет в справочнике, проверьте`,
+      `series: «${long.slice(0, 80)}» — нет в справочнике, проверьте`,
     ]);
+  });
+
+  it("мультиполя не попадают в характеристики — сайт ждёт их списками", () => {
+    const result = validateSpecsOutput(
+      { specs: { highlights: "Яркая кукла", dollType: "Кукла моды" } },
+      { ageGroups: "Дошкольники" },
+      dictionary,
+    );
+
+    expect(result.specs.ageGroups).toBeUndefined();
+    expect(result.specs.highlights).toBeUndefined();
+    expect(result.specs.dollType).toBe("Кукла моды");
+    expect(result.warnings).toEqual([]);
   });
 
   it("числа и булевы переносятся как есть", () => {

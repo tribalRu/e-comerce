@@ -1,4 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
+import { z } from "zod";
 import { env } from "./env";
 import { logger } from "./logger";
 
@@ -111,20 +112,46 @@ export interface SpecOptionRow {
   sort: number;
 }
 
+/** Форма ответа сайта: строка справочника — как в prisma/schema.prisma. */
+const specOptionSchema = z.object({
+  id: z.number(),
+  field: z.string(),
+  value: z.string(),
+  parentField: z.string(),
+  parentValue: z.string(),
+  sort: z.number(),
+});
+
+/** Конверт ответа справочника: разыменовывается items, его и проверяем. */
+const specDictionarySchema = z.object({
+  items: z.array(specOptionSchema),
+});
+
 /**
  * Словарь RU-значений характеристик (этап 9): используется при маппинге
  * EN-атрибутов источника. Только чтение; изменения — в админке сайта.
+ *
+ * Ответ сайта проверяется zod: битый справочник — SiteApiError
+ * INVALID_RESPONSE, а не TypeError в вызывающем коде.
  */
 export async function getSpecOptions(
   options?: SiteApiRequestOptions,
 ): Promise<SpecOptionRow[]> {
-  const response = await request<{ items: SpecOptionRow[] }>(
+  const response = await request<unknown>(
     "GET",
     "/api/internal/catalog/spec-options",
     undefined,
     options,
   );
-  return response.items;
+
+  const parsed = specDictionarySchema.safeParse(response);
+  if (!parsed.success) {
+    throw new SiteApiError("Сайт вернул некорректный справочник характеристик", {
+      code: "INVALID_RESPONSE",
+      cause: parsed.error,
+    });
+  }
+  return parsed.data.items;
 }
 
 export async function createDraft(

@@ -52,6 +52,9 @@ const MAX_LENGTHS: Record<string, number> = {
   series: 80, activity: 80, occasion: 60, packaging: 120, warranty: 120,
 };
 
+/** Поля, которые сайт принимает только списками (SPECS_LIST_LIMITS сайта). */
+const LIST_FIELDS = new Set(["theme", "ageGroups", "occasion", "highlights"]);
+
 export interface TranslateInput {
   name: string;
   description?: string | null;
@@ -80,7 +83,7 @@ export async function translateProduct(
 
   const resolved = resolveBrand(input.brand);
 
-  // shortcut: справочник берётся свежим на каждый товар (один HTTP-запрос),
+  // shortcut: справочник берётся свежим на каждый товар (до 3 попыток по 5 с),
   // при большом потоке — кэш с TTL.
   const dictionary =
     options.dictionary !== undefined ? options.dictionary : await fetchSpecDictionary();
@@ -357,6 +360,11 @@ export function validateSpecsOutput(
   }
 
   for (const [field, value] of values) {
+    // shortcut: мультиполя (theme, ageGroups, occasion, highlights) сайт
+    // принимает только списками — строкой их не отправить; когда понадобится
+    // полный перевод мультиполей — переводить их массивами отдельно.
+    if (LIST_FIELDS.has(field)) continue;
+
     if (typeof value !== "string") {
       specs[field] = value;
       continue;
@@ -380,7 +388,7 @@ export function validateSpecsOutput(
 
     const base = limited.slice(0, Math.max(0, limit - REVIEW_MARKER.length - 1));
     specs[field] = `${base} ${REVIEW_MARKER}`;
-    warnings.push(`${field}: «${value}» — нет в справочнике, проверьте`);
+    warnings.push(`${field}: «${limited}» — нет в справочнике, проверьте`);
   }
 
   return { specs, warnings };

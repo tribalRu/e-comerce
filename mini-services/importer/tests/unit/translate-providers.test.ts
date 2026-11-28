@@ -139,6 +139,39 @@ describe("zai", () => {
       ProviderNotConfiguredError,
     );
   });
+
+  it("исчерпанный бюджет → ScraperError до обращения к SDK", async () => {
+    const error = await providerByName("zai")
+      .complete("system", "user", { deadline: Date.now() - 1 })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ScraperError);
+    expect(error).not.toBeInstanceOf(ProviderNotConfiguredError);
+    expect((error as Error).message).toContain("бюджет");
+  });
+
+  it("зависший запрос SDK → таймаут попытки", async () => {
+    vi.doMock("z-ai-web-dev-sdk", () => ({
+      default: {
+        create: async () => ({
+          chat: { completions: { create: () => new Promise(() => {}) } },
+        }),
+      },
+    }));
+
+    const error = await providerByName("zai")
+      .complete("system", "user", { deadline: Date.now() + 50 })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ScraperError);
+    expect(error).not.toBeInstanceOf(ProviderNotConfiguredError);
+    expect((error as Error).message).toContain("таймаут");
+
+    // Возвращаем мок «SDK не установлен» для следующих тестов файла.
+    vi.doMock("z-ai-web-dev-sdk", () => {
+      throw new Error("Cannot find package 'z-ai-web-dev-sdk'");
+    });
+  });
 });
 
 describe("openai-compat: список моделей", () => {

@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { Prisma } from "../../generated/prisma";
 import {
   ConflictError,
@@ -36,25 +35,14 @@ export interface SpecAliasItem {
   updatedAt: string;
 }
 
-/** Строка справочника характеристик в ответе сайта (внешние данные — zod). */
-const specOptionSchema = z.object({
-  id: z.number(),
-  field: z.string(),
-  value: z.string(),
-  parentField: z.string(),
-  parentValue: z.string(),
-  sort: z.number(),
-});
-
-const specDictionarySchema = z.array(specOptionSchema);
-
 /**
  * Справочник характеристик с сайта; сайт недоступен или ответ битый — 503.
+ * Ответ проверяет сам клиент siteApi (zod): битый справочник приходит как
+ * SiteApiError.
  */
 export async function fetchSiteSpecDictionary(): Promise<SpecOptionRow[]> {
-  let rows: unknown;
   try {
-    rows = await getSpecOptions({ timeoutMs: 4000, maxAttempts: 1 });
+    return await getSpecOptions({ timeoutMs: 4000, maxAttempts: 1 });
   } catch (error) {
     if (error instanceof SiteApiError) {
       throw new ServiceUnavailableError(
@@ -64,15 +52,6 @@ export async function fetchSiteSpecDictionary(): Promise<SpecOptionRow[]> {
     }
     throw error;
   }
-
-  const parsed = specDictionarySchema.safeParse(rows);
-  if (!parsed.success) {
-    throw new ServiceUnavailableError(
-      "Сайт вернул некорректный справочник характеристик",
-      { cause: parsed.error },
-    );
-  }
-  return parsed.data;
 }
 
 /**

@@ -22,12 +22,15 @@ const mocks = vi.hoisted(() => ({
     TRANSLATE_MODEL: "",
     TRANSLATE_TIMEOUT_MS: 1_000,
     TRANSLATE_TOTAL_TIMEOUT_MS: 150_000,
+    INTERNAL_API_SECRET: "test-internal-secret-0123456789abcdef",
+    SITE_INTERNAL_URL: "http://127.0.0.1:3000",
   },
   translationChain: vi.fn(),
   findUnique: vi.fn(),
   upsert: vi.fn(),
   findManySpecAlias: vi.fn(),
   getSpecOptions: vi.fn(),
+  realGetSpecOptions: null as null | typeof import("../../src/lib/siteApi")["getSpecOptions"],
 }));
 
 vi.mock("../../src/lib/env", async (importOriginal) => {
@@ -48,12 +51,14 @@ vi.mock("../../src/lib/db", () => ({
 
 vi.mock("../../src/lib/siteApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/lib/siteApi")>();
+  mocks.realGetSpecOptions = actual.getSpecOptions;
   return { ...actual, getSpecOptions: mocks.getSpecOptions };
 });
 
 import { translateProduct } from "../../src/lib/translate";
 import { ProviderNotConfiguredError, ScraperError } from "../../src/lib/scrapers/base";
 import type { SpecOptionRow } from "../../src/lib/siteApi";
+import { MockServer } from "../helpers/mock-server";
 
 const INPUT = {
   name: "Barbie Dreamtop Doll",
@@ -342,6 +347,50 @@ describe("translateProduct", () => {
     await translateProduct(INPUT, { dictionary: [row("dollType", "Кукла моды")] });
 
     expect(provider.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("битый справочник с сайта → перевод продолжается без маркеров", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/api/internal/catalog/spec-options", {
+        status: 200,
+        body: JSON.stringify({
+          items: [
+            {
+              id: 1,
+              field: "dollType",
+              value: null,
+              parentField: "",
+              parentValue: "",
+              sort: 0,
+            },
+          ],
+        }),
+        headers: { "content-type": "application/json" },
+      });
+      mocks.env.SITE_INTERNAL_URL = server.url;
+      mocks.getSpecOptions.mockImplementation(mocks.realGetSpecOptions!);
+
+      const provider = providerReturning(
+        "openai-compat",
+        JSON.stringify({
+          nameRu: "Кукла Barbie Dreamtop",
+          descriptionRu: "Кукла для весёлых игр.",
+          specs: { articulation: "5 точек" },
+        }),
+      );
+      mocks.translationChain.mockReturnValue([provider]);
+
+      const result = await translateProduct(INPUT);
+
+      expect(result).not.toBeNull();
+      expect(result?.warnings).toEqual([]);
+      expect(result?.specs.articulation).toBe("5 точек");
+    } finally {
+      mocks.getSpecOptions.mockResolvedValue([]);
+      mocks.env.SITE_INTERNAL_URL = "http://127.0.0.1:3000";
+      await server.close();
+    }
   });
 
   it("ошибка чтения ручных алиасов не ломает перевод", async () => {

@@ -172,7 +172,18 @@ describe("siteApi", () => {
     const server = await startServer({ verify: true });
     server.respond("/api/internal/catalog/spec-options", {
       status: 200,
-      body: JSON.stringify({ items: [{ id: 1, field: "dollType", value: "Кукла" }] }),
+      body: JSON.stringify({
+        items: [
+          {
+            id: 1,
+            field: "dollType",
+            value: "Кукла",
+            parentField: "",
+            parentValue: "",
+            sort: 0,
+          },
+        ],
+      }),
       headers: { "content-type": "application/json" },
     });
 
@@ -181,6 +192,32 @@ describe("siteApi", () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.value).toBe("Кукла");
     expect(server.requests[0]?.method).toBe("GET");
+    await server.close();
+  });
+
+  it("битый справочник → SiteApiError INVALID_RESPONSE", async () => {
+    const server = await startServer({ verify: true });
+    server.respond("/api/internal/catalog/spec-options", {
+      status: 200,
+      body: JSON.stringify({
+        items: [
+          {
+            id: 1,
+            field: "dollType",
+            value: null,
+            parentField: "",
+            parentValue: "",
+            sort: 0,
+          },
+        ],
+      }),
+      headers: { "content-type": "application/json" },
+    });
+
+    const error = await getSpecOptions().catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(SiteApiError);
+    expect((error as SiteApiError).code).toBe("INVALID_RESPONSE");
     await server.close();
   });
 });
