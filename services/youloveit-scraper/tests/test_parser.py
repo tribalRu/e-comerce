@@ -51,6 +51,12 @@ def retailer_block(url: str = "https://amzn.to/test") -> str:
     )
 
 
+def linkified_retailer_block(url: str = "https://shop.example.com/doll", word: str = "here") -> str:
+    """Живая разметка сайта: слово «here» стало ссылкой, двоеточия нет."""
+
+    return f'<div>You can get it <a href="{url}">{word}</a></div>'
+
+
 def image(path: str) -> str:
     return f'<img src="{path}">'
 
@@ -300,6 +306,39 @@ def test_no_price_page_returns_null_price() -> None:
 
     assert data["price"] is None
     assert data["release_date"] is None
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        '<div>You can get it <a href="https://shop.example.com/doll">here</a></div>',
+        '<div>You can get it on <a href="https://shop.example.com/doll">shop.example.com</a></div>',
+    ],
+    ids=["link-here", "link-shop"],
+)
+def test_retailer_marker_with_linkified_word(marker: str) -> None:
+    """Сайт перенёс слово «here» внутрь ссылки — маркер больше не «… here:»."""
+
+    html = build_page("Description." + marker + image("/uploads/posts/one.jpg"))
+
+    data = parse_page(html, BARBIE_URL)
+
+    assert data["items"][0]["retailer_urls"] == ["https://shop.example.com/doll"]
+
+
+def test_regional_retailer_link_is_enough() -> None:
+    """Статья без основной ссылки, но с региональной — товар всё равно импортируется."""
+
+    html = build_page(
+        "Description."
+        '<div>Collectors from Canada can get it here: '
+        '<a href="https://link.amazon/B08QSUHvq">link</a></div>'
+        + image("/uploads/posts/one.jpg")
+    )
+
+    data = parse_page(html, BARBIE_URL)
+
+    assert data["items"][0]["retailer_urls"] == ["https://link.amazon/B08QSUHvq"]
 
 
 def test_non_ascii_title_is_preserved_and_key_is_ascii() -> None:
@@ -574,3 +613,21 @@ def test_run_search_error_envelope(
         "ok": False,
         "error": {"kind": "blocked", "status": 403, "message": "источник заблокировал запрос"},
     }
+
+
+def test_dle_captcha_config_is_not_blocked() -> None:
+    """`dle_captcha_type` в инлайн-JS есть на каждой странице DLE — не блокировка."""
+
+    html = (
+        "<html><head><title>Site search - YouLoveIt.com</title>"
+        "<script>var dle_captcha_type = '1';</script></head>"
+        "<body>Found 28 responses</body></html>"
+    )
+
+    assert scraper._looks_blocked(html) is False
+
+
+def test_challenge_page_is_blocked() -> None:
+    html = "<html><head><title>Just a moment...</title></head><body>checking</body></html>"
+
+    assert scraper._looks_blocked(html) is True

@@ -45,7 +45,12 @@ CAPTION_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
-MAIN_RETAILER_RE = re.compile(r"^you can get .+ here:$", re.IGNORECASE)
+# Маркер магазина: «You can get it here:» (старая разметка) и «You can get it»
+# (на живом сайте слово «here» стало ссылкой, двоеточие убрано).
+# Короткий текст без точки — это именно маркер, а не обычная фраза.
+MAIN_RETAILER_RE = re.compile(r"^you can get\b[^.?!]{0,60}$", re.IGNORECASE)
+# shortcut: региональный маркер ждёт старой разметки «… can get it here:»;
+# при жалобах админа — разрешить такую же ссылку на слове «here».
 REGIONAL_RETAILER_RE = re.compile(r"^collectors from .+ can get it here:$", re.IGNORECASE)
 PRICE_RE = re.compile(r"^price:\s*(.+)$", re.IGNORECASE)
 RELEASE_DATE_RE = re.compile(r"^release date:\s*(.+)$", re.IGNORECASE)
@@ -66,6 +71,10 @@ BLOCKED_MARKERS = (
     "access denied",
     "captcha",
 )
+
+# DLE-конфиг `dle_captcha_type` в инлайн-JS есть на каждой странице сайта,
+# поэтому слово «captcha» в теле HTML не признак блокировки — только в заголовке.
+BLOCKED_HTML_MARKERS = tuple(marker for marker in BLOCKED_MARKERS if marker != "captcha")
 
 
 class ScrapeError(Exception):
@@ -255,12 +264,21 @@ def _in_related_block(node: Tag, content: Tag) -> bool:
 
 
 def _find_retailer_blocks(events: list[_Event]) -> list[_RetailerBlock]:
+    blocks = _collect_blocks(events, MAIN_RETAILER_RE)
+    if blocks:
+        return blocks
+
+    # Статья без основной ссылки: берём региональную («Collectors from Canada …»).
+    return _collect_blocks(events, REGIONAL_RETAILER_RE)
+
+
+def _collect_blocks(events: list[_Event], marker: re.Pattern[str]) -> list[_RetailerBlock]:
     blocks: list[_RetailerBlock] = []
 
     for index, event in enumerate(events):
         if event.kind != "text" or not event.text:
             continue
-        if not MAIN_RETAILER_RE.match(event.text):
+        if not marker.match(event.text):
             continue
 
         cursor = index + 1
@@ -661,7 +679,10 @@ def _looks_blocked(html: str) -> bool:
     title_match = re.search(r"<title[^>]*>(.*?)</title>", head, re.DOTALL)
     title = title_match.group(1) if title_match else ""
 
-    return any(marker in title or marker in head for marker in BLOCKED_MARKERS)
+    if any(marker in title for marker in BLOCKED_MARKERS):
+        return True
+
+    return any(marker in head for marker in BLOCKED_HTML_MARKERS)
 
 
 def _configure_logging() -> None:
