@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     TRANSLATE_API_KEY: "",
     TRANSLATE_MODEL: "",
     TRANSLATE_TIMEOUT_MS: 1_000,
+    TRANSLATE_TOTAL_TIMEOUT_MS: 150_000,
   },
   translationChain: vi.fn(),
   findUnique: vi.fn(),

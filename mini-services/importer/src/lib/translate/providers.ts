@@ -6,24 +6,40 @@ import { ProviderNotConfiguredError, ScraperError } from "../scrapers/base";
  *
  * Цепочка задаётся TRANSLATE_PROVIDER_CHAIN (дефолт "zai,openai-compat"):
  *  - zai — z-ai-web-dev-sdk (конфиг .z-ai-config в корне/домашнем каталоге);
- *  - openai-compat — любой OpenAI-совместимый /chat/completions (Ollama,
- *    LM Studio, облачные провайдеры): TRANSLATE_BASE_URL (+опционально
- *    TRANSLATE_API_KEY и TRANSLATE_MODEL).
+ *  - openai-compat — облачный или любой OpenAI-совместимый /chat/completions:
+ *    TRANSLATE_BASE_URL (+опционально TRANSLATE_API_KEY и TRANSLATE_MODEL);
+ *  - openai-compat-local — локальный Ollama/LM Studio:
+ *    TRANSLATE_LOCAL_BASE_URL (+опционально TRANSLATE_LOCAL_API_KEY и
+ *    TRANSLATE_LOCAL_MODEL).
+ *
+ * У openai-совместимых провайдеров модель — список через запятую: модели
+ * перебираются по порядку, ошибка попытки (HTTP ≠ 2xx, сеть, таймаут, ответ
+ * не разобран) переходит к следующей модели.
  *
  * Ни один провайдер не настроен — translateProduct() возвращает null,
  * элемент остаётся с EN-данными (мягкая стадия).
  */
+
+/** Опции одного вызова провайдера. */
+export interface CompleteOptions {
+  /** Момент, когда бюджет времени цепочки истекает (мс epoch). */
+  deadline?: number;
+}
 
 export interface TranslationProvider {
   readonly name: string;
   /** true — провайдер настроен и будет вызван */
   isConfigured(): boolean;
   /** Один completion; ответ — текст (ожидается JSON от шаблона). */
-  complete(system: string, user: string): Promise<string>;
+  complete(system: string, user: string, options?: CompleteOptions): Promise<string>;
 }
 
 export function translationChain(): TranslationProvider[] {
-  const all: TranslationProvider[] = [zaiProvider(), openaiCompatProvider()];
+  const all: TranslationProvider[] = [
+    zaiProvider(),
+    openaiCompatProvider(),
+    openaiCompatLocalProvider(),
+  ];
   const chain = (env.TRANSLATE_PROVIDER_CHAIN ?? "zai,openai-compat")
     .split(",")
     .map((name) => name.trim())
@@ -37,6 +53,14 @@ export function translationChain(): TranslationProvider[] {
   }
 
   return ordered;
+}
+
+/** Список моделей из строки через запятую; пустые значения отброшены. */
+export function parseModels(value?: string): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((model) => model.trim())
+    .filter((model) => model !== "");
 }
 
 // --- z-ai -------------------------------------------------------------------
@@ -95,28 +119,48 @@ interface ChatResponse {
   choices?: Array<{ message?: { content?: unknown } }>;
 }
 
-function openaiCompatProvider(): TranslationProvider {
-  return {
-    name: "openai-compat",
-    isConfigured() {
-      return typeof env.TRANSLATE_BASE_URL === "string" && env.TRANSLATE_BASE_URL.trim() !== "";
-    },
-    async complete(system, user) {
-      const baseUrl = (env.TRANSLATE_BASE_URL ?? "").replace(/\/+$/, "");
-      if (baseUrl === "") {
-        throw new ProviderNotConfiguredError("openai-compat не настроен: TRANSLATE_BASE_URL пуст");
-      }
+/** Настройки одного OpenAI-совместимого эндпоинта. */
+interface CompatSettings {
+  /** Базовый URL без завершающего слеша. */
+  baseUrl: string;
+  apiKey?: string;
+  /** Модели по порядку; пусто — одна модель "default". */
+  models: string[];
+}
 
-      const headers: Record<string, string> = { "content-type": "application/json" };
-      if (env.TRANSLATE_API_KEY) {
-        headers.authorization = `Bearer ${env.TRANSLATE_API_KEY}`;
-      }
+interface CompatProviderOptions {
+  name: string;
+  /** Имя переменной с базовым URL — для понятной ошибки «не настроен». */
+  baseUrlEnv: string;
+  /** Настройки читаются на каждый вызов — env может измениться. */
+  read: () => CompatSettings;
+  /** Локальный сервер не запущен — это «не настроен», а не поломка. */
+  connectionRefusedIsNotConfigured?: boolean;
+}
 
-      const response = await fetch(`${baseUrl}/chat/completions`, {
+function compatProvider(options: CompatProviderOptions): TranslationProvider {
+  const { name } = options;
+
+  /** Один запрос к /chat/completions; ошибка — ScraperError. */
+  async function request(
+    settings: CompatSettings,
+    model: string,
+    system: string,
+    user: string,
+    timeoutMs: number,
+  ): Promise<string> {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (settings.apiKey) {
+      headers.authorization = `Bearer ${settings.apiKey}`;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(`${settings.baseUrl}/chat/completions`, {
         method: "POST",
         headers,
         body: JSON.stringify({
-          model: env.TRANSLATE_MODEL ?? "default",
+          model,
           temperature: 0,
           messages: [
             { role: "system", content: system },
@@ -124,22 +168,115 @@ function openaiCompatProvider(): TranslationProvider {
           ],
         }),
         cache: "no-store",
-        signal: AbortSignal.timeout(env.TRANSLATE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
+    } catch (error) {
+      if (options.connectionRefusedIsNotConfigured && errorCode(error) === "ECONNREFUSED") {
+        throw new ProviderNotConfiguredError(
+          `${name}: локальный сервер недоступен (соединение отклонено)`,
+        );
+      }
+      const reason = errorCode(error) ?? (error instanceof Error ? error.message : "ошибка");
+      throw new ScraperError(`${name}: сетевая ошибка (${reason})`, { cause: error });
+    }
 
-      if (!response.ok) {
-        const body = await response.text().catch(() => "");
-        throw new ScraperError(
-          `openai-compat: HTTP ${response.status}${body ? `: ${body.slice(0, 200)}` : ""}`,
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new ScraperError(
+        `${name}: HTTP ${response.status}${body ? `: ${body.slice(0, 200)}` : ""}`,
+      );
+    }
+
+    const payload = (await response.json().catch(() => null)) as ChatResponse | null;
+    const content = payload?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || content.trim() === "") {
+      throw new ScraperError(`${name} вернул пустой ответ`);
+    }
+    return content;
+  }
+
+  return {
+    name,
+    isConfigured() {
+      return options.read().baseUrl !== "";
+    },
+    async complete(system, user, completeOptions) {
+      const settings = options.read();
+      if (settings.baseUrl === "") {
+        throw new ProviderNotConfiguredError(
+          `${name} не настроен: ${options.baseUrlEnv} пуст`,
         );
       }
 
-      const payload = (await response.json().catch(() => null)) as ChatResponse | null;
-      const content = payload?.choices?.[0]?.message?.content;
-      if (typeof content !== "string" || content.trim() === "") {
-        throw new ScraperError("openai-compat вернул пустой ответ");
+      const models = settings.models.length > 0 ? settings.models : ["default"];
+      const failures: string[] = [];
+      for (const model of models) {
+        const timeoutMs = attemptTimeout(completeOptions?.deadline);
+        if (timeoutMs === null) {
+          throw new ScraperError(`${name}: бюджет времени исчерпан`);
+        }
+
+        try {
+          return await request(settings, model, system, user, timeoutMs);
+        } catch (error) {
+          // Локальный сервер не запущен — мягкий пропуск цепочки.
+          if (error instanceof ProviderNotConfiguredError) throw error;
+          failures.push(`${model}: ${error instanceof Error ? error.message : "ошибка"}`);
+        }
       }
-      return content;
+
+      throw new ScraperError(`${name}: не сработала ни одна модель (${failures.join("; ")})`);
     },
   };
+}
+
+function openaiCompatProvider(): TranslationProvider {
+  return compatProvider({
+    name: "openai-compat",
+    baseUrlEnv: "TRANSLATE_BASE_URL",
+    read: () => ({
+      baseUrl: (env.TRANSLATE_BASE_URL ?? "").trim().replace(/\/+$/, ""),
+      apiKey: env.TRANSLATE_API_KEY,
+      models: parseModels(env.TRANSLATE_MODEL),
+    }),
+  });
+}
+
+function openaiCompatLocalProvider(): TranslationProvider {
+  return compatProvider({
+    name: "openai-compat-local",
+    baseUrlEnv: "TRANSLATE_LOCAL_BASE_URL",
+    read: () => ({
+      baseUrl: (env.TRANSLATE_LOCAL_BASE_URL ?? "").trim().replace(/\/+$/, ""),
+      apiKey: env.TRANSLATE_LOCAL_API_KEY,
+      models: parseModels(env.TRANSLATE_LOCAL_MODEL),
+    }),
+    connectionRefusedIsNotConfigured: true,
+  });
+}
+
+/**
+ * Таймаут одной попытки: не больше TRANSLATE_TIMEOUT_MS и не больше остатка
+ * бюджета цепочки. null — бюджет исчерпан, запрос отправлять нельзя.
+ */
+function attemptTimeout(deadline?: number): number | null {
+  const limit = env.TRANSLATE_TIMEOUT_MS;
+  if (deadline === undefined) return limit;
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return null;
+  return Math.max(1, Math.min(limit, Math.ceil(remaining)));
+}
+
+/** Код сетевой ошибки (ECONNREFUSED, ENOTFOUND…): самой ошибки, cause или errors. */
+function errorCode(error: unknown, depth = 0): string | null {
+  if (depth > 5 || typeof error !== "object" || error === null) return null;
+  const candidate = error as { code?: unknown; cause?: unknown; errors?: unknown };
+  if (typeof candidate.code === "string") return candidate.code;
+  if (Array.isArray(candidate.errors)) {
+    for (const item of candidate.errors) {
+      const code = errorCode(item, depth + 1);
+      if (code) return code;
+    }
+  }
+  return errorCode(candidate.cause, depth + 1);
 }

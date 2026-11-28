@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * Проверяются: порядок цепочки по TRANSLATE_PROVIDER_CHAIN, готовность
  * openai-compat (нужен TRANSLATE_BASE_URL), формат запроса к
  * OpenAI-совместимому эндпоинту и понятная ошибка, когда z-ai не настроен
- * (нет SDK или нет .z-ai-config).
+ * (нет SDK или нет .z-ai-config), перебор моделей одного эндпоинта,
+ * локальный провайдер и бюджет времени на всю цепочку.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,10 @@ const mocks = vi.hoisted(() => ({
     TRANSLATE_API_KEY: "",
     TRANSLATE_MODEL: "",
     TRANSLATE_TIMEOUT_MS: 5_000,
+    TRANSLATE_LOCAL_BASE_URL: "",
+    TRANSLATE_LOCAL_API_KEY: "",
+    TRANSLATE_LOCAL_MODEL: "",
+    TRANSLATE_TOTAL_TIMEOUT_MS: 150_000,
   },
 }));
 
@@ -32,7 +37,7 @@ vi.mock("z-ai-web-dev-sdk", () => {
   throw new Error("Cannot find package 'z-ai-web-dev-sdk'");
 });
 
-import { translationChain } from "../../src/lib/translate/providers";
+import { translationChain, type TranslationProvider } from "../../src/lib/translate/providers";
 import { ProviderNotConfiguredError, ScraperError } from "../../src/lib/scrapers/base";
 import { MockServer } from "../helpers/mock-server";
 
@@ -41,7 +46,26 @@ beforeEach(() => {
   mocks.env.TRANSLATE_BASE_URL = "";
   mocks.env.TRANSLATE_API_KEY = "";
   mocks.env.TRANSLATE_MODEL = "";
+  mocks.env.TRANSLATE_LOCAL_BASE_URL = "";
+  mocks.env.TRANSLATE_LOCAL_API_KEY = "";
+  mocks.env.TRANSLATE_LOCAL_MODEL = "";
 });
+
+/** Провайдер цепочки по имени; падает, если звено не найдено. */
+function providerByName(name: string): TranslationProvider {
+  const provider = translationChain().find((item) => item.name === name);
+  if (!provider) throw new Error(`провайдер ${name} не найден в цепочке`);
+  return provider;
+}
+
+/** Ответ mock-сервера с содержимым модели. */
+function modelResponse(content: string) {
+  return {
+    status: 200,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ choices: [{ message: { content } }] }),
+  };
+}
 
 describe("translationChain", () => {
   it("следует порядку TRANSLATE_PROVIDER_CHAIN", () => {
@@ -114,5 +138,133 @@ describe("zai", () => {
     await expect(provider?.complete("system", "user")).rejects.toBeInstanceOf(
       ProviderNotConfiguredError,
     );
+  });
+});
+
+describe("openai-compat: список моделей", () => {
+  it("429 на первой модели → используется вторая модель", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", [
+        { status: 429, body: "rate limited" },
+        modelResponse("{\"nameRu\":\"Кукла\"}"),
+      ]);
+      mocks.env.TRANSLATE_BASE_URL = server.url;
+      mocks.env.TRANSLATE_MODEL = "model-a,model-b";
+
+      const answer = await providerByName("openai-compat").complete("system", "user");
+
+      expect(answer).toBe("{\"nameRu\":\"Кукла\"}");
+      expect(server.requests).toHaveLength(2);
+      expect(server.requests[1]?.body).toContain('"model":"model-b"');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("все модели исчерпаны → ScraperError с именами моделей", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", { status: 500, body: "boom" });
+      mocks.env.TRANSLATE_BASE_URL = server.url;
+      mocks.env.TRANSLATE_MODEL = "model-a,model-b";
+
+      const error = await providerByName("openai-compat")
+        .complete("system", "user")
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ScraperError);
+      expect((error as Error).message).toContain("model-a");
+      expect((error as Error).message).toContain("model-b");
+      expect(server.requests).toHaveLength(2);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("одна модель работает как раньше", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", modelResponse("{\"nameRu\":\"Кукла\"}"));
+      mocks.env.TRANSLATE_BASE_URL = server.url;
+      mocks.env.TRANSLATE_MODEL = "test-model";
+
+      const answer = await providerByName("openai-compat").complete("system", "user");
+
+      expect(answer).toBe("{\"nameRu\":\"Кукла\"}");
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.body).toContain('"model":"test-model"');
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("openai-compat-local", () => {
+  it("без TRANSLATE_LOCAL_BASE_URL не считается настроенным", () => {
+    mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat,openai-compat-local";
+
+    expect(providerByName("openai-compat-local").isConfigured()).toBe(false);
+  });
+
+  it("недоступный локальный сервер → ProviderNotConfiguredError", async () => {
+    mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat,openai-compat-local";
+    mocks.env.TRANSLATE_LOCAL_BASE_URL = "http://127.0.0.1:41998";
+    mocks.env.TRANSLATE_LOCAL_MODEL = "qwen2.5:7b";
+
+    await expect(
+      providerByName("openai-compat-local").complete("system", "user"),
+    ).rejects.toBeInstanceOf(ProviderNotConfiguredError);
+  });
+
+  it("ответ 500 → ScraperError (настоящая ошибка)", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", { status: 500, body: "boom" });
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat,openai-compat-local";
+      mocks.env.TRANSLATE_LOCAL_BASE_URL = server.url;
+      mocks.env.TRANSLATE_LOCAL_MODEL = "qwen2.5:7b";
+
+      const error = await providerByName("openai-compat-local")
+        .complete("system", "user")
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ScraperError);
+      expect(error).not.toBeInstanceOf(ProviderNotConfiguredError);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("цепочка провайдеров", () => {
+  it("openai-compat → openai-compat-local", () => {
+    mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat,openai-compat-local";
+
+    expect(translationChain().map((provider) => provider.name)).toEqual([
+      "openai-compat",
+      "openai-compat-local",
+    ]);
+  });
+});
+
+describe("бюджет времени", () => {
+  it("исчерпанный бюджет → запрос не отправляется", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", modelResponse("{\"nameRu\":\"Кукла\"}"));
+      mocks.env.TRANSLATE_BASE_URL = server.url;
+      mocks.env.TRANSLATE_MODEL = "model-a";
+
+      const error = await providerByName("openai-compat")
+        .complete("system", "user", { deadline: Date.now() - 1 })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ScraperError);
+      expect((error as Error).message).toContain("бюджет");
+      expect(server.requests).toHaveLength(0);
+    } finally {
+      await server.close();
+    }
   });
 });

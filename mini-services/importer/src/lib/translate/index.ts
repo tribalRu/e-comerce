@@ -158,9 +158,20 @@ async function runLlm(
 
   const errors: string[] = [];
   let notConfigured = 0;
+  // Бюджет времени на всю цепочку: остаток делится между провайдерами.
+  const deadline = Date.now() + env.TRANSLATE_TOTAL_TIMEOUT_MS;
   for (const provider of chain) {
+    if (Date.now() >= deadline) {
+      errors.push(`${provider.name}: бюджет времени исчерпан`);
+      logger.warn(
+        { provider: provider.name },
+        "Бюджет времени перевода исчерпан — цепочка остановлена",
+      );
+      break;
+    }
+
     try {
-      const raw = await provider.complete(system, user);
+      const raw = await provider.complete(system, user, { deadline });
       const parsed = parseModelJson(raw);
       const texts = validateTranslation(
         { protected: nameWithCodes.protected, mapping },

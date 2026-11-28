@@ -6,6 +6,8 @@ export interface RecordedRequest {
   method: string;
   path: string;
   headers: IncomingMessage["headers"];
+  /** Тело запроса строкой — нужно для проверки JSON (например, имени модели). */
+  body: string;
 }
 
 export interface Route {
@@ -20,7 +22,11 @@ export interface MockServer {
   /** Если true — верифицировать HMAC-подпись каждого запроса через readSignedBody. */
   verify: boolean;
   requests: RecordedRequest[];
-  respond(path: string, route: Route): void;
+  /**
+   * Маршрут ответа на путь. Массив маршрутов — последовательность: ответы
+   * выдаются по порядку, последний повторяется для дальнейших запросов.
+   */
+  respond(path: string, route: Route | Route[]): void;
   close(): Promise<void>;
 }
 
@@ -63,28 +69,41 @@ async function listenBound(server: Server): Promise<AddressInfo> {
  * сеть, разрешённая сетевым guard из setup.ts. */
 export async function startMockServer(options: { verify?: boolean } = {}): Promise<MockServer> {
   const requests: RecordedRequest[] = [];
-  const routes = new Map<string, Route>();
+  const routes = new Map<string, Route[]>();
+  const routeHits = new Map<string, number>();
+
+  /** Маршрут для очередного запроса: последовательность либо её последний маршрут. */
+  const nextRoute = (pathname: string): Route => {
+    const sequence = routes.get(pathname);
+    if (!sequence || sequence.length === 0) {
+      return { status: 404, body: "not found", headers: { "content-type": "text/plain" } };
+    }
+    const hit = routeHits.get(pathname) ?? 0;
+    routeHits.set(pathname, hit + 1);
+    return sequence[Math.min(hit, sequence.length - 1)]!;
+  };
+
   const server: Server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
     const pathname = new URL(request.url ?? "/", "http://mock").pathname;
-    requests.push({ method: request.method ?? "GET", path: request.url ?? "/", headers: request.headers });
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const rawBody = Buffer.concat(chunks);
+    requests.push({
+      method: request.method ?? "GET",
+      path: request.url ?? "/",
+      headers: request.headers,
+      body: rawBody.toString("utf8"),
+    });
 
-    const route: Route =
-      routes.get(pathname) ?? {
-        status: 404,
-        body: "not found",
-        headers: { "content-type": "text/plain" },
-      };
+    const route = nextRoute(pathname);
 
     if (mock.verify) {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const body = Buffer.concat(chunks);
       const headers = new Headers(request.headers as unknown as Record<string, string>);
       const result = await readSignedBody(
         new Request(`http://mock${request.url ?? "/"}`, {
           method: request.method ?? "GET",
           headers,
-          body: request.method === "GET" || request.method === "HEAD" ? undefined : body,
+          body: request.method === "GET" || request.method === "HEAD" ? undefined : rawBody,
         }),
       );
       if (!result.ok) {
@@ -114,7 +133,8 @@ export async function startMockServer(options: { verify?: boolean } = {}): Promi
     verify: options.verify ?? false,
     requests,
     respond: (path, route) => {
-      routes.set(path, route);
+      routes.set(path, Array.isArray(route) ? [...route] : [route]);
+      routeHits.set(path, 0);
     },
     close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
   };

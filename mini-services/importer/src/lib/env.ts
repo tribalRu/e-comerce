@@ -110,14 +110,23 @@ const envSchema = z
     IMAGE_AUTO_MATCH_THRESHOLD: z.coerce.number().min(0).max(1).default(0.55),
     IMAGE_MAX_CANDIDATES_PER_ITEM: z.coerce.number().int().positive().max(50).default(24),
 
-    // Перевод (этап 9). Цепочка провайдеров: zai (нужен .z-ai-config) и
-    // openai-compat (любой OpenAI-совместимый эндпоинт: Ollama, LM Studio,
-    // облачные провайдеры). Ни один не настроен — перевод пропускается.
+    // Перевод (этап 9). Цепочка провайдеров: zai (нужен .z-ai-config),
+    // openai-compat (облачный или любой OpenAI-совместимый эндпоинт) и
+    // openai-compat-local (локальный Ollama/LM Studio). Ни один не настроен —
+    // перевод пропускается. TRANSLATE_MODEL/TRANSLATE_LOCAL_MODEL — список
+    // моделей через запятую, модели перебираются по порядку.
     TRANSLATE_PROVIDER_CHAIN: optionalString,
     TRANSLATE_BASE_URL: optionalString,
     TRANSLATE_API_KEY: optionalString,
     TRANSLATE_MODEL: optionalString,
     TRANSLATE_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(120_000),
+    TRANSLATE_LOCAL_BASE_URL: optionalString,
+    TRANSLATE_LOCAL_API_KEY: optionalString,
+    TRANSLATE_LOCAL_MODEL: optionalString,
+    // Бюджет времени на всю цепочку перевода. Должен оставаться меньше
+    // таймаута прокси сайта IMPORTER_LONG_TIMEOUT_MS (180000), иначе сайт
+    // отвалится раньше импортёра.
+    TRANSLATE_TOTAL_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(150_000),
     // Разрешает скачивание с приватных адресов только для локальных тестов.
     // В production значение true запрещено ниже в superRefine.
     IMAGE_ALLOW_PRIVATE_HOSTS: z
