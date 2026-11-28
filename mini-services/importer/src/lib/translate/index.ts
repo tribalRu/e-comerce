@@ -277,7 +277,8 @@ function parseModelJson(raw: string): Record<string, unknown> {
  * Словарное значение приоритетно над ответом модели. Строковое значение
  * сверяется со справочником поля: есть — остаётся как есть, нет — помечается
  * «[ПРОВЕРИТЬ]» и попадает в warnings. Числовые/булевы поля переносятся как
- * есть. Справочник недоступен (null) — проверка пропускается.
+ * есть. Справочник недоступен или пуст — проверка пропускается, значения
+ * сохраняются без маркера.
  */
 export function validateSpecsOutput(
   parsed: Record<string, unknown>,
@@ -287,26 +288,23 @@ export function validateSpecsOutput(
   const specs: Record<string, unknown> = {};
   const warnings: string[] = [];
 
-  // Значения модели: строки (без маркера модели), числа и булевы.
-  const modelValues = new Map<string, { value: string | number | boolean; flagged: boolean }>();
+  // Значения модели: строки (маркер модели снимается), числа и булевы.
+  const modelValues = new Map<string, string | number | boolean>();
   const rawSpecs = parsed.specs;
   if (typeof rawSpecs === "object" && rawSpecs !== null && !Array.isArray(rawSpecs)) {
     for (const [field, rawValue] of Object.entries(rawSpecs as Record<string, unknown>)) {
       if (rawValue === null || rawValue === undefined || rawValue === "") continue;
 
       if (typeof rawValue === "number" || typeof rawValue === "boolean") {
-        modelValues.set(field, { value: rawValue, flagged: false });
+        modelValues.set(field, rawValue);
         continue;
       }
 
       if (typeof rawValue !== "string") continue; // массивы и прочее — отбрасываются
 
-      const trimmed = rawValue.trim();
-      if (trimmed === "") continue;
-      const flagged = trimmed.includes(REVIEW_MARKER);
-      const clean = trimmed.replace(REVIEW_MARKER, "").trim();
+      const clean = rawValue.trim().replace(REVIEW_MARKER, "").trim();
       if (clean === "") continue;
-      modelValues.set(field, { value: clean, flagged });
+      modelValues.set(field, clean);
     }
   }
 
@@ -314,40 +312,47 @@ export function validateSpecsOutput(
   const values = new Map(modelValues);
   for (const [field, value] of Object.entries(mapped)) {
     const model = modelValues.get(field);
-    if (model && model.value !== value) {
+    if (model !== undefined && model !== value) {
       logger.debug(
-        { field, model: model.value, mapped: value },
+        { field, model, mapped: value },
         "Значение модели заменено словарным",
       );
     }
-    values.set(field, { value, flagged: false });
+    values.set(field, value);
   }
 
-  const known = dictionary === null ? null : dictionaryValues(dictionary);
+  // Справочник недоступен или пуст — проверку пропускаем (значения без маркера).
+  const known =
+    dictionary === null || dictionary.length === 0 ? null : dictionaryValues(dictionary);
+  if (known === null) {
+    logger.debug("Проверка характеристик по справочнику пропущена: справочник недоступен или пуст");
+  }
 
-  for (const [field, entry] of values) {
-    if (typeof entry.value !== "string") {
-      specs[field] = entry.value;
+  for (const [field, value] of values) {
+    if (typeof value !== "string") {
+      specs[field] = value;
       continue;
     }
 
     const limit = MAX_LENGTHS[field] ?? DEFAULT_MAX_LENGTH;
-    const limited = entry.value.slice(0, limit);
+    const limited = value.slice(0, limit);
 
-    // Справочник недоступен (known === null) — проверка пропускается, маркер
-    // модели сохраняется. Иначе значение сверяется со справочником поля.
-    const inDictionary =
-      known !== null && known.get(field)?.has(normalizeSpecValue(limited)) === true;
-    const needsReview = known === null ? entry.flagged : !inDictionary;
+    if (known === null) {
+      specs[field] = limited;
+      continue;
+    }
 
-    if (!needsReview) {
+    // shortcut: сверка только по полю, без учёта parentField/parentValue,
+    // при жалобах админа — сверять связку «поле + родитель».
+    const inDictionary = known.get(field)?.has(normalizeSpecValue(limited)) === true;
+    if (inDictionary) {
       specs[field] = limited;
       continue;
     }
 
     const base = limited.slice(0, Math.max(0, limit - REVIEW_MARKER.length - 1));
     specs[field] = `${base} ${REVIEW_MARKER}`;
-    warnings.push(`${field}: «${base}» — нет в справочнике, проверьте`);
+    warnings.push(`${field}: «${value}» — нет в справочнике, проверьте`);
   }
 
   return { specs, warnings };

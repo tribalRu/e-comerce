@@ -99,16 +99,43 @@ describe("validateSpecsOutput", () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it("недоступный словарь сохраняет маркер модели", () => {
+  it("недоступный словарь сохраняет значение модели без маркера", () => {
     const result = validateSpecsOutput(
       { specs: { articulation: "5 точек [ПРОВЕРИТЬ]" } },
       {},
       null,
     );
 
-    expect(result.specs.articulation).toBe("5 точек [ПРОВЕРИТЬ]");
+    expect(result.specs.articulation).toBe("5 точек");
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("пустой словарь не помечает значения", () => {
+    const result = validateSpecsOutput({ specs: { articulation: "5 точек" } }, {}, []);
+
+    expect(result.specs.articulation).toBe("5 точек");
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("значение из другого поля справочника помечается", () => {
+    const result = validateSpecsOutput({ specs: { material: "Блонд" } }, {}, dictionary);
+
+    expect(result.specs.material).toBe("Блонд [ПРОВЕРИТЬ]");
     expect(result.warnings).toEqual([
-      "articulation: «5 точек» — нет в справочнике, проверьте",
+      "material: «Блонд» — нет в справочнике, проверьте",
+    ]);
+  });
+
+  it("warning показывает исходное значение, в характеристиках — обрезанное", () => {
+    const long =
+      "Очень длинное название серии коллекционной куклы с дополнительными аксессуарами и подарком";
+    expect(long.length).toBeGreaterThan(80);
+
+    const result = validateSpecsOutput({ specs: { series: long } }, {}, dictionary);
+
+    expect((result.specs.series as string).length).toBeLessThanOrEqual(80);
+    expect(result.warnings).toEqual([
+      `series: «${long}» — нет в справочнике, проверьте`,
     ]);
   });
 
