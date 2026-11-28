@@ -321,11 +321,7 @@ function extractMeta($: CheerioAPI): Extracted {
     description: cleanDescription(
       metaContent($, ["og:description", "twitter:description", "description"]),
     ),
-    images: [
-      metaContent($, ["og:image:secure_url"]),
-      metaContent($, ["og:image"]),
-      metaContent($, ["twitter:image"]),
-    ].filter((value): value is string => Boolean(value)),
+    images: metaContentAll($, ["og:image:secure_url", "og:image", "twitter:image"]),
     price: parsePrice(metaContent($, ["product:price:amount", "og:price:amount"])),
     currency: normalizeCurrency(
       metaContent($, ["product:price:currency", "og:price:currency"]),
@@ -344,6 +340,30 @@ function metaContent($: CheerioAPI, keys: string[]): string | undefined {
   }
 
   return undefined;
+}
+
+/**
+ * Все значения meta-тега по ключам, а не только первое.
+ *
+ * На страницах товара галерея часто отдаётся несколькими `og:image`
+ * (Shopify — по одной метке на каждое фото). Раньше бралось только первое,
+ * и товар терял остальные фото.
+ */
+function metaContentAll($: CheerioAPI, keys: string[]): string[] {
+  const values: string[] = [];
+
+  for (const key of keys) {
+    $(`meta[property="${key}"]`).each((_, element) => {
+      const text = cleanText($(element).attr("content"));
+      if (text) values.push(text);
+    });
+    $(`meta[name="${key}"]`).each((_, element) => {
+      const text = cleanText($(element).attr("content"));
+      if (text) values.push(text);
+    });
+  }
+
+  return values;
 }
 
 // --- 3. HTML-селекторы ------------------------------------------------------

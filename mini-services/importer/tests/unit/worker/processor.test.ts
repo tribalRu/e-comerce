@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   lookup: vi.fn(),
   createDraft: vi.fn(),
   updateScrapeData: vi.fn(),
+  enrichImages: vi.fn(),
+  extractSpecs: vi.fn(),
+  translateProduct: vi.fn(),
 }));
 
 vi.mock("../../../src/lib/db", () => ({
@@ -49,6 +52,18 @@ vi.mock("../../../src/lib/siteApi", async (importOriginal) => {
     updateScrapeData: mocks.updateScrapeData,
   };
 });
+
+vi.mock("../../../src/worker/enrich-images", () => ({
+  enrichImages: mocks.enrichImages,
+}));
+
+vi.mock("../../../src/lib/extract-specs", () => ({
+  extractSpecs: mocks.extractSpecs,
+}));
+
+vi.mock("../../../src/lib/translate", () => ({
+  translateProduct: mocks.translateProduct,
+}));
 
 import { InvalidScrapedDataError, ScraperError } from "../../../src/lib/scrapers";
 import { SiteApiError } from "../../../src/lib/siteApi";
@@ -125,7 +140,15 @@ beforeEach(() => {
   mocks.lookup.mockResolvedValue({});
   mocks.createDraft.mockResolvedValue({ productId: 7, existed: false });
   mocks.updateScrapeData.mockResolvedValue({ productId: 7 });
+  mocks.enrichImages.mockResolvedValue({
+    candidatesStored: 0,
+    autoItem: null,
+    autoSource: null,
+    warning: null,
+  });
   mockScraper(async () => NORMALIZED_ITEM);
+  mocks.extractSpecs.mockResolvedValue(null);
+  mocks.translateProduct.mockResolvedValue(null);
 });
 
 describe("worker/processor — обработка импорта", () => {
@@ -195,6 +218,77 @@ describe("worker/processor — обработка импорта", () => {
       failed: 0,
       pending: 0,
     });
+  });
+
+  it("характеристики из стадии извлечения попадают в черновик", async () => {
+    mocks.extractSpecs.mockResolvedValue({
+      specs: { character: "Dream Ella", material: "Vinyl" },
+      provider: "openai-compat",
+    });
+
+    await processImport(fakeJob());
+
+    expect(mocks.createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        specs: { character: "Dream Ella", material: "Vinyl" },
+      }),
+    );
+  });
+
+  it("значения атрибутов источника приоритетнее извлечённых", async () => {
+    mockScraper(async () => ({ ...NORMALIZED_ITEM, specs: { material: "Пластик" } }));
+    mocks.extractSpecs.mockResolvedValue({
+      specs: { material: "Vinyl", character: "Dream Ella" },
+      provider: "openai-compat",
+    });
+
+    await processImport(fakeJob());
+
+    expect(mocks.createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        specs: { character: "Dream Ella", material: "Пластик" },
+      }),
+    );
+  });
+
+  it("сбой стадии извлечения не ломает импорт", async () => {
+    mocks.extractSpecs.mockRejectedValue(new ScraperError("провайдер не ответил"));
+
+    const result = await processImport(fakeJob());
+
+    expect(result.status).toBe("completed");
+    expect(mocks.createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ specs: undefined }),
+    );
+  });
+
+  it("стадии извлечения и перевода делят один бюджет времени", async () => {
+    await processImport(fakeJob());
+
+    const extractOptions = mocks.extractSpecs.mock.calls[0][1];
+    const translateOptions = mocks.translateProduct.mock.calls[0][1];
+    expect(typeof extractOptions.deadline).toBe("number");
+    expect(translateOptions.deadline).toBe(extractOptions.deadline);
+  });
+
+  it("фото исходной страницы не теряются, когда фолбек принёс свои", async () => {
+    mocks.enrichImages.mockResolvedValue({
+      candidatesStored: 1,
+      autoItem: {
+        ...NORMALIZED_ITEM,
+        images: [{ url: "https://mattel.net/fallback.jpg" }],
+      },
+      autoSource: "mattel",
+      warning: null,
+    });
+
+    await processImport(fakeJob());
+
+    const item = mocks.processImages.mock.calls[0][0];
+    expect(item.images.map((image: { url: string }) => image.url)).toEqual([
+      "https://mattel.net/fallback.jpg",
+      "https://m.media-amazon.com/images/I/test.jpg",
+    ]);
   });
 
   it("пропускает элемент, если товар уже известен сайту (lookup)", async () => {

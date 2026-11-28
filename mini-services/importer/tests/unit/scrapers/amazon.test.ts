@@ -116,6 +116,57 @@ describe("parseAmazonProduct", () => {
     expect(item.description).toBe("Silicone exterior with a soft microfiber lining.");
   });
 
+  it("характеристики из productInformation попадают в товар", () => {
+    const item = parseAmazonProduct(
+      {
+        ...EXTRACTOR_RESPONSE,
+        productInformation: [
+          { name: "Material", value: "Vinyl" },
+          { name: "Date First Available", value: "September 12, 2023" },
+          { name: "ASIN", value: "B0CHX2XFLN" },
+        ],
+      },
+      URL_PRODUCT,
+    );
+
+    expect(item.specs).toEqual({ material: "Vinyl", releaseYear: 2023 });
+  });
+
+  it("без productInformation — характеристики не заданы", () => {
+    const item = parseAmazonProduct(EXTRACTOR_RESPONSE, URL_PRODUCT);
+
+    expect(item.specs).toBeUndefined();
+  });
+
+  it("пустой brand берётся из productInformation", () => {
+    const item = parseAmazonProduct(
+      {
+        ...EXTRACTOR_RESPONSE,
+        brand: "",
+        productInformation: [
+          { name: "Brand Name", value: "Barbie" },
+          { name: "ASIN", value: "B0G3X9GP26" },
+        ],
+      },
+      URL_PRODUCT,
+    );
+
+    expect(item.brand).toBe("Barbie");
+  });
+
+  it("brand из body приоритетнее productInformation", () => {
+    const item = parseAmazonProduct(
+      {
+        ...EXTRACTOR_RESPONSE,
+        brand: "Mattel",
+        productInformation: [{ name: "Brand Name", value: "Barbie" }],
+      },
+      URL_PRODUCT,
+    );
+
+    expect(item.brand).toBe("Mattel");
+  });
+
   it("без name — InvalidScrapedDataError (повтор не поможет)", () => {
     expect(() =>
       parseAmazonProduct({ ...EXTRACTOR_RESPONSE, name: "" }, URL_PRODUCT),

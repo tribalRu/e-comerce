@@ -178,6 +178,19 @@ describe("processImages (mock-сервер)", () => {
     void boom;
   });
 
+  it("логотип источника не становится фото товара", async () => {
+    const server = await MockServer.start();
+    servers.push(server);
+    const { jpeg } = await generateImages();
+    server.respond("/Mattel-Logo.jpg", { body: jpeg, headers: { "content-type": "image/jpeg" } });
+
+    const { result } = await runPipeline(makeItem([`${server.url}/Mattel-Logo.jpg`]));
+
+    expect(result.considered).toBe(0);
+    expect(result.accepted).toBe(0);
+    expect(result.registered).toBe(0);
+  });
+
   it("refreshOnly пропускает URL из SeenImage", async () => {
     const { db } = await import("../../../src/lib/db");
     const server = await MockServer.start();

@@ -21,6 +21,7 @@ import {
   parsePrice,
 } from "./normalize";
 import { saveRawResponse } from "./raw-response";
+import { extractSpecsFromFeatures } from "./specs";
 
 /**
  * Адаптер Walmart через Crawlbase.
@@ -107,6 +108,10 @@ export function parseWalmartProduct(data: unknown, url: string): NormalizedItem 
     pickArray(body, ["features", "bulletPoints"]),
   );
   if (description) item.description = description;
+
+  // Характеристики из features источника (EN): подписи склеены со значениями.
+  const specs = extractSpecsFromFeatures(pickArray(body, ["features"]));
+  if (Object.keys(specs).length > 0) item.specs = specs;
 
   // price — текущая цена источника. Цена до скидки (originalPrice провайдера)
   // намеренно не используется.

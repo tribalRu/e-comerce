@@ -9,7 +9,10 @@ import {
   mapSpecs,
   normalizeSpecValue,
   type SpecAliasRow,
+  type SpecMappingResult,
 } from "../spec-map";
+import { SPEC_FIELDS, normalizeSpecs } from "../spec-shape";
+import { parseModelJson } from "../llm-json";
 import { getSpecOptions, type SpecOptionRow } from "../siteApi";
 import {
   ProviderNotConfiguredError,
@@ -44,17 +47,6 @@ export const REVIEW_MARKER = "[ПРОВЕРИТЬ]";
 /** Лимит длины значения по умолчанию (как на сайте, src/lib/spec-options.ts). */
 const DEFAULT_MAX_LENGTH = 80;
 
-/** Лимиты полей — совпадают с лимитами сайта (src/lib/spec-options.ts). */
-const MAX_LENGTHS: Record<string, number> = {
-  dollType: 80, productLine: 80, license: 80, character: 80, characterGroup: 80,
-  theme: 60, material: 80, hairColor: 60, hairLength: 60, hairType: 60, eyeColor: 60,
-  skinTone: 60, ageGroups: 40, articulation: 120, batteryType: 60, countryOfOrigin: 60,
-  series: 80, activity: 80, occasion: 60, packaging: 120, warranty: 120,
-};
-
-/** Поля, которые сайт принимает только списками (SPECS_LIST_LIMITS сайта). */
-const LIST_FIELDS = new Set(["theme", "ageGroups", "occasion", "highlights"]);
-
 export interface TranslateInput {
   name: string;
   description?: string | null;
@@ -77,7 +69,7 @@ export interface TranslatedProduct {
 
 export async function translateProduct(
   input: TranslateInput,
-  options: { dictionary?: SpecOptionRow[] | null } = {},
+  options: { dictionary?: SpecOptionRow[] | null; deadline?: number } = {},
 ): Promise<TranslatedProduct | null> {
   if (env.SCRAPER_MODE === "stub") return null;
 
@@ -96,7 +88,8 @@ export async function translateProduct(
   loadSpecDictionary(dictionary ?? []);
   loadSpecAliases(aliases);
 
-  const { mapped, unmatched } = mapSpecs(input.specs ?? {});
+  const mapping = mapSpecs(input.specs ?? {});
+  const { mapped, unmatched, passthrough } = mapping;
 
   const cacheKey = translationHash(
     input,
@@ -124,7 +117,7 @@ export async function translateProduct(
   if (!needsLlm) {
     // Имя/описание уже на русском либо отсутствуют, словарь покрыл всё:
     // LLM не нужен — значения проходят ту же проверку по справочнику.
-    const { specs, warnings } = validateSpecsOutput({}, mapped, dictionary);
+    const { specs, warnings } = validateSpecsOutput({}, mapped, dictionary, passthrough);
     output = {
       nameRu: input.name,
       descriptionRu: input.description ?? "",
@@ -134,7 +127,7 @@ export async function translateProduct(
       provider: "dictionary",
     };
   } else {
-    const translated = await runLlm(input, resolved.ru, mapped, unmatched, dictionary, chain);
+    const translated = await runLlm(input, resolved.ru, mapping, dictionary, chain, options.deadline);
     // Ни один провайдер не настроен — мягкая стадия: карточка остаётся EN.
     if (translated === null) return null;
     output = translated;
@@ -148,12 +141,13 @@ export async function translateProduct(
 async function runLlm(
   input: TranslateInput,
   brandRu: string | null,
-  mapped: Record<string, string>,
-  unmatched: Record<string, string>,
+  specMapping: SpecMappingResult,
   dictionary: SpecOptionRow[] | null,
   chain: ReturnType<typeof translationChain>,
+  deadlineOption?: number,
 ): Promise<TranslatedProduct | null> {
-  const system = buildSystemPrompt(brandRu, unmatched);
+  const { mapped, unmatched, passthrough } = specMapping;
+  const system = buildSystemPrompt(brandRu, unmatched, dictionary);
   const nameProtected = protectText(input.name, collectProtectedPhrases(input));
   const nameWithCodes = protectCodes(nameProtected.protected);
   const mapping = mergeMappings(nameProtected.mapping, nameWithCodes.mapping);
@@ -179,7 +173,8 @@ async function runLlm(
   const errors: string[] = [];
   let notConfigured = 0;
   // Бюджет времени на всю цепочку: остаток делится между провайдерами.
-  const deadline = Date.now() + env.TRANSLATE_TOTAL_TIMEOUT_MS;
+  // Воркер задаёт общий бюджет на товар (извлечение + перевод).
+  const deadline = deadlineOption ?? Date.now() + env.TRANSLATE_TOTAL_TIMEOUT_MS;
   for (const provider of chain) {
     if (Date.now() >= deadline) {
       errors.push(`${provider.name}: бюджет времени исчерпан`);
@@ -201,7 +196,7 @@ async function runLlm(
         parsed,
       );
 
-      const { specs, warnings } = validateSpecsOutput(parsed, mapped, dictionary);
+      const { specs, warnings } = validateSpecsOutput(parsed, mapped, dictionary, passthrough);
       return {
         nameRu: texts.nameRu,
         descriptionRu: texts.descriptionRu,
@@ -247,7 +242,11 @@ async function runLlm(
 
 // --- Промпт -----------------------------------------------------------------
 
-function buildSystemPrompt(brandRu: string | null, unmatched: Record<string, string>): string {
+function buildSystemPrompt(
+  brandRu: string | null,
+  unmatched: Record<string, string | string[]>,
+  dictionary: SpecOptionRow[] | null,
+): string {
   const rules = [
     "Ты переводчик карточек кукол для интернет-магазина. Отвечай ТОЛЬКО валидным JSON без markdown-обёрток.",
     "Схема ответа: {\"nameRu\": string, \"descriptionRu\": string, \"brandRu\": string|null, \"specs\": объект}.",
@@ -266,14 +265,39 @@ function buildSystemPrompt(brandRu: string | null, unmatched: Record<string, str
       `Непереведённые значения характеристик: ${JSON.stringify(unmatched)}. Переведи каждое в значение из словаря поля specs.`,
     );
   }
+  // Допустимые значения — только для полей с непереведёнными значениями:
+  // иначе промпт раздувается без пользы.
+  for (const [field, values] of allowedValues(unmatched, dictionary)) {
+    rules.push(
+      `Допустимые значения поля ${field}: ${values.join(", ")}. Используй только эти значения.`,
+    );
+  }
   return rules.join("\n");
+}
+
+/** Значения справочника для полей, которые модель переводит. */
+function allowedValues(
+  unmatched: Record<string, string | string[]>,
+  dictionary: SpecOptionRow[] | null,
+): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  if (dictionary === null || dictionary.length === 0) return result;
+
+  for (const field of Object.keys(unmatched)) {
+    const values = dictionary
+      .filter((row) => row.field === field)
+      .map((row) => row.value);
+    if (values.length > 0) result.set(field, values);
+  }
+
+  return result;
 }
 
 function buildUserPrompt(input: {
   nameProtected: string;
   descriptionProtected: string | null;
-  mapped: Record<string, string>;
-  unmatched: Record<string, string>;
+  mapped: Record<string, string | string[]>;
+  unmatched: Record<string, string | string[]>;
 }): string {
   return JSON.stringify({
     name: input.nameProtected,
@@ -283,44 +307,27 @@ function buildUserPrompt(input: {
   });
 }
 
-function parseModelJson(raw: string): Record<string, unknown> {
-  const text = raw.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  const candidate = start >= 0 && end > start ? text.slice(start, end + 1) : text;
-
-  try {
-    const parsed: unknown = JSON.parse(candidate);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new Error("не объект");
-    }
-    return parsed as Record<string, unknown>;
-  } catch (error) {
-    throw new ScraperError(
-      `Перевод: ответ модели не разобран как JSON (${error instanceof Error ? error.message : "ошибка"})`,
-    );
-  }
-}
-
 /**
  * Значения specs из ответа модели + словарный маппинг.
  *
  * Словарное значение приоритетно над ответом модели. Строковое значение
  * сверяется со справочником поля: есть — остаётся как есть, нет — помечается
- * «[ПРОВЕРИТЬ]» и попадает в warnings. Числовые/булевы поля переносятся как
+ * «[ПРОВЕРИТЬ]» и попадает в warnings. Списковые поля сохраняются списками:
+ * каждый элемент проверяется отдельно. Числовые/булевы поля переносятся как
  * есть. Справочник недоступен или пуст — проверка пропускается, значения
  * сохраняются без маркера.
  */
 export function validateSpecsOutput(
   parsed: Record<string, unknown>,
-  mapped: Record<string, string>,
+  mapped: Record<string, string | string[]>,
   dictionary: SpecOptionRow[] | null,
+  passthrough: Record<string, number | boolean> = {},
 ): { specs: Record<string, unknown>; warnings: string[] } {
   const specs: Record<string, unknown> = {};
   const warnings: string[] = [];
 
-  // Значения модели: строки (маркер модели снимается), числа и булевы.
-  const modelValues = new Map<string, string | number | boolean>();
+  // Значения модели: строки (маркер модели снимается), числа, булевы, списки.
+  const modelValues = new Map<string, string | string[] | number | boolean>();
   const rawSpecs = parsed.specs;
   if (typeof rawSpecs === "object" && rawSpecs !== null && !Array.isArray(rawSpecs)) {
     for (const [field, rawValue] of Object.entries(rawSpecs as Record<string, unknown>)) {
@@ -331,18 +338,28 @@ export function validateSpecsOutput(
         continue;
       }
 
-      if (typeof rawValue !== "string") continue; // массивы и прочее — отбрасываются
+      if (Array.isArray(rawValue)) {
+        const list = stringList(rawValue).map((item) => stripReview(item));
+        if (list.length > 0) modelValues.set(field, list);
+        continue;
+      }
 
-      const clean = rawValue.trim().replace(REVIEW_MARKER, "").trim();
+      if (typeof rawValue !== "string") continue; // объекты и прочее — отбрасываются
+
+      const clean = stripReview(rawValue);
       if (clean === "") continue;
       modelValues.set(field, clean);
     }
   }
 
   // Слияние: словарное значение приоритетно над ответом модели.
-  const values = new Map(modelValues);
+  const values = new Map<string, string | string[] | number | boolean>(modelValues);
   for (const [field, value] of Object.entries(mapped)) {
     const model = modelValues.get(field);
+    if (isListField(field)) {
+      values.set(field, mergeList(toStringList(value), toStringList(model)));
+      continue;
+    }
     if (model !== undefined && model !== value) {
       logger.debug(
         { field, model, mapped: value },
@@ -360,38 +377,122 @@ export function validateSpecsOutput(
   }
 
   for (const [field, value] of values) {
-    // shortcut: мультиполя (theme, ageGroups, occasion, highlights) сайт
-    // принимает только списками — строкой их не отправить; когда понадобится
-    // полный перевод мультиполей — переводить их массивами отдельно.
-    if (LIST_FIELDS.has(field)) continue;
-
-    if (typeof value !== "string") {
+    if (typeof value === "number" || typeof value === "boolean") {
       specs[field] = value;
       continue;
     }
 
-    const limit = MAX_LENGTHS[field] ?? DEFAULT_MAX_LENGTH;
-    const limited = value.slice(0, limit);
-
-    if (known === null) {
-      specs[field] = limited;
+    if (isListField(field)) {
+      const limit = SPEC_FIELDS[field]?.maxLength ?? DEFAULT_MAX_LENGTH;
+      const maxItems = SPEC_FIELDS[field]?.maxItems;
+      const list: string[] = [];
+      for (const item of toStringList(value)) {
+        const checked = checkValue(field, item, limit, known, warnings);
+        if (checked !== undefined) list.push(checked);
+      }
+      if (list.length > 0) specs[field] = maxItems === undefined ? list : list.slice(0, maxItems);
       continue;
     }
 
-    // shortcut: сверка только по полю, без учёта parentField/parentValue,
-    // при жалобах админа — сверять связку «поле + родитель».
-    const inDictionary = known.get(field)?.has(normalizeSpecValue(limited)) === true;
-    if (inDictionary) {
-      specs[field] = limited;
-      continue;
-    }
+    // Обычное поле принимает только строку: массив сюда положить нельзя —
+    // сайт такой контракт не принимает.
+    const text = toStringList(value)[0];
+    if (text === undefined) continue;
 
-    const base = limited.slice(0, Math.max(0, limit - REVIEW_MARKER.length - 1));
-    specs[field] = `${base} ${REVIEW_MARKER}`;
-    warnings.push(`${field}: «${limited}» — нет в справочнике, проверьте`);
+    const limit = SPEC_FIELDS[field]?.maxLength ?? DEFAULT_MAX_LENGTH;
+    const checked = checkValue(field, text, limit, known, warnings);
+    if (checked !== undefined) specs[field] = checked;
   }
 
-  return { specs, warnings };
+  // Числа и булевы переносятся из исходных характеристик как есть.
+  for (const [field, value] of Object.entries(passthrough)) {
+    specs[field] = value;
+  }
+
+  // Граница доверия: сайт отвергает неверные типы и лишние длины (400), а
+  // такое отвержение уронило бы весь RU-обогащённый товар. Значения вне формы
+  // сайта отбрасываются, а не чинятся на лету.
+  return { specs: normalizeSpecs(specs), warnings };
+}
+
+/** Поле-список сайта (theme/ageGroups/occasion/highlights). */
+function isListField(field: string): boolean {
+  return SPEC_FIELDS[field]?.type === "list";
+}
+
+/** Строка значения: маркер модели снимается (даже если их несколько). */
+function stripReview(value: string): string {
+  return value.trim().replaceAll(REVIEW_MARKER, "").trim();
+}
+
+/** Список строк из значения (строка или массив). */
+function toStringList(value: unknown): string[] {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed === "" ? [] : [trimmed];
+  }
+  return stringList(value);
+}
+
+/** Строковые элементы массива без пустых. */
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+/** Списки: словарные элементы + переведённые моделью (без повторов). */
+function mergeList(mapped: string[], model: string[]): string[] {
+  const merged = [...mapped];
+  for (const item of model) {
+    // Маркер прошлой проверки — часть значения не считается: иначе
+    // повторный перевод добавит «Сияй, как звезда» рядом с
+    // «Сияй, как звезда [ПРОВЕРИТЬ]».
+    const duplicate = merged.some(
+      (existing) =>
+        normalizeSpecValue(stripReview(existing)) ===
+        normalizeSpecValue(stripReview(item)),
+    );
+    if (!duplicate) merged.push(item);
+  }
+  return merged;
+}
+
+/**
+ * Проверяет значение по справочнику поля. Значения вне справочника
+ * получают маркер и запись в warnings.
+ *
+ * Маркер [ПРОВЕРИТЬ] — служебная отметка прошлой проверки: значение
+ * сверяется со справочником без него, и маркер не дублируется.
+ */
+function checkValue(
+  field: string,
+  value: string,
+  limit: number,
+  known: Map<string, Set<string>> | null,
+  warnings: string[],
+): string | undefined {
+  const clean = stripReview(value);
+  if (clean === "") return undefined;
+
+  if (known === null) return clean.slice(0, limit);
+
+  // У поля без справочника («highlights», «series») сверять нечего: маркер
+  // «[ПРОВЕРИТЬ]» — сигнал админу, а не текст для покупателя.
+  const allowed = known.get(field);
+  if (allowed === undefined) return clean.slice(0, limit);
+
+  // shortcut: сверка только по полю, без учёта parentField/parentValue,
+  // при жалобах админа — сверять связку «поле + родитель».
+  if (allowed.has(normalizeSpecValue(clean))) return clean.slice(0, limit);
+
+  const base = clean.slice(0, Math.max(0, limit - REVIEW_MARKER.length - 1));
+  warnings.push(`${field}: «${clean.slice(0, limit)}» — нет в справочнике, проверьте`);
+
+  return `${base} ${REVIEW_MARKER}`;
 }
 
 /** Индекс справочника: поле → нормализованные значения этого поля. */
@@ -516,7 +617,7 @@ function cyrillicNeeded(text: string): boolean {
   return cyrillic.length / letters.length < 0.5;
 }
 
-function unmatchedFieldsCount(unmatched: Record<string, string>): number {
+function unmatchedFieldsCount(unmatched: Record<string, string | string[]>): number {
   return Object.keys(unmatched).length;
 }
 

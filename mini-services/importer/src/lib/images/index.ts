@@ -106,7 +106,10 @@ export async function processImages(
 
   // Просматриваем не больше двух лимитов кандидатов: хватит на замену
   // мелких/битых, но не даст бесконечно долго перебирать весь список.
-  const candidates = available.slice(0, maxPerItem * 2);
+  // Логотипы и иконки магазина фото товара не заменяют — пропускаем до загрузки.
+  const candidates = available
+    .filter((image) => !isServiceImage(image.url))
+    .slice(0, maxPerItem * 2);
 
   const result: ProcessImagesResult = {
     productId,
@@ -257,6 +260,16 @@ export async function processImages(
     await agent?.close().catch(() => {
       // Сокеты закроются вместе с процессом.
     });
+  }
+}
+
+/** Служебная картинка магазина (логотип, иконка, спрайт) — не фото товара. */
+function isServiceImage(rawUrl: string): boolean {
+  try {
+    const path = new URL(rawUrl).pathname.toLowerCase();
+    return /(^|[/_.-])(logo|icon|sprite|placeholder)([/_.-]|$)/.test(path);
+  } catch {
+    return false;
   }
 }
 

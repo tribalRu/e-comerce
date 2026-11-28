@@ -12,6 +12,7 @@
  */
 
 import { logger } from "./logger";
+import { SPEC_FIELDS } from "./spec-shape";
 import type { SpecOptionRow } from "./siteApi";
 
 /** Результат сопоставления одного значения */
@@ -194,37 +195,80 @@ export function mapSpecValue(field: string, value: string): MappedSpecValue {
     }
   }
 
-  // 4. Не сопоставлено
+  // 4. Уже русское значение (повторный перевод карточки) — в LLM не идёт:
+  //    модель только испортит его. Проверку по справочнику значение пройдёт
+  //    позже, в validateSpecsOutput.
+  if (cyrillicDominant(trimmed)) {
+    return { value: trimmed, needsReview: true };
+  }
+
+  // 5. Не сопоставлено
   return { value: null, needsReview: true };
+}
+
+/** Не меньше половины букв значения — кириллица. */
+function cyrillicDominant(value: string): boolean {
+  const letters = value.match(/\p{L}/gu) ?? [];
+  if (letters.length === 0) return false;
+
+  const cyrillic = letters.filter((letter) => /[\u0400-\u04FF]/.test(letter));
+
+  return cyrillic.length / letters.length >= 0.5;
 }
 
 /**
  * Маппит весь набор сырых характеристик. Возвращает RU-словарь значений,
- * список непокрытых значений (для LLM) и флаг «есть значения на проверку».
+ * список непокрытых значений (для LLM) и значения, которые переводить не
+ * нужно (числа и булевы).
  */
 export interface SpecMappingResult {
   /** field → RU-значение (только сопоставленные) */
-  mapped: Record<string, string>;
+  mapped: Record<string, string | string[]>;
   /** field → исходное EN-значение (не сопоставлено; вход LLM) */
-  unmatched: Record<string, string>;
+  unmatched: Record<string, string | string[]>;
+  /** field → число/булево: перевода не требует */
+  passthrough: Record<string, number | boolean>;
 }
 
 export function mapSpecs(raw: Record<string, unknown>): SpecMappingResult {
-  const mapped: Record<string, string> = {};
-  const unmatched: Record<string, string> = {};
+  const mapped: Record<string, string | string[]> = {};
+  const unmatched: Record<string, string | string[]> = {};
+  const passthrough: Record<string, number | boolean> = {};
 
   for (const [field, rawValue] of Object.entries(raw)) {
-    if (typeof rawValue !== "string") continue;
-    const trimmed = rawValue.trim();
-    if (trimmed === "") continue;
-
-    const result = mapSpecValue(field, trimmed);
-    if (result.value !== null) {
-      mapped[field] = result.value;
-    } else {
-      unmatched[field] = trimmed;
+    if (typeof rawValue === "number" || typeof rawValue === "boolean") {
+      passthrough[field] = rawValue;
+      continue;
     }
+
+    const values = (Array.isArray(rawValue) ? rawValue : [rawValue])
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => value.trim())
+      .filter((value) => value !== "");
+    if (values.length === 0) continue;
+
+    const mappedValues: string[] = [];
+    const unmatchedValues: string[] = [];
+    for (const value of values) {
+      const result = mapSpecValue(field, value);
+      if (result.value !== null) {
+        mappedValues.push(result.value);
+      } else {
+        unmatchedValues.push(value);
+      }
+    }
+
+    if (SPEC_FIELDS[field]?.type === "list") {
+      if (mappedValues.length > 0) mapped[field] = mappedValues;
+      if (unmatchedValues.length > 0) unmatched[field] = unmatchedValues;
+      continue;
+    }
+
+    // Обычное поле принимает одно значение: массив сюда не положить — сайт
+    // такой контракт не принимает.
+    if (mappedValues.length > 0) mapped[field] = mappedValues[0];
+    else if (unmatchedValues.length > 0) unmatched[field] = unmatchedValues[0];
   }
 
-  return { mapped, unmatched };
+  return { mapped, unmatched, passthrough };
 }
