@@ -62,6 +62,7 @@ import { CollectionsTab } from "./collections-tab";
 import { ProductEditPage } from "./product-edit-page";
 import { ImportsTab } from "./imports-tab";
 import { formatOriginalPrice } from "./import-status";
+import { SpecAliasesTab } from "./spec-aliases-tab";
 import { StoreSettingsTab } from "./settings-tab";
 import { BADGE_LABELS, formatPrice, pluralize } from "../utils";
 import type { CategoryWithCount, CollectionWithCount, Product, SiteSettings } from "../types";
@@ -341,6 +342,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   Импорт
                 </TabsTrigger>
                 <TabsTrigger
+                  value="dictionary"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Словарь
+                </TabsTrigger>
+                <TabsTrigger
                   value="banners"
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
@@ -607,6 +614,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               {/* ============ Импорт ============ */}
               <TabsContent value="import" className="mt-5">
                 <ImportsTab onOpenProduct={goEditId} onImportsSettled={loadProducts} />
+              </TabsContent>
+
+              {/* ============ Словарь ============ */}
+              <TabsContent value="dictionary" className="mt-5">
+                <SpecAliasesTab />
               </TabsContent>
 
               {/* ============ Баннеры ============ */}

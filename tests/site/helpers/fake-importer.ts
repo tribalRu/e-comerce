@@ -19,6 +19,8 @@ import type { Server } from "node:net";
  *   готовый перевод; задержка ответа задаётся setTranslateResult);
  * - POST /api/candidates/1/choose — принятие фото-кандидата (задержка задаётся
  *   setCandidateChooseResult);
+ * - GET/POST /api/spec-aliases, PUT/DELETE /api/spec-aliases/1 — ручной
+ *   словарь EN→RU (DELETE → 204 без тела);
  * - injectDraftError(sourceUrl): следующий черновик по этому URL — 500.
  */
 
@@ -35,6 +37,16 @@ interface CatalogEntry {
   id: number;
   sourceUrl: string;
 }
+
+/** Фиксированный алиас EN→RU в ответах фейкового importer'а. */
+const SPEC_ALIAS_ITEM = {
+  id: 1,
+  field: "dollType",
+  enValue: "Fashion Doll",
+  ruValue: "Кукла моды",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
 
 export class FakeImporter {
   private readonly server: Server;
@@ -237,6 +249,33 @@ export class FakeImporter {
       if (url.pathname === "/api/candidates/1/choose" && method === "POST") {
         await delay(this.candidateChooseDelayMs);
         this.respondJson(response, this.candidateChooseResult.status, this.candidateChooseResult.body);
+        return;
+      }
+      if (url.pathname === "/api/spec-aliases" && method === "GET") {
+        this.respondJson(response, 200, { items: [SPEC_ALIAS_ITEM] });
+        return;
+      }
+      if (url.pathname === "/api/spec-aliases" && method === "POST") {
+        const json = JSON.parse(body) as { field?: string; enValue?: string; ruValue?: string };
+        this.respondJson(response, 201, {
+          item: { ...SPEC_ALIAS_ITEM, field: json.field, enValue: json.enValue, ruValue: json.ruValue },
+        });
+        return;
+      }
+      if (url.pathname === "/api/spec-aliases/1" && method === "PUT") {
+        const json = JSON.parse(body) as { enValue?: string; ruValue?: string };
+        this.respondJson(response, 200, {
+          item: {
+            ...SPEC_ALIAS_ITEM,
+            ...(json.enValue !== undefined ? { enValue: json.enValue } : {}),
+            ...(json.ruValue !== undefined ? { ruValue: json.ruValue } : {}),
+          },
+        });
+        return;
+      }
+      if (url.pathname === "/api/spec-aliases/1" && method === "DELETE") {
+        response.writeHead(204);
+        response.end();
         return;
       }
       this.respondJson(response, 404, { error: { code: "NOT_FOUND", message: "Маршрут не найден" } });

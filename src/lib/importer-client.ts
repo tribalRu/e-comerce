@@ -83,7 +83,7 @@ function internalSecret(): string {
 }
 
 export async function importerRequest<T = unknown>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   pathWithQuery: string,
   body?: unknown,
   options?: ImporterRequestOptions,
@@ -106,7 +106,7 @@ export async function importerRequest<T = unknown>(
         "x-internal-timestamp": timestamp,
         "x-internal-signature": signature,
       },
-      ...(method === "POST" ? { body: rawBody } : {}),
+      ...(method === "GET" ? {} : { body: rawBody }),
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
     });
