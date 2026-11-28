@@ -66,6 +66,14 @@ export class FakeImporter {
     body: { candidateId: 1, status: "chosen", registered: 1 },
   };
   private candidateChooseDelayMs = 0;
+  private specAliases: Array<{
+    id: number;
+    field: string;
+    enValue: string;
+    ruValue: string;
+    createdAt: string;
+    updatedAt: string;
+  }> = [SPEC_ALIAS_ITEM];
 
   constructor(server: Server) {
     this.server = server;
@@ -138,6 +146,21 @@ export class FakeImporter {
   ): void {
     this.candidateChooseResult = { status: options?.status ?? 200, body };
     this.candidateChooseDelayMs = options?.delayMs ?? 0;
+  }
+
+  /**
+   * Заменить список ручных алиасов в ответах фейкового importer'а —
+   * для проверки блокировок удаления/переименования справочника.
+   */
+  setSpecAliases(items: Array<{ field: string; ruValue: string; enValue?: string }>): void {
+    this.specAliases = items.map((item, index) => ({
+      id: index + 1,
+      field: item.field,
+      enValue: item.enValue ?? "Fashion Doll",
+      ruValue: item.ruValue,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    }));
   }
 
   async stopAndRestart(): Promise<void> {
@@ -252,7 +275,7 @@ export class FakeImporter {
         return;
       }
       if (url.pathname === "/api/spec-aliases" && method === "GET") {
-        this.respondJson(response, 200, { items: [SPEC_ALIAS_ITEM] });
+        this.respondJson(response, 200, { items: this.specAliases });
         return;
       }
       if (url.pathname === "/api/spec-aliases" && method === "POST") {
