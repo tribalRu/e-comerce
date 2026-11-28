@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   translationChain: vi.fn(),
   findUnique: vi.fn(),
   upsert: vi.fn(),
+  findManySpecAlias: vi.fn(),
   getSpecOptions: vi.fn(),
 }));
 
@@ -41,6 +42,7 @@ vi.mock("../../src/lib/translate/providers", () => ({
 vi.mock("../../src/lib/db", () => ({
   db: {
     translation: { findUnique: mocks.findUnique, upsert: mocks.upsert },
+    specAlias: { findMany: mocks.findManySpecAlias },
   },
 }));
 
@@ -113,6 +115,7 @@ beforeEach(() => {
   mocks.translationChain.mockReturnValue([]);
   mocks.findUnique.mockResolvedValue(null);
   mocks.upsert.mockResolvedValue({});
+  mocks.findManySpecAlias.mockResolvedValue([]);
 });
 
 describe("translateProduct", () => {
@@ -308,5 +311,55 @@ describe("translateProduct", () => {
     });
 
     expect(provider.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("изменение ручного алиаса меняет ключ кэша — перевод повторяется", async () => {
+    const cache = new Map<string, { output: string }>();
+    mocks.findUnique.mockImplementation(async ({ where }: { where: { hash: string } }) =>
+      cache.get(where.hash) ?? null,
+    );
+    mocks.upsert.mockImplementation(
+      async ({ where, create }: { where: { hash: string }; create: { output: string } }) => {
+        cache.set(where.hash, { output: create.output });
+        return {};
+      },
+    );
+
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    await translateProduct(INPUT, { dictionary: [row("dollType", "Кукла моды")] });
+    mocks.findManySpecAlias.mockResolvedValue([
+      { id: 1, field: "dollType", enValue: "Fashion Doll", ruValue: "Кукла моды" },
+    ]);
+    await translateProduct(INPUT, { dictionary: [row("dollType", "Кукла моды")] });
+
+    expect(provider.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("ошибка чтения ручных алиасов не ломает перевод", async () => {
+    mocks.findManySpecAlias.mockRejectedValue(new Error("БД недоступна"));
+
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    const result = await translateProduct(INPUT);
+
+    expect(mocks.findManySpecAlias).toHaveBeenCalled();
+    expect(result?.provider).toBe("openai-compat");
   });
 });

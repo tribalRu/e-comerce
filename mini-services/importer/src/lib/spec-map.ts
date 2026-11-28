@@ -11,6 +11,7 @@
  * Источник словаря — GET /api/internal/catalog/spec-options (RU-значения).
  */
 
+import { logger } from "./logger";
 import type { SpecOptionRow } from "./siteApi";
 
 /** Результат сопоставления одного значения */
@@ -121,11 +122,40 @@ export function resetSpecDictionary(): void {
   DICTIONARY_BY_RU.clear();
 }
 
+/** Ручной алиас EN→RU из БД importer'а (таблица SpecAlias). */
+export interface SpecAliasRow {
+  field: string;
+  enValue: string;
+  ruValue: string;
+}
+
+/** Ручные алиасы: «поле\0нормализованное EN-значение» → алиас. */
+const MANUAL_ALIASES = new Map<string, SpecAliasRow>();
+
+/** Заполняет ручные алиасы из БД importer'а (вызывать перед mapSpecs). */
+export function loadSpecAliases(rows: SpecAliasRow[]): void {
+  MANUAL_ALIASES.clear();
+  for (const row of rows) {
+    MANUAL_ALIASES.set(aliasKey(row.field, row.enValue), row);
+  }
+}
+
+/** Сбрасывает ручные алиасы (для тестов). */
+export function resetSpecAliases(): void {
+  MANUAL_ALIASES.clear();
+}
+
+/** Ключ алиаса: поле + нормализованное EN-значение. */
+function aliasKey(field: string, enValue: string): string {
+  return `${field}\0${normalizeSpecValue(enValue)}`;
+}
+
 /**
  * Сопоставляет EN-значение с RU-словарём:
- *  1) значение уже есть в словаре (админ ввёл его сам) → как есть;
- *  2) встроенный алиас → значение словаря;
- *  3) иначе null + needsReview (остаток уходит в LLM или админу).
+ *  1) ручной алиас из БД importer'а → значение словаря;
+ *  2) значение уже есть в словаре (админ ввёл его сам) → как есть;
+ *  3) встроенный алиас → значение словаря;
+ *  4) иначе null + needsReview (остаток уходит в LLM или админу).
  */
 export function mapSpecValue(field: string, value: string): MappedSpecValue {
   const trimmed = value.trim();
@@ -133,14 +163,28 @@ export function mapSpecValue(field: string, value: string): MappedSpecValue {
 
   const normalized = normalizeSpecValue(trimmed);
 
-  // 1. Значение уже есть в словаре (в т.ч. RU-вариант от админа)
+  // 1. Ручной алиас importer'а — приоритет над встроенным. Принимаем, только
+  //    если его RU-значение есть в справочнике этого поля.
+  const manual = MANUAL_ALIASES.get(aliasKey(field, normalized));
+  if (manual !== undefined) {
+    const manualRows = DICTIONARY_BY_RU.get(normalizeSpecValue(manual.ruValue));
+    if (manualRows?.some((row) => row.field === field)) {
+      return { value: manual.ruValue, needsReview: false };
+    }
+    logger.debug(
+      { field, enValue: manual.enValue, ruValue: manual.ruValue },
+      "Ручной алиас игнорирован: значения нет в справочнике поля",
+    );
+  }
+
+  // 2. Значение уже есть в словаре (в т.ч. RU-вариант от админа)
   if (DICTIONARY_BY_RU.get(normalized)) {
     const rows = DICTIONARY_BY_RU.get(normalized)!;
     const exact = rows.find((row) => row.field === field) ?? rows[0];
     return { value: exact.value, needsReview: false };
   }
 
-  // 2. Встроенный алиас → RU-значение; принимаем, только если оно есть в
+  // 3. Встроенный алиас → RU-значение; принимаем, только если оно есть в
   //    словаре этого поля (словарь может быть заужен админом)
   const aliasRu = ALIAS_TO_RU[normalized];
   if (aliasRu !== undefined) {
@@ -150,7 +194,7 @@ export function mapSpecValue(field: string, value: string): MappedSpecValue {
     }
   }
 
-  // 3. Не сопоставлено
+  // 4. Не сопоставлено
   return { value: null, needsReview: true };
 }
 

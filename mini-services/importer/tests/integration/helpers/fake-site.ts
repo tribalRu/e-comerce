@@ -87,6 +87,15 @@ interface ScrapeCall {
 
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
+/** Справочник характеристик сайта для проверки ручных алиасов (Task 3). */
+const SPEC_OPTIONS = [
+  { id: 1, field: "dollType", value: "Кукла моды", parentField: "", parentValue: "", sort: 0 },
+  { id: 2, field: "dollType", value: "Кукла-малыш", parentField: "", parentValue: "", sort: 1 },
+  { id: 3, field: "material", value: "Пластик", parentField: "", parentValue: "", sort: 0 },
+  { id: 4, field: "hairColor", value: "Блонд", parentField: "", parentValue: "", sort: 0 },
+  { id: 5, field: "countryOfOrigin", value: "Китай", parentField: "", parentValue: "", sort: 0 },
+];
+
 export class FakeSite {
   private readonly server: Server;
   private catalog = new Map<string, CatalogEntry>();
@@ -237,6 +246,12 @@ export class FakeSite {
         const lookupBody = { found };
         assertBodyShape("lookup", lookupBody, fixtures.forms.draftLookupResponse);
         this.respondJson(response, fixtures.lookup.status, lookupBody);
+        return;
+      }
+      if (url.pathname === "/api/internal/catalog/spec-options" && method === "GET") {
+        // Формы нет в фикстуре tests/contract/internal-catalog.json, поэтому
+        // сверку формы не делаем — отдаём обычный список справочника.
+        this.respondJson(response, 200, { items: SPEC_OPTIONS });
         return;
       }
       if (segments[4] === "products" && segments[6] === "images" && method === "POST") {

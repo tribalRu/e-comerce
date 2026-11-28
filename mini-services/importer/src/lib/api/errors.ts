@@ -57,6 +57,15 @@ export class NotFoundError extends ImporterError {
   }
 }
 
+/** Сайт недоступен: справочник характеристик не удалось получить. */
+export class ServiceUnavailableError extends ImporterError {
+  readonly code = "SITE_UNAVAILABLE";
+
+  constructor(message = "Сайт недоступен", options?: ErrorOptions) {
+    super(message, options);
+  }
+}
+
 export class DatabaseError extends ImporterError {
   readonly code = "DATABASE_ERROR";
 
@@ -105,6 +114,10 @@ export function errorResponse(error: unknown): NextResponse<ErrorBody> {
 
   if (error instanceof NotFoundError) {
     return jsonError(404, error.code, error.message);
+  }
+
+  if (error instanceof ServiceUnavailableError) {
+    return jsonError(503, error.code, error.message);
   }
 
   if (error instanceof DatabaseError || error instanceof QueueError) {

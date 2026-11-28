@@ -117,3 +117,17 @@ model ImageCandidate {
   @@index([itemId, status])
   @@index([productId])
 }
+
+// Ручные EN→RU алиасы характеристик (Task 3): CRUD importer'а — /api/spec-aliases.
+// Действуют поверх встроенных алиасов spec-map.ts.
+model SpecAlias {
+  id        Int      @id @default(autoincrement())
+  field     String
+  enValue   String
+  ruValue   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([field, enValue])
+  @@index([field])
+}

@@ -3,7 +3,13 @@ import { db } from "../db";
 import { env } from "../env";
 import { logger } from "../logger";
 import { resolveBrand } from "../brands";
-import { loadSpecDictionary, mapSpecs, normalizeSpecValue } from "../spec-map";
+import {
+  loadSpecAliases,
+  loadSpecDictionary,
+  mapSpecs,
+  normalizeSpecValue,
+  type SpecAliasRow,
+} from "../spec-map";
 import { getSpecOptions, type SpecOptionRow } from "../siteApi";
 import {
   ProviderNotConfiguredError,
@@ -80,9 +86,17 @@ export async function translateProduct(
     options.dictionary !== undefined ? options.dictionary : await fetchSpecDictionary();
   loadSpecDictionary(dictionary ?? []);
 
+  // Ручные алиасы EN→RU из БД importer'а: приоритет над встроенными.
+  const aliases = await fetchSpecAliases();
+  loadSpecAliases(aliases);
+
   const { mapped, unmatched } = mapSpecs(input.specs ?? {});
 
-  const cacheKey = translationHash(input, dictionaryFingerprint(dictionary));
+  const cacheKey = translationHash(
+    input,
+    dictionaryFingerprint(dictionary),
+    aliasFingerprint(aliases),
+  );
   const cached = await readCache(cacheKey);
   if (cached) {
     logger.debug({ hash: cacheKey.slice(0, 12) }, "Перевод взят из кэша");
@@ -382,7 +396,7 @@ function dictionaryValues(rows: SpecOptionRow[]): Map<string, Set<string>> {
 
 // --- Кэш --------------------------------------------------------------------
 
-function translationHash(input: TranslateInput, dictionary: string): string {
+function translationHash(input: TranslateInput, dictionary: string, aliases: string): string {
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -392,6 +406,7 @@ function translationHash(input: TranslateInput, dictionary: string): string {
         brand: (input.brand ?? "").trim().toLowerCase(),
         specs: input.specs ?? {},
         dictionary,
+        aliases,
       }),
     )
     .digest("hex");
@@ -403,6 +418,12 @@ function dictionaryFingerprint(rows: SpecOptionRow[] | null): string {
   const parts = rows
     .map((row) => `${row.field}\0${row.value}\0${row.parentField}\0${row.parentValue}`)
     .sort();
+  return createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 16);
+}
+
+/** Отпечаток ручных алиасов: новый или изменённый алиас → новый ключ кэша. */
+function aliasFingerprint(rows: SpecAliasRow[]): string {
+  const parts = rows.map((row) => `${row.field}\0${row.enValue}\0${row.ruValue}`).sort();
   return createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 16);
 }
 
@@ -455,6 +476,22 @@ async function fetchSpecDictionary(): Promise<SpecOptionRow[] | null> {
       "Словарь spec-options недоступен — характеристики без проверки по справочнику",
     );
     return null;
+  }
+}
+
+/**
+ * Ручные алиасы EN→RU из БД importer'а. Сбой чтения — мягкая стадия:
+ * перевод идёт без алиасов, товар остаётся переведённым по словарю.
+ */
+async function fetchSpecAliases(): Promise<SpecAliasRow[]> {
+  try {
+    return await db.specAlias.findMany();
+  } catch (error) {
+    logger.warn(
+      { reason: error instanceof Error ? error.message : "unknown" },
+      "Ручные алиасы характеристик недоступны — перевод без них",
+    );
+    return [];
   }
 }
 
