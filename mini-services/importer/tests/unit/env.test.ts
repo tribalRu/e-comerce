@@ -53,6 +53,22 @@ describe("env", () => {
     }
   });
 
+  it("пустая TRANSLATE_LOCAL_TIMEOUT_MS= — «не задано», старт не падает", async () => {
+    vi.resetModules();
+    const savedEnv = { ...process.env };
+    process.env.TRANSLATE_LOCAL_TIMEOUT_MS = "";
+    try {
+      const fresh = await import("../../src/lib/env");
+      expect(fresh.env.TRANSLATE_LOCAL_TIMEOUT_MS).toBeUndefined();
+    } finally {
+      vi.resetModules();
+      Object.assign(process.env, savedEnv);
+      if (savedEnv.TRANSLATE_LOCAL_TIMEOUT_MS === undefined) {
+        delete process.env.TRANSLATE_LOCAL_TIMEOUT_MS;
+      }
+    }
+  });
+
   it("остальные дефолты", () => {
     expect(env.STORAGE_DRIVER).toBe("local");
     expect(env.IMAGE_MAX_PER_ITEM).toBe(8);
