@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { POST as addSource } from "@/app/api/products/[id]/sources/route";
+import { DELETE as deleteSource } from "@/app/api/products/[id]/sources/[sourceId]/route";
 import { db } from "@/lib/db";
 import {
   detectProductSource,
@@ -7,6 +10,7 @@ import {
   truncateToParagraphs,
   type ProductSourceInfo,
 } from "@/lib/product-sources";
+import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
 import { createDraftProduct } from "./helpers/db-helpers";
 
 function sourceInfo(
@@ -180,5 +184,359 @@ describe("product-sources", () => {
     const text = `${"a".repeat(10)}\uD83D\uDE00 tail`;
 
     expect(truncateToParagraphs(text, 11)).toBe("a".repeat(10));
+  });
+});
+
+/**
+ * Ссылки на источники карточки: админ добавляет и убирает ссылки, по которым
+ * импортёр потом собирает варианты имени/описания/фото.
+ */
+const ORIGIN = "http://localhost:3000";
+const ORIGIN_HEADERS = { origin: ORIGIN, host: "localhost:3000" };
+const ADMIN_COOKIE_HEADER = `${ADMIN_COOKIE}=${createAdminSessionToken()}`;
+
+function addRequest(
+  id: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): NextRequest {
+  return new NextRequest(`${ORIGIN}/api/products/${id}/sources`, {
+    method: "POST",
+    headers: {
+      cookie: ADMIN_COOKIE_HEADER,
+      "content-type": "application/json",
+      ...ORIGIN_HEADERS,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+function deleteRequest(
+  id: string,
+  sourceId: string,
+  headers: Record<string, string> = {},
+): NextRequest {
+  return new NextRequest(`${ORIGIN}/api/products/${id}/sources/${sourceId}`, {
+    method: "DELETE",
+    headers: { cookie: ADMIN_COOKIE_HEADER, ...ORIGIN_HEADERS, ...headers },
+  });
+}
+
+describe("ссылки на источники", () => {
+  it("без админской cookie → 401 (POST)", async () => {
+    const id = await createDraftProduct();
+
+    const response = await addSource(
+      new NextRequest(`${ORIGIN}/api/products/${id}/sources`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...ORIGIN_HEADERS },
+        body: JSON.stringify({ url: "https://youloveit.com/dolls/1" }),
+      }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("без админской cookie → 401 (DELETE)", async () => {
+    const id = await createDraftProduct();
+
+    const response = await deleteSource(
+      new NextRequest(`${ORIGIN}/api/products/${id}/sources/1`, {
+        method: "DELETE",
+        headers: { ...ORIGIN_HEADERS },
+      }),
+      { params: Promise.resolve({ id: String(id), sourceId: "1" }) },
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("несуществующий товар → 404 (POST)", async () => {
+    const response = await addSource(
+      addRequest("999999999", { url: "https://youloveit.com/dolls/1" }),
+      { params: Promise.resolve({ id: "999999999" }) },
+    );
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("несуществующий товар → 404 (DELETE)", async () => {
+    const response = await deleteSource(deleteRequest("999999999", "1"), {
+      params: Promise.resolve({ id: "999999999", sourceId: "1" }),
+    });
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("нечисловой id → 400", async () => {
+    const response = await addSource(
+      addRequest("abc", { url: "https://youloveit.com/dolls/1" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
+  it("нечисловой id источника → 400", async () => {
+    const id = await createDraftProduct();
+
+    const response = await deleteSource(deleteRequest(String(id), "abc"), {
+      params: Promise.resolve({ id: String(id), sourceId: "abc" }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
+  it("неизвестный домен → 400 VALIDATION_ERROR", async () => {
+    const id = await createDraftProduct();
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://example.com/x" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR", message: "Источник не поддерживается" },
+    });
+  });
+
+  it("слишком длинная ссылка → 400", async () => {
+    const id = await createDraftProduct();
+    const longUrl = `https://youloveit.com/${"a".repeat(2048)}`;
+
+    const response = await addSource(addRequest(String(id), { url: longUrl }), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
+  it("пробелы вокруг ссылки обрезаются", async () => {
+    const id = await createDraftProduct();
+
+    const response = await addSource(
+      addRequest(String(id), { url: "  https://youloveit.com/dolls/trim  " }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({
+      source: { url: "https://youloveit.com/dolls/trim" },
+    });
+  });
+
+  it("ссылка добавляется → 201 и строка в БД", async () => {
+    const id = await createDraftProduct();
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/1" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({
+      source: {
+        source: "youloveit",
+        url: "https://youloveit.com/dolls/1",
+        status: "pending",
+        error: null,
+        name: null,
+        description: null,
+        photos: [],
+        fetchedAt: null,
+      },
+    });
+
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      source: "youloveit",
+      url: "https://youloveit.com/dolls/1",
+      status: "pending",
+      fetchedAt: null,
+    });
+  });
+
+  it("та же ссылка повторно → 409 DUPLICATE_SOURCE", async () => {
+    const id = await createDraftProduct();
+    const params = { params: Promise.resolve({ id: String(id) }) };
+
+    const first = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/2" }),
+      params,
+    );
+    expect(first.status).toBe(201);
+
+    const second = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/2" }),
+      params,
+    );
+
+    expect(second.status).toBe(409);
+    await expect(second.json()).resolves.toMatchObject({
+      error: { code: "DUPLICATE_SOURCE" },
+    });
+  });
+
+  it("больше 8 ссылок → 400", async () => {
+    const id = await createDraftProduct();
+    for (let index = 0; index < 8; index += 1) {
+      await db.productSource.create({
+        data: {
+          productId: id,
+          source: "youloveit",
+          url: `https://youloveit.com/dolls/${index}`,
+        },
+      });
+    }
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/extra" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+    expect(await db.productSource.count({ where: { productId: id } })).toBe(8);
+  });
+
+  it("повторное добавление ссылки не плодит строку импорта", async () => {
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TBT10",
+    });
+    const params = { params: Promise.resolve({ id: String(id) }) };
+
+    const first = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/5" }),
+      params,
+    );
+    expect(first.status).toBe(201);
+
+    const second = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/5" }),
+      params,
+    );
+
+    expect(second.status).toBe(409);
+    expect(await db.productSource.count({ where: { productId: id } })).toBe(2);
+  });
+
+  it("ссылка импорта создаётся лениво и удалить её нельзя", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT9";
+    const id = await createDraftProduct({ sourceUrl });
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/42" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(201);
+
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(2);
+    const importRow = rows.find((row) => row.url === sourceUrl);
+    expect(importRow).toMatchObject({
+      source: "amazon",
+      status: "pending",
+      fetchedAt: null,
+    });
+
+    const deletion = await deleteSource(
+      deleteRequest(String(id), String(importRow!.id)),
+      { params: Promise.resolve({ id: String(id), sourceId: String(importRow!.id) }) },
+    );
+
+    expect(deletion.status).toBe(400);
+    await expect(deletion.json()).resolves.toMatchObject({
+      error: { code: "FORBIDDEN_SOURCE" },
+    });
+  });
+
+  it("ссылка импорта удаляется → 400 FORBIDDEN_SOURCE", async () => {
+    const sourceUrl = "https://youloveit.com/dolls/import";
+    const id = await createDraftProduct({ sourceUrl });
+    const row = await db.productSource.create({
+      data: { productId: id, source: "youloveit", url: sourceUrl },
+    });
+
+    const response = await deleteSource(deleteRequest(String(id), String(row.id)), {
+      params: Promise.resolve({ id: String(id), sourceId: String(row.id) }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "FORBIDDEN_SOURCE" },
+    });
+    expect(await db.productSource.findUnique({ where: { id: row.id } })).not.toBeNull();
+  });
+
+  it("обычная ссылка удаляется → 200, строки в БД нет", async () => {
+    const id = await createDraftProduct();
+    const added = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/3" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+    const body = (await added.json()) as { source: { id: number } };
+
+    const response = await deleteSource(
+      deleteRequest(String(id), String(body.source.id)),
+      { params: Promise.resolve({ id: String(id), sourceId: String(body.source.id) }) },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ ok: true });
+    expect(await db.productSource.findUnique({ where: { id: body.source.id } })).toBeNull();
+  });
+
+  it("удаление несуществующей строки → 404", async () => {
+    const id = await createDraftProduct();
+
+    const response = await deleteSource(deleteRequest(String(id), "999999999"), {
+      params: Promise.resolve({ id: String(id), sourceId: "999999999" }),
+    });
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("удаление строки чужого товара → 404", async () => {
+    const ownId = await createDraftProduct();
+    const otherId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId: ownId,
+        source: "youloveit",
+        url: "https://youloveit.com/dolls/own",
+      },
+    });
+
+    const response = await deleteSource(deleteRequest(String(otherId), String(row.id)), {
+      params: Promise.resolve({ id: String(otherId), sourceId: String(row.id) }),
+    });
+
+    expect(response.status).toBe(404);
+    expect(await db.productSource.findUnique({ where: { id: row.id } })).not.toBeNull();
   });
 });
