@@ -62,6 +62,44 @@ describe("parseToybytoyPage", () => {
     expect(article.description).toContain("Обычный абзац");
   });
 
+  it("выбрасывает абзац, начинающийся с «Цена:», целиком", () => {
+    const html =
+      "<main><h1>Заголовок</h1>" +
+      "<p>Цена: 300$. Текст после цены</p>" +
+      "<p>Обычный абзац</p>" +
+      "</main>";
+
+    const article = parseToybytoyPage(html);
+
+    expect(article.description).not.toContain("Цена");
+    expect(article.description).not.toContain("Текст после цены");
+    expect(article.description).toContain("Обычный абзац");
+  });
+
+  it("обрывает статью по первому служебному блоку", () => {
+    const html =
+      "<main><h1>Заголовок</h1>" +
+      "<p>Текст статьи</p>" +
+      '<div class="article-comments__container"><p>Комментарий</p></div>' +
+      "<p>Текст после комментариев</p>" +
+      "</main>";
+
+    const article = parseToybytoyPage(html);
+
+    expect(article.description).toContain("Текст статьи");
+    expect(article.description).not.toContain("Комментарий");
+    expect(article.description).not.toContain("Текст после комментариев");
+  });
+
+  it("берёт подзаголовки <h2> в текст", () => {
+    const html = "<main><h1>Заголовок</h1><h2>Подзаголовок</h2><p>Абзац</p></main>";
+
+    const article = parseToybytoyPage(html);
+
+    expect(article.description).toContain("Подзаголовок");
+    expect(article.description).toContain("Абзац");
+  });
+
   it("длинный текст режется по границе абзаца до 2000 символов", () => {
     const paragraphs = Array.from(
       { length: 40 },
@@ -93,6 +131,10 @@ describe("isToybytoyArticleUrl", () => {
     expect(isToybytoyArticleUrl("https://www.toybytoy.com/babydoll/x")).toBe(false);
     expect(isToybytoyArticleUrl("https://www.toybytoy.com/doll/")).toBe(false);
     expect(isToybytoyArticleUrl("не ссылка")).toBe(false);
+  });
+
+  it("отклоняет нестандартный порт", () => {
+    expect(isToybytoyArticleUrl("https://www.toybytoy.com:8443/doll/x")).toBe(false);
   });
 });
 
@@ -139,6 +181,31 @@ describe("fetchToybytoyArticle", () => {
     try {
       await expect(fetchToybytoyArticle(ARTICLE_URL)).rejects.toBeInstanceOf(ScraperError);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("сетевая ошибка — одна повторная попытка", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new TypeError("network down"));
+    try {
+      await expect(fetchToybytoyArticle(ARTICLE_URL)).rejects.toBeInstanceOf(ScraperError);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("редирект на чужой адрес — отказ", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const response = new Response(articleFixture(), { status: 200 });
+      Object.defineProperty(response, "url", { value: "https://evil.example/doll/x" });
+      return response;
+    });
+    try {
+      await expect(fetchToybytoyArticle(ARTICLE_URL)).rejects.toThrow(/перенаправ/i);
     } finally {
       fetchSpy.mockRestore();
     }

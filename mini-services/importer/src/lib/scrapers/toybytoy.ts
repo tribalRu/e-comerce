@@ -14,7 +14,7 @@ import { cleanText } from "./normalize";
  */
 
 /** Статьи о куклах — только /doll/… */
-const TOYBYTOY_HOST = "www.toybytoy.com";
+const TOYBYTOY_ORIGIN = "https://www.toybytoy.com";
 const TOYBYTOY_ARTICLE_PREFIX = "/doll/";
 
 /** Лимит описания в админке сайта — 2000 символов. */
@@ -23,9 +23,13 @@ export const MAX_ARTICLE_DESCRIPTION_LENGTH = 2000;
 /** Таймаут одной попытки: обычный запрос к сайту отвечает за секунды. */
 const FETCH_TIMEOUT_MS = 30_000;
 
-/** Служебные блоки статьи: начинается первый из них — дальше текста нет. */
+/**
+ * Служебные блоки статьи: начинается первый из них — дальше текста нет.
+ * Обрыв делаем по первому найденному, чтобы смена разметки не вернула
+ * в описание комментарии и «читайте также».
+ */
 const TRAILING_BLOCKS =
-  ".content-footer__container, .article-rating__container, .article-comments__container";
+  ".content-footer__container, .read-also-scrolled__items, .article-rating__container, .article-comments__container";
 
 /** Цена в конце абзаца: «... на Mattel Creations Цена: 300$». */
 const PRICE_TAIL = /\s*цена:\s*[\d.,\s]*[$€£]\.?$/i;
@@ -46,8 +50,8 @@ export function isToybytoyArticleUrl(raw: string): boolean {
     return false;
   }
 
-  if (url.protocol !== "https:") return false;
-  if (url.hostname.toLowerCase() !== TOYBYTOY_HOST) return false;
+  // Точный origin: без http и без нестандартного порта.
+  if (url.origin !== TOYBYTOY_ORIGIN) return false;
   if (!url.pathname.startsWith(TOYBYTOY_ARTICLE_PREFIX)) return false;
 
   return url.pathname.slice(TOYBYTOY_ARTICLE_PREFIX.length).length > 0;
@@ -73,7 +77,17 @@ export function parseToybytoyPage(html: string): ToybytoyArticle {
     throw new InvalidScrapedDataError("toybytoy: на странице нет блока статьи");
   }
 
-  scope.find(TRAILING_BLOCKS).remove();
+  // Статья обрывается по первому служебному блоку: он и всё после него —
+  // не текст описания (комментарии, «читайте также», рейтинг).
+  let cursor = scope.find(TRAILING_BLOCKS).first();
+  while (cursor.length > 0) {
+    const parent = cursor.parent();
+    cursor.nextAll().remove();
+    cursor.remove();
+    if (parent.length === 0 || parent[0] === scope[0]) break;
+    cursor = parent;
+  }
+
   scope.find("picture, img, script, style").remove();
 
   const title =
@@ -82,7 +96,7 @@ export function parseToybytoyPage(html: string): ToybytoyArticle {
     "";
 
   const paragraphs: string[] = [];
-  scope.find("p").each((_, element) => {
+  scope.find("p, h2").each((_, element) => {
     const node = $(element);
     // Строка публикации (автор, дата, просмотры) — не часть статьи.
     if (node.hasClass("block-published__container")) return;
@@ -90,6 +104,7 @@ export function parseToybytoyPage(html: string): ToybytoyArticle {
     const text = cleanText(node.html()?.replace(/<br\s*\/?>/gi, " ") ?? "");
     if (!text) return;
     // Цена из статьи не нужна: в карточке товара своя цена в рублях.
+    if (/^цена[:\s]/i.test(text)) return;
     const withoutPrice = text.replace(PRICE_TAIL, "").trim();
     if (!withoutPrice) return;
 
@@ -134,6 +149,13 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
           }
         },
       });
+
+      // Редирект на другой адрес — запрос ушёл не туда, куда просили.
+      if (response.url && !isToybytoyArticleUrl(response.url)) {
+        throw new InvalidScrapedDataError(
+          "Статья toybytoy недоступна: сайт перенаправил запрос на другой адрес",
+        );
+      }
 
       return parseToybytoyPage(response.body);
     } catch (error) {

@@ -43,6 +43,8 @@ export interface HttpResponse {
   status: number;
   headers: Headers;
   body: string;
+  /** Итоговый URL после редиректов (у синтетических Response в тестах — пусто). */
+  url: string;
 }
 
 export async function httpRequest(
@@ -75,7 +77,7 @@ export async function httpRequest(
   options.inspectResponse?.(response.status, response.headers);
   assertSuccessStatus(response.status, provider);
 
-  return { status: response.status, headers: response.headers, body: text };
+  return { status: response.status, headers: response.headers, body: text, url: response.url };
 }
 
 /** Читает тело потоком и обрывает чтение при превышении лимита. */
