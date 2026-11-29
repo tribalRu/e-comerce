@@ -27,6 +27,9 @@ const FETCH_TIMEOUT_MS = 30_000;
 const TRAILING_BLOCKS =
   ".content-footer__container, .article-rating__container, .article-comments__container";
 
+/** Цена в конце абзаца: «... на Mattel Creations Цена: 300$». */
+const PRICE_TAIL = /\s*цена:\s*[\d.,\s]*[$€£]\.?$/i;
+
 export interface ToybytoyArticle {
   /** Заголовок статьи. */
   title: string;
@@ -87,9 +90,10 @@ export function parseToybytoyPage(html: string): ToybytoyArticle {
     const text = cleanText(node.html()?.replace(/<br\s*\/?>/gi, " ") ?? "");
     if (!text) return;
     // Цена из статьи не нужна: в карточке товара своя цена в рублях.
-    if (/^цена[:\s]/i.test(text)) return;
+    const withoutPrice = text.replace(PRICE_TAIL, "").trim();
+    if (!withoutPrice) return;
 
-    paragraphs.push(text);
+    paragraphs.push(withoutPrice);
   });
 
   if (paragraphs.length === 0) {

@@ -47,6 +47,21 @@ describe("parseToybytoyPage", () => {
     expect(article.description).not.toContain("Читайте также");
   });
 
+  it("выбрасывает цену из статьи: отдельным абзацем и в конце абзаца", () => {
+    const html =
+      "<main><h1>Заголовок</h1>" +
+      "<p>Цена: 300$.</p>" +
+      "<p>Дата выхода: 23 ноября 2026 года на Mattel Creations Цена: 300$</p>" +
+      "<p>Обычный абзац</p>" +
+      "</main>";
+
+    const article = parseToybytoyPage(html);
+
+    expect(article.description).not.toContain("Цена");
+    expect(article.description).toContain("Дата выхода: 23 ноября 2026 года на Mattel Creations");
+    expect(article.description).toContain("Обычный абзац");
+  });
+
   it("длинный текст режется по границе абзаца до 2000 символов", () => {
     const paragraphs = Array.from(
       { length: 40 },
