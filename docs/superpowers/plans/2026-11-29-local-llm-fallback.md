@@ -439,7 +439,7 @@ Expected: в карточке товара `translationProvider: openai-compat-l
 ```bash
 git status --short
 git log --oneline -5
-git bundle create "E:\Project\e-comorce-backup-$(Get-Date -Format yyyyMMdd-HHmmss).bundle" --all
-git bundle verify "E:\Project\e-comorce-backup-$(Get-Date -Format yyyyMMdd-HHmmss).bundle"
+git bundle create "E:\Project\e-comerce-backup-$(Get-Date -Format yyyyMMdd-HHmmss).bundle" --all
+git bundle verify "E:\Project\e-comerce-backup-$(Get-Date -Format yyyyMMdd-HHmmss).bundle"
 ```
 Expected: рабочее дерево чистое; бандл создан и `git bundle verify` → ok.
