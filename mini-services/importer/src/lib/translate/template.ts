@@ -140,7 +140,9 @@ export function validateTranslation(
   if (nameRu.length > MAX_NAME_LENGTH) {
     throw new ScraperError(`Перевод: nameRu длиннее ${MAX_NAME_LENGTH} символов`);
   }
-  if (cyrillicRatio(nameRu) < 0.3) {
+  // Доля кириллицы — по словам модели: бренд и линейка (плейсхолдеры) по
+  // замыслу остаются латиницей и не должны отклонять русский перевод.
+  if (cyrillicRatio(raw.nameRu) < 0.3) {
     throw new ScraperError("Перевод: nameRu не похож на русский текст");
   }
 
@@ -150,7 +152,7 @@ export function validateTranslation(
       0,
       MAX_DESCRIPTION_LENGTH,
     );
-    if (cyrillicRatio(descriptionRu) < 0.3) {
+    if (cyrillicRatio(raw.descriptionRu) < 0.3) {
       throw new ScraperError("Перевод: descriptionRu не похож на русский текст");
     }
   }
