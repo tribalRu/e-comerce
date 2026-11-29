@@ -750,6 +750,7 @@ describe("сбор источника", () => {
   let fake: FakeImporter | null = null;
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     process.env.IMPORTER_URL = originalImporterUrl;
     if (fake) {
       await fake.stopAndRestart();
@@ -1086,6 +1087,41 @@ describe("сбор источника", () => {
     expect(updated?.error?.length).toBe(500);
   });
 
+  it("текст ошибки не разрывает многобайтовый символ", async () => {
+    const importer = await startFake();
+    importer.setCollectResult({
+      source: {
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "error",
+        // Эмодзи занимает два code unit: срез по 500 не должен разорвать пару.
+        error: `${"a".repeat(499)}😀${"b".repeat(100)}`,
+        photos: [],
+      },
+    });
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+
+    const stored = (await db.productSource.findUnique({ where: { id: row.id } }))?.error ?? "";
+    expect(stored.length).toBeLessThanOrEqual(500);
+    // Ни одного «одинокого» high-surrogate: символ либо цел, либо отброшен.
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(stored)).toBe(false);
+  });
+
   it("импортёр недоступен → 502, вариант не тронут", async () => {
     const importer = await startFake();
     importer.setCollectResult(
@@ -1222,6 +1258,13 @@ describe("сбор источника", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
+      // Фото прошло фильтр URL и сохранено в варианте — его отбросил именно
+      // дедуп по URL в галерее, а не проверка адреса.
+      source: {
+        photos: [
+          { url: "/images/uploads/abc.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
+        ],
+      },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(1);
@@ -1253,11 +1296,44 @@ describe("сбор источника", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
+      // Чужой URL не попадает никуда: ни в галерею, ни в JSON варианта.
+      source: { photos: [] },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(0);
     const product = await db.product.findUnique({ where: { id: productId } });
     expect(product?.image).toBe("");
+  });
+
+  it("отклонённые фото логируются одной строкой на запрос", async () => {
+    const importer = await startFake();
+    importer.setCollectResult(
+      collectedOk({
+        photos: [
+          { url: "https://cdn.example.com/1.webp", sha256: "a1", sourceUrl: "https://img/1.jpg" },
+          { url: "https://cdn.example.com/2.webp", sha256: "b2", sourceUrl: "https://img/2.jpg" },
+        ],
+      }),
+    );
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0][0])).toContain("отклонено фото: 2");
   });
 
   it("фото без sha256 отбрасываются, остальные добавляются", async () => {

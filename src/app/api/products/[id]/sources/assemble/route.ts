@@ -129,11 +129,15 @@ export async function POST(
     if (collected.status === "error") {
       // Прежний вариант упавшего источника не стираем: меняются только
       // статус и сообщение об ошибке.
+      const errorText = collected.error ?? "Источник недоступен";
+      // Обрезка по границе слова и без разрыва суррогатных пар.
+      const shortError = truncateToParagraphs(errorText, MAX_ERROR_LENGTH);
       const failed = await db.productSource.update({
         where: { id: row.id },
         data: {
           status: "error",
-          error: (collected.error ?? "Источник недоступен").slice(0, MAX_ERROR_LENGTH),
+          error:
+            shortError === "" ? errorText.slice(0, MAX_ERROR_LENGTH) : shortError,
         },
       });
       return NextResponse.json(
@@ -149,20 +153,22 @@ export async function POST(
     const name = normalizeName(collected.name);
     const description = normalizeDescription(collected.description);
     const rawPhotos = collected.photos ?? [];
-    const photos = rawPhotos.flatMap((photo) => {
+    const photos: Array<{ url: string; sha256: string; sourceUrl: string }> = [];
+    for (const photo of rawPhotos) {
       const parsed = photoSchema.safeParse(photo);
-      if (!parsed.success) return [];
+      if (!parsed.success) continue;
       // Чужой URL в галерею не берём: файл должен лежать в нашем хранилище
       // и соответствовать своему sha256 (как во внутреннем API импорта).
-      if (!isImportedImageUrl(parsed.data.url, parsed.data.sha256)) {
-        console.error(
-          "POST /api/products/[id]/sources/assemble: фото с чужим URL пропущено, sha256:",
-          parsed.data.sha256,
-        );
-        return [];
-      }
-      return [parsed.data];
-    });
+      if (!isImportedImageUrl(parsed.data.url, parsed.data.sha256)) continue;
+      photos.push(parsed.data);
+    }
+    const rejected = rawPhotos.length - photos.length;
+    // Одна строка лога на запрос: URL в лог не пишем (в query бывают токены).
+    if (rejected > 0) {
+      console.error(
+        `POST /api/products/[id]/sources/assemble: отклонено фото: ${rejected} из ${rawPhotos.length}`,
+      );
+    }
 
     // Три записи (строка источника → галерея → товар) идут последовательно,
     // не в одной транзакции: повторный сбор безопасен — фото добавляются по
@@ -179,12 +185,7 @@ export async function POST(
       },
     });
 
-    const gallery = await mergeGallery(
-      productId,
-      product.image,
-      photos,
-      rawPhotos.length - photos.length,
-    );
+    const gallery = await mergeGallery(productId, product.image, photos, rejected);
     const applied = await applyBestVariant(productId, product);
 
     return NextResponse.json(
