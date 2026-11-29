@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     TRANSLATE_LOCAL_BASE_URL: "",
     TRANSLATE_LOCAL_API_KEY: "",
     TRANSLATE_LOCAL_MODEL: "",
+    TRANSLATE_LOCAL_TIMEOUT_MS: undefined as number | undefined,
     TRANSLATE_TOTAL_TIMEOUT_MS: 150_000,
   },
 }));
@@ -49,6 +50,7 @@ beforeEach(() => {
   mocks.env.TRANSLATE_LOCAL_BASE_URL = "";
   mocks.env.TRANSLATE_LOCAL_API_KEY = "";
   mocks.env.TRANSLATE_LOCAL_MODEL = "";
+  mocks.env.TRANSLATE_LOCAL_TIMEOUT_MS = undefined;
 });
 
 /** Провайдер цепочки по имени; падает, если звено не найдено. */
@@ -248,6 +250,69 @@ describe("openai-compat-local", () => {
     await expect(
       providerByName("openai-compat-local").complete("system", "user"),
     ).rejects.toBeInstanceOf(ProviderNotConfiguredError);
+  });
+
+  it("лимит попытки локального провайдера — TRANSLATE_LOCAL_TIMEOUT_MS", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ choices: [{ message: { content: "{\"nameRu\":\"Кукла\"}" } }] }),
+        delayMs: 1_000,
+      });
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat-local";
+      mocks.env.TRANSLATE_LOCAL_BASE_URL = server.url;
+      mocks.env.TRANSLATE_LOCAL_MODEL = "qwen2.5:14b";
+      mocks.env.TRANSLATE_LOCAL_TIMEOUT_MS = 200;
+
+      const error = await providerByName("openai-compat-local")
+        .complete("system", "user")
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ScraperError);
+      expect((error as Error).message).toContain("таймаут");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("локальный запрос идёт через собственный Agent без потолка заголовков", async () => {
+    const server = await MockServer.start();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      server.respond("/chat/completions", modelResponse("{\"nameRu\":\"Кукла\"}"));
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat-local";
+      mocks.env.TRANSLATE_LOCAL_BASE_URL = server.url;
+      mocks.env.TRANSLATE_LOCAL_MODEL = "qwen2.5:14b";
+
+      await providerByName("openai-compat-local").complete("system", "user");
+
+      const init = fetchSpy.mock.calls[0]?.[1] as { dispatcher?: unknown } | undefined;
+      expect(init?.dispatcher).toBeDefined();
+    } finally {
+      fetchSpy.mockRestore();
+      await server.close();
+    }
+  });
+
+  it("облачный запрос остаётся без собственного dispatcher", async () => {
+    const server = await MockServer.start();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      server.respond("/chat/completions", modelResponse("{\"nameRu\":\"Кукла\"}"));
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat";
+      mocks.env.TRANSLATE_BASE_URL = server.url;
+      mocks.env.TRANSLATE_MODEL = "test-model";
+
+      await providerByName("openai-compat").complete("system", "user");
+
+      const init = fetchSpy.mock.calls[0]?.[1] as { dispatcher?: unknown } | undefined;
+      expect(init?.dispatcher).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+      await server.close();
+    }
   });
 
   it("ответ 500 → ScraperError (настоящая ошибка)", async () => {

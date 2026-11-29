@@ -123,6 +123,9 @@ const envSchema = z
     TRANSLATE_LOCAL_BASE_URL: optionalString,
     TRANSLATE_LOCAL_API_KEY: optionalString,
     TRANSLATE_LOCAL_MODEL: optionalString,
+    // Лимит одной попытки локального провайдера: локальная модель на CPU
+    // отвечает минутами, общий TRANSLATE_TIMEOUT_MS её обрезает.
+    TRANSLATE_LOCAL_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).optional(),
     // Бюджет времени на всю цепочку перевода: держать ниже 180000 — таймаута
     // прокси сайта IMPORTER_LONG_TIMEOUT_MS, иначе сайт отвалится раньше импортёра.
     TRANSLATE_TOTAL_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(150_000),
