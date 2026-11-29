@@ -40,7 +40,7 @@ git -C $repo bundle verify "E:\Project\e-comerce-backup-$stamp.bundle"
 
 ---
 
-## Задача 0. Замечания ревьюера диапазона `8ad2b1b..608cc9a`
+## Task 0: Замечания ревьюера диапазона `8ad2b1b..608cc9a`
 
 Ревьюер вердикт: «Диапазон готов», блокирующих дефектов нет, две находки.
 
@@ -73,7 +73,7 @@ git -C $repo bundle verify "E:\Project\e-comerce-backup-$stamp.bundle"
 
 ---
 
-## Задача 1. Парсер статьи toybytoy (импортер)
+## Task 1: Парсер статьи toybytoy (импортер)
 
 ### 1.1 Фикстура
 
@@ -154,7 +154,7 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
 
 ---
 
-## Задача 2. Эндпоинт importer'а `POST /api/toybytoy`
+## Task 2: Эндпоинт importer'а `POST /api/toybytoy`
 
 ### 2.1 Маршрут
 
@@ -182,7 +182,7 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
 
 ---
 
-## Задача 3. Маршрут сайта `POST /api/products/[id]/toybytoy`
+## Task 3: Маршрут сайта `POST /api/products/[id]/toybytoy`
 
 ### 3.1 Маршрут
 
@@ -220,7 +220,7 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
 
 ---
 
-## Задача 4. Админка: поле и кнопка
+## Task 4: Админка: поле и кнопка
 
 `src/components/shop/admin/product-edit-page.tsx`:
 
@@ -241,7 +241,7 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
 
 ---
 
-## Задача 5. Итоговая проверка и живой прогон
+## Task 5: Итоговая проверка и живой прогон
 
 1. `bun run test:importer` (597+ тестов), `bun run test:site` (145+),
    `bun run typecheck`, `bun run lint:all` — всё зелёное.
