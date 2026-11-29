@@ -49,7 +49,8 @@ export function detectProductSource(rawUrl: string): ProductSourceName | null {
 export function truncateToParagraphs(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
 
-  const paragraphs = text.split("\n\n");
+  const normalized = text.replace(/\r\n/g, "\n");
+  const paragraphs = normalized.split("\n\n");
   let result = "";
   for (const paragraph of paragraphs) {
     const candidate = result ? `${result}\n\n${paragraph}` : paragraph;
@@ -57,7 +58,12 @@ export function truncateToParagraphs(text: string, maxLength: number): string {
     result = candidate;
   }
 
-  return result.trim();
+  const truncated = result.trim();
+  if (truncated) return truncated;
+
+  const clipped = normalized.slice(0, maxLength);
+  const lastSpace = clipped.lastIndexOf(" ");
+  return (lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped).trim() || clipped;
 }
 
 export interface ProductSourcePhoto {

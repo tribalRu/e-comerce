@@ -98,6 +98,35 @@ describe("product-sources", () => {
     });
   });
 
+  it("pickVariant возвращает null, когда подходящих значений нет", () => {
+    const amazon = sourceInfo({ id: 1, source: "amazon", description: null });
+    const toybytoy = sourceInfo({ id: 2, source: "toybytoy", description: "" });
+
+    expect(pickVariant([amazon, toybytoy], "description")).toBeNull();
+  });
+
+  it("pickVariant выбирает значение поля name", () => {
+    const amazon = sourceInfo({ id: 1, source: "amazon", name: "A" });
+    const toybytoy = sourceInfo({ id: 2, source: "toybytoy", name: "T" });
+
+    expect(pickVariant([amazon, toybytoy], "name")).toMatchObject({
+      value: "T",
+      source: "toybytoy",
+      sourceId: 2,
+    });
+  });
+
+  it("pickVariant не меняет порядок исходного массива", () => {
+    const sources = [
+      sourceInfo({ id: 1, source: "amazon", description: "A" }),
+      sourceInfo({ id: 2, source: "toybytoy", description: "T" }),
+    ];
+
+    pickVariant(sources, "description");
+
+    expect(sources.map((source) => source.id)).toEqual([1, 2]);
+  });
+
   it("длинное описание обрезается по границе абзаца", () => {
     const first = "a".repeat(900);
     const second = "b".repeat(900);
@@ -107,5 +136,25 @@ describe("product-sources", () => {
 
     expect(result.length).toBeLessThanOrEqual(2000);
     expect(result).toBe(`${first}\n\n${second}`);
+  });
+
+  it("короткий текст возвращается как есть", () => {
+    const text = "Короткое описание";
+
+    expect(truncateToParagraphs(text, 100)).toBe(text);
+  });
+
+  it("один длинный абзац обрезается по границе слова", () => {
+    const result = truncateToParagraphs(
+      "This is a very long description without paragraph breaks",
+      20,
+    );
+
+    expect(result).toBe("This is a very long");
+    expect(result.length).toBeLessThanOrEqual(20);
+  });
+
+  it("CRLF-разделитель считается границей абзаца", () => {
+    expect(truncateToParagraphs("First\r\n\r\nSecond", 5)).toBe("First");
   });
 });
