@@ -17,6 +17,7 @@ import type { Server } from "node:net";
  *   (200 из каталога, 403 для id=2, 500 для id=5);
  * - POST /api/translate — перевод карточки (200 «переводчики не настроены» либо
  *   готовый перевод; задержка ответа задаётся setTranslateResult);
+ * - POST /api/toybytoy — текст статьи toybytoy (задаётся setToybytoyResult);
  * - POST /api/candidates/1/choose — принятие фото-кандидата (задержка задаётся
  *   setCandidateChooseResult);
  * - GET/POST /api/spec-aliases, PUT/DELETE /api/spec-aliases/1 — ручной
@@ -66,6 +67,11 @@ export class FakeImporter {
     body: { candidateId: 1, status: "chosen", registered: 1 },
   };
   private candidateChooseDelayMs = 0;
+  private toybytoyResult: { status: number; body: unknown } = {
+    status: 200,
+    body: { title: "", description: "" },
+  };
+  private toybytoyDelayMs = 0;
   private specAliases: Array<{
     id: number;
     field: string;
@@ -146,6 +152,15 @@ export class FakeImporter {
   ): void {
     this.candidateChooseResult = { status: options?.status ?? 200, body };
     this.candidateChooseDelayMs = options?.delayMs ?? 0;
+  }
+
+  /** Ответ фейкового importer'а на POST /api/toybytoy (текст статьи). */
+  setToybytoyResult(
+    body: unknown,
+    options?: { status?: number; delayMs?: number },
+  ): void {
+    this.toybytoyResult = { status: options?.status ?? 200, body };
+    this.toybytoyDelayMs = options?.delayMs ?? 0;
   }
 
   /**
@@ -272,6 +287,11 @@ export class FakeImporter {
       if (url.pathname === "/api/candidates/1/choose" && method === "POST") {
         await delay(this.candidateChooseDelayMs);
         this.respondJson(response, this.candidateChooseResult.status, this.candidateChooseResult.body);
+        return;
+      }
+      if (url.pathname === "/api/toybytoy" && method === "POST") {
+        await delay(this.toybytoyDelayMs);
+        this.respondJson(response, this.toybytoyResult.status, this.toybytoyResult.body);
         return;
       }
       if (url.pathname === "/api/spec-aliases" && method === "GET") {
