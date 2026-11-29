@@ -1362,7 +1362,9 @@ function ProductEditPageContent({
   }
 
   return (
-    <div className="space-y-5">
+    // Пока идёт запрос описания, форма недоступна для правок: иначе
+    // loadProduct() после ответа затрёт изменения, сделанные во время запроса.
+    <div className="space-y-5" inert={takingToybytoy}>
       {/* Шапка страницы */}
       <div className="flex flex-wrap items-center gap-3">
         <Button

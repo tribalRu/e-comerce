@@ -116,6 +116,60 @@ describe("POST /api/products/[id]/toybytoy", () => {
     expect(body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
 
+  it("не-object тело → 400", async () => {
+    await startFake();
+    const id = await createDraftProduct({ sourceUrl: "https://www.amazon.com/dp/B0TBT6" });
+
+    const response = await takeToybytoy(toybytoyRequest(String(id), null), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("id=0 → 400", async () => {
+    await startFake();
+
+    const response = await takeToybytoy(toybytoyRequest("0", { url: ARTICLE_URL }), {
+      params: Promise.resolve({ id: "0" }),
+    });
+
+    expect(response.status).toBe(400);
+    const body: unknown = await response.json();
+    expect(body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+
+  it("ссылка не на статью toybytoy: отказ импортёра доходит до админа", async () => {
+    const importer = await startFake();
+    importer.setToybytoyResult(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Нужна ссылка на статью toybytoy.com вида https://www.toybytoy.com/doll/...",
+        },
+      },
+      { status: 400 },
+    );
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TBT7",
+      description: "Прежнее описание",
+    });
+
+    const response = await takeToybytoy(
+      toybytoyRequest(String(id), { url: "https://example.com/article" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(400);
+    const body: unknown = await response.json();
+    expect(body).toMatchObject({
+      error: { message: expect.stringContaining("toybytoy.com") },
+    });
+
+    const product = await db.product.findUnique({ where: { id } });
+    expect(product?.description).toBe("Прежнее описание");
+  });
+
   it("статья не найдена: сообщение импортёра доходит до админа", async () => {
     const importer = await startFake();
     importer.setToybytoyResult(

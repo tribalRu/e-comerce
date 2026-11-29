@@ -36,14 +36,14 @@ export async function POST(
   if (denied) return denied;
 
   const { id } = await params;
-  if (!/^\d+$/.test(id)) {
+  const productId = Number(id);
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(productId) || productId <= 0) {
     return proxyError(
       400,
       "VALIDATION_ERROR",
       "id товара должен быть положительным целым числом",
     );
   }
-  const productId = Number(id);
 
   const product = await db.product.findUnique({ where: { id: productId } });
   if (!product) {
@@ -53,7 +53,11 @@ export async function POST(
   const parsedBody = await readProxyJsonBody(request);
   if (!parsedBody.ok) return parsedBody.response;
 
-  const url = (parsedBody.body as { url?: unknown }).url;
+  const body = parsedBody.body;
+  const url =
+    typeof body === "object" && body !== null && !Array.isArray(body)
+      ? (body as { url?: unknown }).url
+      : undefined;
   if (typeof url !== "string" || url.trim() === "") {
     return proxyError(400, "VALIDATION_ERROR", "Нужна ссылка на статью toybytoy");
   }
