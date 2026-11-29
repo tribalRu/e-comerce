@@ -1,0 +1,101 @@
+export type ProductSourceName =
+  | "amazon"
+  | "walmart"
+  | "target"
+  | "mattel"
+  | "youloveit"
+  | "toybytoy"
+  | "translation";
+
+export const SOURCE_PRIORITY: readonly ProductSourceName[] = [
+  "toybytoy",
+  "youloveit",
+  "translation",
+  "mattel",
+  "amazon",
+  "target",
+  "walmart",
+];
+
+const DOMAIN_SOURCES = [
+  ["amazon.com", "amazon"],
+  ["walmart.com", "walmart"],
+  ["target.com", "target"],
+  ["mattel.com", "mattel"],
+  ["youloveit.com", "youloveit"],
+  ["toybytoy.com", "toybytoy"],
+] as const;
+
+export function detectProductSource(rawUrl: string): ProductSourceName | null {
+  let hostname: string;
+  try {
+    hostname = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+
+  for (const [domain, source] of DOMAIN_SOURCES) {
+    if (
+      hostname === domain ||
+      (source !== "toybytoy" && hostname.endsWith(`.${domain}`))
+    ) {
+      return source;
+    }
+  }
+
+  return null;
+}
+
+export function truncateToParagraphs(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+
+  const paragraphs = text.split("\n\n");
+  let result = "";
+  for (const paragraph of paragraphs) {
+    const candidate = result ? `${result}\n\n${paragraph}` : paragraph;
+    if (candidate.length > maxLength) break;
+    result = candidate;
+  }
+
+  return result.trim();
+}
+
+export interface ProductSourcePhoto {
+  url: string;
+  sha256: string;
+  sourceUrl: string;
+}
+
+export interface ProductSourceInfo {
+  id: number;
+  source: ProductSourceName;
+  url: string;
+  status: string;
+  error: string | null;
+  name: string | null;
+  description: string | null;
+  photos: ProductSourcePhoto[];
+  fetchedAt: string | null;
+}
+
+export function pickVariant(
+  sources: ProductSourceInfo[],
+  field: "name" | "description",
+): { value: string; source: ProductSourceName; sourceId: number } | null {
+  const sorted = [...sources].sort((left, right) => {
+    const leftPriority = SOURCE_PRIORITY.indexOf(left.source);
+    const rightPriority = SOURCE_PRIORITY.indexOf(right.source);
+    const leftRank = leftPriority === -1 ? Number.MAX_SAFE_INTEGER : leftPriority;
+    const rightRank = rightPriority === -1 ? Number.MAX_SAFE_INTEGER : rightPriority;
+    return leftRank - rightRank;
+  });
+
+  for (const source of sorted) {
+    const value = source[field];
+    if (value?.trim()) {
+      return { value, source: source.source, sourceId: source.id };
+    }
+  }
+
+  return null;
+}
