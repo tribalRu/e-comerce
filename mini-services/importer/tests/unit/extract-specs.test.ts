@@ -89,6 +89,16 @@ describe("extractSpecs", () => {
     expect(result?.provider).toBe("openai-compat");
   });
 
+  it("плоский JSON от модели принимается как характеристики", async () => {
+    mocks.translationChain.mockReturnValue([
+      providerReturning(JSON.stringify({ dollType: "dolls", material: "Vinyl" })),
+    ]);
+
+    const result = await extractSpecs(INPUT);
+
+    expect(result?.specs).toEqual({ dollType: "dolls", material: "Vinyl" });
+  });
+
   it("невалидный ответ — ошибка, а не молчание", async () => {
     mocks.translationChain.mockReturnValue([providerReturning("не JSON")]);
 

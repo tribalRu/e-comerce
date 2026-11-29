@@ -24,10 +24,16 @@ import { buildExtractPrompts } from "./prompt";
 /** Максимальная длина описания в промпте. */
 const MAX_DESCRIPTION_LENGTH = 6000;
 
-/** Ответ модели: объект характеристик. */
-const extractResponseSchema = z.object({
-  specs: z.record(z.string(), z.unknown()).default({}),
-});
+/**
+ * Ответ модели: объект характеристик.
+ *
+ * Модель отдаёт и обёртку {"specs": {...}}, и плоский объект характеристик —
+ * второй формат раньше проглатывался .default({}) и давал тихо 0 полей.
+ */
+const extractResponseSchema = z.union([
+  z.object({ specs: z.record(z.string(), z.unknown()) }),
+  z.record(z.string(), z.unknown()),
+]);
 
 export interface ExtractSpecsInput {
   name: string;
@@ -90,7 +96,13 @@ export async function extractSpecs(
         );
       }
 
-      const specs = normalizeSpecs(parsed.data.specs);
+      const data = parsed.data;
+      const wrapped = "specs" in data ? data.specs : undefined;
+      const specs = normalizeSpecs(
+        typeof wrapped === "object" && wrapped !== null && !Array.isArray(wrapped)
+          ? wrapped
+          : data,
+      );
       logger.info(
         { provider: provider.name, fields: Object.keys(specs).length },
         "Характеристики извлечены из текста товара",
