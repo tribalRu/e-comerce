@@ -157,4 +157,28 @@ describe("product-sources", () => {
   it("CRLF-разделитель считается границей абзаца", () => {
     expect(truncateToParagraphs("First\r\n\r\nSecond", 5)).toBe("First");
   });
+
+  it("пустой текст остаётся пустым", () => {
+    expect(truncateToParagraphs("", 2000)).toBe("");
+  });
+
+  it("текст ровно в лимите возвращается как есть", () => {
+    const text = "a".repeat(2000);
+
+    expect(truncateToParagraphs(text, 2000)).toBe(text);
+  });
+
+  it("текст без пробелов обрезается ровно до лимита", () => {
+    expect(truncateToParagraphs("a".repeat(3000), 2000)).toHaveLength(2000);
+  });
+
+  it("текст из одних пробелов превращается в пустой", () => {
+    expect(truncateToParagraphs(" ".repeat(2001), 2000)).toBe("");
+  });
+
+  it("одиночный high-surrogate на границе среза отбрасывается", () => {
+    const text = `${"a".repeat(10)}\uD83D\uDE00 tail`;
+
+    expect(truncateToParagraphs(text, 11)).toBe("a".repeat(10));
+  });
 });

@@ -47,6 +47,7 @@ export function detectProductSource(rawUrl: string): ProductSourceName | null {
 }
 
 export function truncateToParagraphs(text: string, maxLength: number): string {
+  if (!text.trim()) return "";
   if (text.length <= maxLength) return text;
 
   const normalized = text.replace(/\r\n/g, "\n");
@@ -61,7 +62,12 @@ export function truncateToParagraphs(text: string, maxLength: number): string {
   const truncated = result.trim();
   if (truncated) return truncated;
 
-  const clipped = normalized.slice(0, maxLength);
+  let clipped = normalized.slice(0, maxLength);
+  const lastCodeUnit = clipped.charCodeAt(clipped.length - 1);
+  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) {
+    clipped = clipped.slice(0, -1);
+  }
+
   const lastSpace = clipped.lastIndexOf(" ");
   return (lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped).trim() || clipped;
 }
