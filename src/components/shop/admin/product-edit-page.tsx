@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
   Circle,
   ExternalLink,
@@ -508,6 +509,8 @@ function ProductEditPageContent({
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [translating, setTranslating] = useState(false);
+  const [toybytoyUrl, setToybytoyUrl] = useState("");
+  const [takingToybytoy, setTakingToybytoy] = useState(false);
   const refreshAbortRef = useRef<AbortController | null>(null);
 
   // Применяет ответ API к форме и к сохранённому снимку товара (чек-лист,
@@ -1026,6 +1029,50 @@ function ProductEditPageContent({
       });
     } finally {
       setTranslating(false);
+    }
+  };
+
+  // Описание с toybytoy: авторский русский текст статьи по ссылке. Заменяет
+  // только описание карточки — имя, цена, фото и EN-оригинал не меняются.
+  const handleTakeToybytoy = async () => {
+    if (dirty || takingToybytoy || toybytoyUrl.trim() === "") return;
+
+    setTakingToybytoy(true);
+    try {
+      const response = await fetch(`/api/products/${editId}/toybytoy`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: toybytoyUrl.trim() }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; title?: string; error?: { message?: string } }
+        | null;
+
+      if (!response.ok) {
+        toast({
+          title: "Не удалось взять описание",
+          description: data?.error?.message ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: "Описание взято с toybytoy",
+        description: data?.title
+          ? `Статья «${data.title}» — текст записан в описание карточки`
+          : "Текст статьи записан в описание карточки",
+      });
+      await loadProduct().catch(() => {});
+      onSaved();
+    } catch {
+      toast({
+        title: "Не удалось взять описание",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setTakingToybytoy(false);
     }
   };
 
@@ -1606,6 +1653,47 @@ function ProductEditPageContent({
                     )}
                   </div>
                 ) : null}
+
+                {/* Описание с toybytoy: авторский русский текст статьи по ссылке */}
+                <div className="border-t border-gray-100 pt-4">
+                  <Label htmlFor="pe-toybytoy-url">Ссылка на статью toybytoy</Label>
+                  <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      id="pe-toybytoy-url"
+                      type="url"
+                      inputMode="url"
+                      placeholder="https://www.toybytoy.com/doll/..."
+                      value={toybytoyUrl}
+                      onChange={(e) => setToybytoyUrl(e.target.value)}
+                      disabled={dirty || takingToybytoy}
+                      className="sm:max-w-md"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={dirty || takingToybytoy || toybytoyUrl.trim() === ""}
+                      onClick={() => void handleTakeToybytoy()}
+                      title={dirty ? "Сначала сохраните изменения" : undefined}
+                      className="shrink-0 rounded-full"
+                    >
+                      {takingToybytoy ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          Загружаем…
+                        </>
+                      ) : (
+                        <>
+                          <BookOpen className="size-4" aria-hidden="true" />
+                          Взять описание
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-gray-400">
+                    Текст статьи заменит описание карточки. Название, цена и фото
+                    не изменятся.
+                  </p>
+                </div>
 
                 {/* Оригинал (EN): база хранит исходные данные источника,
                     витрина и поиск работают по русским полям и вариантам написания */}
