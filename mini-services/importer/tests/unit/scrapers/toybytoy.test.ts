@@ -91,6 +91,37 @@ describe("parseToybytoyPage", () => {
     expect(article.description).not.toContain("Текст после комментариев");
   });
 
+  it("маркер внутри обёртки: текст до маркера остаётся", () => {
+    const html =
+      '<main><div class="article">' +
+      "<h1>Заголовок</h1>" +
+      "<p>Текст статьи</p>" +
+      '<div class="article-comments__container"><p>Комментарий</p></div>' +
+      "</div></main>";
+
+    const article = parseToybytoyPage(html);
+
+    expect(article.title).toBe("Заголовок");
+    expect(article.description).toContain("Текст статьи");
+    expect(article.description).not.toContain("Комментарий");
+  });
+
+  it("не тащит подпись к картинке", () => {
+    const html =
+      "<main><h1>Заголовок</h1>" +
+      '<p class="center"><span class="image-block__container">' +
+      '<picture><img src="/file/0053/x.jpg"></picture>' +
+      '<span class="image-block__text">Вторая кукла: <a href="/doll/x">статья</a></span>' +
+      "</span></p>" +
+      "<p>Обычный абзац</p>" +
+      "</main>";
+
+    const article = parseToybytoyPage(html);
+
+    expect(article.description).not.toContain("Вторая кукла:");
+    expect(article.description).toContain("Обычный абзац");
+  });
+
   it("берёт подзаголовки <h2> в текст", () => {
     const html = "<main><h1>Заголовок</h1><h2>Подзаголовок</h2><p>Абзац</p></main>";
 
@@ -198,14 +229,36 @@ describe("fetchToybytoyArticle", () => {
     }
   });
 
-  it("редирект на чужой адрес — отказ", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      const response = new Response(articleFixture(), { status: 200 });
-      Object.defineProperty(response, "url", { value: "https://evil.example/doll/x" });
-      return response;
-    });
+  it("редирект на чужой адрес — отказ, запрос за чужой адрес не уходит", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("", { status: 302, headers: { location: "https://evil.example/doll/x" } }),
+    );
     try {
       await expect(fetchToybytoyArticle(ARTICLE_URL)).rejects.toThrow(/перенаправ/i);
+      // Чужой адрес не запрашивали: переход запрещён до запроса.
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe(ARTICLE_URL);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("редирект внутри toybytoy — переходим и разбираем статью", async () => {
+    const canonical = "https://www.toybytoy.com/doll/Barbie-Atelier-1";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("", { status: 301, headers: { location: canonical } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(articleFixture(), { status: 200, headers: { "content-type": "text/html" } }),
+      );
+    try {
+      const article = await fetchToybytoyArticle(ARTICLE_URL);
+
+      expect(article.description).toContain("Ростом 14,5 дюймов");
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[1]?.[0]).toBe(canonical);
     } finally {
       fetchSpy.mockRestore();
     }

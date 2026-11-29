@@ -125,6 +125,8 @@ describe("POST /api/products/[id]/toybytoy", () => {
     });
 
     expect(response.status).toBe(400);
+    const body: unknown = await response.json();
+    expect(body).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
 
   it("id=0 → 400", async () => {

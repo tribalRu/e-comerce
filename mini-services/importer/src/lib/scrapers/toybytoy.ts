@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { IMAGE_USER_AGENT } from "../images/downloader";
 import { InvalidScrapedDataError, ScraperError } from "./base";
-import { httpRequest } from "./http";
+import { httpRequest, type HttpResponse } from "./http";
 import { cleanText } from "./normalize";
 
 /**
@@ -78,17 +78,17 @@ export function parseToybytoyPage(html: string): ToybytoyArticle {
   }
 
   // Статья обрывается по первому служебному блоку: он и всё после него —
-  // не текст описания (комментарии, «читайте также», рейтинг).
-  let cursor = scope.find(TRAILING_BLOCKS).first();
-  while (cursor.length > 0) {
-    const parent = cursor.parent();
-    cursor.nextAll().remove();
-    cursor.remove();
-    if (parent.length === 0 || parent[0] === scope[0]) break;
-    cursor = parent;
+  // не текст описания (комментарии, «читайте также», рейтинг). Обрыв идёт
+  // по порядку документа: предки маркера остаются (в них может лежать текст
+  // до маркера), удаляется маркер и всё, что идёт после него.
+  const marker = scope.find(TRAILING_BLOCKS).first();
+  if (marker.length > 0) {
+    const nodes = scope.find("*").toArray();
+    const start = nodes.indexOf(marker[0]);
+    for (const node of start >= 0 ? nodes.slice(start) : []) $(node).remove();
   }
 
-  scope.find("picture, img, script, style").remove();
+  scope.find("picture, img, script, style, .image-block__container").remove();
 
   const title =
     cleanText(scope.find("h1").first().text()) ??
@@ -124,7 +124,15 @@ export function parseToybytoyPage(html: string): ToybytoyArticle {
   };
 }
 
-/** Загрузка и разбор статьи: одна попытка и ретрай на 5xx/таймаут. */
+/** Сколько редиректов внутри allowlist допускаем (статья → канон. адрес). */
+const MAX_REDIRECTS = 2;
+
+/**
+ * Загрузка и разбор статьи: одна попытка и ретрай на 5xx/таймаут.
+ *
+ * Редиректы не следуются автоматически: каждый переход проверяется по
+ * allowlist, иначе запрос ушёл бы на чужой адрес (в том числе внутрь сети).
+ */
 export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle> {
   if (!isToybytoyArticleUrl(url)) {
     throw new InvalidScrapedDataError(
@@ -132,12 +140,43 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
     );
   }
 
+  let target = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const response = await requestArticle(target);
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) {
+        throw new InvalidScrapedDataError(
+          "Статья toybytoy недоступна: сайт перенаправил запрос без адреса",
+        );
+      }
+      target = new URL(location, target).toString();
+      if (!isToybytoyArticleUrl(target)) {
+        throw new InvalidScrapedDataError(
+          "Статья toybytoy недоступна: сайт перенаправил запрос на другой адрес",
+        );
+      }
+      continue;
+    }
+
+    return parseToybytoyPage(response.body);
+  }
+
+  throw new InvalidScrapedDataError(
+    "Статья toybytoy недоступна: слишком много перенаправлений",
+  );
+}
+
+/** Один запрос статьи: 5xx/таймаут/сеть — одна повторная попытка. */
+async function requestArticle(url: string): Promise<HttpResponse> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const response = await httpRequest(url, {
+      return await httpRequest(url, {
         provider: "toybytoy",
         timeoutMs: FETCH_TIMEOUT_MS,
+        redirect: "manual",
         headers: {
           "user-agent": IMAGE_USER_AGENT,
           "accept-language": "ru,en;q=0.8",
@@ -149,15 +188,6 @@ export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle
           }
         },
       });
-
-      // Редирект на другой адрес — запрос ушёл не туда, куда просили.
-      if (response.url && !isToybytoyArticleUrl(response.url)) {
-        throw new InvalidScrapedDataError(
-          "Статья toybytoy недоступна: сайт перенаправил запрос на другой адрес",
-        );
-      }
-
-      return parseToybytoyPage(response.body);
     } catch (error) {
       // Данные не разобрались — повтор не поможет.
       if (!(error instanceof ScraperError) || error instanceof InvalidScrapedDataError) {
