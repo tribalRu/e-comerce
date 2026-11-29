@@ -20,7 +20,7 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Максимум ссылок, добавленных админом (строка ссылки импорта не в счёт). */
+/** Максимум ссылок, добавленных админом (системные строки не в счёт). */
 const MAX_SOURCES = 8;
 /** Максимальная длина ссылки. */
 const MAX_URL_LENGTH = 2048;
@@ -76,13 +76,16 @@ export async function POST(
     // Ссылка импорта — часть списка источников, но она read-only.
     await ensureImportSourceRow(productId);
 
-    // Лимит — по ссылкам, добавленным админом: строка ссылки импорта из лимита
-    // исключена (у товара бывает 8 своих ссылок + 1 импортная).
+    // Лимит — по ссылкам, добавленным админом: системные строки (ссылка
+    // импорта и вариант перевода) в лимит не входят (у товара бывает 8 своих
+    // ссылок + системные строки).
     const rows = await db.productSource.findMany({
       where: { productId },
       select: { source: true, url: true },
     });
-    const adminLinks = rows.filter((row) => !isImportSourceRow(row, product));
+    const adminLinks = rows.filter(
+      (row) => !isImportSourceRow(row, product) && row.source !== "translation",
+    );
     if (adminLinks.length >= MAX_SOURCES) {
       return proxyError(
         400,

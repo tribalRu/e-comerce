@@ -487,6 +487,61 @@ describe("ссылки на источники", () => {
     expect(rows.filter((row) => row.url === sourceUrl)).toHaveLength(1);
   });
 
+  it("вариант перевода не входит в лимит: 7 админских ссылок + перевод → 8-я добавляется", async () => {
+    const id = await createDraftProduct();
+    for (let index = 0; index < 7; index += 1) {
+      await db.productSource.create({
+        data: {
+          productId: id,
+          source: "youloveit",
+          url: `https://youloveit.com/dolls/${index}`,
+        },
+      });
+    }
+    await db.productSource.create({
+      data: { productId: id, source: "translation", url: "" },
+    });
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/eighth" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(201);
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(9);
+    expect(rows.filter((row) => row.source === "translation")).toHaveLength(1);
+  });
+
+  it("8 админских ссылок + вариант перевода → 9-я админская ссылка не добавляется", async () => {
+    const id = await createDraftProduct();
+    for (let index = 0; index < 8; index += 1) {
+      await db.productSource.create({
+        data: {
+          productId: id,
+          source: "youloveit",
+          url: `https://youloveit.com/dolls/${index}`,
+        },
+      });
+    }
+    await db.productSource.create({
+      data: { productId: id, source: "translation", url: "" },
+    });
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/extra" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(9);
+    expect(rows.filter((row) => row.source === "translation")).toHaveLength(1);
+  });
+
   it("гонка за строку импорта не ломает добавление", async () => {
     const id = await createDraftProduct({
       sourceUrl: "https://www.amazon.com/dp/B0TBT14",
