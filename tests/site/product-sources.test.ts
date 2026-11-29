@@ -551,6 +551,72 @@ describe("ссылки на источники", () => {
     await expect(ensureImportSourceRow(id)).resolves.toBeUndefined();
   });
 
+  it("ошибка не P2002 пробрасывается", async () => {
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TBT15",
+    });
+    vi.spyOn(db.productSource, "upsert").mockRejectedValueOnce({ code: "P2034" });
+
+    await expect(ensureImportSourceRow(id)).rejects.toMatchObject({
+      code: "P2034",
+    });
+  });
+
+  it("гонка на уровне маршрута: P2002 не превращается в 500", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT16";
+    const linkUrl = "https://youloveit.com/dolls/race";
+    const id = await createDraftProduct({ sourceUrl });
+    // Строку импорта создал параллельный запрос — наш upsert получает P2002.
+    await db.productSource.create({
+      data: { productId: id, source: "amazon", url: sourceUrl },
+    });
+    vi.spyOn(db.productSource, "upsert").mockRejectedValueOnce({ code: "P2002" });
+
+    const response = await addSource(addRequest(String(id), { url: linkUrl }), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({
+      source: { url: linkUrl, status: "pending" },
+    });
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(2);
+    expect(rows.filter((row) => row.url === sourceUrl)).toHaveLength(1);
+    expect(rows.filter((row) => row.url === linkUrl)).toHaveLength(1);
+  });
+
+  it("обе системные строки вместе: 7 админских ссылок + импорт + перевод → 8-я добавляется", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT17";
+    const id = await createDraftProduct({ sourceUrl });
+    for (let index = 0; index < 7; index += 1) {
+      await db.productSource.create({
+        data: {
+          productId: id,
+          source: "youloveit",
+          url: `https://youloveit.com/dolls/${index}`,
+        },
+      });
+    }
+    await db.productSource.create({
+      data: { productId: id, source: "amazon", url: sourceUrl },
+    });
+    await db.productSource.create({
+      data: { productId: id, source: "translation", url: "" },
+    });
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/eighth" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(201);
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(10);
+    expect(rows.filter((row) => row.url === sourceUrl)).toHaveLength(1);
+    expect(rows.filter((row) => row.source === "translation")).toHaveLength(1);
+  });
+
   it("повторное добавление ссылки не плодит строку импорта", async () => {
     const id = await createDraftProduct({
       sourceUrl: "https://www.amazon.com/dp/B0TBT10",
