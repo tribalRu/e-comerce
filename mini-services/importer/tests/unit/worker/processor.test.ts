@@ -235,6 +235,32 @@ describe("worker/processor — обработка импорта", () => {
     );
   });
 
+  it("YouLoveIt: характеристики из описания не извлекаются LLM", async () => {
+    // YouLoveIt — источник фотографий: описание общего характера, извлечение
+    // характеристик из него даёт выдумки.
+    mocks.importFindUnique.mockResolvedValue(
+      fakeRecord([
+        fakeItem({ source: "youloveit", url: "https://www.youloveit.com/dolls/1.html" }),
+      ]),
+    );
+    mockScraper(async () => ({
+      ...NORMALIZED_ITEM,
+      source: "youloveit",
+      sourceUrl: "https://www.youloveit.com/dolls/1.html",
+    }));
+    mocks.extractSpecs.mockResolvedValue({
+      specs: { dollType: "Кукла моды" },
+      provider: "openai-compat",
+    });
+
+    await processImport(fakeJob());
+
+    expect(mocks.extractSpecs).not.toHaveBeenCalled();
+    expect(mocks.createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ specs: undefined }),
+    );
+  });
+
   it("значения атрибутов источника приоритетнее извлечённых", async () => {
     mockScraper(async () => ({ ...NORMALIZED_ITEM, specs: { material: "Пластик" } }));
     mocks.extractSpecs.mockResolvedValue({

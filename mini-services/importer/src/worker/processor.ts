@@ -18,6 +18,7 @@ import {
   type NormalizedItem,
 } from "../lib/scrapers";
 import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
+import { YOULOVEIT_SOURCE } from "../lib/scrapers/youloveit";
 import type { ItemDetails } from "../lib/item-details";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
@@ -417,6 +418,10 @@ async function extractSpecsSafely(
   scraped: NormalizedItem,
   deadline?: number,
 ): Promise<NormalizedItem> {
+  // YouLoveIt — источник фотографий: описание общего характера, извлечение
+  // характеристик из него даёт выдумки.
+  if (scraped.source === YOULOVEIT_SOURCE) return scraped;
+
   try {
     const extracted = await extractSpecs(
       {
