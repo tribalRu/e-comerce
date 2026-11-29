@@ -831,6 +831,34 @@ describe("сбор источника", () => {
     });
   });
 
+  it("несуществующий товар → 404", async () => {
+    await startFake();
+
+    const response = await assembleSource(
+      assembleRequest("999999999", { sourceId: 1 }),
+      { params: Promise.resolve({ id: "999999999" }) },
+    );
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("нечисловой id товара → 400", async () => {
+    await startFake();
+
+    const response = await assembleSource(
+      assembleRequest("abc", { sourceId: 1 }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
   it("строка чужого товара → 404", async () => {
     await startFake();
     const ownId = await createDraftProduct();
@@ -943,6 +971,47 @@ describe("сбор источника", () => {
     expect(product?.name).toBe("T-name");
   });
 
+  it("сбор не меняет цену, бренд, характеристики, статус и ссылку импорта", async () => {
+    const importer = await startFake();
+    importer.setCollectResult(
+      collectedOk({ name: "Новое имя", description: "Новое описание" }),
+    );
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT20";
+    const productId = await createDraftProduct({
+      price: 1234,
+      brand: "Barbie",
+      specs: JSON.stringify({ character: "Барби" }),
+      status: "published",
+      sourceUrl,
+    });
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: sourceUrl,
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+
+    const product = await db.product.findUnique({ where: { id: productId } });
+    expect(product).toMatchObject({
+      price: 1234,
+      brand: "Barbie",
+      specs: JSON.stringify({ character: "Барби" }),
+      status: "published",
+      sourceUrl,
+      name: "Новое имя",
+      description: "Новое описание",
+    });
+  });
+
   it("ошибка источника не стирает прежний вариант", async () => {
     const importer = await startFake();
     importer.setCollectResult({
@@ -983,6 +1052,38 @@ describe("сбор источника", () => {
     expect(updated?.error).toBe("страница не найдена");
     expect(updated?.description).toBe("Прежний текст");
     expect(updated?.name).toBe("Прежнее имя");
+  });
+
+  it("длинное сообщение ошибки обрезается", async () => {
+    const importer = await startFake();
+    importer.setCollectResult({
+      source: {
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "error",
+        error: "я".repeat(1000),
+        photos: [],
+      },
+    });
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+
+    const updated = await db.productSource.findUnique({ where: { id: row.id } });
+    expect(updated?.error?.length).toBe(500);
   });
 
   it("импортёр недоступен → 502, вариант не тронут", async () => {
@@ -1083,6 +1184,80 @@ describe("сбор источника", () => {
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(1);
+  });
+
+  it("повторный сбор не дублирует фото по URL", async () => {
+    const importer = await startFake();
+    importer.setCollectResult(
+      collectedOk({
+        photos: [
+          { url: "/images/uploads/abc.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
+        ],
+      }),
+    );
+    const productId = await createDraftProduct({ image: "/images/uploads/abc.webp" });
+    // У прежней записи другой sha256 — дедуп спасает только URL.
+    await db.productImage.create({
+      data: {
+        productId,
+        url: "/images/uploads/abc.webp",
+        sha256: "old",
+        sortOrder: 0,
+        isMain: true,
+      },
+    });
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      photos: { added: 0, skipped: 1 },
+    });
+    expect(await db.productImage.count({ where: { productId } })).toBe(1);
+  });
+
+  it("фото с чужим URL в галерею не попадает", async () => {
+    const importer = await startFake();
+    importer.setCollectResult(
+      collectedOk({
+        photos: [
+          { url: "https://cdn.example.com/x.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
+        ],
+      }),
+    );
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      photos: { added: 0, skipped: 1 },
+    });
+    expect(await db.productImage.count({ where: { productId } })).toBe(0);
+    const product = await db.product.findUnique({ where: { id: productId } });
+    expect(product?.image).toBe("");
   });
 
   it("фото без sha256 отбрасываются, остальные добавляются", async () => {

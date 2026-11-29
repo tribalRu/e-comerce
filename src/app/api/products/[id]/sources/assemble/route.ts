@@ -23,6 +23,7 @@ import { pickVariant, truncateToParagraphs } from "@/lib/product-sources";
 import { toProductSourceInfo } from "@/lib/product-source-rows";
 import { buildSearchTerms } from "@/lib/translit";
 import { normalizeProductSpecs } from "@/components/shop/types";
+import { isImportedImageUrl } from "@/lib/public-storage";
 import { MAX_IMAGES_PER_PRODUCT } from "@/app/api/products/_shared";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,8 @@ export const runtime = "nodejs";
 /** Лимиты варианта — как в админской форме товара. */
 const MAX_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
+/** Текст ошибки источника в строке ProductSource. */
+const MAX_ERROR_LENGTH = 500;
 
 /** Фото источника: без этих полей файл в галерею не годится. */
 const photoSchema = z.object({
@@ -128,7 +131,10 @@ export async function POST(
       // статус и сообщение об ошибке.
       const failed = await db.productSource.update({
         where: { id: row.id },
-        data: { status: "error", error: collected.error ?? "Источник недоступен" },
+        data: {
+          status: "error",
+          error: (collected.error ?? "Источник недоступен").slice(0, MAX_ERROR_LENGTH),
+        },
       });
       return NextResponse.json(
         {
@@ -145,9 +151,22 @@ export async function POST(
     const rawPhotos = collected.photos ?? [];
     const photos = rawPhotos.flatMap((photo) => {
       const parsed = photoSchema.safeParse(photo);
-      return parsed.success ? [parsed.data] : [];
+      if (!parsed.success) return [];
+      // Чужой URL в галерею не берём: файл должен лежать в нашем хранилище
+      // и соответствовать своему sha256 (как во внутреннем API импорта).
+      if (!isImportedImageUrl(parsed.data.url, parsed.data.sha256)) {
+        console.error(
+          "POST /api/products/[id]/sources/assemble: фото с чужим URL пропущено, sha256:",
+          parsed.data.sha256,
+        );
+        return [];
+      }
+      return [parsed.data];
     });
 
+    // Три записи (строка источника → галерея → товар) идут последовательно,
+    // не в одной транзакции: повторный сбор безопасен — фото добавляются по
+    // дедупу (sha256 и url), а текст варианта перезаписывается целиком.
     const updated = await db.productSource.update({
       where: { id: row.id },
       data: {
