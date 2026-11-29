@@ -18,6 +18,7 @@ import type { Server } from "node:net";
  * - POST /api/translate — перевод карточки (200 «переводчики не настроены» либо
  *   готовый перевод; задержка ответа задаётся setTranslateResult);
  * - POST /api/toybytoy — текст статьи toybytoy (задаётся setToybytoyResult);
+ * - POST /api/sources/collect — сбор одного источника (задаётся setCollectResult);
  * - POST /api/candidates/1/choose — принятие фото-кандидата (задержка задаётся
  *   setCandidateChooseResult);
  * - GET/POST /api/spec-aliases, PUT/DELETE /api/spec-aliases/1 — ручной
@@ -72,6 +73,20 @@ export class FakeImporter {
     body: { title: "", description: "" },
   };
   private toybytoyDelayMs = 0;
+  private collectResult: { status: number; body: unknown } = {
+    status: 200,
+    body: {
+      source: {
+        source: "amazon",
+        url: "",
+        status: "ok",
+        name: "",
+        description: "",
+        photos: [],
+      },
+    },
+  };
+  private collectDelayMs = 0;
   private specAliases: Array<{
     id: number;
     field: string;
@@ -161,6 +176,15 @@ export class FakeImporter {
   ): void {
     this.toybytoyResult = { status: options?.status ?? 200, body };
     this.toybytoyDelayMs = options?.delayMs ?? 0;
+  }
+
+  /** Ответ фейкового importer'а на POST /api/sources/collect (сбор источника). */
+  setCollectResult(
+    body: unknown,
+    options?: { status?: number; delayMs?: number },
+  ): void {
+    this.collectResult = { status: options?.status ?? 200, body };
+    this.collectDelayMs = options?.delayMs ?? 0;
   }
 
   /**
@@ -292,6 +316,11 @@ export class FakeImporter {
       if (url.pathname === "/api/toybytoy" && method === "POST") {
         await delay(this.toybytoyDelayMs);
         this.respondJson(response, this.toybytoyResult.status, this.toybytoyResult.body);
+        return;
+      }
+      if (url.pathname === "/api/sources/collect" && method === "POST") {
+        await delay(this.collectDelayMs);
+        this.respondJson(response, this.collectResult.status, this.collectResult.body);
         return;
       }
       if (url.pathname === "/api/spec-aliases" && method === "GET") {

@@ -14,6 +14,9 @@ export { slugifyName } from "@/lib/translit";
 // Допустимые метки товара (контракт worklog.md: hit | new | sale | deal)
 export const PRODUCT_BADGES = ["hit", "new", "sale", "deal"] as const;
 
+/** Лимит фотографий в галерее товара (внутренний API импорта и сбор источников). */
+export const MAX_IMAGES_PER_PRODUCT = 12;
+
 // Регулярка пути фото (контракт: /images/products/<имя> или /images/uploads/<имя>)
 const IMAGE_PATTERN = /^\/images\/(products|uploads)\/[A-Za-z0-9._-]+$/;
 
