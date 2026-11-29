@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as addSource } from "@/app/api/products/[id]/sources/route";
 import { DELETE as deleteSource } from "@/app/api/products/[id]/sources/[sourceId]/route";
@@ -10,6 +10,7 @@ import {
   truncateToParagraphs,
   type ProductSourceInfo,
 } from "@/lib/product-sources";
+import { ensureImportSourceRow } from "@/lib/product-source-rows";
 import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
 import { createDraftProduct } from "./helpers/db-helpers";
 
@@ -224,6 +225,10 @@ function deleteRequest(
 }
 
 describe("ссылки на источники", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("без админской cookie → 401 (POST)", async () => {
     const id = await createDraftProduct();
 
@@ -293,6 +298,17 @@ describe("ссылки на источники", () => {
 
     const response = await deleteSource(deleteRequest(String(id), "abc"), {
       params: Promise.resolve({ id: String(id), sourceId: "abc" }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
+  it("нечисловой id товара в DELETE → 400", async () => {
+    const response = await deleteSource(deleteRequest("abc", "1"), {
+      params: Promise.resolve({ id: "abc", sourceId: "1" }),
     });
 
     expect(response.status).toBe(400);
@@ -418,6 +434,66 @@ describe("ссылки на источники", () => {
       error: { code: "VALIDATION_ERROR" },
     });
     expect(await db.productSource.count({ where: { productId: id } })).toBe(8);
+  });
+
+  it("строка импорта не входит в лимит: 7 админских ссылок + импортная → 8-я добавляется", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT12";
+    const id = await createDraftProduct({ sourceUrl });
+    for (let index = 0; index < 7; index += 1) {
+      await db.productSource.create({
+        data: {
+          productId: id,
+          source: "youloveit",
+          url: `https://youloveit.com/dolls/${index}`,
+        },
+      });
+    }
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/eighth" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(201);
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(9);
+    expect(rows.filter((row) => row.url === sourceUrl)).toHaveLength(1);
+  });
+
+  it("8 админских ссылок + строка импорта → 9-я админская ссылка не добавляется", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT13";
+    const id = await createDraftProduct({ sourceUrl });
+    for (let index = 0; index < 8; index += 1) {
+      await db.productSource.create({
+        data: {
+          productId: id,
+          source: "youloveit",
+          url: `https://youloveit.com/dolls/${index}`,
+        },
+      });
+    }
+
+    const response = await addSource(
+      addRequest(String(id), { url: "https://youloveit.com/dolls/extra" }),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(9);
+    expect(rows.filter((row) => row.url === sourceUrl)).toHaveLength(1);
+  });
+
+  it("гонка за строку импорта не ломает добавление", async () => {
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TBT14",
+    });
+    vi.spyOn(db.productSource, "upsert").mockRejectedValueOnce({ code: "P2002" });
+
+    await expect(ensureImportSourceRow(id)).resolves.toBeUndefined();
   });
 
   it("повторное добавление ссылки не плодит строку импорта", async () => {

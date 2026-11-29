@@ -11,12 +11,16 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { proxyError, readProxyJsonBody } from "@/app/api/importer/_shared";
 import { isUniqueViolation } from "@/app/api/internal/catalog/_shared";
 import { detectProductSource } from "@/lib/product-sources";
-import { ensureImportSourceRow, toProductSourceInfo } from "@/lib/product-source-rows";
+import {
+  ensureImportSourceRow,
+  isImportSourceRow,
+  toProductSourceInfo,
+} from "@/lib/product-source-rows";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Максимум ссылок на источники у товара (включая ссылку импорта). */
+/** Максимум ссылок, добавленных админом (строка ссылки импорта не в счёт). */
 const MAX_SOURCES = 8;
 /** Максимальная длина ссылки. */
 const MAX_URL_LENGTH = 2048;
@@ -41,7 +45,7 @@ export async function POST(
 
     const product = await db.product.findUnique({
       where: { id: productId },
-      select: { id: true },
+      select: { id: true, sourceUrl: true },
     });
     if (!product) {
       return proxyError(404, "NOT_FOUND", "Товар не найден");
@@ -72,8 +76,14 @@ export async function POST(
     // Ссылка импорта — часть списка источников, но она read-only.
     await ensureImportSourceRow(productId);
 
-    const total = await db.productSource.count({ where: { productId } });
-    if (total >= MAX_SOURCES) {
+    // Лимит — по ссылкам, добавленным админом: строка ссылки импорта из лимита
+    // исключена (у товара бывает 8 своих ссылок + 1 импортная).
+    const rows = await db.productSource.findMany({
+      where: { productId },
+      select: { source: true, url: true },
+    });
+    const adminLinks = rows.filter((row) => !isImportSourceRow(row, product));
+    if (adminLinks.length >= MAX_SOURCES) {
       return proxyError(
         400,
         "VALIDATION_ERROR",

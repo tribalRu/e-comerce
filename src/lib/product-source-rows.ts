@@ -7,6 +7,7 @@
 
 import type { ProductSource } from "@prisma/client";
 import { db } from "@/lib/db";
+import { isUniqueViolation } from "@/app/api/internal/catalog/_shared";
 import {
   detectProductSource,
   type ProductSourceInfo,
@@ -30,11 +31,17 @@ export async function ensureImportSourceRow(productId: number): Promise<void> {
   const source = detectProductSource(sourceUrl);
   if (!source) return;
 
-  await db.productSource.upsert({
-    where: { productId_source_url: { productId, source, url: sourceUrl } },
-    create: { productId, source, url: sourceUrl, status: "pending" },
-    update: {},
-  });
+  try {
+    await db.productSource.upsert({
+      where: { productId_source_url: { productId, source, url: sourceUrl } },
+      create: { productId, source, url: sourceUrl, status: "pending" },
+      update: {},
+    });
+  } catch (error) {
+    // Гонка: параллельный вызов создал строку раньше — нужное состояние уже есть.
+    if (isUniqueViolation(error)) return;
+    throw error;
+  }
 }
 
 /** Строка с ссылкой импорта — её админ удалить не может. */
