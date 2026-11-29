@@ -1,6 +1,8 @@
 import { ImporterError } from "../errors";
 import { processImages, type CollectedPhoto } from "../images";
+import { logger } from "../logger";
 import { getScraper } from "../scrapers";
+import { UnsupportedSourceError } from "../scrapers/base";
 import { fetchToybytoyArticle } from "../scrapers/toybytoy";
 import { detectSource, normalizeUrl, type SourceName } from "./index";
 
@@ -39,8 +41,10 @@ export function detectCollectSource(rawUrl: string): CollectSource | null {
 
   try {
     return detectSource(rawUrl);
-  } catch {
-    return null;
+  } catch (error) {
+    // Неизвестный домен — обычный ответ; программная ошибка — пробрасывается.
+    if (error instanceof UnsupportedSourceError) return null;
+    throw error;
   }
 }
 
@@ -91,6 +95,8 @@ export async function collectSource(
     };
   } catch (error) {
     if (error instanceof ImporterError) {
+      // В лог — только сообщение и имя источника: без URL, токенов и стектрейса.
+      logger.warn({ source }, error.message);
       return { source, url, status: "error", error: error.message, photos: [] };
     }
 
@@ -108,5 +114,5 @@ function hostnameOf(rawUrl: string): string | null {
 
 /** В сообщении об ошибке — только хост: без query-параметров и токенов. */
 function describeHost(rawUrl: string): string {
-  return hostnameOf(rawUrl) ?? (rawUrl.trim() || "некорректный URL");
+  return hostnameOf(rawUrl) ?? "некорректный URL";
 }

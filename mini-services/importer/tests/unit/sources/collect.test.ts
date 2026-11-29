@@ -59,6 +59,14 @@ describe("collectSource", () => {
     expect(getScraper).not.toHaveBeenCalled();
   });
 
+  it("непарсимый URL → текст ошибки без исходной строки", async () => {
+    const result = await collectSource("не ссылка?tag=secret", 1);
+
+    expect(result.status).toBe("error");
+    expect(result.error).toBe("Источник не поддерживается: некорректный URL");
+    expect(result.error).not.toContain("secret");
+  });
+
   it("toybytoy: заголовок и текст, фото пустые", async () => {
     fetchToybytoyArticle.mockResolvedValue({ title: "T", description: "D" });
 
@@ -85,15 +93,20 @@ describe("collectSource", () => {
       source: "amazon",
     };
     getScraper.mockReturnValue({ fetch: vi.fn().mockResolvedValue(item) });
-    processImages.mockResolvedValue({
-      accepted: 1,
-      files: [
-        {
-          url: "https://files.example/x.webp",
-          sha256: "abc",
-          sourceUrl: "https://img.example/x.jpg",
-        },
-      ],
+    const registered: unknown[] = [];
+    processImages.mockImplementation(async (_item, _productId, options) => {
+      // Фото обработаны — пайплайн зовёт register: в каталог сайта он не пишет.
+      registered.push(await options.register(42, []));
+      return {
+        accepted: 1,
+        files: [
+          {
+            url: "https://files.example/x.webp",
+            sha256: "abc",
+            sourceUrl: "https://img.example/x.jpg",
+          },
+        ],
+      };
     });
 
     const result = await collectSource(AMAZON_URL, 42);
@@ -117,6 +130,7 @@ describe("collectSource", () => {
       42,
       expect.objectContaining({ trackSeen: false }),
     );
+    expect(registered).toEqual([{ productId: 42, created: 0, image: "" }]);
   });
 
   it("ошибка скрапера → status error", async () => {

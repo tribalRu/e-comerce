@@ -76,4 +76,22 @@ describe("POST /api/sources/collect", () => {
     expect(response.status).toBe(400);
     expect(collectSource).not.toHaveBeenCalled();
   });
+
+  it("ошибка не ImporterError → 500 с обобщённым сообщением", async () => {
+    collectSource.mockRejectedValue(new Error("boom"));
+
+    const response = await POST(
+      signedRequest("POST", "/api/sources/collect", {
+        url: SOURCE_URL,
+        productId: 7,
+      }),
+    );
+
+    expect(response.status).toBe(500);
+    const body = await response.json();
+    expect(body).toEqual({
+      error: { code: "INTERNAL_ERROR", message: "Внутренняя ошибка сервера" },
+    });
+    expect(JSON.stringify(body)).not.toContain("boom");
+  });
 });
