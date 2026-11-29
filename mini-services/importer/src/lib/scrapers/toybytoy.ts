@@ -1,0 +1,165 @@
+import * as cheerio from "cheerio";
+import { IMAGE_USER_AGENT } from "../images/downloader";
+import { InvalidScrapedDataError, ScraperError } from "./base";
+import { httpRequest } from "./http";
+import { cleanText } from "./normalize";
+
+/**
+ * Разбор статей toybytoy.com — литературное русское описание куклы.
+ *
+ * Статьи лежат на /doll/…; это единственный путь, который берём: страницы
+ * /babydoll/, /smalldoll/ и /lexicon/ — другие разделы. В текст описания
+ * попадает только тело статьи: без фотографий, цены, комментариев и блока
+ * «читайте также».
+ */
+
+/** Статьи о куклах — только /doll/… */
+const TOYBYTOY_HOST = "www.toybytoy.com";
+const TOYBYTOY_ARTICLE_PREFIX = "/doll/";
+
+/** Лимит описания в админке сайта — 2000 символов. */
+export const MAX_ARTICLE_DESCRIPTION_LENGTH = 2000;
+
+/** Таймаут одной попытки: обычный запрос к сайту отвечает за секунды. */
+const FETCH_TIMEOUT_MS = 30_000;
+
+/** Служебные блоки статьи: начинается первый из них — дальше текста нет. */
+const TRAILING_BLOCKS =
+  ".content-footer__container, .article-rating__container, .article-comments__container";
+
+export interface ToybytoyArticle {
+  /** Заголовок статьи. */
+  title: string;
+  /** Текст статьи без служебных блоков, до 2000 символов. */
+  description: string;
+}
+
+/** Ссылка на статью toybytoy: только https + www.toybytoy.com + /doll/… */
+export function isToybytoyArticleUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+
+  if (url.protocol !== "https:") return false;
+  if (url.hostname.toLowerCase() !== TOYBYTOY_HOST) return false;
+  if (!url.pathname.startsWith(TOYBYTOY_ARTICLE_PREFIX)) return false;
+
+  return url.pathname.slice(TOYBYTOY_ARTICLE_PREFIX.length).length > 0;
+}
+
+/** Разбор HTML статьи: заголовок и текст абзацев. Чистая функция. */
+export function parseToybytoyPage(html: string): ToybytoyArticle {
+  if (typeof html !== "string" || html.trim() === "") {
+    throw new InvalidScrapedDataError("toybytoy: пустой HTML статьи");
+  }
+
+  let $: ReturnType<typeof cheerio.load>;
+  try {
+    $ = cheerio.load(html);
+  } catch (error) {
+    throw new InvalidScrapedDataError("toybytoy: HTML не удалось разобрать", {
+      cause: error,
+    });
+  }
+
+  const scope = $("main").first();
+  if (scope.length === 0) {
+    throw new InvalidScrapedDataError("toybytoy: на странице нет блока статьи");
+  }
+
+  scope.find(TRAILING_BLOCKS).remove();
+  scope.find("picture, img, script, style").remove();
+
+  const title =
+    cleanText(scope.find("h1").first().text()) ??
+    cleanText($("title").first().text()) ??
+    "";
+
+  const paragraphs: string[] = [];
+  scope.find("p").each((_, element) => {
+    const node = $(element);
+    // Строка публикации (автор, дата, просмотры) — не часть статьи.
+    if (node.hasClass("block-published__container")) return;
+
+    const text = cleanText(node.html()?.replace(/<br\s*\/?>/gi, " ") ?? "");
+    if (!text) return;
+    // Цена из статьи не нужна: в карточке товара своя цена в рублях.
+    if (/^цена[:\s]/i.test(text)) return;
+
+    paragraphs.push(text);
+  });
+
+  if (paragraphs.length === 0) {
+    throw new InvalidScrapedDataError("toybytoy: в статье нет текста");
+  }
+
+  return {
+    title,
+    description: truncateToParagraphs(
+      paragraphs.join("\n\n"),
+      MAX_ARTICLE_DESCRIPTION_LENGTH,
+    ),
+  };
+}
+
+/** Загрузка и разбор статьи: одна попытка и ретрай на 5xx/таймаут. */
+export async function fetchToybytoyArticle(url: string): Promise<ToybytoyArticle> {
+  if (!isToybytoyArticleUrl(url)) {
+    throw new InvalidScrapedDataError(
+      "Нужна ссылка на статью toybytoy.com вида https://www.toybytoy.com/doll/...",
+    );
+  }
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await httpRequest(url, {
+        provider: "toybytoy",
+        timeoutMs: FETCH_TIMEOUT_MS,
+        headers: {
+          "user-agent": IMAGE_USER_AGENT,
+          "accept-language": "ru,en;q=0.8",
+        },
+        inspectResponse: (status) => {
+          // Сайт отвечает 422 на несуществующий slug статьи.
+          if (status === 404 || status === 422) {
+            throw new InvalidScrapedDataError("Статья toybytoy не найдена");
+          }
+        },
+      });
+
+      return parseToybytoyPage(response.body);
+    } catch (error) {
+      // Данные не разобрались — повтор не поможет.
+      if (!(error instanceof ScraperError) || error instanceof InvalidScrapedDataError) {
+        throw error;
+      }
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new ScraperError("toybytoy: статья не получена");
+}
+
+/** Обрезка по границе абзаца: лишний абзац целиком не попадает в текст. */
+function truncateToParagraphs(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+
+  const kept: string[] = [];
+  let length = 0;
+
+  for (const paragraph of text.split("\n\n")) {
+    const next = length === 0 ? paragraph.length : length + 2 + paragraph.length;
+    if (next > limit) break;
+    kept.push(paragraph);
+    length = next;
+  }
+
+  if (kept.length === 0) return text.slice(0, limit);
+  return kept.join("\n\n");
+}
