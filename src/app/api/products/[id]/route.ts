@@ -28,6 +28,11 @@ import {
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { normalizeProductSpecs } from "@/components/shop/types";
 import { buildSearchTerms } from "@/lib/translit";
+import {
+  ensureImportSourceRow,
+  toProductSourceInfo,
+} from "@/lib/product-source-rows";
+import type { ProductSourceInfo } from "@/lib/product-sources";
 import { imageFileExists, parseProductInput } from "../_shared";
 
 // Общий include для ответов: категория + фотографии галереи по порядку +
@@ -59,8 +64,9 @@ export async function GET(
     }
 
     // includeDrafts=1 действует только для авторизованного админа
+    const isAdmin = isAdminRequest(request);
     const includeDrafts =
-      isAdminRequest(request) &&
+      isAdmin &&
       shouldIncludeDrafts(
         request.nextUrl.searchParams.get(INCLUDE_DRAFTS_PARAM),
       );
@@ -74,17 +80,32 @@ export async function GET(
       return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
     }
 
+    // Варианты источников видит только админка. Ссылка импорта (Product.sourceUrl)
+    // попадает в список лениво: без неё импортированная карточка без других
+    // ссылок не участвовала бы в сборе.
+    let sources: ProductSourceInfo[] | undefined;
+    if (isAdmin) {
+      await ensureImportSourceRow(productId);
+      const rows = await db.productSource.findMany({
+        where: { productId },
+        orderBy: { id: "asc" },
+      });
+      sources = rows.map(toProductSourceInfo);
+    }
+
+    const body = { ...withCollections(product), ...(sources ? { sources } : {}) };
+
     // Старые товары без записей ProductImage: фолбэк — единственное главное фото.
     // У товара без фото image пустой — тогда и галерея пустая: иначе в форме
     // появляется «фантомное» фото без src, помеченное главным.
     if (product.images.length === 0) {
       return NextResponse.json({
-        ...withCollections(product),
+        ...body,
         images: product.image ? [{ url: product.image, isMain: true }] : [],
       });
     }
 
-    return NextResponse.json(withCollections(product));
+    return NextResponse.json(body);
   } catch (error) {
     console.error("GET /api/products/[id]:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });

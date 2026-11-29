@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { POST as addSource } from "@/app/api/products/[id]/sources/route";
 import { DELETE as deleteSource } from "@/app/api/products/[id]/sources/[sourceId]/route";
 import { POST as assembleSource } from "@/app/api/products/[id]/sources/assemble/route";
+import { GET as getProduct } from "@/app/api/products/[id]/route";
 import { db } from "@/lib/db";
 import {
   detectProductSource,
@@ -1545,5 +1546,161 @@ describe("сбор источника", () => {
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(12);
+  });
+});
+
+/**
+ * Варианты источников в ответе карточки: их видит только админка.
+ * Публичная витрина о вариантах не знает — ключа `sources` в ответе нет.
+ */
+describe("варианты источников в карточке", () => {
+  function productRequest(
+    id: string,
+    query = "",
+    admin = false,
+  ): NextRequest {
+    return new NextRequest(`${ORIGIN}/api/products/${id}${query}`, {
+      headers: {
+        ...ORIGIN_HEADERS,
+        ...(admin ? { cookie: ADMIN_COOKIE_HEADER } : {}),
+      },
+    });
+  }
+
+  it("админ видит варианты источников", async () => {
+    const id = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId: id,
+        source: "youloveit",
+        url: "https://youloveit.com/dolls/1",
+        status: "ok",
+        name: "Кукла Barbie",
+        description: "Описание из источника",
+        photos: JSON.stringify([
+          { url: "/images/uploads/a.webp", sha256: "a", sourceUrl: "https://img/1.jpg" },
+        ]),
+      },
+    });
+
+    const response = await getProduct(
+      productRequest(String(id), "?includeDrafts=1", true),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      sources: Array<{ id: number; photos: unknown }>;
+    };
+    expect(body.sources).toHaveLength(1);
+    expect(body.sources[0]).toMatchObject({
+      id: row.id,
+      source: "youloveit",
+      url: "https://youloveit.com/dolls/1",
+      status: "ok",
+      name: "Кукла Barbie",
+      description: "Описание из источника",
+      photos: [
+        { url: "/images/uploads/a.webp", sha256: "a", sourceUrl: "https://img/1.jpg" },
+      ],
+    });
+  });
+
+  it("публичный GET не раскрывает варианты", async () => {
+    const id = await createDraftProduct({ status: "published" });
+    await db.productSource.create({
+      data: {
+        productId: id,
+        source: "youloveit",
+        url: "https://youloveit.com/dolls/2",
+      },
+    });
+
+    const response = await getProduct(productRequest(String(id)), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("sources");
+  });
+
+  it("админ видит варианты и при непустой галерее", async () => {
+    const id = await createDraftProduct();
+    await db.productImage.create({
+      data: {
+        productId: id,
+        url: "/images/uploads/gallery.webp",
+        sha256: "gallery",
+        sortOrder: 0,
+        isMain: true,
+      },
+    });
+    await db.productSource.create({
+      data: {
+        productId: id,
+        source: "toybytoy",
+        url: "https://www.toybytoy.com/doll/1",
+      },
+    });
+
+    const response = await getProduct(
+      productRequest(String(id), "?includeDrafts=1", true),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      sources: Array<{ source: string }>;
+      images: unknown[];
+    };
+    expect(body.sources).toHaveLength(1);
+    expect(body.sources[0].source).toBe("toybytoy");
+    expect(body.images).toHaveLength(1);
+  });
+
+  it("админ видит пустой список вариантов", async () => {
+    const id = await createDraftProduct();
+
+    const response = await getProduct(
+      productRequest(String(id), "?includeDrafts=1", true),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { sources: unknown[] };
+    expect(body.sources).toEqual([]);
+  });
+
+  it("админский GET создаёт строку ссылки импорта", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT30";
+    const id = await createDraftProduct({ sourceUrl });
+
+    const response = await getProduct(
+      productRequest(String(id), "?includeDrafts=1", true),
+      { params: Promise.resolve({ id: String(id) }) },
+    );
+
+    expect(response.status).toBe(200);
+    const rows = await db.productSource.findMany({ where: { productId: id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      source: "amazon",
+      url: sourceUrl,
+      status: "pending",
+      fetchedAt: null,
+    });
+  });
+
+  it("публичный GET не создаёт строку ссылки импорта", async () => {
+    const sourceUrl = "https://www.amazon.com/dp/B0TBT31";
+    const id = await createDraftProduct({ sourceUrl, status: "published" });
+
+    const response = await getProduct(productRequest(String(id)), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await db.productSource.count({ where: { productId: id } })).toBe(0);
   });
 });
