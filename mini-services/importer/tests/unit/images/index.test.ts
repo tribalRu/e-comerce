@@ -160,8 +160,25 @@ describe("processImages (mock-сервер)", () => {
     server.respond("/icon", { body: icon, headers: { "content-type": "image/jpeg" } });
 
     const fake = makeRegister();
-    await runPipeline(makeItem([`${server.url}/icon`]), { register: fake.register });
+    const { result } = await runPipeline(makeItem([`${server.url}/icon`]), { register: fake.register });
     expect(fake.calls).toHaveLength(0);
+    expect(result.files).toEqual([]);
+  });
+
+  it("files: принятые файлы с публичным URL, sha256 и исходной ссылкой", async () => {
+    const server = await MockServer.start();
+    servers.push(server);
+    const { jpeg } = await generateImages();
+    server.respond("/jpeg", { body: jpeg, headers: { "content-type": "image/jpeg" } });
+
+    const { result } = await runPipeline(makeItem([`${server.url}/jpeg`]));
+
+    expect(result.files).toHaveLength(1);
+    expect(result.files[0]).toEqual({
+      url: expect.stringMatching(/^\/images\/uploads\/[0-9a-f]{64}\.webp$/),
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      sourceUrl: `${server.url}/jpeg`,
+    });
   });
 
   it("ошибка регистрации пробрасывается (колбэком) — товар создан, ошибку поглощает воркер", async () => {

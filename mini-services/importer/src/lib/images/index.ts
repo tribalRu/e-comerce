@@ -34,6 +34,13 @@ export interface ImageOutcome {
   contentType?: string;
 }
 
+/** Загруженный файл: публичный URL, sha256 и исходная ссылка на картинку. */
+export interface CollectedPhoto {
+  url: string;
+  sha256: string;
+  sourceUrl: string;
+}
+
 export interface ProcessImagesResult {
   productId: number;
   /** Сколько кандидатов реально просмотрено (не больше 2 × лимита). */
@@ -42,6 +49,8 @@ export interface ProcessImagesResult {
   downloaded: number;
   /** Принято после конвертации. */
   accepted: number;
+  /** Принятые файлы в хранилище — их регистрирует сайт. */
+  files: CollectedPhoto[];
   /** Сколько новых записей создал сайт (при повторе может быть 0). */
   registered: number;
   /** Пропущено как уже обработанное ранее (режим refresh). */
@@ -116,6 +125,7 @@ export async function processImages(
     considered: 0,
     downloaded: 0,
     accepted: 0,
+    files: [],
     registered: 0,
     seenSkipped,
     skipped: [],
@@ -232,19 +242,24 @@ export async function processImages(
       }
     }
 
+    accepted.sort((left, right) => left.index - right.index);
+
     result.accepted = accepted.length;
+    result.files = accepted.map((entry) => ({
+      url: storage.getPublicImageUrl(`${entry.sha256}.webp`),
+      sha256: entry.sha256,
+      sourceUrl: entry.sourceUrl,
+    }));
 
     if (accepted.length === 0) {
       await recordSeenImages(productId, permanentUrls, trackSeen);
       return result;
     }
 
-    accepted.sort((left, right) => left.index - right.index);
-
-    const images: RegisterImageInput[] = accepted.map((entry, index) => ({
-      url: storage.getPublicImageUrl(`${entry.sha256}.webp`),
-      sha256: entry.sha256,
-      sourceUrl: entry.sourceUrl,
+    const images: RegisterImageInput[] = result.files.map((file, index) => ({
+      url: file.url,
+      sha256: file.sha256,
+      sourceUrl: file.sourceUrl,
       sortOrder: index,
       isMain: index === 0,
     }));

@@ -1,0 +1,112 @@
+import { ImporterError } from "../errors";
+import { processImages, type CollectedPhoto } from "../images";
+import { getScraper } from "../scrapers";
+import { fetchToybytoyArticle } from "../scrapers/toybytoy";
+import { detectSource, normalizeUrl, type SourceName } from "./index";
+
+export type { CollectedPhoto } from "../images";
+
+/**
+ * Сбор одного источника товара по ссылке: текст + уже загруженные фото.
+ *
+ * Запрос короткий — одна ссылка: админка перебирает ссылки сама и показывает
+ * прогресс. Файлы фото грузит importer в своё хранилище, а записи галереи
+ * заводит сайт (register здесь — заглушка). Ошибка источника не роняет
+ * сбор: источник получает status "error" с безопасным сообщением.
+ */
+
+export type CollectSource = "toybytoy" | SourceName;
+
+export interface CollectedSource {
+  /** Имя источника: toybytoy, amazon, … ("unknown" — домен не поддерживается). */
+  source: string;
+  /** Ссылка: нормализованная в успехе, исходная — в ошибке. */
+  url: string;
+  status: "ok" | "error";
+  name?: string;
+  description?: string;
+  /** Только сообщение ошибки — без стектрейса и секретов. */
+  error?: string;
+  photos: CollectedPhoto[];
+}
+
+/** toybytoy — статья о кукле; остальные источники — адаптеры скраперов. */
+export function detectCollectSource(rawUrl: string): CollectSource | null {
+  const hostname = hostnameOf(rawUrl);
+  if (hostname === "toybytoy.com" || hostname === "www.toybytoy.com") {
+    return "toybytoy";
+  }
+
+  try {
+    return detectSource(rawUrl);
+  } catch {
+    return null;
+  }
+}
+
+export async function collectSource(
+  url: string,
+  productId: number,
+): Promise<CollectedSource> {
+  const source = detectCollectSource(url);
+  if (!source) {
+    return {
+      source: "unknown",
+      url,
+      status: "error",
+      error: `Источник не поддерживается: ${describeHost(url)}`,
+      photos: [],
+    };
+  }
+
+  try {
+    if (source === "toybytoy") {
+      // allowlist ссылки проверяет сам парсер статьи.
+      const article = await fetchToybytoyArticle(url);
+      return {
+        source,
+        url,
+        status: "ok",
+        name: article.title,
+        description: article.description,
+        photos: [],
+      };
+    }
+
+    const normalized = normalizeUrl(url, source);
+    const item = await getScraper(source).fetch(normalized);
+    const result = await processImages(item, productId, {
+      // Файлы грузит importer, записи галереи заводит сайт.
+      register: async () => ({ productId, created: 0, image: "" }),
+      trackSeen: false,
+    });
+
+    return {
+      source,
+      url: normalized,
+      status: "ok",
+      name: item.name,
+      description: item.description ?? "",
+      photos: result.files,
+    };
+  } catch (error) {
+    if (error instanceof ImporterError) {
+      return { source, url, status: "error", error: error.message, photos: [] };
+    }
+
+    throw error;
+  }
+}
+
+function hostnameOf(rawUrl: string): string | null {
+  try {
+    return new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** В сообщении об ошибке — только хост: без query-параметров и токенов. */
+function describeHost(rawUrl: string): string {
+  return hostnameOf(rawUrl) ?? (rawUrl.trim() || "некорректный URL");
+}
