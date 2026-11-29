@@ -67,6 +67,14 @@ describe("collectSource", () => {
     expect(result.error).not.toContain("secret");
   });
 
+  it("неизвестный домен с query → в тексте ошибки только хост", async () => {
+    const result = await collectSource("https://example.com/x?tag=secret", 1);
+
+    expect(result.status).toBe("error");
+    expect(result.error).toContain("example.com");
+    expect(result.error).not.toContain("secret");
+  });
+
   it("toybytoy: заголовок и текст, фото пустые", async () => {
     fetchToybytoyArticle.mockResolvedValue({ title: "T", description: "D" });
 

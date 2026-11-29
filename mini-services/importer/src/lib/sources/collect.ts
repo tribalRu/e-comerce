@@ -32,7 +32,10 @@ export interface CollectedSource {
   photos: CollectedPhoto[];
 }
 
-/** toybytoy — статья о кукле; остальные источники — адаптеры скраперов. */
+/**
+ * toybytoy — статья о кукле; остальные источники — адаптеры скраперов.
+ * Неизвестный домен → null; программные ошибки пробрасываются.
+ */
 export function detectCollectSource(rawUrl: string): CollectSource | null {
   const hostname = hostnameOf(rawUrl);
   if (hostname === "toybytoy.com" || hostname === "www.toybytoy.com") {
