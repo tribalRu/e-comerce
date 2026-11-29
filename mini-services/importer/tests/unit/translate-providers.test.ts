@@ -51,6 +51,7 @@ beforeEach(() => {
   mocks.env.TRANSLATE_LOCAL_API_KEY = "";
   mocks.env.TRANSLATE_LOCAL_MODEL = "";
   mocks.env.TRANSLATE_LOCAL_TIMEOUT_MS = undefined;
+  mocks.env.TRANSLATE_TIMEOUT_MS = 5_000;
 });
 
 /** Провайдер цепочки по имени; падает, если звено не найдено. */
@@ -113,6 +114,31 @@ describe("openai-compat", () => {
       expect(server.requests).toHaveLength(1);
       expect(server.requests[0]?.path).toBe("/chat/completions");
       expect(server.requests[0]?.method).toBe("POST");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("облачный провайдер уважает TRANSLATE_TIMEOUT_MS", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ choices: [{ message: { content: "{\"nameRu\":\"Кукла\"}" } }] }),
+        delayMs: 1_000,
+      });
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat";
+      mocks.env.TRANSLATE_BASE_URL = server.url;
+      mocks.env.TRANSLATE_MODEL = "model-a";
+      mocks.env.TRANSLATE_TIMEOUT_MS = 200;
+
+      const error = await providerByName("openai-compat")
+        .complete("system", "user")
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ScraperError);
+      expect((error as Error).message).toContain("таймаут");
     } finally {
       await server.close();
     }
@@ -311,6 +337,28 @@ describe("openai-compat-local", () => {
       expect(init?.dispatcher).toBeUndefined();
     } finally {
       fetchSpy.mockRestore();
+      await server.close();
+    }
+  });
+
+  it("две локальные модели: ошибка первой → ответ второй", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", [
+        { status: 500, body: "boom" },
+        modelResponse("{\"nameRu\":\"Кукла\"}"),
+      ]);
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat-local";
+      mocks.env.TRANSLATE_LOCAL_BASE_URL = server.url;
+      mocks.env.TRANSLATE_LOCAL_MODEL = "m1,m2";
+
+      const answer = await providerByName("openai-compat-local").complete("system", "user");
+
+      expect(answer).toBe("{\"nameRu\":\"Кукла\"}");
+      expect(server.requests).toHaveLength(2);
+      expect(server.requests[0]?.body).toContain('"model":"m1"');
+      expect(server.requests[1]?.body).toContain('"model":"m2"');
+    } finally {
       await server.close();
     }
   });

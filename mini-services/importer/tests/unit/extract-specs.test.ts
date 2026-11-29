@@ -99,6 +99,17 @@ describe("extractSpecs", () => {
     expect(result?.specs).toEqual({ dollType: "dolls", material: "Vinyl" });
   });
 
+  it("ответ с неверным типом specs → пустые характеристики, без исключения", async () => {
+    mocks.translationChain.mockReturnValue([
+      providerReturning(JSON.stringify({ specs: "oops" })),
+    ]);
+
+    const result = await extractSpecs(INPUT);
+
+    expect(result?.specs).toEqual({});
+    expect(result?.provider).toBe("openai-compat");
+  });
+
   it("невалидный ответ — ошибка, а не молчание", async () => {
     mocks.translationChain.mockReturnValue([providerReturning("не JSON")]);
 
