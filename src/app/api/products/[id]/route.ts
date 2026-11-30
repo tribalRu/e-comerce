@@ -51,6 +51,11 @@ function withCollections<T extends { collections: { collection: { id: number; sl
   return { ...rest, collections: collections.map((row) => row.collection) };
 }
 
+// Ответ зависит от админской cookie, а для админа GET ещё и пишет в БД
+// (ленивое создание строки ссылки импорта) — кэшировать его нельзя.
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -94,18 +99,24 @@ export async function GET(
     }
 
     const body = { ...withCollections(product), ...(sources ? { sources } : {}) };
+    // Админский ответ не кэшируем (в нём варианты источников и он меняется
+    // после каждого сбора); публичный контракт ответа не меняем.
+    const headers = sources ? { "cache-control": "no-store" } : undefined;
 
     // Старые товары без записей ProductImage: фолбэк — единственное главное фото.
     // У товара без фото image пустой — тогда и галерея пустая: иначе в форме
     // появляется «фантомное» фото без src, помеченное главным.
     if (product.images.length === 0) {
-      return NextResponse.json({
-        ...body,
-        images: product.image ? [{ url: product.image, isMain: true }] : [],
-      });
+      return NextResponse.json(
+        {
+          ...body,
+          images: product.image ? [{ url: product.image, isMain: true }] : [],
+        },
+        { headers },
+      );
     }
 
-    return NextResponse.json(body);
+    return NextResponse.json(body, { headers });
   } catch (error) {
     console.error("GET /api/products/[id]:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });
