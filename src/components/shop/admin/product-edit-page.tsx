@@ -1446,11 +1446,13 @@ function ProductEditPageContent({
   const refreshHasFragment = (sourceUrl ?? "").includes("#");
   const refreshDisabledHint = dirty
     ? "Сначала сохраните изменения"
-    : !sourceUrl
-      ? "Товар создан не через импорт"
-      : refreshHasFragment
-        ? "Ссылка содержит «#» — обновление недоступно"
-        : null;
+    : collecting
+      ? "Идёт сбор карточки"
+      : !sourceUrl
+        ? "Товар создан не через импорт"
+        : refreshHasFragment
+          ? "Ссылка содержит «#» — обновление недоступно"
+          : null;
 
   // Живой предпросмотр карточки на витрине (из текущей формы)
   const mainImage = images.find((image) => image.isMain) ?? images[0];
@@ -1771,7 +1773,7 @@ function ProductEditPageContent({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!sourceUrl || refreshHasFragment || dirty || refreshing}
+                    disabled={!sourceUrl || refreshHasFragment || dirty || refreshing || collecting}
                     onClick={() => void handleRefresh()}
                     title={refreshDisabledHint ?? undefined}
                     className="rounded-full"
@@ -1808,9 +1810,15 @@ function ProductEditPageContent({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={dirty || translating}
+                      disabled={dirty || translating || collecting}
                       onClick={() => void handleTranslate()}
-                      title={dirty ? "Сначала сохраните изменения" : undefined}
+                      title={
+                        dirty
+                          ? "Сначала сохраните изменения"
+                          : collecting
+                            ? "Идёт сбор карточки"
+                            : undefined
+                      }
                       className="rounded-full"
                     >
                       {translating ? (
