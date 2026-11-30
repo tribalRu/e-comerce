@@ -916,6 +916,44 @@ describe("сбор источника", () => {
     });
   });
 
+  it("вариант перевода не собирается → 400, importer не вызывается", async () => {
+    const importer = await startFake();
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "translation",
+        url: "",
+        status: "ok",
+        name: "Кукла Barbie",
+        description: "T",
+        fetchedAt: new Date("2020-01-01T00:00:00.000Z"),
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+    // Importer не дёргали: у варианта перевода нет ссылки для сборки.
+    expect(
+      importer.getCalls().filter((call) => call.path === "/api/sources/collect"),
+    ).toHaveLength(0);
+    const unchanged = await db.productSource.findUnique({ where: { id: row.id } });
+    expect(unchanged).toMatchObject({
+      source: "translation",
+      url: "",
+      status: "ok",
+      name: "Кукла Barbie",
+      description: "T",
+    });
+  });
+
   it("сбор сохраняет вариант и применяет лучший текст", async () => {
     const importer = await startFake();
     importer.setCollectResult(

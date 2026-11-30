@@ -134,6 +134,8 @@ export async function POST(
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
+    // В лог — только ошибка: тело запроса и cookie там не нужны.
+    console.error("POST /api/products/[id]/translate:", error);
     return importerErrorResponse(error);
   }
 }

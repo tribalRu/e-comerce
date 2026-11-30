@@ -104,6 +104,16 @@ export async function POST(
       return proxyError(404, "NOT_FOUND", "Ссылка на источник не найдена");
     }
 
+    // Вариант перевода — не ссылка: собирать нечего (url = ""), importer'у
+    // такую строку отправлять бессмысленно.
+    if (row.source === "translation") {
+      return proxyError(
+        400,
+        "VALIDATION_ERROR",
+        "Вариант перевода не собирается — он появляется после перевода",
+      );
+    }
+
     let collected: z.infer<typeof collectedSourceSchema>;
     try {
       const response = await importerRequest<{ source?: unknown }>(
