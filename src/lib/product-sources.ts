@@ -104,6 +104,32 @@ export function isImportSourceRow(
   return product.sourceUrl !== null && row.url === product.sourceUrl;
 }
 
+/**
+ * Системная строка источника: ссылка импорта или вариант перевода.
+ * Такие строки админ не удаляет — сервер отказывает, интерфейс прячет кнопку.
+ */
+export function isSystemSourceRow(
+  row: { source: string; url: string },
+  product: { sourceUrl: string | null },
+): boolean {
+  return row.source === "translation" || isImportSourceRow(row, product);
+}
+
+/**
+ * Текст ошибки API для админки: сервер отдаёт и { error: { code, message } },
+ * и { error: "строка" } (requireAdmin).
+ */
+export async function apiErrorMessage(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { message?: string } | string;
+  } | null;
+  const error = body?.error;
+  if (typeof error === "string") {
+    return error.trim() === "" ? "Неизвестная ошибка" : error;
+  }
+  return error?.message ?? "Неизвестная ошибка";
+}
+
 export function pickVariant(
   sources: ProductSourceInfo[],
   field: "name" | "description",

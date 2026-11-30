@@ -14,6 +14,11 @@ import {
   type ProductSourceInfo,
 } from "@/lib/product-sources";
 import { ensureImportSourceRow } from "@/lib/product-source-rows";
+import { apiErrorMessage } from "@/lib/product-sources";
+import {
+  sourceNameLabel,
+  sourceVariantLabel,
+} from "@/components/shop/admin/import-status";
 import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
 import { createDraftProduct } from "./helpers/db-helpers";
 import { FakeImporter } from "./helpers/fake-importer";
@@ -692,6 +697,23 @@ describe("ссылки на источники", () => {
     const id = await createDraftProduct({ sourceUrl });
     const row = await db.productSource.create({
       data: { productId: id, source: "youloveit", url: sourceUrl },
+    });
+
+    const response = await deleteSource(deleteRequest(String(id), String(row.id)), {
+      params: Promise.resolve({ id: String(id), sourceId: String(row.id) }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "FORBIDDEN_SOURCE" },
+    });
+    expect(await db.productSource.findUnique({ where: { id: row.id } })).not.toBeNull();
+  });
+
+  it("вариант перевода удалить нельзя → 400 FORBIDDEN_SOURCE", async () => {
+    const id = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: { productId: id, source: "translation", url: "" },
     });
 
     const response = await deleteSource(deleteRequest(String(id), String(row.id)), {
@@ -1907,5 +1929,53 @@ describe("варианты источников в карточке", () => {
 
     expect(response.status).toBe(200);
     expect(await db.productSource.count({ where: { productId: id } })).toBe(0);
+  });
+});
+
+/**
+ * Расхождения UI внутри блока источников: подпись варианта и текст ошибки
+ * API (сервер отдаёт и { error: { code, message } }, и { error: "строка" }).
+ */
+describe("подписи и ошибки в блоке источников", () => {
+  it("вариант перевода подписан «Перевод», без «· перевод»", () => {
+    expect(sourceVariantLabel({ source: "translation", url: "" })).toBe("Перевод");
+  });
+
+  it("вариант источника подписан человеческим именем", () => {
+    expect(
+      sourceVariantLabel({
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+      }),
+    ).toBe("Amazon · https://www.amazon.com/dp/B0TBT1");
+    expect(sourceNameLabel("translation")).toBe("Перевод");
+  });
+
+  it("текст ошибки: строка из requireAdmin", async () => {
+    const response = new Response(
+      JSON.stringify({ error: "Требуется авторизация администратора" }),
+      { status: 401 },
+    );
+
+    expect(await apiErrorMessage(response)).toBe(
+      "Требуется авторизация администратора",
+    );
+  });
+
+  it("текст ошибки: объект с кодом и сообщением", async () => {
+    const response = new Response(
+      JSON.stringify({
+        error: { code: "FORBIDDEN_SOURCE", message: "Ссылку удалить нельзя" },
+      }),
+      { status: 400 },
+    );
+
+    expect(await apiErrorMessage(response)).toBe("Ссылку удалить нельзя");
+  });
+
+  it("текст ошибки: нераспознанный ответ", async () => {
+    const response = new Response("{}", { status: 500 });
+
+    expect(await apiErrorMessage(response)).toBe("Неизвестная ошибка");
   });
 });

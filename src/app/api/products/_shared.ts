@@ -7,6 +7,11 @@ import path from "path";
 // Конверсия единиц (имперские → метрические) из общего модуля типов магазина
 import { inToCm, lbOzToKg } from "@/components/shop/types";
 import { isPublicStorageUrl } from "@/lib/public-storage";
+// Лимиты текста карточки — общие с формой админки и сбором источников
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+} from "@/lib/product-sources";
 
 // Транслитерация кириллицы и slug — общий модуль (нужен и поисковому индексу)
 export { slugifyName } from "@/lib/translit";
@@ -120,8 +125,11 @@ export function parseProductInput(
     if (name.length === 0) {
       return { ok: false, error: "Название товара не может быть пустым" };
     }
-    if (name.length > 200) {
-      return { ok: false, error: "Название товара не длиннее 200 символов" };
+    if (name.length > MAX_NAME_LENGTH) {
+      return {
+        ok: false,
+        error: `Название товара не длиннее ${MAX_NAME_LENGTH} символов`,
+      };
     }
     data.name = name;
   }
@@ -165,8 +173,11 @@ export function parseProductInput(
     if (description.length === 0 && !draft) {
       return { ok: false, error: "Описание товара не может быть пустым" };
     }
-    if (description.length > 2000) {
-      return { ok: false, error: "Описание товара не длиннее 2000 символов" };
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
+      return {
+        ok: false,
+        error: `Описание товара не длиннее ${MAX_DESCRIPTION_LENGTH} символов`,
+      };
     }
     data.description = description;
   }

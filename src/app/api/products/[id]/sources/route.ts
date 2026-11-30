@@ -13,7 +13,7 @@ import { isUniqueViolation } from "@/app/api/internal/catalog/_shared";
 import { detectProductSource } from "@/lib/product-sources";
 import {
   ensureImportSourceRow,
-  isImportSourceRow,
+  isSystemSourceRow,
   toProductSourceInfo,
 } from "@/lib/product-source-rows";
 
@@ -83,9 +83,7 @@ export async function POST(
       where: { productId },
       select: { source: true, url: true },
     });
-    const adminLinks = rows.filter(
-      (row) => !isImportSourceRow(row, product) && row.source !== "translation",
-    );
+    const adminLinks = rows.filter((row) => !isSystemSourceRow(row, product));
     if (adminLinks.length >= MAX_SOURCES) {
       return proxyError(
         400,

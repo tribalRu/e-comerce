@@ -66,7 +66,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { pickVariant, type ProductSourceInfo } from "@/lib/product-sources";
+import {
+  apiErrorMessage,
+  isSystemSourceRow,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  pickVariant,
+  type ProductSourceInfo,
+} from "@/lib/product-sources";
 import type { SpecOptionField as SpecOptionFieldKey } from "@/lib/spec-options";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "../product-card";
@@ -79,6 +86,8 @@ import {
   formatOriginalPrice,
   importSourceLabel,
   safeHttpUrl,
+  sourceNameLabel,
+  sourceVariantLabel,
 } from "./import-status";
 import { SpecOptionSelect } from "./spec-option-select";
 import { SpecOptionsProvider } from "./spec-options-context";
@@ -261,12 +270,6 @@ const SOURCE_STATUS_LABELS: Record<string, string> = {
   error: "Ошибка",
 };
 
-/** Подпись источника в списке ссылок */
-function sourceNameLabel(source: string): string {
-  if (source === "translation") return "Перевод";
-  return importSourceLabel(source);
-}
-
 /**
  * Переключатель «Источник:» под полем карточки. Вариант — строка источника
  * с непустым нужным полем; выбор подставляет значение варианта в форму.
@@ -312,8 +315,7 @@ function SourceFieldSelect({
         <SelectContent>
           {variants.map((source) => (
             <SelectItem key={source.id} value={String(source.id)}>
-              {source.source} ·{" "}
-              {source.source === "translation" ? "перевод" : source.url.slice(-40)}
+              {sourceVariantLabel(source)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -1131,14 +1133,6 @@ function ProductEditPageContent({
     [sources],
   );
 
-  // Текст ошибки API: { error: { code, message } } → message
-  const apiErrorMessage = async (response: Response): Promise<string> => {
-    const body = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-    } | null;
-    return body?.error?.message ?? "Неизвестная ошибка";
-  };
-
   // Добавить ссылку на источник: источник определяет сервер по домену.
   const handleAddSource = async () => {
     if (dirty || addingSource || newSourceUrl.trim() === "") return;
@@ -1577,7 +1571,7 @@ function ProductEditPageContent({
                   onChange={(e) => set("name", e.target.value)}
                   placeholder="Например: Кукла «София» с набором аксессуаров"
                   className="mt-1.5"
-                  maxLength={200}
+                  maxLength={MAX_NAME_LENGTH}
                   disabled={collecting}
                 />
                 <SourceFieldSelect
@@ -1624,11 +1618,11 @@ function ProductEditPageContent({
                   onChange={(e) => set("description", e.target.value)}
                   placeholder="Расскажите про куклу: что в комплекте, чем особенна, кому подойдёт…"
                   className="mt-1.5 resize-y"
-                  maxLength={2000}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
                   disabled={collecting}
                 />
                 <p className="mt-1.5 text-xs text-gray-400">
-                  {form.description.length} / 2000 символов
+                  {form.description.length} / {MAX_DESCRIPTION_LENGTH} символов
                 </p>
                 <SourceFieldSelect
                   field="description"
@@ -1875,7 +1869,7 @@ function ProductEditPageContent({
                               <p className="mt-0.5 text-xs text-[#CC0000]">{source.error}</p>
                             ) : null}
                           </div>
-                          {source.url === sourceUrl ? null : (
+                          {isSystemSourceRow(source, { sourceUrl }) ? null : (
                             <Button
                               type="button"
                               variant="outline"

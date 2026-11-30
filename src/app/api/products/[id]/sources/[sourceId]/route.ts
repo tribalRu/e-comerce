@@ -1,14 +1,15 @@
 // DELETE /api/products/[id]/sources/[sourceId] — убрать ссылку на источник.
 //
-// Ссылка импорта (Product.sourceUrl) удалить нельзя: по ней работает refresh
-// и обновление карточки. Строка ищется по id И productId — ссылка чужого
-// товара для админа не существует (404).
+// Системные строки удалить нельзя: ссылка импорта (Product.sourceUrl) нужна
+// для refresh и обновления карточки, вариант перевода — системный.
+// Строка ищется по id И productId — ссылка чужого товара для админа
+// не существует (404).
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { proxyError } from "@/app/api/importer/_shared";
-import { isImportSourceRow } from "@/lib/product-source-rows";
+import { isSystemSourceRow } from "@/lib/product-source-rows";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -59,11 +60,11 @@ export async function DELETE(
       return proxyError(404, "NOT_FOUND", "Ссылка на источник не найдена");
     }
 
-    if (isImportSourceRow(row, product)) {
+    if (isSystemSourceRow(row, product)) {
       return proxyError(
         400,
         "FORBIDDEN_SOURCE",
-        "Ссылку источника импорта удалить нельзя",
+        "Системный источник удалить нельзя",
       );
     }
 

@@ -44,13 +44,11 @@ export async function ensureImportSourceRow(productId: number): Promise<void> {
   }
 }
 
-/** Строка с ссылкой импорта — её админ удалить не может. */
-export function isImportSourceRow(
-  row: { source: string; url: string },
-  product: { sourceUrl: string | null },
-): boolean {
-  return product.sourceUrl !== null && row.url === product.sourceUrl;
-}
+/**
+ * Признаки системных строк живут в клиентски безопасном модуле
+ * @/lib/product-sources: их читает и админский интерфейс.
+ */
+export { isImportSourceRow, isSystemSourceRow } from "@/lib/product-sources";
 
 /** Строка БД → вид API (photos — JSON-строка, fetchedAt — ISO). */
 export function toProductSourceInfo(row: ProductSource): ProductSourceInfo {
