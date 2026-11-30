@@ -7,6 +7,10 @@ export type ProductSourceName =
   | "toybytoy"
   | "translation";
 
+/** Лимиты текста карточки — как в админской форме товара. */
+export const MAX_NAME_LENGTH = 200;
+export const MAX_DESCRIPTION_LENGTH = 2000;
+
 export const SOURCE_PRIORITY: readonly ProductSourceName[] = [
   "toybytoy",
   "youloveit",
@@ -88,6 +92,16 @@ export interface ProductSourceInfo {
   description: string | null;
   photos: ProductSourcePhoto[];
   fetchedAt: string | null;
+}
+
+/**
+ * Строка с ссылкой импорта — её админ удалить не может.
+ */
+export function isImportSourceRow(
+  row: { source: string; url: string },
+  product: { sourceUrl: string | null },
+): boolean {
+  return product.sourceUrl !== null && row.url === product.sourceUrl;
 }
 
 export function pickVariant(

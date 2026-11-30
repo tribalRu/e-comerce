@@ -10,7 +10,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import type { Product } from "@prisma/client";
+import type { Prisma, Product } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { importerRequest, longImporterTimeoutMs } from "@/lib/importer-client";
@@ -19,7 +19,14 @@ import {
   proxyError,
   readProxyJsonBody,
 } from "@/app/api/importer/_shared";
-import { pickVariant, truncateToParagraphs } from "@/lib/product-sources";
+import { isHttpUrl } from "@/app/api/internal/catalog/_shared";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  pickVariant,
+  truncateToParagraphs,
+  type ProductSourcePhoto,
+} from "@/lib/product-sources";
 import { toProductSourceInfo } from "@/lib/product-source-rows";
 import { buildSearchTerms } from "@/lib/translit";
 import { normalizeProductSpecs } from "@/components/shop/types";
@@ -29,17 +36,25 @@ import { MAX_IMAGES_PER_PRODUCT } from "@/app/api/products/_shared";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Лимиты варианта — как в админской форме товара. */
-const MAX_NAME_LENGTH = 200;
-const MAX_DESCRIPTION_LENGTH = 2000;
 /** Текст ошибки источника в строке ProductSource. */
 const MAX_ERROR_LENGTH = 500;
 
-/** Фото источника: без этих полей файл в галерею не годится. */
+/**
+ * Фото источника: без этих полей файл в галерею не годится.
+ * Схема та же, что во внутреннем API импорта: 64-hex sha256 и HTTP/HTTPS
+ * sourceUrl — иначе в URL галереи попадёт мусор из ответа importer'а.
+ */
 const photoSchema = z.object({
-  url: z.string(),
-  sha256: z.string(),
-  sourceUrl: z.string(),
+  url: z.string().trim().min(1).max(2048),
+  sha256: z
+    .string()
+    .trim()
+    .regex(/^[a-f0-9]{64}$/, "sha256 — 64 hex-символа в нижнем регистре"),
+  sourceUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(isHttpUrl, "sourceUrl должен быть HTTP/HTTPS-ссылкой"),
 });
 
 /** Зеркало CollectedSource importer'а: сервисы не делят типы между пакетами. */
@@ -163,7 +178,7 @@ export async function POST(
     const name = normalizeName(collected.name);
     const description = normalizeDescription(collected.description);
     const rawPhotos = collected.photos ?? [];
-    const photos: Array<{ url: string; sha256: string; sourceUrl: string }> = [];
+    const photos: ProductSourcePhoto[] = [];
     for (const photo of rawPhotos) {
       const parsed = photoSchema.safeParse(photo);
       if (!parsed.success) continue;
@@ -180,22 +195,28 @@ export async function POST(
       );
     }
 
-    // Три записи (строка источника → галерея → товар) идут последовательно,
-    // не в одной транзакции: повторный сбор безопасен — фото добавляются по
-    // дедупу (sha256 и url), а текст варианта перезаписывается целиком.
-    const updated = await db.productSource.update({
-      where: { id: row.id },
-      data: {
-        status: "ok",
-        error: null,
-        name,
-        description,
-        photos: JSON.stringify(photos),
-        fetchedAt: new Date(),
-      },
+    // Галерея и строка варианта пишутся в одной транзакции: чтение фото,
+    // дедуп и вставка под одной блокировкой (BEGIN IMMEDIATE), поэтому
+    // параллельный сбор не создаёт две строки с одним URL.
+    const { updated, gallery } = await db.$transaction(async (tx) => {
+      const merged = await mergeGallery(tx, productId, product.image, photos, rejected);
+      const updatedRow = await tx.productSource.update({
+        where: { id: row.id },
+        data: {
+          status: "ok",
+          error: null,
+          name,
+          description,
+          photos: JSON.stringify(merged.galleryPhotos),
+          fetchedAt: new Date(),
+        },
+      });
+      return {
+        updated: updatedRow,
+        gallery: { added: merged.added, skipped: merged.skipped },
+      };
     });
 
-    const gallery = await mergeGallery(productId, product.image, photos, rejected);
     const applied = await applyBestVariant(productId, product);
 
     return NextResponse.json(
@@ -217,9 +238,9 @@ export async function POST(
 
 /** Имя варианта: обрезанное, пустое — null. */
 function normalizeName(raw: string | undefined): string | null {
-  const trimmed = raw?.trim() ?? "";
+  const trimmed = truncateToParagraphs(raw?.trim() ?? "", MAX_NAME_LENGTH).trim();
   if (trimmed === "") return null;
-  return trimmed.slice(0, MAX_NAME_LENGTH);
+  return trimmed;
 }
 
 /** Описание варианта: по границе абзаца, пустое — null. */
@@ -235,14 +256,24 @@ function normalizeDescription(raw: string | undefined): string | null {
  * случая, когда у товара его вообще нет: тогда первое новое фото становится
  * главным. invalidCount — файлы без нужных полей: их в галерею не берём, но
  * админ видит их в счётчике skipped.
+ *
+ * Читает и пишет галерею в одной транзакции (вызывающий код): второй
+ * параллельный сбор дождётся первого и увидит его фото. galleryPhotos —
+ * фото, которые после слияния есть в галерее: только они попадают в JSON
+ * варианта (фото вне галереи остаются в хранилище importer'а).
  */
 async function mergeGallery(
+  tx: Prisma.TransactionClient,
   productId: number,
   productImage: string,
-  photos: Array<{ url: string; sha256: string; sourceUrl: string }>,
+  photos: ProductSourcePhoto[],
   invalidCount: number,
-): Promise<{ added: number; skipped: number }> {
-  const existing = await db.productImage.findMany({
+): Promise<{
+  added: number;
+  skipped: number;
+  galleryPhotos: ProductSourcePhoto[];
+}> {
+  const existing = await tx.productImage.findMany({
     where: { productId },
     select: { url: true, sha256: true, sortOrder: true, isMain: true },
   });
@@ -253,6 +284,10 @@ async function mergeGallery(
       .filter((hash): hash is string => Boolean(hash)),
   );
   const seenUrls = new Set(existing.map((image) => image.url));
+  // Файлы, которые реально лежат в галерее: пара URL + sha256.
+  const inGallery = new Set(
+    existing.map((image) => galleryKey(image.url, image.sha256)),
+  );
   let hasMain =
     existing.some((image) => image.isMain) || productImage.trim() !== "";
   let nextSortOrder =
@@ -277,6 +312,7 @@ async function mergeGallery(
 
     seenHashes.add(photo.sha256);
     seenUrls.add(photo.url);
+    inGallery.add(galleryKey(photo.url, photo.sha256));
 
     const isMain = !hasMain;
     if (isMain) hasMain = true;
@@ -295,18 +331,27 @@ async function mergeGallery(
 
   if (toCreate.length > 0) {
     const main = toCreate.find((image) => image.isMain);
-    await db.$transaction(async (tx) => {
-      await tx.productImage.createMany({ data: toCreate });
-      if (main) {
-        await tx.product.update({
-          where: { id: productId },
-          data: { image: main.url },
-        });
-      }
-    });
+    await tx.productImage.createMany({ data: toCreate });
+    if (main) {
+      await tx.product.update({
+        where: { id: productId },
+        data: { image: main.url },
+      });
+    }
   }
 
-  return { added: toCreate.length, skipped };
+  return {
+    added: toCreate.length,
+    skipped,
+    galleryPhotos: photos.filter((photo) =>
+      inGallery.has(galleryKey(photo.url, photo.sha256)),
+    ),
+  };
+}
+
+/** Ключ файла в галерее: URL + sha256 (фото с чужим URL — другой файл). */
+function galleryKey(url: string, sha256: string | null): string {
+  return `${url}\u0000${sha256 ?? ""}`;
 }
 
 /**
@@ -318,7 +363,12 @@ async function applyBestVariant(
   productId: number,
   product: Product,
 ): Promise<{ name: string | null; description: string | null }> {
-  const rows = await db.productSource.findMany({ where: { productId } });
+  const rows = await db.productSource.findMany({
+    where: { productId },
+    // Порядок ссылок в списке админки = порядок id (спека §4): внутри
+    // источника первая ссылка — первый по приоритету.
+    orderBy: { id: "asc" },
+  });
   const sources = rows.map(toProductSourceInfo);
   const nameVariant = pickVariant(sources, "name");
   const descriptionVariant = pickVariant(sources, "description");

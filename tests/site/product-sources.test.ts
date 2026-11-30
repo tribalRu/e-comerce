@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as addSource } from "@/app/api/products/[id]/sources/route";
@@ -16,6 +17,20 @@ import { ensureImportSourceRow } from "@/lib/product-source-rows";
 import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
 import { createDraftProduct } from "./helpers/db-helpers";
 import { FakeImporter } from "./helpers/fake-importer";
+
+/**
+ * Настоящий 64-hex sha256 для фикстур фото: схема фото importer'а принимает
+ * только такой хеш, а URL хранилища строится ровно из него.
+ */
+function photoHash(label: string): string {
+  return createHash("sha256").update(label).digest("hex");
+}
+
+/** Фото источника: URL хранилища соответствует своему sha256. */
+function sourcePhoto(label: string, sourceUrl = `https://img/${label}.jpg`) {
+  const sha256 = photoHash(label);
+  return { url: `/images/uploads/${sha256}.webp`, sha256, sourceUrl };
+}
 
 function sourceInfo(
   overrides: Pick<ProductSourceInfo, "id" | "source"> & Partial<ProductSourceInfo>,
@@ -1001,6 +1016,16 @@ describe("сбор источника", () => {
       photos: { added: 0, skipped: 0 },
     });
 
+    // Сайт просит importer'а собрать именно ту строку, которую админ добавил.
+    const collectCall = importer
+      .getCalls()
+      .find((call) => call.path === "/api/sources/collect");
+    expect(collectCall).toBeDefined();
+    expect(JSON.parse(collectCall!.body)).toEqual({
+      url: "https://www.toybytoy.com/doll/1",
+      productId,
+    });
+
     const row = await db.productSource.findUnique({ where: { id: toybytoy.id } });
     expect(row?.status).toBe("ok");
     expect(row?.description).toBe("T");
@@ -1223,19 +1248,14 @@ describe("сбор источника", () => {
 
   it("повторный сбор не дублирует фото", async () => {
     const importer = await startFake();
-    importer.setCollectResult(
-      collectedOk({
-        photos: [
-          { url: "/images/uploads/abc.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
-        ],
-      }),
-    );
-    const productId = await createDraftProduct({ image: "/images/uploads/abc.webp" });
+    const photo = sourcePhoto("abc");
+    importer.setCollectResult(collectedOk({ photos: [photo] }));
+    const productId = await createDraftProduct({ image: photo.url });
     await db.productImage.create({
       data: {
         productId,
-        url: "/images/uploads/abc.webp",
-        sha256: "abc",
+        url: photo.url,
+        sha256: photo.sha256,
         sortOrder: 0,
         isMain: true,
       },
@@ -1263,20 +1283,15 @@ describe("сбор источника", () => {
 
   it("повторный сбор не дублирует фото по URL", async () => {
     const importer = await startFake();
-    importer.setCollectResult(
-      collectedOk({
-        photos: [
-          { url: "/images/uploads/abc.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
-        ],
-      }),
-    );
-    const productId = await createDraftProduct({ image: "/images/uploads/abc.webp" });
+    const photo = sourcePhoto("dup");
+    importer.setCollectResult(collectedOk({ photos: [photo] }));
+    const productId = await createDraftProduct({ image: photo.url });
     // У прежней записи другой sha256 — дедуп спасает только URL.
     await db.productImage.create({
       data: {
         productId,
-        url: "/images/uploads/abc.webp",
-        sha256: "old",
+        url: photo.url,
+        sha256: photoHash("other"),
         sortOrder: 0,
         isMain: true,
       },
@@ -1297,13 +1312,9 @@ describe("сбор источника", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      // Фото прошло фильтр URL и сохранено в варианте — его отбросил именно
-      // дедуп по URL в галерее, а не проверка адреса.
-      source: {
-        photos: [
-          { url: "/images/uploads/abc.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
-        ],
-      },
+      // Фото отброшено дедупом по чужому URL — в галереи его нет, поэтому и
+      // в JSON варианта оно не попадает.
+      source: { photos: [] },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(1);
@@ -1314,7 +1325,11 @@ describe("сбор источника", () => {
     importer.setCollectResult(
       collectedOk({
         photos: [
-          { url: "https://cdn.example.com/x.webp", sha256: "abc", sourceUrl: "https://img/1.jpg" },
+          {
+            url: "https://cdn.example.com/x.webp",
+            sha256: photoHash("cdn"),
+            sourceUrl: "https://img/1.jpg",
+          },
         ],
       }),
     );
@@ -1349,8 +1364,16 @@ describe("сбор источника", () => {
     importer.setCollectResult(
       collectedOk({
         photos: [
-          { url: "https://cdn.example.com/1.webp", sha256: "a1", sourceUrl: "https://img/1.jpg" },
-          { url: "https://cdn.example.com/2.webp", sha256: "b2", sourceUrl: "https://img/2.jpg" },
+          {
+            url: "https://cdn.example.com/1.webp",
+            sha256: photoHash("one"),
+            sourceUrl: "https://img/1.jpg",
+          },
+          {
+            url: "https://cdn.example.com/2.webp",
+            sha256: photoHash("two"),
+            sourceUrl: "https://img/2.jpg",
+          },
         ],
       }),
     );
@@ -1377,15 +1400,16 @@ describe("сбор источника", () => {
 
   it("фото без sha256 отбрасываются, остальные добавляются", async () => {
     const importer = await startFake();
+    const good = sourcePhoto("good");
     importer.setCollectResult(
       collectedOk({
         photos: [
           { url: "/images/uploads/broken.webp", sourceUrl: "https://img/1.jpg" },
-          { url: "/images/uploads/good.webp", sha256: "good", sourceUrl: "https://img/2.jpg" },
+          good,
         ],
       }),
     );
-    const productId = await createDraftProduct({ image: "/images/uploads/good.webp" });
+    const productId = await createDraftProduct({ image: good.url });
     const row = await db.productSource.create({
       data: {
         productId,
@@ -1406,24 +1430,19 @@ describe("сбор источника", () => {
     });
     const images = await db.productImage.findMany({ where: { productId } });
     expect(images).toHaveLength(1);
-    expect(images[0].url).toBe("/images/uploads/good.webp");
+    expect(images[0].url).toBe(good.url);
   });
 
   it("фото добавляются в конец, главное фото не меняется", async () => {
     const importer = await startFake();
-    importer.setCollectResult(
-      collectedOk({
-        photos: [
-          { url: "/images/uploads/new.webp", sha256: "new", sourceUrl: "https://img/new.jpg" },
-        ],
-      }),
-    );
+    const photo = sourcePhoto("new");
+    importer.setCollectResult(collectedOk({ photos: [photo] }));
     const productId = await createDraftProduct({ image: "/images/uploads/main.webp" });
     await db.productImage.create({
       data: {
         productId,
         url: "/images/uploads/main.webp",
-        sha256: "main",
+        sha256: photoHash("main"),
         sortOrder: 0,
         isMain: true,
       },
@@ -1432,7 +1451,7 @@ describe("сбор источника", () => {
       data: {
         productId,
         url: "/images/uploads/second.webp",
-        sha256: "second",
+        sha256: photoHash("second"),
         sortOrder: 1,
         isMain: false,
       },
@@ -1462,9 +1481,9 @@ describe("сбор источника", () => {
     });
     expect(images).toHaveLength(3);
     expect(images[2]).toMatchObject({
-      url: "/images/uploads/new.webp",
-      sha256: "new",
-      sourceUrl: "https://img/new.jpg",
+      url: photo.url,
+      sha256: photo.sha256,
+      sourceUrl: photo.sourceUrl,
       sortOrder: 2,
       isMain: false,
     });
@@ -1475,13 +1494,8 @@ describe("сбор источника", () => {
 
   it("у товара без главного фото первое новое фото становится главным", async () => {
     const importer = await startFake();
-    importer.setCollectResult(
-      collectedOk({
-        photos: [
-          { url: "/images/uploads/new.webp", sha256: "new", sourceUrl: "https://img/new.jpg" },
-        ],
-      }),
-    );
+    const photo = sourcePhoto("first");
+    importer.setCollectResult(collectedOk({ photos: [photo] }));
     const productId = await createDraftProduct({ image: "" });
     const row = await db.productSource.create({
       data: {
@@ -1507,7 +1521,7 @@ describe("сбор источника", () => {
     expect(images[0].isMain).toBe(true);
 
     const product = await db.product.findUnique({ where: { id: productId } });
-    expect(product?.image).toBe("/images/uploads/new.webp");
+    expect(product?.image).toBe(photo.url);
   });
 
   it("описание длиннее 2000 обрезается по абзацу", async () => {
@@ -1546,20 +1560,16 @@ describe("сбор источника", () => {
 
   it("лимит галереи — 12", async () => {
     const importer = await startFake();
-    importer.setCollectResult(
-      collectedOk({
-        photos: [
-          { url: "/images/uploads/new.webp", sha256: "new", sourceUrl: "https://img/new.jpg" },
-        ],
-      }),
-    );
+    const photo = sourcePhoto("over-limit");
+    importer.setCollectResult(collectedOk({ photos: [photo] }));
     const productId = await createDraftProduct({ image: "/images/uploads/0.webp" });
     for (let index = 0; index < 12; index += 1) {
+      const gallery = sourcePhoto(`gallery-${index}`);
       await db.productImage.create({
         data: {
           productId,
-          url: `/images/uploads/${index}.webp`,
-          sha256: `hash-${index}`,
+          url: gallery.url,
+          sha256: gallery.sha256,
           sortOrder: index,
           isMain: index === 0,
         },
@@ -1581,9 +1591,158 @@ describe("сбор источника", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
+      // Фото сверх лимита осталось в хранилище importer'а: в галерею не
+      // попало и в JSON варианта не пишется — но админ видит его в skipped.
+      source: { photos: [] },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(12);
+  });
+
+  it("фото с некорректным sha256 не попадает ни в галерею, ни в вариант", async () => {
+    const importer = await startFake();
+    const valid = sourcePhoto("valid");
+    importer.setCollectResult(
+      collectedOk({
+        photos: [
+          {
+            url: "/images/uploads/../../x.webp",
+            sha256: "../../x",
+            sourceUrl: "https://img/1.jpg",
+          },
+          { url: "/images/uploads/empty.webp", sha256: "", sourceUrl: "https://img/2.jpg" },
+          {
+            url: "/images/uploads/nothex.webp",
+            sha256: "zz".repeat(32),
+            sourceUrl: "https://img/3.jpg",
+          },
+          valid,
+        ],
+      }),
+    );
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      source: { photos: [valid] },
+      photos: { added: 1, skipped: 3 },
+    });
+    const images = await db.productImage.findMany({ where: { productId } });
+    expect(images).toHaveLength(1);
+    expect(images[0].url).toBe(valid.url);
+  });
+
+  it("два параллельных сбора не создают две строки галереи", async () => {
+    const importer = await startFake();
+    const photo = sourcePhoto("parallel");
+    importer.setCollectResult(collectedOk({ photos: [photo] }));
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+    const params = { params: Promise.resolve({ id: String(productId) }) };
+
+    const [first, second] = await Promise.all([
+      assembleSource(assembleRequest(String(productId), { sourceId: row.id }), params),
+      assembleSource(assembleRequest(String(productId), { sourceId: row.id }), params),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const images = await db.productImage.findMany({ where: { productId } });
+    expect(images).toHaveLength(1);
+    expect(images[0].url).toBe(photo.url);
+  });
+
+  it("внутри источника применяется вариант с меньшим id", async () => {
+    const importer = await startFake();
+    importer.setCollectResult(collectedOk({ name: "Второй", description: "D2" }));
+    const productId = await createDraftProduct({ name: "Черновик товара", description: "" });
+    // Ссылки одного источника идут в порядке id: первая ссылка — первый по
+    // приоритету (спека §4).
+    const first = await db.productSource.create({
+      data: {
+        productId,
+        source: "youloveit",
+        url: "https://youloveit.com/dolls/z",
+        status: "ok",
+        name: "Первый",
+        description: "D1",
+      },
+    });
+    const second = await db.productSource.create({
+      data: {
+        productId,
+        source: "youloveit",
+        url: "https://youloveit.com/dolls/a",
+        status: "pending",
+      },
+    });
+    expect(first.id).toBeLessThan(second.id);
+    const findMany = vi.spyOn(db.productSource, "findMany");
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: second.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      applied: { name: "Первый", description: "D1" },
+    });
+    // Порядок строк задаёт сервер: БД сама его не гарантирует.
+    const call = findMany.mock.calls.find(
+      ([args]) =>
+        (args?.where as { productId?: number } | undefined)?.productId ===
+        productId,
+    );
+    expect(call?.[0]).toMatchObject({ orderBy: { id: "asc" } });
+    const product = await db.product.findUnique({ where: { id: productId } });
+    expect(product?.name).toBe("Первый");
+  });
+
+  it("имя варианта обрезается без разрыва суррогатной пары", async () => {
+    const importer = await startFake();
+    // Эмодзи занимает два code unit: срез по 200 не должен разорвать пару.
+    importer.setCollectResult(collectedOk({ name: `${"a".repeat(199)}😀`, description: "D" }));
+    const productId = await createDraftProduct();
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "amazon",
+        url: "https://www.amazon.com/dp/B0TBT1",
+        status: "pending",
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+
+    const stored = (await db.productSource.findUnique({ where: { id: row.id } }))?.name ?? "";
+    expect(stored.length).toBeLessThanOrEqual(200);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(stored)).toBe(false);
   });
 });
 
@@ -1616,7 +1775,11 @@ describe("варианты источников в карточке", () => {
         name: "Кукла Barbie",
         description: "Описание из источника",
         photos: JSON.stringify([
-          { url: "/images/uploads/a.webp", sha256: "a", sourceUrl: "https://img/1.jpg" },
+          {
+            url: `/images/uploads/${photoHash("a")}.webp`,
+            sha256: photoHash("a"),
+            sourceUrl: "https://img/1.jpg",
+          },
         ]),
       },
     });
@@ -1639,7 +1802,11 @@ describe("варианты источников в карточке", () => {
       name: "Кукла Barbie",
       description: "Описание из источника",
       photos: [
-        { url: "/images/uploads/a.webp", sha256: "a", sourceUrl: "https://img/1.jpg" },
+        {
+          url: `/images/uploads/${photoHash("a")}.webp`,
+          sha256: photoHash("a"),
+          sourceUrl: "https://img/1.jpg",
+        },
       ],
     });
   });
