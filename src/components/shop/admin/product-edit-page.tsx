@@ -14,7 +14,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  BookOpen,
   CheckCircle2,
   Circle,
   ExternalLink,
@@ -67,6 +66,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { pickVariant, type ProductSourceInfo } from "@/lib/product-sources";
 import type { SpecOptionField as SpecOptionFieldKey } from "@/lib/spec-options";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "../product-card";
@@ -252,6 +252,74 @@ function productStatusLabel(status: string): string {
   if (status === "draft") return "Черновик";
   if (status === "published") return "Опубликован";
   return status;
+}
+
+/** Статусы строки источника (ProductSource.status) */
+const SOURCE_STATUS_LABELS: Record<string, string> = {
+  pending: "Не собран",
+  ok: "Собрано",
+  error: "Ошибка",
+};
+
+/** Подпись источника в списке ссылок */
+function sourceNameLabel(source: string): string {
+  if (source === "translation") return "Перевод";
+  return importSourceLabel(source);
+}
+
+/**
+ * Переключатель «Источник:» под полем карточки. Вариант — строка источника
+ * с непустым нужным полем; выбор подставляет значение варианта в форму.
+ * Текущий вариант — тот, чей текст уже в поле, иначе лучший по приоритету.
+ */
+function SourceFieldSelect({
+  field,
+  sources,
+  value,
+  onChange,
+  disabled,
+}: {
+  field: "name" | "description";
+  sources: ProductSourceInfo[];
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const variants = sources.filter((source) => source[field]?.trim());
+  if (variants.length === 0) return null;
+
+  // Вариант, чей текст уже в поле, — «сейчас в карточке». Если такого нет
+  // (поле правлено вручную), показываем лучший вариант по приоритету.
+  const matched = variants.find((source) => (source[field] ?? "") === value);
+  const currentId = matched?.id ?? pickVariant(sources, field)?.sourceId ?? variants[0].id;
+
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <Label htmlFor={`pe-${field}-source`} className="shrink-0 text-xs text-gray-500">
+        Источник:
+      </Label>
+      <Select
+        value={String(currentId)}
+        onValueChange={(next) => {
+          const source = variants.find((item) => String(item.id) === next);
+          if (source) onChange(source[field] ?? "");
+        }}
+        disabled={disabled}
+      >
+        <SelectTrigger id={`pe-${field}-source`} size="sm" className="w-full">
+          <SelectValue placeholder="Выберите источник" />
+        </SelectTrigger>
+        <SelectContent>
+          {variants.map((source) => (
+            <SelectItem key={source.id} value={String(source.id)}>
+              {source.source} ·{" "}
+              {source.source === "translation" ? "перевод" : source.url.slice(-40)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 }
 
 interface PublishCheck {
@@ -509,8 +577,15 @@ function ProductEditPageContent({
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [toybytoyUrl, setToybytoyUrl] = useState("");
-  const [takingToybytoy, setTakingToybytoy] = useState(false);
+  // Ссылки на товар (варианты источников): список, добавление, сбор
+  const [sources, setSources] = useState<ProductSourceInfo[]>([]);
+  const [newSourceUrl, setNewSourceUrl] = useState("");
+  const [addingSource, setAddingSource] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const [collectProgress, setCollectProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
+  const [removingSourceId, setRemovingSourceId] = useState<number | null>(null);
   const refreshAbortRef = useRef<AbortController | null>(null);
 
   // Применяет ответ API к форме и к сохранённому снимку товара (чек-лист,
@@ -587,6 +662,7 @@ function ProductEditPageContent({
     setOriginalPrice(data.originalPrice ?? null);
     setOriginalCurrency(data.originalCurrency ?? null);
     setLastScrapedAt(data.lastScrapedAt ?? null);
+    setSources(data.sources ?? []);
     setDirty(false);
   }, []);
 
@@ -1032,47 +1108,117 @@ function ProductEditPageContent({
     }
   };
 
-  // Описание с toybytoy: авторский русский текст статьи по ссылке. Заменяет
-  // только описание карточки — имя, цена, фото и EN-оригинал не меняются.
-  const handleTakeToybytoy = async () => {
-    if (dirty || takingToybytoy || toybytoyUrl.trim() === "") return;
+  // ---------- Ссылки на товар (варианты источников) ----------
 
-    setTakingToybytoy(true);
+  // Собираемые источники: все строки, кроме варианта перевода (у него нет ссылки)
+  const collectableSources = useMemo(
+    () => sources.filter((source) => source.source !== "translation"),
+    [sources],
+  );
+
+  // Текст ошибки API: { error: { code, message } } → message
+  const apiErrorMessage = async (response: Response): Promise<string> => {
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    return body?.error?.message ?? "Неизвестная ошибка";
+  };
+
+  // Добавить ссылку на источник: источник определяет сервер по домену.
+  const handleAddSource = async () => {
+    if (dirty || addingSource || newSourceUrl.trim() === "") return;
+
+    setAddingSource(true);
     try {
-      const response = await fetch(`/api/products/${editId}/toybytoy`, {
+      const response = await fetch(`/api/products/${editId}/sources`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: toybytoyUrl.trim() }),
+        body: JSON.stringify({ url: newSourceUrl.trim() }),
       });
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; title?: string; error?: { message?: string } }
-        | null;
-
       if (!response.ok) {
         toast({
-          title: "Не удалось взять описание",
-          description: data?.error?.message ?? "Попробуйте ещё раз",
+          title: "Не удалось добавить ссылку",
+          description: await apiErrorMessage(response),
           variant: "destructive",
         });
         return;
       }
-
-      toast({
-        title: "Описание взято с toybytoy",
-        description: data?.title
-          ? `Статья «${data.title}» — текст записан в описание карточки`
-          : "Текст статьи записан в описание карточки",
-      });
+      setNewSourceUrl("");
       await loadProduct().catch(() => {});
-      onSaved();
     } catch {
       toast({
-        title: "Не удалось взять описание",
+        title: "Не удалось добавить ссылку",
         description: "Сервер недоступен — попробуйте ещё раз",
         variant: "destructive",
       });
     } finally {
-      setTakingToybytoy(false);
+      setAddingSource(false);
+    }
+  };
+
+  // Убрать ссылку на источник (ссылку импорта удалить нельзя — сервер откажет).
+  const handleRemoveSource = async (source: ProductSourceInfo) => {
+    if (dirty || removingSourceId !== null) return;
+
+    setRemovingSourceId(source.id);
+    try {
+      const response = await fetch(`/api/products/${editId}/sources/${source.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        toast({
+          title: "Не удалось убрать ссылку",
+          description: await apiErrorMessage(response),
+          variant: "destructive",
+        });
+        return;
+      }
+      await loadProduct().catch(() => {});
+    } catch {
+      toast({
+        title: "Не удалось убрать ссылку",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setRemovingSourceId(null);
+    }
+  };
+
+  // Собрать карточку: по очереди собираем все источники, кроме варианта
+  // перевода (у него нет ссылки). Ошибка одного источника не прерывает сбор.
+  const handleCollect = async () => {
+    if (collecting || collectableSources.length === 0) return;
+
+    setCollecting(true);
+    setCollectProgress({ done: 0, total: collectableSources.length });
+    try {
+      for (const [index, source] of collectableSources.entries()) {
+        const response = await fetch(`/api/products/${editId}/sources/assemble`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sourceId: source.id }),
+        });
+        if (!response.ok) {
+          toast({
+            title: `Источник ${source.source}: сбор не удался`,
+            description: await apiErrorMessage(response),
+            variant: "destructive",
+          });
+        }
+        setCollectProgress({ done: index + 1, total: collectableSources.length });
+      }
+      await loadProduct().catch(() => {});
+      onSaved();
+    } catch {
+      toast({
+        title: "Не удалось собрать карточку",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setCollecting(false);
+      setCollectProgress(null);
     }
   };
 
@@ -1362,9 +1508,7 @@ function ProductEditPageContent({
   }
 
   return (
-    // Пока идёт запрос описания, форма недоступна для правок: иначе
-    // loadProduct() после ответа затрёт изменения, сделанные во время запроса.
-    <div className="space-y-5" inert={takingToybytoy}>
+    <div className="space-y-5">
       {/* Шапка страницы */}
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -1408,6 +1552,14 @@ function ProductEditPageContent({
                   placeholder="Например: Кукла «София» с набором аксессуаров"
                   className="mt-1.5"
                   maxLength={200}
+                  disabled={collecting}
+                />
+                <SourceFieldSelect
+                  field="name"
+                  sources={sources}
+                  value={form.name}
+                  onChange={(value) => set("name", value)}
+                  disabled={collecting}
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1447,10 +1599,18 @@ function ProductEditPageContent({
                   placeholder="Расскажите про куклу: что в комплекте, чем особенна, кому подойдёт…"
                   className="mt-1.5 resize-y"
                   maxLength={2000}
+                  disabled={collecting}
                 />
                 <p className="mt-1.5 text-xs text-gray-400">
                   {form.description.length} / 2000 символов
                 </p>
+                <SourceFieldSelect
+                  field="description"
+                  sources={sources}
+                  value={form.description}
+                  onChange={(value) => set("description", value)}
+                  disabled={collecting}
+                />
               </div>
             </CardContent>
           </Card>
@@ -1656,45 +1816,103 @@ function ProductEditPageContent({
                   </div>
                 ) : null}
 
-                {/* Описание с toybytoy: авторский русский текст статьи по ссылке */}
+                {/* Ссылки на товар: список источников и сборка карточки */}
                 <div className="border-t border-gray-100 pt-4">
-                  <Label htmlFor="pe-toybytoy-url">Ссылка на статью toybytoy</Label>
-                  <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                    Ссылки на товар
+                  </p>
+                  {sources.length === 0 ? (
+                    <p className="mt-2 text-xs text-gray-400">
+                      Ссылок пока нет — добавьте ссылку на источник товара.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 space-y-2">
+                      {sources.map((source) => (
+                        <li key={source.id} className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-gray-900">
+                              {sourceNameLabel(source.source)}
+                            </p>
+                            {source.url ? (
+                              <p className="break-all text-xs text-gray-500">{source.url}</p>
+                            ) : null}
+                            <p className="text-xs text-gray-400">
+                              {SOURCE_STATUS_LABELS[source.status] ?? source.status}
+                            </p>
+                            {source.status === "error" && source.error ? (
+                              <p className="mt-0.5 text-xs text-[#CC0000]">{source.error}</p>
+                            ) : null}
+                          </div>
+                          {source.url === sourceUrl ? null : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={dirty || collecting || removingSourceId !== null}
+                              onClick={() => void handleRemoveSource(source)}
+                              title={dirty ? "Сначала сохраните изменения" : undefined}
+                              className="shrink-0 rounded-full"
+                            >
+                              {removingSourceId === source.id ? "Убираем…" : "Убрать"}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <Input
-                      id="pe-toybytoy-url"
+                      id="pe-source-url"
                       type="url"
                       inputMode="url"
-                      placeholder="https://www.toybytoy.com/doll/..."
-                      value={toybytoyUrl}
-                      onChange={(e) => setToybytoyUrl(e.target.value)}
-                      disabled={dirty || takingToybytoy}
+                      placeholder="https://www.amazon.com/dp/..."
+                      value={newSourceUrl}
+                      onChange={(e) => setNewSourceUrl(e.target.value)}
+                      disabled={dirty || collecting || addingSource}
                       className="sm:max-w-md"
                     />
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={dirty || takingToybytoy || toybytoyUrl.trim() === ""}
-                      onClick={() => void handleTakeToybytoy()}
+                      disabled={dirty || collecting || addingSource || newSourceUrl.trim() === ""}
+                      onClick={() => void handleAddSource()}
                       title={dirty ? "Сначала сохраните изменения" : undefined}
                       className="shrink-0 rounded-full"
                     >
-                      {takingToybytoy ? (
+                      {addingSource ? (
                         <>
                           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                          Загружаем…
+                          Добавляем…
                         </>
                       ) : (
-                        <>
-                          <BookOpen className="size-4" aria-hidden="true" />
-                          Взять описание
-                        </>
+                        "Добавить"
                       )}
                     </Button>
                   </div>
-                  <p className="mt-1.5 text-xs text-gray-400">
-                    Текст статьи заменит описание карточки. Название, цена и фото
-                    не изменятся.
-                  </p>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={dirty || collecting || collectableSources.length === 0}
+                    onClick={() => void handleCollect()}
+                    title={dirty ? "Сначала сохраните изменения" : undefined}
+                    className="mt-3 rounded-full"
+                  >
+                    {collecting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Собираем…
+                      </>
+                    ) : (
+                      "Собрать карточку"
+                    )}
+                  </Button>
+                  {collectProgress ? (
+                    <p className="mt-1.5 text-xs text-gray-500" aria-live="polite">
+                      Собрано {collectProgress.done} из {collectProgress.total}
+                    </p>
+                  ) : null}
                 </div>
 
                 {/* Оригинал (EN): база хранит исходные данные источника,
