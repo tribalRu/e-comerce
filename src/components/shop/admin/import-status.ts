@@ -73,6 +73,7 @@ const SOURCE_LABELS: Record<string, string> = {
   target: "Target",
   mattel: "Mattel",
   youloveit: "YouLoveIt",
+  toybytoy: "ToyByToy",
 };
 
 export function importSourceLabel(source: string): string {

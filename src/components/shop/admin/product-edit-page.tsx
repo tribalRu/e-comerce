@@ -680,6 +680,21 @@ function ProductEditPageContent({
     [editId, applyProduct],
   );
 
+  // Перезагрузка карточки после действия: обрыв сети показываем тостом —
+  // иначе админ не видит результат (новая ссылка, собранные данные) и
+  // повторяет действие, которое сервер уже выполнил.
+  const reloadProduct = async () => {
+    try {
+      await loadProduct();
+    } catch {
+      toast({
+        title: "Не удалось обновить карточку",
+        description: "Сервер недоступен — попутно обновите страницу",
+        variant: "destructive",
+      });
+    }
+  };
+
   // Товар для редактирования: грузим с полным набором фотографий.
   // Компонент монтируется заново на каждый editId (key в AdminPanel),
   // поэтому состояние loading/notFound не нужно сбрасывать внутри эффекта.
@@ -1144,7 +1159,7 @@ function ProductEditPageContent({
         return;
       }
       setNewSourceUrl("");
-      await loadProduct().catch(() => {});
+      await reloadProduct();
     } catch {
       toast({
         title: "Не удалось добавить ссылку",
@@ -1173,7 +1188,7 @@ function ProductEditPageContent({
         });
         return;
       }
-      await loadProduct().catch(() => {});
+      await reloadProduct();
     } catch {
       toast({
         title: "Не удалось убрать ссылку",
@@ -1194,21 +1209,30 @@ function ProductEditPageContent({
     setCollectProgress({ done: 0, total: collectableSources.length });
     try {
       for (const [index, source] of collectableSources.entries()) {
-        const response = await fetch(`/api/products/${editId}/sources/assemble`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sourceId: source.id }),
-        });
-        if (!response.ok) {
+        try {
+          const response = await fetch(`/api/products/${editId}/sources/assemble`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ sourceId: source.id }),
+          });
+          if (!response.ok) {
+            toast({
+              title: `Источник ${source.source}: сбор не удался`,
+              description: await apiErrorMessage(response),
+              variant: "destructive",
+            });
+          }
+        } catch {
+          // Сбой сети на одном источнике не отменяет сбор остальных.
           toast({
             title: `Источник ${source.source}: сбор не удался`,
-            description: await apiErrorMessage(response),
+            description: "Сервер недоступен — попробуйте ещё раз",
             variant: "destructive",
           });
         }
         setCollectProgress({ done: index + 1, total: collectableSources.length });
       }
-      await loadProduct().catch(() => {});
+      await reloadProduct();
       onSaved();
     } catch {
       toast({
@@ -1218,7 +1242,6 @@ function ProductEditPageContent({
       });
     } finally {
       setCollecting(false);
-      setCollectProgress(null);
     }
   };
 
@@ -1535,8 +1558,9 @@ function ProductEditPageContent({
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        {/* Левая колонка — секции формы */}
-        <div className="space-y-5">
+        {/* Левая колонка — секции формы. Пока идёт сбор, форма недоступна для
+            правок: loadProduct() после сбора перезапишет и затрёт изменения. */}
+        <div className="space-y-5" inert={collecting}>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Основная информация</CardTitle>
@@ -1850,7 +1874,15 @@ function ProductEditPageContent({
                               size="sm"
                               disabled={dirty || collecting || removingSourceId !== null}
                               onClick={() => void handleRemoveSource(source)}
-                              title={dirty ? "Сначала сохраните изменения" : undefined}
+                              title={
+                                dirty
+                                  ? "Сначала сохраните изменения"
+                                  : collecting
+                                    ? "Идёт сбор карточки"
+                                    : removingSourceId !== null
+                                      ? "Убираем ссылку…"
+                                      : undefined
+                              }
                               className="shrink-0 rounded-full"
                             >
                               {removingSourceId === source.id ? "Убираем…" : "Убрать"}
@@ -1877,7 +1909,17 @@ function ProductEditPageContent({
                       variant="outline"
                       disabled={dirty || collecting || addingSource || newSourceUrl.trim() === ""}
                       onClick={() => void handleAddSource()}
-                      title={dirty ? "Сначала сохраните изменения" : undefined}
+                      title={
+                        dirty
+                          ? "Сначала сохраните изменения"
+                          : collecting
+                            ? "Идёт сбор карточки"
+                            : addingSource
+                              ? "Добавляем ссылку…"
+                              : newSourceUrl.trim() === ""
+                                ? "Введите ссылку"
+                                : undefined
+                      }
                       className="shrink-0 rounded-full"
                     >
                       {addingSource ? (
@@ -1896,7 +1938,15 @@ function ProductEditPageContent({
                     variant="outline"
                     disabled={dirty || collecting || collectableSources.length === 0}
                     onClick={() => void handleCollect()}
-                    title={dirty ? "Сначала сохраните изменения" : undefined}
+                    title={
+                      dirty
+                        ? "Сначала сохраните изменения"
+                        : collecting
+                          ? "Идёт сбор карточки"
+                          : collectableSources.length === 0
+                            ? "Нет ссылок для сборки"
+                            : undefined
+                    }
                     className="mt-3 rounded-full"
                   >
                     {collecting ? (
@@ -2661,7 +2711,7 @@ function ProductEditPageContent({
           <div className="hidden flex-col gap-2.5 rounded-xl border border-gray-200 bg-white p-4 lg:flex">
             <Button
               type="button"
-              disabled={saving}
+              disabled={saving || collecting}
               onClick={() => void handleSave()}
               className="w-full rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
             >
@@ -2702,7 +2752,7 @@ function ProductEditPageContent({
           </Button>
           <Button
             type="button"
-            disabled={saving}
+            disabled={saving || collecting}
             onClick={() => void handleSave()}
             className="flex-[2] rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
           >
