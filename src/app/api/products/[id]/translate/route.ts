@@ -78,22 +78,50 @@ export async function POST(
 
     // Применяем результат: витринные поля → RU, оригинал EN не трогаем
     const specsValue = normalizeProductSpecs(body.specs ?? {});
+    const translatedName = body.nameRu ?? product.name;
+    const translatedDescription = body.descriptionRu ?? product.description;
     await db.product.update({
       where: { id: productId },
       data: {
-        name: body.nameRu ?? product.name,
-        description: body.descriptionRu ?? product.description,
+        name: translatedName,
+        description: translatedDescription,
         brand: body.brandRu ?? product.brand,
         specs: JSON.stringify(specsValue),
         translatedAt: new Date(),
         searchTerms: buildSearchTerms({
-          name: body.nameRu ?? product.name,
+          name: translatedName,
           sourceName: product.sourceName,
           brand: body.brandRu ?? product.brand,
           brandOriginal: product.brandOriginal,
           character: specsValue.character,
           productLine: specsValue.productLine,
         }),
+      },
+    });
+
+    // Перевод — ещё один вариант источника (url = ""): админ видит его в
+    // списке источников и может вернуться к переводу/EN-оригиналу.
+    // Вариант один на товар, поэтому upsert, а не create.
+    await db.productSource.upsert({
+      where: { productId_source_url: { productId, source: "translation", url: "" } },
+      create: {
+        productId,
+        source: "translation",
+        url: "",
+        status: "ok",
+        error: null,
+        name: translatedName,
+        description: translatedDescription,
+        photos: "[]",
+        fetchedAt: new Date(),
+      },
+      update: {
+        status: "ok",
+        error: null,
+        name: translatedName,
+        description: translatedDescription,
+        photos: "[]",
+        fetchedAt: new Date(),
       },
     });
 
