@@ -21,6 +21,9 @@ vi.mock("../../../src/lib/scrapers/toybytoy", async (importOriginal) => {
 });
 
 import { ScraperError } from "../../../src/lib/scrapers/base";
+import {
+  isToybytoyArticleUrl,
+} from "../../../src/lib/scrapers/toybytoy";
 import { collectSource, detectCollectSource } from "../../../src/lib/sources/collect";
 
 const AMAZON_URL = "https://www.amazon.com/dp/B0ABC12345";
@@ -90,6 +93,37 @@ describe("collectSource", () => {
     });
     expect(fetchToybytoyArticle).toHaveBeenCalledWith(TOYBYTOY_URL);
     expect(getScraper).not.toHaveBeenCalled();
+  });
+
+  it("toybytoy без www: хост нормализуется на www", async () => {
+    fetchToybytoyArticle.mockResolvedValue({ title: "T", description: "D" });
+
+    const result = await collectSource("https://toybytoy.com/doll/x", 1);
+
+    expect(fetchToybytoyArticle).toHaveBeenCalledWith(
+      "https://www.toybytoy.com/doll/x",
+    );
+    expect(result).toMatchObject({ source: "toybytoy", status: "ok" });
+  });
+
+  it("toybytoy без www: схема https и query сохраняются", async () => {
+    fetchToybytoyArticle.mockResolvedValue({ title: "T", description: "D" });
+
+    await collectSource("http://toybytoy.com/doll/x?page=2", 1);
+
+    expect(fetchToybytoyArticle).toHaveBeenCalledWith(
+      "https://www.toybytoy.com/doll/x?page=2",
+    );
+  });
+
+  it("ссылка на другой раздел не нормализуется — allowlist-ошибка прежняя", async () => {
+    fetchToybytoyArticle.mockResolvedValue({ title: "T", description: "D" });
+
+    await collectSource("https://toybytoy.com/lexicon/x", 1);
+
+    const callUrl = fetchToybytoyArticle.mock.calls[0][0] as string;
+    expect(callUrl).toBe("https://toybytoy.com/lexicon/x");
+    expect(isToybytoyArticleUrl(callUrl)).toBe(false);
   });
 
   it("amazon: имя и описание источника + уже загруженные фото", async () => {

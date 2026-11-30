@@ -3,7 +3,7 @@ import { processImages, type CollectedPhoto } from "../images";
 import { logger } from "../logger";
 import { getScraper } from "../scrapers";
 import { UnsupportedSourceError } from "../scrapers/base";
-import { fetchToybytoyArticle } from "../scrapers/toybytoy";
+import { fetchToybytoyArticle, normalizeToybytoyArticleUrl } from "../scrapers/toybytoy";
 import { detectSource, normalizeUrl, type SourceName } from "./index";
 
 export type { CollectedPhoto } from "../images";
@@ -68,8 +68,11 @@ export async function collectSource(
 
   try {
     if (source === "toybytoy") {
-      // allowlist ссылки проверяет сам парсер статьи.
-      const article = await fetchToybytoyArticle(url);
+      // allowlist ссылки проверяет сам парсер статьи; хост без www
+      // нормализуем заранее.
+      const article = await fetchToybytoyArticle(
+        normalizeToybytoyArticleUrl(url),
+      );
       return {
         source,
         url,

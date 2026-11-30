@@ -57,6 +57,28 @@ export function isToybytoyArticleUrl(raw: string): boolean {
   return url.pathname.slice(TOYBYTOY_ARTICLE_PREFIX.length).length > 0;
 }
 
+/**
+ * Нормализация ссылки на статью: хост — www.toybytoy.com, схема — https.
+ * Путь и query сохраняются. Админ не обязан знать про www.
+ *
+ * Ссылка не на статью (путь не /doll/… или хост чужой) не меняется:
+ * allowlist-ошибка остаётся прежней.
+ */
+export function normalizeToybytoyArticleUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return raw;
+  }
+
+  const host = url.hostname.toLowerCase();
+  if (host !== "toybytoy.com" && host !== "www.toybytoy.com") return raw;
+  if (!url.pathname.startsWith(TOYBYTOY_ARTICLE_PREFIX)) return raw;
+
+  return `${TOYBYTOY_ORIGIN}${url.pathname}${url.search}`;
+}
+
 /** Разбор HTML статьи: заголовок и текст абзацев. Чистая функция. */
 export function parseToybytoyPage(html: string): ToybytoyArticle {
   if (typeof html !== "string" || html.trim() === "") {
