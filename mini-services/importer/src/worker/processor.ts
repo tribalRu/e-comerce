@@ -1,6 +1,8 @@
 import type { Job } from "bullmq";
 import type { ImportItem } from "../generated/prisma";
 import { db } from "../lib/db";
+import { env } from "../lib/env";
+import { extractSpecs } from "../lib/extract-specs";
 import { countReasons, processImages } from "../lib/images";
 import { logger } from "../lib/logger";
 import {
@@ -16,6 +18,7 @@ import {
   type NormalizedItem,
 } from "../lib/scrapers";
 import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
+import { YOULOVEIT_SOURCE } from "../lib/scrapers/youloveit";
 import type { ItemDetails } from "../lib/item-details";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
 import type { ScrapeJobData } from "../types/import";
@@ -152,7 +155,10 @@ async function processItem(
       return "skipped";
     }
 
-    const scraped = await scrape(item);
+    const scrapedItem = await scrape(item);
+    // Общий бюджет LLM-стадий на товар: извлечение и перевод.
+    const deadline = Date.now() + env.TRANSLATE_TOTAL_TIMEOUT_MS;
+    const scraped = await extractSpecsSafely(scrapedItem, deadline);
     // Коды площадок: URL даёт ASIN/TCIN/itemId детерминированно, адаптер
     // может дополнить кодами из тела страницы (его значения приоритетнее)
     const sourceCodes = mergeSourceCodes(
@@ -210,12 +216,12 @@ async function processItem(
         brand: scraped.brand ?? null,
       });
 
-      const imageItem = enrichment.autoItem ?? scraped;
+      const imageItem = withFallbackImages(scraped, enrichment.autoItem);
       await processImagesSafely(item, imageItem, draft.productId);
 
       // Перевод (этап 9): name/description/brand/specs → RU. Мягкая стадия:
       // без настроенных провайдеров или при ошибке черновик остаётся EN.
-      const translation = await translateSafely(draft.productId, scraped);
+      const translation = await translateSafely(draft.productId, scraped, deadline);
 
       // Детали для админки: источники фото/описания и провайдер перевода
       await saveItem(item.id, {
@@ -284,7 +290,7 @@ async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
     return "failed";
   }
 
-  const scraped = await scrape(item);
+  const scraped = await extractSpecsSafely(await scrape(item));
 
   await updateScrapeData(item.productId, {
     ...(scraped.originalPrice !== undefined
@@ -331,6 +337,26 @@ async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
   );
 
   return "updated";
+}
+
+/**
+ * Фото фолбэка (youloveit/mattel) идут первыми — они приоритетные,
+ * но фото исходной страницы не выбрасываются: добавляются следом.
+ */
+function withFallbackImages(
+  scraped: NormalizedItem,
+  autoItem: NormalizedItem | null,
+): NormalizedItem {
+  if (!autoItem) return scraped;
+
+  const seen = new Set<string>();
+  const images = [...autoItem.images, ...scraped.images].filter((image) => {
+    if (seen.has(image.url)) return false;
+    seen.add(image.url);
+    return true;
+  });
+
+  return { ...scraped, images };
 }
 
 /** Pipeline изображений: статус элемента уже created, ошибки только логируются. */
@@ -384,20 +410,63 @@ interface TranslationOutcome {
 }
 
 /**
+ * Извлечение характеристик из текста товара (этап 9): мягкая стадия.
+ * Ошибка не ломает импорт — товар остаётся с данными источника.
+ * Детерминированные значения (разбор атрибутов источника) приоритетнее.
+ */
+async function extractSpecsSafely(
+  scraped: NormalizedItem,
+  deadline?: number,
+): Promise<NormalizedItem> {
+  // YouLoveIt — источник фотографий: описание общего характера, извлечение
+  // характеристик из него даёт выдумки.
+  if (scraped.source === YOULOVEIT_SOURCE) return scraped;
+
+  try {
+    const extracted = await extractSpecs(
+      {
+        name: scraped.name,
+        description: scraped.description ?? null,
+      },
+      { deadline },
+    );
+
+    if (extracted === null || Object.keys(extracted.specs).length === 0) return scraped;
+
+    return { ...scraped, specs: { ...extracted.specs, ...scraped.specs } };
+  } catch (error) {
+    logger.warn(
+      {
+        reason: error instanceof Error ? error.name : "unknown",
+        message: limitMessage(
+          error instanceof Error ? error.message : "неизвестная ошибка извлечения",
+        ),
+      },
+      "Характеристики не извлечены — товар остаётся с данными источника",
+    );
+    return scraped;
+  }
+}
+
+/**
  * Перевод черновика (этап 9): RU-значения уходят тем же scrape-data PATCH.
  * Ошибки только логируются — админ перереводит кнопкой в карточке товара.
  */
 async function translateSafely(
   productId: number,
   scraped: NormalizedItem,
+  deadline?: number,
 ): Promise<TranslationOutcome> {
   try {
-    const translated = await translateProduct({
-      name: scraped.name,
-      description: scraped.description ?? null,
-      brand: scraped.brand ?? null,
-      specs: scraped.specs ?? null,
-    });
+    const translated = await translateProduct(
+      {
+        name: scraped.name,
+        description: scraped.description ?? null,
+        brand: scraped.brand ?? null,
+        specs: scraped.specs ?? null,
+      },
+      { deadline },
+    );
 
     if (translated === null) {
       logger.info(

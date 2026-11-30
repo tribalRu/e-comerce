@@ -20,6 +20,7 @@ const dictionary: SpecOptionRow[] = [
   { id: 5, field: "countryOfOrigin", value: "Китай", parentField: "", parentValue: "", sort: 0 },
   { id: 6, field: "eyeColor", value: "Голубые", parentField: "", parentValue: "", sort: 0 },
   { id: 7, field: "activity", value: "Школа", parentField: "", parentValue: "", sort: 0 },
+  { id: 8, field: "ageGroups", value: "Дошкольники", parentField: "", parentValue: "", sort: 0 },
 ];
 
 beforeEach(() => {
@@ -79,6 +80,34 @@ describe("mapSpecs", () => {
   });
 
   it("пустой вход — пустой результат", () => {
-    expect(mapSpecs({})).toEqual({ mapped: {}, unmatched: {} });
+    expect(mapSpecs({})).toEqual({ mapped: {}, unmatched: {}, passthrough: {} });
+  });
+
+  it("список сопоставляется по элементам", () => {
+    const result = mapSpecs({ ageGroups: ["Preschool"] });
+
+    expect(result.mapped.ageGroups).toEqual(["Дошкольники"]);
+    expect(result.unmatched.ageGroups).toBeUndefined();
+  });
+
+  it("непокрытый элемент списка уходит в остаток массивом", () => {
+    const result = mapSpecs({ ageGroups: ["Preschool", "Silver-lavender"] });
+
+    expect(result.mapped.ageGroups).toEqual(["Дошкольники"]);
+    expect(result.unmatched.ageGroups).toEqual(["Silver-lavender"]);
+  });
+
+  it("число переносится насквозь", () => {
+    const result = mapSpecs({ releaseYear: 2023 });
+
+    expect(result.passthrough.releaseYear).toBe(2023);
+    expect(result.mapped.releaseYear).toBeUndefined();
+  });
+
+  it("уже русское значение не уходит в LLM", () => {
+    const result = mapSpecs({ series: "Кукла моды 2026" });
+
+    expect(result.mapped.series).toBe("Кукла моды 2026");
+    expect(result.unmatched.series).toBeUndefined();
   });
 });

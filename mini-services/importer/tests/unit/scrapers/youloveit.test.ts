@@ -76,7 +76,13 @@ describe("YouLoveItScraperAdapter (через фейковый интерпре�
       description: "  Описание   на странице  ",
     });
     const off = fakeThatPrints(payload);
-    const offAdapter = new YouLoveItScraperAdapter({ pythonPath: off.pythonPath, scriptPath: off.scriptPath });
+    // флаги задаём явно: иначе тест зависит от локального .env
+    const offAdapter = new YouLoveItScraperAdapter({
+      pythonPath: off.pythonPath,
+      scriptPath: off.scriptPath,
+      includeCreditedPhotos: false,
+      includeDescription: false,
+    });
     const itemOff = await offAdapter.fetch("https://www.youloveit.com/products/x");
     expect(itemOff.images).toHaveLength(0);
     expect((itemOff as { description?: string }).description).toBeUndefined();

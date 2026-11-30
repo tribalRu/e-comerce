@@ -71,7 +71,7 @@ function providerReturning(name: string, response: string) {
   return {
     name,
     isConfigured: () => true,
-    complete: vi.fn(async () => response),
+    complete: vi.fn(async (_system: string, _user: string) => response),
   };
 }
 
@@ -286,6 +286,47 @@ describe("translateProduct", () => {
     expect(result?.specs.dollType).toBe("Кукла моды");
     expect(result?.specs.material).toBe("Пластик");
     expect(result?.warnings).toEqual([]);
+  });
+
+  it("в промпт попадают допустимые значения справочника для непереведённого поля", async () => {
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    await translateProduct(
+      { ...INPUT, specs: { hairColor: "light brown" } },
+      { dictionary: [row("hairColor", "Блонд"), row("hairColor", "Брюнет")] },
+    );
+
+    const [system, user] = provider.complete.mock.calls[0];
+    expect(`${system}\n${user}`).toContain("Блонд");
+    expect(`${system}\n${user}`).toContain("Брюнет");
+  });
+
+  it("числа и списки доезжают до карточки", async () => {
+    const provider = providerReturning(
+      "openai-compat",
+      JSON.stringify({
+        nameRu: "Кукла Barbie Dreamtop",
+        descriptionRu: "Кукла для весёлых игр.",
+        specs: {},
+      }),
+    );
+    mocks.translationChain.mockReturnValue([provider]);
+
+    const result = await translateProduct(
+      { ...INPUT, specs: { releaseYear: 2023, ageGroups: ["Preschool"] } },
+      { dictionary: [row("ageGroups", "Дошкольники")] },
+    );
+
+    expect(result?.specs.releaseYear).toBe(2023);
+    expect(result?.specs.ageGroups).toEqual(["Дошкольники"]);
   });
 
   it("изменение справочника меняет ключ кэша — перевод повторяется", async () => {

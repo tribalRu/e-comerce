@@ -263,6 +263,66 @@ describe("mattel — доп. ветки покрытия", () => {
   });
 });
 
+describe("Mattel: фото галереи товара", () => {
+  it("новая галерея pv-gallery: фото товара попадают в images", () => {
+    const html = `<html><body>
+      <h1>Barbie Deluxe Style</h1>
+      <div class="pv-gallery__photo js-gallery-photo-wrapper is-selected">
+        <img class="js-gallery-photo hide-mobile" src="https://images.mattel.net/images/w_646/shop-us-prod/files/a.jpg" alt="Image 1">
+      </div>
+    </body></html>`;
+
+    const item = parseMattelPage(html, BARBIE_URL);
+
+    expect(item.images.map((image) => image.url)).toContain(
+      "https://images.mattel.net/images/w_646/shop-us-prod/files/a.jpg",
+    );
+  });
+
+  it("старая галерея: фото слайд-шоу (.product__slide-image) попадают в images", () => {
+    const html = `<html><body>
+      <h1>Barbie Deluxe Style</h1>
+      <img class="image-zoom product__slide-image" src="https://images.mattel.net/image/upload/c_scale,w_800/files/b.jpg" alt="Image 1">
+    </body></html>`;
+
+    const item = parseMattelPage(html, BARBIE_URL);
+
+    expect(item.images.map((image) => image.url)).toContain(
+      "https://images.mattel.net/image/upload/c_scale,w_800/files/b.jpg",
+    );
+  });
+
+  it("все og:image собираются, а не только первый", () => {
+    const html = `<html><head>
+        <meta property="og:image" content="https://cdn.example/1.jpg">
+        <meta property="og:image" content="https://cdn.example/2.jpg">
+        <meta property="og:image" content="https://cdn.example/3.jpg">
+      </head><body>
+        <script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "X" })}</script>
+      </body></html>`;
+
+    const item = parseMattelPage(html, BARBIE_URL);
+
+    expect(item.images.map((image) => image.url)).toEqual(
+      expect.arrayContaining([
+        "https://cdn.example/1.jpg",
+        "https://cdn.example/2.jpg",
+        "https://cdn.example/3.jpg",
+      ]),
+    );
+  });
+
+  it("реальная фикстура Mattel: фото галереи, а не одна картинка", () => {
+    const fixture = loadFixtureJson(MATTEL_BARBIE_FIXTURE);
+    const item = parseMattelPage(fixture.html as string, BARBIE_URL);
+
+    expect(item.images.length).toBeGreaterThanOrEqual(5);
+    expect(
+      item.images.some((image) => image.url.includes("images.mattel.net")),
+    ).toBe(true);
+  });
+});
+
 describe("MattelScraperAdapter — запрос к Firecrawl", () => {
   async function mockFirecrawl(
     body: unknown,

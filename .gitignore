@@ -105,6 +105,9 @@ mini-services/importer/.next/
 # Сырые ответы скраперов (могут содержать данные страниц)
 mini-services/importer/logs/
 
+# Загруженные фото товаров (runtime-хранилище LocalDiskStorage в dev)
+public/images/uploads/
+
 # Локальный дамп redis-local
 redis-dump.json
 

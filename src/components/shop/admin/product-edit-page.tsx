@@ -66,6 +66,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import {
+  apiErrorMessage,
+  isSystemSourceRow,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  pickVariant,
+  type ProductSourceInfo,
+} from "@/lib/product-sources";
 import type { SpecOptionField as SpecOptionFieldKey } from "@/lib/spec-options";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "../product-card";
@@ -78,6 +86,8 @@ import {
   formatOriginalPrice,
   importSourceLabel,
   safeHttpUrl,
+  sourceNameLabel,
+  sourceVariantLabel,
 } from "./import-status";
 import { SpecOptionSelect } from "./spec-option-select";
 import { SpecOptionsProvider } from "./spec-options-context";
@@ -251,6 +261,67 @@ function productStatusLabel(status: string): string {
   if (status === "draft") return "Черновик";
   if (status === "published") return "Опубликован";
   return status;
+}
+
+/** Статусы строки источника (ProductSource.status) */
+const SOURCE_STATUS_LABELS: Record<string, string> = {
+  pending: "Не собран",
+  ok: "Собрано",
+  error: "Ошибка",
+};
+
+/**
+ * Переключатель «Источник:» под полем карточки. Вариант — строка источника
+ * с непустым нужным полем; выбор подставляет значение варианта в форму.
+ * Текущий вариант — тот, чей текст уже в поле, иначе лучший по приоритету.
+ */
+function SourceFieldSelect({
+  field,
+  sources,
+  value,
+  onChange,
+  disabled,
+}: {
+  field: "name" | "description";
+  sources: ProductSourceInfo[];
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const variants = sources.filter((source) => source[field]?.trim());
+  if (variants.length === 0) return null;
+
+  // Вариант, чей текст уже в поле, — «сейчас в карточке». Если такого нет
+  // (поле правлено вручную), показываем лучший вариант по приоритету.
+  const matched = variants.find((source) => (source[field] ?? "") === value);
+  const currentId = matched?.id ?? pickVariant(sources, field)?.sourceId ?? variants[0].id;
+
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <Label htmlFor={`pe-${field}-source`} className="shrink-0 text-xs text-gray-500">
+        Источник:
+      </Label>
+      <Select
+        value={String(currentId)}
+        onValueChange={(next) => {
+          const source = variants.find((item) => String(item.id) === next);
+          if (source) onChange(source[field] ?? "");
+        }}
+        disabled={disabled}
+      >
+        <SelectTrigger id={`pe-${field}-source`} size="sm" className="w-full">
+          <SelectValue placeholder="Выберите источник" />
+        </SelectTrigger>
+        <SelectContent>
+          {variants.map((source) => (
+            <SelectItem key={source.id} value={String(source.id)}>
+              {sourceVariantLabel(source)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 }
 
 interface PublishCheck {
@@ -508,6 +579,15 @@ function ProductEditPageContent({
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [translating, setTranslating] = useState(false);
+  // Ссылки на товар (варианты источников): список, добавление, сбор
+  const [sources, setSources] = useState<ProductSourceInfo[]>([]);
+  const [newSourceUrl, setNewSourceUrl] = useState("");
+  const [addingSource, setAddingSource] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const [collectProgress, setCollectProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
+  const [removingSourceId, setRemovingSourceId] = useState<number | null>(null);
   const refreshAbortRef = useRef<AbortController | null>(null);
 
   // Применяет ответ API к форме и к сохранённому снимку товара (чек-лист,
@@ -584,6 +664,7 @@ function ProductEditPageContent({
     setOriginalPrice(data.originalPrice ?? null);
     setOriginalCurrency(data.originalCurrency ?? null);
     setLastScrapedAt(data.lastScrapedAt ?? null);
+    setSources(data.sources ?? []);
     setDirty(false);
   }, []);
 
@@ -600,6 +681,21 @@ function ProductEditPageContent({
     },
     [editId, applyProduct],
   );
+
+  // Перезагрузка карточки после действия: обрыв сети показываем тостом —
+  // иначе админ не видит результат (новая ссылка, собранные данные) и
+  // повторяет действие, которое сервер уже выполнил.
+  const reloadProduct = async () => {
+    try {
+      await loadProduct();
+    } catch {
+      toast({
+        title: "Не удалось обновить карточку",
+        description: "Сервер недоступен — попутно обновите страницу",
+        variant: "destructive",
+      });
+    }
+  };
 
   // Товар для редактирования: грузим с полным набором фотографий.
   // Компонент монтируется заново на каждый editId (key в AdminPanel),
@@ -1029,6 +1125,120 @@ function ProductEditPageContent({
     }
   };
 
+  // ---------- Ссылки на товар (варианты источников) ----------
+
+  // Собираемые источники: все строки, кроме варианта перевода (у него нет ссылки)
+  const collectableSources = useMemo(
+    () => sources.filter((source) => source.source !== "translation"),
+    [sources],
+  );
+
+  // Добавить ссылку на источник: источник определяет сервер по домену.
+  const handleAddSource = async () => {
+    if (dirty || addingSource || newSourceUrl.trim() === "") return;
+
+    setAddingSource(true);
+    try {
+      const response = await fetch(`/api/products/${editId}/sources`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: newSourceUrl.trim() }),
+      });
+      if (!response.ok) {
+        toast({
+          title: "Не удалось добавить ссылку",
+          description: await apiErrorMessage(response),
+          variant: "destructive",
+        });
+        return;
+      }
+      setNewSourceUrl("");
+      await reloadProduct();
+    } catch {
+      toast({
+        title: "Не удалось добавить ссылку",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setAddingSource(false);
+    }
+  };
+
+  // Убрать ссылку на источник (ссылку импорта удалить нельзя — сервер откажет).
+  const handleRemoveSource = async (source: ProductSourceInfo) => {
+    if (dirty || removingSourceId !== null) return;
+
+    setRemovingSourceId(source.id);
+    try {
+      const response = await fetch(`/api/products/${editId}/sources/${source.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        toast({
+          title: "Не удалось убрать ссылку",
+          description: await apiErrorMessage(response),
+          variant: "destructive",
+        });
+        return;
+      }
+      await reloadProduct();
+    } catch {
+      toast({
+        title: "Не удалось убрать ссылку",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setRemovingSourceId(null);
+    }
+  };
+
+  // Собрать карточку: по очереди собираем все источники, кроме варианта
+  // перевода (у него нет ссылки). Ошибка одного источника не прерывает сбор.
+  const handleCollect = async () => {
+    if (collecting || collectableSources.length === 0) return;
+
+    setCollecting(true);
+    setCollectProgress({ done: 0, total: collectableSources.length });
+    try {
+      for (const [index, source] of collectableSources.entries()) {
+        try {
+          const response = await fetch(`/api/products/${editId}/sources/assemble`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ sourceId: source.id }),
+          });
+          if (!response.ok) {
+            toast({
+              title: `Источник ${source.source}: сбор не удался`,
+              description: await apiErrorMessage(response),
+              variant: "destructive",
+            });
+          }
+        } catch {
+          // Сбой сети на одном источнике не отменяет сбор остальных.
+          toast({
+            title: `Источник ${source.source}: сбор не удался`,
+            description: "Сервер недоступен — попробуйте ещё раз",
+            variant: "destructive",
+          });
+        }
+        setCollectProgress({ done: index + 1, total: collectableSources.length });
+      }
+      await reloadProduct();
+      onSaved();
+    } catch {
+      toast({
+        title: "Не удалось собрать карточку",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setCollecting(false);
+    }
+  };
+
   const handleRefresh = async () => {
     if (dirty || refreshing || !sourceUrl || sourceUrl.includes("#")) return;
 
@@ -1230,11 +1440,13 @@ function ProductEditPageContent({
   const refreshHasFragment = (sourceUrl ?? "").includes("#");
   const refreshDisabledHint = dirty
     ? "Сначала сохраните изменения"
-    : !sourceUrl
-      ? "Товар создан не через импорт"
-      : refreshHasFragment
-        ? "Ссылка содержит «#» — обновление недоступно"
-        : null;
+    : collecting
+      ? "Идёт сбор карточки"
+      : !sourceUrl
+        ? "Товар создан не через импорт"
+        : refreshHasFragment
+          ? "Ссылка содержит «#» — обновление недоступно"
+          : null;
 
   // Живой предпросмотр карточки на витрине (из текущей формы)
   const mainImage = images.find((image) => image.isMain) ?? images[0];
@@ -1342,8 +1554,9 @@ function ProductEditPageContent({
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        {/* Левая колонка — секции формы */}
-        <div className="space-y-5">
+        {/* Левая колонка — секции формы. Пока идёт сбор, форма недоступна для
+            правок: loadProduct() после сбора перезапишет и затрёт изменения. */}
+        <div className="space-y-5" inert={collecting}>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Основная информация</CardTitle>
@@ -1358,7 +1571,15 @@ function ProductEditPageContent({
                   onChange={(e) => set("name", e.target.value)}
                   placeholder="Например: Кукла «София» с набором аксессуаров"
                   className="mt-1.5"
-                  maxLength={200}
+                  maxLength={MAX_NAME_LENGTH}
+                  disabled={collecting}
+                />
+                <SourceFieldSelect
+                  field="name"
+                  sources={sources}
+                  value={form.name}
+                  onChange={(value) => set("name", value)}
+                  disabled={collecting}
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1397,11 +1618,19 @@ function ProductEditPageContent({
                   onChange={(e) => set("description", e.target.value)}
                   placeholder="Расскажите про куклу: что в комплекте, чем особенна, кому подойдёт…"
                   className="mt-1.5 resize-y"
-                  maxLength={2000}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
+                  disabled={collecting}
                 />
                 <p className="mt-1.5 text-xs text-gray-400">
-                  {form.description.length} / 2000 символов
+                  {form.description.length} / {MAX_DESCRIPTION_LENGTH} символов
                 </p>
+                <SourceFieldSelect
+                  field="description"
+                  sources={sources}
+                  value={form.description}
+                  onChange={(value) => set("description", value)}
+                  disabled={collecting}
+                />
               </div>
             </CardContent>
           </Card>
@@ -1538,7 +1767,7 @@ function ProductEditPageContent({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!sourceUrl || refreshHasFragment || dirty || refreshing}
+                    disabled={!sourceUrl || refreshHasFragment || dirty || refreshing || collecting}
                     onClick={() => void handleRefresh()}
                     title={refreshDisabledHint ?? undefined}
                     className="rounded-full"
@@ -1575,9 +1804,15 @@ function ProductEditPageContent({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={dirty || translating}
+                      disabled={dirty || translating || collecting}
                       onClick={() => void handleTranslate()}
-                      title={dirty ? "Сначала сохраните изменения" : undefined}
+                      title={
+                        dirty
+                          ? "Сначала сохраните изменения"
+                          : collecting
+                            ? "Идёт сбор карточки"
+                            : undefined
+                      }
                       className="rounded-full"
                     >
                       {translating ? (
@@ -1606,6 +1841,131 @@ function ProductEditPageContent({
                     )}
                   </div>
                 ) : null}
+
+                {/* Ссылки на товар: список источников и сборка карточки */}
+                <div className="border-t border-gray-100 pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                    Ссылки на товар
+                  </p>
+                  {sources.length === 0 ? (
+                    <p className="mt-2 text-xs text-gray-400">
+                      Ссылок пока нет — добавьте ссылку на источник товара.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 space-y-2">
+                      {sources.map((source) => (
+                        <li key={source.id} className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-gray-900">
+                              {sourceNameLabel(source.source)}
+                            </p>
+                            {source.url ? (
+                              <p className="break-all text-xs text-gray-500">{source.url}</p>
+                            ) : null}
+                            <p className="text-xs text-gray-400">
+                              {SOURCE_STATUS_LABELS[source.status] ?? source.status}
+                            </p>
+                            {source.status === "error" && source.error ? (
+                              <p className="mt-0.5 text-xs text-[#CC0000]">{source.error}</p>
+                            ) : null}
+                          </div>
+                          {isSystemSourceRow(source, { sourceUrl }) ? null : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={dirty || collecting || removingSourceId !== null}
+                              onClick={() => void handleRemoveSource(source)}
+                              title={
+                                dirty
+                                  ? "Сначала сохраните изменения"
+                                  : collecting
+                                    ? "Идёт сбор карточки"
+                                    : removingSourceId !== null
+                                      ? "Убираем ссылку…"
+                                      : undefined
+                              }
+                              className="shrink-0 rounded-full"
+                            >
+                              {removingSourceId === source.id ? "Убираем…" : "Убрать"}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      id="pe-source-url"
+                      type="url"
+                      inputMode="url"
+                      placeholder="https://www.amazon.com/dp/..."
+                      value={newSourceUrl}
+                      onChange={(e) => setNewSourceUrl(e.target.value)}
+                      disabled={dirty || collecting || addingSource}
+                      className="sm:max-w-md"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={dirty || collecting || addingSource || newSourceUrl.trim() === ""}
+                      onClick={() => void handleAddSource()}
+                      title={
+                        dirty
+                          ? "Сначала сохраните изменения"
+                          : collecting
+                            ? "Идёт сбор карточки"
+                            : addingSource
+                              ? "Добавляем ссылку…"
+                              : newSourceUrl.trim() === ""
+                                ? "Введите ссылку"
+                                : undefined
+                      }
+                      className="shrink-0 rounded-full"
+                    >
+                      {addingSource ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          Добавляем…
+                        </>
+                      ) : (
+                        "Добавить"
+                      )}
+                    </Button>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={dirty || collecting || collectableSources.length === 0}
+                    onClick={() => void handleCollect()}
+                    title={
+                      dirty
+                        ? "Сначала сохраните изменения"
+                        : collecting
+                          ? "Идёт сбор карточки"
+                          : collectableSources.length === 0
+                            ? "Нет ссылок для сборки"
+                            : undefined
+                    }
+                    className="mt-3 rounded-full"
+                  >
+                    {collecting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Собираем…
+                      </>
+                    ) : (
+                      "Собрать карточку"
+                    )}
+                  </Button>
+                  {collectProgress ? (
+                    <p className="mt-1.5 text-xs text-gray-500" aria-live="polite">
+                      Собрано {collectProgress.done} из {collectProgress.total}
+                    </p>
+                  ) : null}
+                </div>
 
                 {/* Оригинал (EN): база хранит исходные данные источника,
                     витрина и поиск работают по русским полям и вариантам написания */}
@@ -2353,7 +2713,7 @@ function ProductEditPageContent({
           <div className="hidden flex-col gap-2.5 rounded-xl border border-gray-200 bg-white p-4 lg:flex">
             <Button
               type="button"
-              disabled={saving}
+              disabled={saving || collecting}
               onClick={() => void handleSave()}
               className="w-full rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
             >
@@ -2394,7 +2754,7 @@ function ProductEditPageContent({
           </Button>
           <Button
             type="button"
-            disabled={saving}
+            disabled={saving || collecting}
             onClick={() => void handleSave()}
             className="flex-[2] rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
           >

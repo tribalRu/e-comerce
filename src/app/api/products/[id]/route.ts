@@ -28,6 +28,11 @@ import {
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { normalizeProductSpecs } from "@/components/shop/types";
 import { buildSearchTerms } from "@/lib/translit";
+import {
+  ensureImportSourceRow,
+  toProductSourceInfo,
+} from "@/lib/product-source-rows";
+import type { ProductSourceInfo } from "@/lib/product-sources";
 import { imageFileExists, parseProductInput } from "../_shared";
 
 // Общий include для ответов: категория + фотографии галереи по порядку +
@@ -46,6 +51,11 @@ function withCollections<T extends { collections: { collection: { id: number; sl
   return { ...rest, collections: collections.map((row) => row.collection) };
 }
 
+// Ответ зависит от админской cookie, а для админа GET ещё и пишет в БД
+// (ленивое создание строки ссылки импорта) — кэшировать его нельзя.
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -59,8 +69,9 @@ export async function GET(
     }
 
     // includeDrafts=1 действует только для авторизованного админа
+    const isAdmin = isAdminRequest(request);
     const includeDrafts =
-      isAdminRequest(request) &&
+      isAdmin &&
       shouldIncludeDrafts(
         request.nextUrl.searchParams.get(INCLUDE_DRAFTS_PARAM),
       );
@@ -74,17 +85,38 @@ export async function GET(
       return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
     }
 
+    // Варианты источников видит только админка. Ссылка импорта (Product.sourceUrl)
+    // попадает в список лениво: без неё импортированная карточка без других
+    // ссылок не участвовала бы в сборе.
+    let sources: ProductSourceInfo[] | undefined;
+    if (isAdmin) {
+      await ensureImportSourceRow(productId);
+      const rows = await db.productSource.findMany({
+        where: { productId },
+        orderBy: { id: "asc" },
+      });
+      sources = rows.map(toProductSourceInfo);
+    }
+
+    const body = { ...withCollections(product), ...(sources ? { sources } : {}) };
+    // Админский ответ не кэшируем (в нём варианты источников и он меняется
+    // после каждого сбора); публичный контракт ответа не меняем.
+    const headers = sources ? { "cache-control": "no-store" } : undefined;
+
     // Старые товары без записей ProductImage: фолбэк — единственное главное фото.
     // У товара без фото image пустой — тогда и галерея пустая: иначе в форме
     // появляется «фантомное» фото без src, помеченное главным.
     if (product.images.length === 0) {
-      return NextResponse.json({
-        ...withCollections(product),
-        images: product.image ? [{ url: product.image, isMain: true }] : [],
-      });
+      return NextResponse.json(
+        {
+          ...body,
+          images: product.image ? [{ url: product.image, isMain: true }] : [],
+        },
+        { headers },
+      );
     }
 
-    return NextResponse.json(withCollections(product));
+    return NextResponse.json(body, { headers });
   } catch (error) {
     console.error("GET /api/products/[id]:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });

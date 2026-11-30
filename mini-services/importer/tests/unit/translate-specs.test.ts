@@ -23,6 +23,8 @@ const dictionary = [
   row("dollType", "Кукла моды"),
   row("material", "Пластик"),
   row("hairColor", "Блонд"),
+  row("ageGroups", "Дошкольники"),
+  row("articulation", "шарниры"),
 ];
 
 describe("validateSpecsOutput", () => {
@@ -73,23 +75,21 @@ describe("validateSpecsOutput", () => {
 
   it("маркер учитывается в лимите поля", () => {
     const result = validateSpecsOutput(
-      { specs: { series: "Очень длинное название серии" } },
+      { specs: { articulation: "Очень длинное описание подвижности куклы" } },
       {},
       dictionary,
     );
 
-    const series = result.specs.series as string;
-    expect(series.length).toBeLessThanOrEqual(80);
-    expect(series.endsWith(REVIEW_MARKER)).toBe(true);
+    const articulation = result.specs.articulation as string;
+    expect(articulation.length).toBeLessThanOrEqual(120);
+    expect(articulation.endsWith(REVIEW_MARKER)).toBe(true);
   });
 
-  it("поле, которого нет в справочнике, помечается", () => {
+  it("поле, которого нет в справочнике, не помечается", () => {
     const result = validateSpecsOutput({ specs: { series: "Dreamtop" } }, {}, dictionary);
 
-    expect(result.specs.series).toBe("Dreamtop [ПРОВЕРИТЬ]");
-    expect(result.warnings).toEqual([
-      "series: «Dreamtop» — нет в справочнике, проверьте",
-    ]);
+    expect(result.specs.series).toBe("Dreamtop");
+    expect(result.warnings).toEqual([]);
   });
 
   it("недоступный словарь не ломает перевод", () => {
@@ -127,28 +127,55 @@ describe("validateSpecsOutput", () => {
   });
 
   it("warning показывает обрезанное значение", () => {
-    const long =
-      "Очень длинное название серии коллекционной куклы с дополнительными аксессуарами и подарком";
-    expect(long.length).toBeGreaterThan(80);
+    const long = "Очень длинное описание подвижности ".repeat(6);
+    expect(long.length).toBeGreaterThan(120);
 
-    const result = validateSpecsOutput({ specs: { series: long } }, {}, dictionary);
+    const result = validateSpecsOutput({ specs: { articulation: long } }, {}, dictionary);
 
-    expect((result.specs.series as string).length).toBeLessThanOrEqual(80);
+    expect((result.specs.articulation as string).length).toBeLessThanOrEqual(120);
     expect(result.warnings).toEqual([
-      `series: «${long.slice(0, 80)}» — нет в справочнике, проверьте`,
+      `articulation: «${long.slice(0, 120)}» — нет в справочнике, проверьте`,
     ]);
   });
 
-  it("мультиполя не попадают в характеристики — сайт ждёт их списками", () => {
+  it("мультиполе не выбрасывается — список доезжает массивом", () => {
     const result = validateSpecsOutput(
-      { specs: { highlights: "Яркая кукла", dollType: "Кукла моды" } },
-      { ageGroups: "Дошкольники" },
+      { specs: { dollType: "Кукла моды" } },
+      { ageGroups: ["Дошкольники"] },
       dictionary,
     );
 
-    expect(result.specs.ageGroups).toBeUndefined();
-    expect(result.specs.highlights).toBeUndefined();
+    expect(result.specs.ageGroups).toEqual(["Дошкольники"]);
     expect(result.specs.dollType).toBe("Кукла моды");
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("элемент списка вне справочника помечается", () => {
+    const result = validateSpecsOutput({ specs: {} }, { ageGroups: ["Школьники"] }, dictionary);
+
+    expect(result.specs.ageGroups).toEqual(["Школьники [ПРОВЕРИТЬ]"]);
+    expect(result.warnings).toHaveLength(1);
+  });
+
+  it("строка от модели в списковом поле превращается в массив", () => {
+    const result = validateSpecsOutput(
+      { specs: { ageGroups: "Дошкольники" } },
+      {},
+      dictionary,
+    );
+
+    expect(result.specs.ageGroups).toEqual(["Дошкольники"]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("числа и булевы из passthrough переносятся как есть", () => {
+    const result = validateSpecsOutput({ specs: {} }, {}, dictionary, {
+      releaseYear: 2023,
+      collectible: true,
+    });
+
+    expect(result.specs.releaseYear).toBe(2023);
+    expect(result.specs.collectible).toBe(true);
     expect(result.warnings).toEqual([]);
   });
 
@@ -162,5 +189,71 @@ describe("validateSpecsOutput", () => {
     expect(result.specs.pieces).toBe(5);
     expect(result.specs.collectible).toBe(true);
     expect(result.warnings).toEqual([]);
+  });
+
+  // Повторный перевод карточки: значения приходят уже с маркером.
+  it("значение с маркером не получает второй маркер", () => {
+    const result = validateSpecsOutput(
+      { specs: {} },
+      { articulation: "5 точек [ПРОВЕРИТЬ]" },
+      dictionary,
+    );
+
+    expect(result.specs.articulation).toBe("5 точек [ПРОВЕРИТЬ]");
+    expect(result.warnings).toEqual([
+      "articulation: «5 точек» — нет в справочнике, проверьте",
+    ]);
+  });
+
+  it("значение с маркером проверяется по справочнику без маркера", () => {
+    const result = validateSpecsOutput(
+      { specs: {} },
+      { material: "Пластик [ПРОВЕРИТЬ]" },
+      dictionary,
+    );
+
+    expect(result.specs.material).toBe("Пластик");
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("элемент списка, совпадающий с размеченным, не дублируется", () => {
+    const result = validateSpecsOutput(
+      { specs: { ageGroups: ["Школьники"] } },
+      { ageGroups: ["Школьники [ПРОВЕРИТЬ]"] },
+      dictionary,
+    );
+
+    expect(result.specs.ageGroups).toEqual(["Школьники [ПРОВЕРИТЬ]"]);
+  });
+
+  it("поле без справочника не получает маркер", () => {
+    const result = validateSpecsOutput(
+      { specs: { highlights: ["Пышное платье"] } },
+      {},
+      dictionary,
+    );
+
+    expect(result.specs.highlights).toEqual(["Пышное платье"]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("значение вне формы сайта отбрасывается", () => {
+    const result = validateSpecsOutput(
+      { specs: { releaseYear: 1200, character: 42, height: 30 } },
+      {},
+      dictionary,
+    );
+
+    expect(result.specs).toEqual({});
+  });
+
+  it("двойной маркер не дублируется", () => {
+    const result = validateSpecsOutput(
+      { specs: {} },
+      { articulation: "5 точек [ПРОВЕРИТЬ] [ПРОВЕРИТЬ]" },
+      dictionary,
+    );
+
+    expect(result.specs.articulation).toBe("5 точек [ПРОВЕРИТЬ]");
   });
 });

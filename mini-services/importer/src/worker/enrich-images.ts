@@ -90,10 +90,17 @@ export async function enrichImages(params: {
     if (result !== null) return result;
   }
 
-  // 2. Фолбек mattel.com (только бренды из ассортимента Mattel)
-  if (isMattelBrand(params.brand)) {
+  // 2. Фолбек mattel.com (только бренды из ассортимента Mattel).
+  // Для товара с mattel.com фолбек не нужен: страница товара уже даёт свои
+  // фото, а поиск по имени однажды приводил на страницу коллекции.
+  if (params.source !== MATTEL_SOURCE && isMattelBrand(params.brand)) {
     const mattelResult = await tryMattelFallback(params, subject, query, threshold);
     if (mattelResult !== null) return mattelResult;
+  } else if (params.source === MATTEL_SOURCE) {
+    logger.info(
+      { itemId: params.itemId, productId: params.productId },
+      "Mattel: фолбек не нужен — источник уже mattel.com",
+    );
   }
 
   // 3. Ничего не нашли: сохраняем кандидатов, если поиск отработал
@@ -184,7 +191,19 @@ async function tryMattelFallback(
       return { candidatesStored: 0, autoItem: null, autoSource: null, warning: "Mattel: совпадений не найдено" };
     }
 
-    const ranked = rankCandidates(subject, hits);
+    // Страницы коллекций и категорий — не товары: у них нет своих фото
+    // (у коллекции единственное изображение — логотип сайта).
+    const productHits = hits.filter((hit) => isMattelProductPage(hit.url));
+    if (productHits.length === 0) {
+      return {
+        candidatesStored: 0,
+        autoItem: null,
+        autoSource: null,
+        warning: "Mattel: страницы товара не найдены",
+      };
+    }
+
+    const ranked = rankCandidates(subject, productHits);
     const best = ranked.find((entry) => entry.score >= threshold) ?? ranked[0];
 
     const adapter = getScraper(MATTEL_SOURCE);
@@ -233,6 +252,15 @@ async function tryMattelFallback(
 interface YouLoveItCandidate {
   url: string;
   title: string;
+}
+
+/** Страница товара mattel.com — путь содержит /products/. */
+function isMattelProductPage(rawUrl: string): boolean {
+  try {
+    return new URL(rawUrl).pathname.includes("/products/");
+  } catch {
+    return false;
+  }
 }
 
 async function safeSearchYouLoveIt(

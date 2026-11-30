@@ -43,6 +43,7 @@ model Product {
   categoryId   Int
   category     Category            @relation(fields: [categoryId], references: [id])
   images       ProductImage[]
+  sources      ProductSource[]
   collections  ProductCollection[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
@@ -117,6 +118,29 @@ model ProductImage {
 
   @@index([productId, sortOrder])
   @@index([sha256])
+}
+
+// Варианты источников товара: строка на ссылку (amazon | walmart | target |
+// mattel | youloveit | toybytoy) или на перевод (translation, url = "").
+// Хранит варианты имени/описания/фото, из которых админ выбирает значения
+// карточки. photos — JSON-строка (Prisma Json на SQLite не используется).
+model ProductSource {
+  id          Int      @id @default(autoincrement())
+  productId   Int
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  source      String   // amazon | walmart | target | mattel | youloveit | toybytoy | translation
+  url         String   @default("") // ссылка на источник; "" у варианта «translation»
+  status      String   @default("pending") // pending | ok | error
+  error       String?
+  name        String?
+  description String?
+  photos      String   @default("[]") // JSON: [{ url, sha256, sourceUrl }]
+  fetchedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([productId, source, url])
+  @@index([productId, source])
 }
 
 model CartItem {

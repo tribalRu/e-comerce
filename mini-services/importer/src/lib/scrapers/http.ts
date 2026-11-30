@@ -32,6 +32,11 @@ export interface HttpRequestOptions {
   timeoutMs?: number;
   maxBytes?: number;
   /**
+   * Политика редиректов: "follow" (по умолчанию) или "manual" — 3xx
+   * возвращаются вызывающему как обычный ответ, решать ему.
+   */
+  redirect?: RequestRedirect;
+  /**
    * Дополнительная проверка ответа до стандартной классификации статуса.
    * Используется провайдерами с двумя уровнями статуса (Crawlbase: HTTP-статус
    * API и cb_status самого обхода) — хук может бросить свой класс ошибки.
@@ -56,6 +61,7 @@ export async function httpRequest(
     body,
     timeoutMs = HTTP_TIMEOUT_MS,
     maxBytes = HTTP_MAX_RESPONSE_BYTES,
+    redirect = "follow",
   } = options;
 
   let response: Response;
@@ -64,7 +70,7 @@ export async function httpRequest(
       method,
       headers,
       body,
-      redirect: "follow",
+      redirect,
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
@@ -73,7 +79,11 @@ export async function httpRequest(
 
   const text = await readBody(response, provider, maxBytes);
   options.inspectResponse?.(response.status, response.headers);
-  assertSuccessStatus(response.status, provider);
+  // 3xx при redirect="manual" — не ошибка: вызывающий сам решает, куда идти.
+  const isRedirect = response.status >= 300 && response.status < 400;
+  if (!isRedirect || redirect !== "manual") {
+    assertSuccessStatus(response.status, provider);
+  }
 
   return { status: response.status, headers: response.headers, body: text };
 }

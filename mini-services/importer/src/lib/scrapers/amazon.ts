@@ -9,6 +9,7 @@ import {
   parseExtractorBody,
   pickArray,
   pickInteger,
+  pickPairValue,
   pickString,
   stringArray,
   validateNormalizedItem,
@@ -21,6 +22,7 @@ import {
   parsePrice,
 } from "./normalize";
 import { saveRawResponse } from "./raw-response";
+import { extractSpecsFromPairs } from "./specs";
 
 /**
  * Адаптер Amazon через Crawlbase.
@@ -101,7 +103,15 @@ export function parseAmazonProduct(data: unknown, url: string): NormalizedItem {
     source: AMAZON_SOURCE,
   };
 
-  const brand = bounded(cleanText(pickString(body, ["brand"])), 80);
+  // Crawlbase отдаёт `brand` пустым: бренд берём из таблицы атрибутов.
+  const brand =
+    bounded(cleanText(pickString(body, ["brand"])), 80) ||
+    bounded(
+      cleanText(
+        pickPairValue(pickArray(body, ["productInformation"]), "Brand Name"),
+      ),
+      80,
+    );
   if (brand) item.brand = brand;
 
   const description = buildDescription(
@@ -109,6 +119,10 @@ export function parseAmazonProduct(data: unknown, url: string): NormalizedItem {
     pickArray(body, ["features", "bulletPoints"]),
   );
   if (description) item.description = description;
+
+  // Характеристики из таблицы атрибутов источника (EN).
+  const specs = extractSpecsFromPairs(pickArray(body, ["productInformation"]));
+  if (Object.keys(specs).length > 0) item.specs = specs;
 
   // price — текущая цена источника, rawPrice — запасной вариант.
   // originalPrice провайдера не берём: это цена до скидки.

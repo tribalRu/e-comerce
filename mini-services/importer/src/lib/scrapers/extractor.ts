@@ -175,6 +175,26 @@ export function pickInteger(value: unknown): number | undefined {
   return Number.isInteger(parsed) ? parsed : undefined;
 }
 
+/**
+ * Значение из таблицы атрибутов источника («Brand Name» → «Barbie»).
+ *
+ * Crawlbase отдаёт поле `brand` пустым, а бренд лежит в паре подпись→значение.
+ */
+export function pickPairValue(pairs: unknown[], label: string): string | undefined {
+  for (const pair of pairs) {
+    if (!isRecord(pair)) continue;
+
+    const name = pair.name ?? pair.label;
+    if (typeof name !== "string") continue;
+    if (name.trim().toLowerCase() !== label.toLowerCase()) continue;
+
+    const value = pair.value;
+    if (typeof value === "string" && value.trim() !== "") return value;
+  }
+
+  return undefined;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

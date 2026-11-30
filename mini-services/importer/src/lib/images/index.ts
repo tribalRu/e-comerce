@@ -34,6 +34,13 @@ export interface ImageOutcome {
   contentType?: string;
 }
 
+/** Загруженный файл: публичный URL, sha256 и исходная ссылка на картинку. */
+export interface CollectedPhoto {
+  url: string;
+  sha256: string;
+  sourceUrl: string;
+}
+
 export interface ProcessImagesResult {
   productId: number;
   /** Сколько кандидатов реально просмотрено (не больше 2 × лимита). */
@@ -42,6 +49,8 @@ export interface ProcessImagesResult {
   downloaded: number;
   /** Принято после конвертации. */
   accepted: number;
+  /** Принятые файлы в хранилище — их регистрирует сайт. */
+  files: CollectedPhoto[];
   /** Сколько новых записей создал сайт (при повторе может быть 0). */
   registered: number;
   /** Пропущено как уже обработанное ранее (режим refresh). */
@@ -106,13 +115,17 @@ export async function processImages(
 
   // Просматриваем не больше двух лимитов кандидатов: хватит на замену
   // мелких/битых, но не даст бесконечно долго перебирать весь список.
-  const candidates = available.slice(0, maxPerItem * 2);
+  // Логотипы и иконки магазина фото товара не заменяют — пропускаем до загрузки.
+  const candidates = available
+    .filter((image) => !isServiceImage(image.url))
+    .slice(0, maxPerItem * 2);
 
   const result: ProcessImagesResult = {
     productId,
     considered: 0,
     downloaded: 0,
     accepted: 0,
+    files: [],
     registered: 0,
     seenSkipped,
     skipped: [],
@@ -229,19 +242,24 @@ export async function processImages(
       }
     }
 
+    accepted.sort((left, right) => left.index - right.index);
+
     result.accepted = accepted.length;
+    result.files = accepted.map((entry) => ({
+      url: storage.getPublicImageUrl(`${entry.sha256}.webp`),
+      sha256: entry.sha256,
+      sourceUrl: entry.sourceUrl,
+    }));
 
     if (accepted.length === 0) {
       await recordSeenImages(productId, permanentUrls, trackSeen);
       return result;
     }
 
-    accepted.sort((left, right) => left.index - right.index);
-
-    const images: RegisterImageInput[] = accepted.map((entry, index) => ({
-      url: storage.getPublicImageUrl(`${entry.sha256}.webp`),
-      sha256: entry.sha256,
-      sourceUrl: entry.sourceUrl,
+    const images: RegisterImageInput[] = result.files.map((file, index) => ({
+      url: file.url,
+      sha256: file.sha256,
+      sourceUrl: file.sourceUrl,
       sortOrder: index,
       isMain: index === 0,
     }));
@@ -257,6 +275,16 @@ export async function processImages(
     await agent?.close().catch(() => {
       // Сокеты закроются вместе с процессом.
     });
+  }
+}
+
+/** Служебная картинка магазина (логотип, иконка, спрайт) — не фото товара. */
+function isServiceImage(rawUrl: string): boolean {
+  try {
+    const path = new URL(rawUrl).pathname.toLowerCase();
+    return /(^|[/_.-])(logo|icon|sprite|placeholder)([/_.-]|$)/.test(path);
+  } catch {
+    return false;
   }
 }
 

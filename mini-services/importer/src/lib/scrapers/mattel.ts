@@ -38,10 +38,15 @@ const MATTEL_SELECTORS: ProductSelectors = {
   ],
   currency: ['[itemprop="priceCurrency"]', 'meta[itemprop="priceCurrency"]'],
   images: [
+    // Галерея товара: старый макет (слайд-шоу) и новый (pv-gallery).
+    // В pv-gallery у одного фото две картинки (мобильная/десктопная) —
+    // берём первую, чтобы не грузить одно фото дважды.
+    ".product__slide-image",
+    ".pv-gallery__photo img:first-of-type",
     '[itemprop="image"]',
     ".product__media img",
     ".product-gallery img",
-    '.product-single__photo img',
+    ".product-single__photo img",
     'img[src*="/cdn/shop/files/"]',
   ],
 };

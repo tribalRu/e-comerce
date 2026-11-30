@@ -37,6 +37,12 @@ const optionalString = z.preprocess(
   z.string().optional(),
 );
 
+/** То же для опциональных чисел: пустое значение — «не задано», а не 0. */
+const optionalNumber = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.coerce.number().int().positive().max(600_000).optional(),
+);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -123,6 +129,9 @@ const envSchema = z
     TRANSLATE_LOCAL_BASE_URL: optionalString,
     TRANSLATE_LOCAL_API_KEY: optionalString,
     TRANSLATE_LOCAL_MODEL: optionalString,
+    // Лимит одной попытки локального провайдера: локальная модель на CPU
+    // отвечает минутами, общий TRANSLATE_TIMEOUT_MS её обрезает.
+    TRANSLATE_LOCAL_TIMEOUT_MS: optionalNumber,
     // Бюджет времени на всю цепочку перевода: держать ниже 180000 — таймаута
     // прокси сайта IMPORTER_LONG_TIMEOUT_MS, иначе сайт отвалится раньше импортёра.
     TRANSLATE_TOTAL_TIMEOUT_MS: z.coerce.number().int().positive().max(600_000).default(150_000),

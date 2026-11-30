@@ -1,5 +1,7 @@
 // Общие типы магазина «КуклаМаркет» (форматы соответствуют API из worklog.md)
 
+import type { ProductSourceInfo } from "@/lib/product-sources";
+
 export interface CategoryInfo {
   id: number;
   slug: string;
@@ -52,6 +54,9 @@ export interface Product {
   category: CategoryInfo;
   /** Коллекции товара (m:n). Есть в списках /api/products и в GET /api/products/[id] */
   collections?: CollectionInfo[];
+  /** Варианты источников товара (ссылки, имя/описание/фото каждого).
+   *  Есть только в ответе GET /api/products/[id] админке — витрина их не видит */
+  sources?: ProductSourceInfo[];
   /** Характеристики карточки (усреднённый набор Target/Walmart/Amazon).
    *  Витрина показывает только метрические единицы; коды площадок — не здесь */
   specs?: ProductSpecs | null;

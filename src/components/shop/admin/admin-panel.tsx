@@ -63,6 +63,7 @@ import { ProductEditPage } from "./product-edit-page";
 import { ImportsTab } from "./imports-tab";
 import { formatOriginalPrice } from "./import-status";
 import { SpecAliasesTab } from "./spec-aliases-tab";
+import { SpecDictionaryTab } from "./spec-dictionary-tab";
 import { StoreSettingsTab } from "./settings-tab";
 import { BADGE_LABELS, formatPrice, pluralize } from "../utils";
 import type { CategoryWithCount, CollectionWithCount, Product, SiteSettings } from "../types";
@@ -348,6 +349,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   Словарь
                 </TabsTrigger>
                 <TabsTrigger
+                  value="spec-dictionary"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Справочник
+                </TabsTrigger>
+                <TabsTrigger
                   value="banners"
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
@@ -619,6 +626,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               {/* ============ Словарь ============ */}
               <TabsContent value="dictionary" className="mt-5">
                 <SpecAliasesTab />
+              </TabsContent>
+
+              {/* ============ Справочник ============ */}
+              <TabsContent value="spec-dictionary" className="mt-5">
+                <SpecDictionaryTab />
               </TabsContent>
 
               {/* ============ Баннеры ============ */}

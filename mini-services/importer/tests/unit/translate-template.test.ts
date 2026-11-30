@@ -89,6 +89,24 @@ describe("validateTranslation", () => {
     expect(result.descriptionRu).toContain("11.5 inch");
   });
 
+  it("бренд и линейка латиницей не отклоняют русский перевод", () => {
+    // Боевой случай: бренд, линейка и тип товара защищены плейсхолдерами,
+    // модель переводит остальное — доля кириллицы считается по её словам.
+    const protectedName = protectText("Barbie Team Roll to Reveal Basketball Player Doll", [
+      "Barbie",
+      "Team Roll to Reveal",
+      "Basketball Player Doll",
+    ]);
+
+    const result = validateTranslation(protectedName, null, {
+      nameRu: `${protectedName.protected} Кукла баскетболистки`,
+    });
+
+    expect(result.nameRu).toBe(
+      "Barbie Team Roll to Reveal Basketball Player Doll Кукла баскетболистки",
+    );
+  });
+
   it("пустой nameRu — ScraperError", () => {
     expect(() =>
       validateTranslation(nameProtected, null, { nameRu: "  " }),

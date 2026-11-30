@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as translateProduct } from "@/app/api/products/[id]/translate/route";
 import { POST as chooseCandidate } from "@/app/api/importer/candidates/[id]/[action]/route";
@@ -25,6 +25,7 @@ const originalLongTimeout = process.env.IMPORTER_LONG_TIMEOUT_MS;
 let fake: FakeImporter | null = null;
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   process.env.IMPORTER_URL = originalImporterUrl;
   if (originalLongTimeout === undefined) {
     delete process.env.IMPORTER_LONG_TIMEOUT_MS;
@@ -153,6 +154,179 @@ describe("POST /api/products/[id]/translate", () => {
     expect(terms).toContain("кукла barbie dreamtop");
     expect(terms).toContain("kukla barbie dreamtop");
     expect(terms).toContain("barbie dreamtop doll");
+  });
+
+  it("перевод сохраняется как вариант translation", async () => {
+    const importer = await startFake();
+    importer.setTranslateResult({
+      translated: true,
+      nameRu: "Кукла Barbie Dreamtop",
+      descriptionRu: "Кукла с набором аксессуаров.",
+      brandRu: "Барби",
+      warnings: [],
+      provider: "openai-compat",
+    });
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TR7",
+      sourceName: "Barbie Dreamtop Doll",
+      sourceDescription: "Dreamtop doll with playset",
+    });
+
+    const response = await translateProduct(translateRequest(String(id)), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(200);
+    const rows = await db.productSource.findMany({
+      where: { productId: id, source: "translation" },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      source: "translation",
+      url: "",
+      status: "ok",
+      error: null,
+      name: "Кукла Barbie Dreamtop",
+      description: "Кукла с набором аксессуаров.",
+      photos: "[]",
+    });
+    expect(rows[0].fetchedAt).not.toBeNull();
+  });
+
+  it("повторный перевод обновляет вариант, а не создаёт второй", async () => {
+    const importer = await startFake();
+    importer.setTranslateResult({
+      translated: true,
+      nameRu: "Кукла Barbie Dreamtop",
+      descriptionRu: "Первый перевод.",
+    });
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TR8",
+      sourceName: "Barbie Dreamtop Doll",
+    });
+    const params = { params: Promise.resolve({ id: String(id) }) };
+
+    const first = await translateProduct(translateRequest(String(id)), params);
+    expect(first.status).toBe(200);
+
+    importer.setTranslateResult({
+      translated: true,
+      nameRu: "Кукла Barbie Fashion",
+      descriptionRu: "Второй перевод.",
+    });
+    const second = await translateProduct(translateRequest(String(id)), params);
+    expect(second.status).toBe(200);
+
+    const rows = await db.productSource.findMany({
+      where: { productId: id, source: "translation" },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      url: "",
+      name: "Кукла Barbie Fashion",
+      description: "Второй перевод.",
+    });
+  });
+
+  it("без перевода вариант не меняется", async () => {
+    const importer = await startFake();
+    importer.setTranslateResult({
+      translated: false,
+      reason: "Переводчики не настроены",
+    });
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TR9",
+      sourceName: "Barbie Dreamtop Doll",
+    });
+    const params = { params: Promise.resolve({ id: String(id) }) };
+
+    const response = await translateProduct(translateRequest(String(id)), params);
+    expect(response.status).toBe(200);
+    expect(
+      await db.productSource.count({ where: { productId: id, source: "translation" } }),
+    ).toBe(0);
+
+    // Прежний вариант (он мог остаться от прошлого перевода) не меняется.
+    const fetchedAt = new Date("2020-01-01T00:00:00.000Z");
+    await db.productSource.create({
+      data: {
+        productId: id,
+        source: "translation",
+        url: "",
+        status: "ok",
+        name: "Прежнее имя",
+        description: "Прежний текст",
+        fetchedAt,
+      },
+    });
+
+    const second = await translateProduct(translateRequest(String(id)), params);
+    expect(second.status).toBe(200);
+
+    const rows = await db.productSource.findMany({
+      where: { productId: id, source: "translation" },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      status: "ok",
+      name: "Прежнее имя",
+      description: "Прежний текст",
+    });
+    expect(rows[0].fetchedAt).toEqual(fetchedAt);
+  });
+
+  it("перевод без nameRu и descriptionRu оставляет прежние значения", async () => {
+    const importer = await startFake();
+    importer.setTranslateResult({ translated: true, warnings: [], provider: "openai-compat" });
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TRA",
+      sourceName: "Barbie Dreamtop Doll",
+      name: "Прежнее имя",
+      description: "Прежнее описание",
+    });
+
+    const response = await translateProduct(translateRequest(String(id)), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(200);
+    const product = await db.product.findUnique({ where: { id } });
+    expect(product?.name).toBe("Прежнее имя");
+    expect(product?.description).toBe("Прежнее описание");
+
+    const rows = await db.productSource.findMany({
+      where: { productId: id, source: "translation" },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      name: "Прежнее имя",
+      description: "Прежнее описание",
+    });
+  });
+
+  it("неожиданная ошибка логируется в консоль", async () => {
+    const importer = await startFake();
+    importer.setTranslateResult({
+      translated: true,
+      nameRu: "Кукла Barbie Dreamtop",
+      descriptionRu: "Кукла с набором аксессуаров.",
+    });
+    const id = await createDraftProduct({
+      sourceUrl: "https://www.amazon.com/dp/B0TRB",
+      sourceName: "Barbie Dreamtop Doll",
+    });
+    const failure = new Error("БД недоступна");
+    vi.spyOn(db.product, "update").mockRejectedValueOnce(failure);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await translateProduct(translateRequest(String(id)), {
+      params: Promise.resolve({ id: String(id) }),
+    });
+
+    expect(response.status).toBe(502);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toBe("POST /api/products/[id]/translate:");
+    expect(log.mock.calls[0][1]).toBe(failure);
   });
 
   it("перевод дольше 5 секунд не обрывается таймаутом прокси", async () => {

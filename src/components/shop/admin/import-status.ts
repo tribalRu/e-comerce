@@ -73,10 +73,29 @@ const SOURCE_LABELS: Record<string, string> = {
   target: "Target",
   mattel: "Mattel",
   youloveit: "YouLoveIt",
+  toybytoy: "ToyByToy",
 };
 
 export function importSourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source;
+}
+
+/** Подпись источника в списке ссылок на товар */
+export function sourceNameLabel(source: string): string {
+  if (source === "translation") return "Перевод";
+  return importSourceLabel(source);
+}
+
+/**
+ * Подпись варианта в переключателе «Источник:»: человеческое имя источника
+ * и хвост ссылки. Вариант перевода — просто «Перевод».
+ */
+export function sourceVariantLabel(source: {
+  source: string;
+  url: string;
+}): string {
+  if (source.source === "translation") return sourceNameLabel(source.source);
+  return `${sourceNameLabel(source.source)} · ${source.url.slice(-40)}`;
 }
 
 /** Источник фотографий товара (этап 9) */

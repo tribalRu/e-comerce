@@ -100,6 +100,21 @@ describe("parseWalmartProduct", () => {
     expect(item.description).toContain("• Pancake lenses");
   });
 
+  it("характеристики из склеенных features попадают в товар", () => {
+    const item = parseWalmartProduct(
+      { ...EXTRACTOR_RESPONSE, features: ["Age groupAdult", "Material typeVinyl"] },
+      URL_PRODUCT,
+    );
+
+    expect(item.specs).toEqual({ ageGroups: ["Adult"], material: "Vinyl" });
+  });
+
+  it("без подписей в features — характеристики не заданы", () => {
+    const item = parseWalmartProduct(EXTRACTOR_RESPONSE, URL_PRODUCT);
+
+    expect(item.specs).toBeUndefined();
+  });
+
   it("без title — InvalidScrapedDataError", () => {
     expect(() =>
       parseWalmartProduct({ ...EXTRACTOR_RESPONSE, title: null }, URL_PRODUCT),

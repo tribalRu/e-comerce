@@ -4,11 +4,13 @@
 // parentField/parentValue (например, hairType → hairLength). Пустые значения
 // не храним, родитель без зависимого поля запрещён.
 
+import { z } from "zod";
 import {
   SPEC_OPTION_FIELDS,
   isSpecOptionField,
   type SpecOptionField,
 } from "@/lib/spec-options";
+import { ImporterUnavailableError, importerRequest } from "@/lib/importer-client";
 
 export type ValidatedOption = {
   field: SpecOptionField;
@@ -117,4 +119,78 @@ export async function findDuplicate(
   });
   const needle = option.value.toLocaleLowerCase("ru");
   return rows.find((row) => row.value.toLocaleLowerCase("ru") === needle) ?? null;
+}
+
+// ---------- ручные алиасы importer'а (БД importer'а) ----------
+
+/** Ответ importer'а со списком ручных алиасов. */
+const aliasListSchema = z.object({
+  items: z.array(z.object({ field: z.string(), ruValue: z.string() })),
+});
+
+export interface SpecOptionRef {
+  field: string;
+  value: string;
+}
+
+export interface AliasReference {
+  /** Сколько алиасов ссылается на указанные значения */
+  aliasCount: number;
+  /** Значения, на которые ссылаются алиасы (для сообщения об ошибке) */
+  usedValues: string[];
+}
+
+/**
+ * Проверяет, ссылаются ли ручные алиасы importer'а на указанные значения
+ * справочника. Алиас всегда указывает на существующее значение, поэтому
+ * удаление или переименование такого значения блокируется.
+ *
+ * importer недоступен или ответил неожиданным форматом — бросает
+ * ImporterUnavailableError: операцию блокируем, чтобы не оставить сироту.
+ */
+export async function checkAliasReferences(
+  refs: SpecOptionRef[],
+): Promise<AliasReference> {
+  if (refs.length === 0) return { aliasCount: 0, usedValues: [] };
+
+  let body: unknown;
+  try {
+    const response = await importerRequest("GET", "/api/spec-aliases");
+    body = response.body;
+  } catch (error) {
+    throw new ImporterUnavailableError(
+      "Не удалось проверить алиасы: сервис импорта недоступен",
+      { cause: error },
+    );
+  }
+
+  const parsed = aliasListSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new ImporterUnavailableError(
+      "Не удалось проверить алиасы: неожиданный ответ сервиса импорта",
+    );
+  }
+
+  const wanted = new Map(refs.map((ref) => [`${ref.field}\0${ref.value}`, ref.value]));
+  const usedValues: string[] = [];
+  let aliasCount = 0;
+
+  for (const alias of parsed.data.items) {
+    const value = wanted.get(`${alias.field}\0${alias.ruValue}`);
+    if (value === undefined) continue;
+    aliasCount += 1;
+    if (!usedValues.includes(value)) usedValues.push(value);
+  }
+
+  return { aliasCount, usedValues };
+}
+
+/** Текст 409: какие значения заняты алиасами. */
+export function aliasConflictMessage(reference: AliasReference): string {
+  const values = reference.usedValues.map((value) => `«${value}»`).join(", ");
+  const subject =
+    reference.usedValues.length === 1 ? "Значение" : "Значения";
+  return `${subject} ${values} ${
+    reference.usedValues.length === 1 ? "используется" : "используются"
+  } в ${reference.aliasCount} алиасах — удалите их во вкладке «Словарь»`;
 }

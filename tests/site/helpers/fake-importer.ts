@@ -17,6 +17,7 @@ import type { Server } from "node:net";
  *   (200 из каталога, 403 для id=2, 500 для id=5);
  * - POST /api/translate — перевод карточки (200 «переводчики не настроены» либо
  *   готовый перевод; задержка ответа задаётся setTranslateResult);
+ * - POST /api/sources/collect — сбор одного источника (задаётся setCollectResult);
  * - POST /api/candidates/1/choose — принятие фото-кандидата (задержка задаётся
  *   setCandidateChooseResult);
  * - GET/POST /api/spec-aliases, PUT/DELETE /api/spec-aliases/1 — ручной
@@ -66,6 +67,28 @@ export class FakeImporter {
     body: { candidateId: 1, status: "chosen", registered: 1 },
   };
   private candidateChooseDelayMs = 0;
+  private collectResult: { status: number; body: unknown } = {
+    status: 200,
+    body: {
+      source: {
+        source: "amazon",
+        url: "",
+        status: "ok",
+        name: "",
+        description: "",
+        photos: [],
+      },
+    },
+  };
+  private collectDelayMs = 0;
+  private specAliases: Array<{
+    id: number;
+    field: string;
+    enValue: string;
+    ruValue: string;
+    createdAt: string;
+    updatedAt: string;
+  }> = [SPEC_ALIAS_ITEM];
 
   constructor(server: Server) {
     this.server = server;
@@ -138,6 +161,30 @@ export class FakeImporter {
   ): void {
     this.candidateChooseResult = { status: options?.status ?? 200, body };
     this.candidateChooseDelayMs = options?.delayMs ?? 0;
+  }
+
+  /** Ответ фейкового importer'а на POST /api/sources/collect (сбор источника). */
+  setCollectResult(
+    body: unknown,
+    options?: { status?: number; delayMs?: number },
+  ): void {
+    this.collectResult = { status: options?.status ?? 200, body };
+    this.collectDelayMs = options?.delayMs ?? 0;
+  }
+
+  /**
+   * Заменить список ручных алиасов в ответах фейкового importer'а —
+   * для проверки блокировок удаления/переименования справочника.
+   */
+  setSpecAliases(items: Array<{ field: string; ruValue: string; enValue?: string }>): void {
+    this.specAliases = items.map((item, index) => ({
+      id: index + 1,
+      field: item.field,
+      enValue: item.enValue ?? "Fashion Doll",
+      ruValue: item.ruValue,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    }));
   }
 
   async stopAndRestart(): Promise<void> {
@@ -251,8 +298,13 @@ export class FakeImporter {
         this.respondJson(response, this.candidateChooseResult.status, this.candidateChooseResult.body);
         return;
       }
+      if (url.pathname === "/api/sources/collect" && method === "POST") {
+        await delay(this.collectDelayMs);
+        this.respondJson(response, this.collectResult.status, this.collectResult.body);
+        return;
+      }
       if (url.pathname === "/api/spec-aliases" && method === "GET") {
-        this.respondJson(response, 200, { items: [SPEC_ALIAS_ITEM] });
+        this.respondJson(response, 200, { items: this.specAliases });
         return;
       }
       if (url.pathname === "/api/spec-aliases" && method === "POST") {

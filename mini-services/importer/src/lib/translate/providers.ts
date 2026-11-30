@@ -1,3 +1,4 @@
+import { Agent } from "undici";
 import { env } from "../env";
 import { ProviderNotConfiguredError, ScraperError } from "../scrapers/base";
 
@@ -78,7 +79,7 @@ function zaiProvider(): TranslationProvider {
     async complete(system, user, completeOptions) {
       // Бюджет цепочки проверяем до SDK: истёкший дедлайн — настоящая ошибка
       // (ScraperError), а не «провайдер не настроен».
-      const timeoutMs = attemptTimeout(completeOptions?.deadline);
+      const timeoutMs = attemptTimeout(completeOptions?.deadline, env.TRANSLATE_TIMEOUT_MS);
       if (timeoutMs === null) {
         throw new ScraperError("zai: бюджет времени исчерпан");
       }
@@ -147,6 +148,10 @@ interface CompatProviderOptions {
   read: () => CompatSettings;
   /** Локальный сервер не запущен — это «не настроен», а не поломка. */
   connectionRefusedIsNotConfigured?: boolean;
+  /** Отдельный лимит попытки; не задан — общий TRANSLATE_TIMEOUT_MS. */
+  attemptLimit?: () => number;
+  /** Локальный эндпоинт: свой Agent снимает 300-секундный потолок заголовков. */
+  useLocalDispatcher?: boolean;
 }
 
 function compatProvider(options: CompatProviderOptions): TranslationProvider {
@@ -165,45 +170,59 @@ function compatProvider(options: CompatProviderOptions): TranslationProvider {
       headers.authorization = `Bearer ${settings.apiKey}`;
     }
 
-    let response: Response;
+    // Локальная модель на CPU отвечает минутами, а Node-fetch обрывает
+    // ожидание заголовков через 300 с — свой Agent снимает этот потолок.
+    const dispatcher = options.useLocalDispatcher
+      ? new Agent({ headersTimeout: 0, bodyTimeout: 0 })
+      : undefined;
+
     try {
-      response = await fetch(`${settings.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model,
-          temperature: 0,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-        }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (error) {
-      if (options.connectionRefusedIsNotConfigured && errorCode(error) === "ECONNREFUSED") {
-        throw new ProviderNotConfiguredError(
-          `${name}: локальный сервер недоступен (соединение отклонено)`,
+      let response: Response;
+      try {
+        response = await fetch(`${settings.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+          }),
+          cache: "no-store",
+          signal: AbortSignal.timeout(timeoutMs),
+          ...(dispatcher ? { dispatcher } : {}),
+        } as RequestInit);
+      } catch (error) {
+        if (options.connectionRefusedIsNotConfigured && errorCode(error) === "ECONNREFUSED") {
+          throw new ProviderNotConfiguredError(
+            `${name}: локальный сервер недоступен (соединение отклонено)`,
+          );
+        }
+        const timedOut = isTimeout(error);
+        const reason = timedOut
+          ? "таймаут запроса"
+          : errorCode(error) ?? (error instanceof Error ? error.message : "ошибка");
+        throw new ScraperError(`${name}: сетевая ошибка (${reason})`, { cause: error });
+      }
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw new ScraperError(
+          `${name}: HTTP ${response.status}${body ? `: ${body.slice(0, 200)}` : ""}`,
         );
       }
-      const reason = errorCode(error) ?? (error instanceof Error ? error.message : "ошибка");
-      throw new ScraperError(`${name}: сетевая ошибка (${reason})`, { cause: error });
-    }
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new ScraperError(
-        `${name}: HTTP ${response.status}${body ? `: ${body.slice(0, 200)}` : ""}`,
-      );
+      const payload = (await response.json().catch(() => null)) as ChatResponse | null;
+      const content = payload?.choices?.[0]?.message?.content;
+      if (typeof content !== "string" || content.trim() === "") {
+        throw new ScraperError(`${name} вернул пустой ответ`);
+      }
+      return content;
+    } finally {
+      await dispatcher?.close().catch(() => {});
     }
-
-    const payload = (await response.json().catch(() => null)) as ChatResponse | null;
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || content.trim() === "") {
-      throw new ScraperError(`${name} вернул пустой ответ`);
-    }
-    return content;
   }
 
   return {
@@ -222,7 +241,10 @@ function compatProvider(options: CompatProviderOptions): TranslationProvider {
       const models = settings.models.length > 0 ? settings.models : ["default"];
       const failures: string[] = [];
       for (const model of models) {
-        const timeoutMs = attemptTimeout(completeOptions?.deadline);
+        const timeoutMs = attemptTimeout(
+          completeOptions?.deadline,
+          options.attemptLimit?.() ?? env.TRANSLATE_TIMEOUT_MS,
+        );
         if (timeoutMs === null) {
           throw new ScraperError(`${name}: бюджет времени исчерпан`);
         }
@@ -263,6 +285,8 @@ function openaiCompatLocalProvider(): TranslationProvider {
       models: parseModels(env.TRANSLATE_LOCAL_MODEL),
     }),
     connectionRefusedIsNotConfigured: true,
+    attemptLimit: () => env.TRANSLATE_LOCAL_TIMEOUT_MS ?? env.TRANSLATE_TIMEOUT_MS,
+    useLocalDispatcher: true,
   });
 }
 
@@ -270,8 +294,7 @@ function openaiCompatLocalProvider(): TranslationProvider {
  * Таймаут одной попытки: не больше TRANSLATE_TIMEOUT_MS и не больше остатка
  * бюджета цепочки. null — бюджет исчерпан, запрос отправлять нельзя.
  */
-function attemptTimeout(deadline?: number): number | null {
-  const limit = env.TRANSLATE_TIMEOUT_MS;
+function attemptTimeout(deadline: number | undefined, limit: number): number | null {
   if (deadline === undefined) return limit;
   const remaining = deadline - Date.now();
   if (remaining <= 0) return null;
@@ -297,6 +320,17 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
       },
     );
   });
+}
+
+/** Таймаут по AbortSignal: DOMException TimeoutError (возможно, в cause). */
+function isTimeout(error: unknown, depth = 0): boolean {
+  if (depth > 3 || typeof error !== "object" || error === null) return false;
+  const candidate = error as { name?: unknown; message?: unknown; cause?: unknown };
+  if (candidate.name === "TimeoutError") return true;
+  if (typeof candidate.message === "string" && /timeout|aborted/i.test(candidate.message)) {
+    return true;
+  }
+  return isTimeout(candidate.cause, depth + 1);
 }
 
 /** Код сетевой ошибки (ECONNREFUSED, ENOTFOUND…): самой ошибки, cause или errors. */

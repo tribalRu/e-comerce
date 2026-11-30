@@ -9,6 +9,7 @@ import {
   parseJsonBody,
   parseProductId,
 } from "../../../_shared";
+import { MAX_IMAGES_PER_PRODUCT } from "@/app/api/products/_shared";
 
 /**
  * POST /api/internal/catalog/products/[id]/images — записать изображения,
@@ -57,8 +58,6 @@ const bodySchema = z
     images: z.array(imageSchema).min(1).max(50),
   })
   .strict();
-
-const MAX_IMAGES_PER_PRODUCT = 12;
 
 export async function POST(
   request: Request,
