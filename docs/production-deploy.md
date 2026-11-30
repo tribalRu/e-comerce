@@ -1,0 +1,391 @@
+# Развёртывание на production (Debian)
+
+Инструкция для текущего состояния репозитория: сайт + модуль импорта + воркер
++ сборка карточки товара из нескольких источников (`ProductSource`).
+
+Порядок: подготовка → переменные окружения → миграции → сборка → сервисы →
+nginx → проверка → откат.
+
+---
+
+## 0. Что нового и что из-за этого обязательно на сервере
+
+| Изменение | Что требуется на сервере |
+|---|---|
+| Таблица `ProductSource` (варианты имени/описания/фото по ссылкам) | `prisma migrate deploy` для БД сайта — **обязательно** |
+| `POST /api/sources/collect` в importer'е (сбор одного источника, HMAC) | importer должен быть запущен; `INTERNAL_API_SECRET` одинаковый у сайта и importer'а |
+| Сайт ходит в importer по `IMPORTER_URL` (по умолчанию `http://127.0.0.1:3001`) | importer слушает только `127.0.0.1`; наружу порт 3001 не открывать |
+| Фото грузит importer, галерею ведёт сайт | `PUBLIC_STORAGE_URL` сайта **обязан** совпадать с префиксом importer'а: `<S3_PUBLIC_URL>/<S3_BUCKET>` |
+| Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
+| YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
+
+Миграции обратно не откатываются: `ProductSource` — новая таблица, её
+наличие не мешает старому коду (см. §9).
+
+---
+
+## 1. Требования к серверу
+
+- Debian 13 (или аналогичный Linux с glibc), пользователь сервиса без root.
+- **Bun** (сборка и запуск), **Node.js 22+** (движок Next.js standalone).
+- **Redis ≥ 7** (`redis-server` из репозитория Debian) — BullMQ требует
+  блокирующих команд, эмуляторы не подходят.
+- **nginx** — единственная точка входа снаружи.
+- **python3-venv** — для сайдкара YouLoveIt.
+- Файрвол: наружу открыт только 80/443; порты **3000, 3001, 6379** закрыты.
+
+Проверка Redis (должен быть `PONG`):
+
+```bash
+redis-cli -a "$REDIS_PASSWORD" ping
+```
+
+Требования к `/etc/redis/redis.conf`:
+
+```text
+bind 127.0.0.1 -::1
+requirepass <сильный пароль>
+appendonly yes
+maxmemory-policy noeviction
+supervised systemd
+```
+
+`maxmemory-policy noeviction` обязателен: при вытеснении ключей BullMQ теряет
+задачи.
+
+---
+
+## 2. Обновление кода
+
+```bash
+cd /opt/catalog            # каталог установки (свой путь)
+git fetch origin
+git checkout main
+git pull --ff-only origin main
+```
+
+Первый раз (клона):
+
+```bash
+git clone https://github.com/tribalRu/e-comerce.git /opt/catalog
+```
+
+Зависимости (workspaces, обязательно hoisted — иначе Turbopack не найдёт
+`next/package.json`):
+
+```bash
+cd /opt/catalog
+bun install --linker=hoisted
+bun run db:generate                                # Prisma-клиент сайта
+cd mini-services/importer && bun run db:generate  # Prisma-клиент importer'а
+```
+
+`bun install --production` **не подходит**: воркер запускается через `tsx`
+(devDependency) и без него не стартует.
+
+---
+
+## 3. Переменные окружения
+
+Файлы — вне репозитория, права `600`, владелец — пользователь сервиса:
+
+```bash
+install -d -m 750 -o catalog -g catalog /etc/catalog
+install -m 600 -o catalog -g catalog /dev/null /etc/catalog/site.env
+install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
+```
+
+### 3.1 Сайт — `/etc/catalog/site.env`
+
+| Переменная | Обязательна | Значение / комментарий |
+|---|---|---|
+| `NODE_ENV` | да | `production` |
+| `DATABASE_URL` | да | `file:/var/lib/catalog/catalog.db` — **абсолютный** путь (Prisma считает относительные от каталога `prisma/`) |
+| `ADMIN_PASSWORD` | да | пароль входа в админку |
+| `ADMIN_SESSION_SECRET` | да | ≥ 32 символов, подпись cookie `km_admin` |
+| `INTERNAL_API_SECRET` | да | ≥ 32 символов, **совпадает** с секретом importer'а (HMAC-SHA256) |
+| `IMPORTER_URL` | да | `http://127.0.0.1:3001` |
+| `IMPORTER_LONG_TIMEOUT_MS` | нет | `180000` — таймаут долгих операций (перевод, фото). Держите **выше** `TRANSLATE_TOTAL_TIMEOUT_MS` importer'а |
+| `PUBLIC_STORAGE_URL` | да (для S3) | `<S3_PUBLIC_URL>/<S3_BUCKET>` — **ровно** тот префикс, который собирает importer, без завершающего `/`. Без неё сайт отвергает абсолютные URL фото как «чужой файл» |
+
+### 3.2 Importer — `/etc/catalog/importer.env`
+
+| Переменная | Обязательна | Значение / комментарий |
+|---|---|---|
+| `NODE_ENV` | да | `production` |
+| `IMPORTER_DATABASE_URL` | да | `file:/var/lib/catalog/importer.db?connection_limit=1&socket_timeout=5` |
+| `INTERNAL_API_SECRET` | да | тот же, что у сайта |
+| `SITE_INTERNAL_URL` | да | `http://127.0.0.1:3000` |
+| `REDIS_URL` | да | `redis://:<пароль>@127.0.0.1:6379` — явный `127.0.0.1`, не `localhost` (иначе уход в IPv6) |
+| `REDIS_QUEUE_PREFIX` | нет | `catalog` |
+| `WORKER_QUEUE_NAME` / `WORKER_CONCURRENCY` | нет | `scrape` / `1` |
+| `STORAGE_DRIVER` | да | `s3` (prod) или `local` |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_PUBLIC_URL` | да при `s3` | MinIO через `S3_ENDPOINT` + `S3_FORCE_PATH_STYLE=true`; бакет создаётся вручную, importer только проверяет `HeadBucket` |
+| `LOCAL_UPLOAD_DIR` | нет | путь **от корня монорепо**; в prod при `local` — каталог, который реально отдаёт сайт (см. §6.2) |
+| `CRAWLBASE_TOKEN` | для Amazon/Walmart/Target | без него эти источники завершаются «провайдер не настроен», остальные работают |
+| `FIRECRAWL_API_KEY` | для Mattel | то же |
+| `YOULOVEIT_PYTHON` | для YouLoveIt | абсолютный путь к интерпретатору venv; пусто — ищется `services/youloveit-scraper/.venv/bin/python` |
+| `SCRAPER_MODE` | нет | `real` (по умолчанию при `NODE_ENV=production`); `stub` полностью отключает скрапинг и перевод |
+| `IMAGE_ALLOW_PRIVATE_HOSTS` | нет | только `false` — при `production` значение `true` отвергается валидацией |
+| `TRANSLATE_PROVIDER_CHAIN` | нет | `zai,openai-compat` или `openai-compat,openai-compat-local` |
+| `TRANSLATE_BASE_URL`, `TRANSLATE_API_KEY`, `TRANSLATE_MODEL` | для `openai-compat` | пусто → провайдер считается ненастроенным, цепочка идёт дальше |
+| `TRANSLATE_LOCAL_BASE_URL`, `TRANSLATE_LOCAL_MODEL` | для локального переводчика | Ollama / LM Studio |
+| `TRANSLATE_TIMEOUT_MS`, `TRANSLATE_TOTAL_TIMEOUT_MS`, `TRANSLATE_LOCAL_TIMEOUT_MS` | нет | `120000` / `150000` / `300000`. `TRANSLATE_TOTAL_TIMEOUT_MS` держите **ниже** `IMPORTER_LONG_TIMEOUT_MS` сайта |
+| `IMAGE_AUTO_MATCH_THRESHOLD`, `IMAGE_MAX_CANDIDATES_PER_ITEM` | нет | `0.55` / `24` |
+| `IMPORT_MAX_PER_HOUR`, `REFRESH_COOLDOWN_SECONDS` | нет | `20` / `300` |
+| `LOG_LEVEL` | нет | `info` |
+
+Полный шаблон с комментариями: `mini-services/importer/.env.example`.
+
+### 3.3 Python-сайдкар YouLoveIt
+
+```bash
+cd /opt/catalog/services/youloveit-scraper
+apt install -y python3-venv
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+venv создаётся на сервере: бинарники и shebang отличаются от Windows. Если
+используется нестандартный путь — задайте `YOULOVEIT_PYTHON` в
+`/etc/catalog/importer.env`.
+
+---
+
+## 4. Миграции БД
+
+Сайт (каталог, `Product`, `ProductImage`, `ProductSource`):
+
+```bash
+cd /opt/catalog
+bunx prisma migrate deploy
+```
+
+Importer (своя БД `Import`/`ImportItem`/`ImageCandidate`/`Translation`):
+
+```bash
+cd /opt/catalog/mini-services/importer
+bunx prisma migrate deploy
+```
+
+Проверка: в `_prisma_migrations` появилась запись
+`20261129162040_add_product_source`. Каталоги БД должны быть доступны на
+запись пользователю сервиса; SQLite работает в режиме WAL — файлы `*.db-wal`
+и `*.db-shm` лежат рядом с базой, резервируйте место.
+
+---
+
+## 5. Сборка
+
+Сборка выполняется **на самом Debian-сервере**: только там есть нативный
+движок Prisma `debian-openssl-3.0.x`, который должен попасть в
+`.next/standalone`. Перенос `.next` с Windows не поддерживается.
+
+```bash
+cd /opt/catalog
+bun run build                                   # next build + prepare-standalone
+cd mini-services/importer && bun run build      # next build importer'а
+```
+
+Проверка нативного движка:
+
+```bash
+find /opt/catalog/.next/standalone -name 'libquery_engine-debian-openssl-3.0.x.so.node'
+```
+
+Файл должен существовать — иначе standalone-сервер падает на первом запросе
+к БД.
+
+---
+
+## 6. Сервисы (systemd)
+
+Единый пользователь `catalog`, рабочий каталог — каталог установки.
+
+### 6.1 Юниты
+
+`/etc/systemd/system/catalog-site.service`:
+
+```ini
+[Unit]
+Description=KuklaMarket site
+After=network.target
+
+[Service]
+Type=simple
+User=catalog
+WorkingDirectory=/opt/catalog
+EnvironmentFile=/etc/catalog/site.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/local/bin/bun run start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/catalog-importer.service`:
+
+```ini
+[Unit]
+Description=KuklaMarket importer
+After=network.target redis-server.service
+
+[Service]
+Type=simple
+User=catalog
+WorkingDirectory=/opt/catalog/mini-services/importer
+EnvironmentFile=/etc/catalog/importer.env
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/bun run start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/catalog-worker.service`:
+
+```ini
+[Unit]
+Description=KuklaMarket importer worker
+After=network.target redis-server.service
+
+[Service]
+Type=simple
+User=catalog
+WorkingDirectory=/opt/catalog/mini-services/importer
+EnvironmentFile=/etc/catalog/importer.env
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/bun run worker:prod
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Запуск:
+
+```bash
+systemctl daemon-reload
+systemctl enable --now catalog-site catalog-importer catalog-worker
+systemctl status catalog-site catalog-importer catalog-worker
+```
+
+### 6.2 Тонкости standalone и хранилища
+
+- `bun run start` (сайт) запускает `.next/standalone/server.js` из корня
+  репозитория, берёт `PORT` и `HOSTNAME` из окружения (по умолчанию `3000` /
+  `127.0.0.1`).
+- Standalone отдаёт **свой** каталог `public`, а не `public/` репозитория.
+  Поэтому при `STORAGE_DRIVER=local` в prod задайте
+  `LOCAL_UPLOAD_DIR=/opt/catalog/.next/standalone/public/images/uploads`
+  (и перезапустите importer после сборки) — иначе importer пишет фото в
+  `public/`, а сайт их не отдаёт. Проще и правильнее для prod: `STORAGE_DRIVER=s3`.
+- Воркер (`worker:prod` → `tsx src/worker/index.ts`) нужен для обычного
+  импорта URL через очередь BullMQ. Сбор карточки из нескольких источников
+  (`/api/sources/collect`) идёт **синхронно** через API importer'а и очередь не
+  использует — но без воркера обычный импорт не работает.
+
+---
+
+## 7. nginx
+
+Публикуется только сайт; importer и внутренний API наружу не выходят.
+
+```nginx
+server {
+    listen 80;
+    server_name example.com;
+
+    # Внутренний API каталога — только для importer'а по localhost.
+    location /api/internal/ { return 404; }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;   # долгие операции importer'а через прокси сайта
+    }
+}
+```
+
+- Порты 3000 и 3001 в nginx не проксируются наружу.
+- `/api/importer/*` — прокси сайта к importer'у: браузер ходит только туда,
+  подпись HMAC ставит сервер сайта.
+
+---
+
+## 8. Проверка после развёртывания
+
+1. **Сервисы подняты:**
+
+   ```bash
+   systemctl is-active catalog-site catalog-importer catalog-worker
+   ```
+
+2. **Health importer'а** (SQLite, Redis, хранилище):
+
+   ```bash
+   curl -s http://127.0.0.1:3001/api/health
+   # {"status":"ok","checks":{"sqlite":{"status":"ok"},"redis":{"status":"ok"},"storage":{"status":"ok"}}}
+   ```
+
+   Если `storage` не `ok` — importer не видит бакет S3 (`HeadBucket`) или
+   каталог `local` недоступен на запись.
+
+3. **Сайт отвечает:** `curl -I http://127.0.0.1:3000/` → 200.
+
+4. **Внутренний API не торчит наружу:** `curl -i https://example.com/api/internal/catalog/products` → 404.
+
+5. **Функциональная проверка новой фичи** (в админке):
+
+   - открыть черновик товара → «Ссылки на источники» → добавить ссылку
+     (Amazon / YouLoveIt / ToyByToy) → «Собрать карточку»;
+   - дождаться «Собрано N из M», проверить, что имя/описание переключаются
+     переключателем «Источник:», а галерея пополнилась фото;
+   - в логах сайта не должно быть строк про «отклонено фото» — значит, реальные
+     файлы проходят проверку URL/`sha256`.
+
+   ```bash
+   journalctl -u catalog-site -n 200 --no-pager | grep -i 'отклонено фото'
+   journalctl -u catalog-importer -n 200 --no-pager
+   ```
+
+6. **Фото видны витрине:** URL файла из `ProductImage` открывается (локальный
+   путь `/images/uploads/<sha>.webp` — через nginx, S3 — через публичный
+   bucket).
+
+---
+
+## 9. Откат
+
+1. Код: `git checkout <предыдущий коммит> && git pull` → пересборка и
+   перезапуск сервисов (§5, §6).
+2. БД откатывать **не нужно**: миграция `add_product_source` только создаёт
+   новую таблицу, старый код её не читает. Удалять таблицу вручную не нужно.
+3. Если откатываетесь на версию до этапа 9 — проверьте, что importer не
+   оставил «полузаписанные» строки в своей БД; это его собственная БД, каталог
+   сайта не затронут.
+
+---
+
+## 10. Известные ограничения
+
+- Гонка сборов между двумя инстансами сайта на одном файле БД не защищена:
+  транзакция (`BEGIN IMMEDIATE`) работает внутри одного процесса, но два
+  процесса Prisma на SQLite дедуп не сериализуют. На проде сайт — один
+  инстанс.
+- URL фото проверяется по префиксу `PUBLIC_STORAGE_URL`: сменили S3-бакет —
+  меняйте переменную у обоих сервисов одновременно, иначе фото будут
+  отвергнуты как «чужой файл».
+- Стадия перевода — мягкая: без настроенного провайдера карточка импортируется
+  без перевода, ошибка одного источника не срывает остальные.
