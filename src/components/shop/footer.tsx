@@ -4,7 +4,6 @@
 // Ссылки каталога ведут на отдельные страницы категорий /?category=<slug>.
 
 import { Mail, MapPin, Phone } from "lucide-react";
-import Link from "next/link";
 import type { MouseEvent } from "react";
 import { BullseyeLogo } from "./logo";
 import type { CategoryWithCount } from "./types";
@@ -106,13 +105,6 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
           <p>© {new Date().getFullYear()} КуклаМаркет. Все права защищены.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
             <p>Цены на сайте не являются публичной офертой</p>
-            {/* Вход в админ-панель (виртуальный роут /?admin=1) */}
-            <Link
-              href="/?admin=1"
-              className="rounded-sm font-semibold text-gray-400 transition-colors hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
-            >
-              Управление магазином
-            </Link>
           </div>
         </div>
       </div>

@@ -1,13 +1,14 @@
 // GET /api/spec-options — справочники значений характеристик.
 // Ответ: { items: [{ id, field, value, parentField, parentValue, sort }] }.
 // При первом обращении таблица заполняется значениями по умолчанию.
+// Доступен только администратору.
 //
 // POST /api/spec-options { field, value, parentValue? } — добавить значение.
 // Ответ: 201 { item } | 400 | 409 (такое значение уже есть) | 500.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/admin-auth";
+import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { ensureSpecOptionDefaults } from "@/lib/spec-options-server";
 import { findDuplicate, validateOptionInput } from "./_shared";
 
@@ -20,8 +21,16 @@ const SELECT = {
   sort: true,
 } as const;
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    // Справочники — данные админки: без авторизации не отдаём
+    if (!isAdminRequest(request)) {
+      return NextResponse.json(
+        { error: "Требуется авторизация администратора" },
+        { status: 401 }
+      );
+    }
+
     await ensureSpecOptionDefaults();
     const items = await db.specOption.findMany({
       select: SELECT,

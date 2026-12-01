@@ -1,4 +1,5 @@
 // GET /api/images — список фото для менеджеров изображений (CMS).
+// Доступен только администратору: маршрут отдаёт имена файлов на диске.
 // По умолчанию объединяет два каталога: public/images/products и
 // public/images/uploads (отсутствующий каталог не ошибка — просто пропускается).
 // Параметр ?dir=hero — только постеры баннера из public/images/hero
@@ -10,6 +11,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readdir } from "fs/promises";
 import path from "path";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|avif|gif)$/i;
 
@@ -18,6 +20,14 @@ const PRODUCT_DIRS = ["products", "uploads"] as const;
 
 export async function GET(request: NextRequest) {
   try {
+    // Список файлов на диске — только для админки
+    if (!isAdminRequest(request)) {
+      return NextResponse.json(
+        { error: "Требуется авторизация администратора" },
+        { status: 401 }
+      );
+    }
+
     const dir = request.nextUrl.searchParams.get("dir");
 
     // ?dir=hero — только постеры баннера
