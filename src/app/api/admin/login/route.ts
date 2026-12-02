@@ -14,8 +14,14 @@ import {
   resetLoginFailures,
   verifyAdminPassword,
 } from "@/lib/admin-auth";
+import { isPublicEdgeRequest, publicEdgeNotFound } from "@/lib/access-control";
 
 export async function POST(request: NextRequest) {
+  // На публичном периметре входа в админку нет — 404.
+  if (isPublicEdgeRequest(request)) {
+    return publicEdgeNotFound();
+  }
+
   if (!isSameOrigin(request)) {
     return NextResponse.json(
       { error: "Запрос отклонён: неверный Origin" },

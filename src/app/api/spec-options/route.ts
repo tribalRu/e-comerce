@@ -10,6 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { ensureSpecOptionDefaults } from "@/lib/spec-options-server";
+import { isPublicEdgeRequest, publicEdgeNotFound } from "@/lib/access-control";
 import { findDuplicate, validateOptionInput } from "./_shared";
 
 const SELECT = {
@@ -23,6 +24,10 @@ const SELECT = {
 
 export async function GET(request: NextRequest) {
   try {
+    // На публичном периметре справочников нет — 404.
+    if (isPublicEdgeRequest(request)) {
+      return publicEdgeNotFound();
+    }
     // Справочники — данные админки: без авторизации не отдаём
     if (!isAdminRequest(request)) {
       return NextResponse.json(

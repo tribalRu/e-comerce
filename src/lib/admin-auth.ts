@@ -11,6 +11,7 @@
 
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
+import { isPublicEdgeRequest, publicEdgeNotFound } from "@/lib/access-control";
 
 export const ADMIN_COOKIE = "km_admin";
 export const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 дней
@@ -98,6 +99,8 @@ export function verifyAdminSessionToken(token: string): boolean {
 
 /** true, если запрос пришёл с действующей админской cookie. */
 export function isAdminRequest(request: Request): boolean {
+  // На публичном периметре админской сессии нет — даже с верной cookie.
+  if (isPublicEdgeRequest(request)) return false;
   if (!isAdminConfigured()) return false;
   const token = readCookie(request, ADMIN_COOKIE);
   return token !== null && verifyAdminSessionToken(token);
@@ -130,6 +133,10 @@ export function isSameOrigin(request: Request): boolean {
  * Возвращает готовый ответ или null, если запрос можно пропускать.
  */
 export function requireAdmin(request: Request): NextResponse | null {
+  // На публичном периметре админки нет — 404, как будто маршрута не существует.
+  if (isPublicEdgeRequest(request)) {
+    return publicEdgeNotFound();
+  }
   if (!isSameOrigin(request)) {
     return NextResponse.json(
       { error: "Запрос отклонён: неверный Origin" },

@@ -116,7 +116,8 @@ describe("POST /api/admin/login", () => {
   });
 
   it("после 5 неудачных попыток → 429 (лимит на IP)", async () => {
-    const ip = "203.0.113.10";
+    // IP из LAN: публичные адреса не доходят до входа (404 на периметре).
+    const ip = "192.168.1.15";
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const response = await login(
         loginRequest({ password: "wrong-password" }, { "x-forwarded-for": ip }),

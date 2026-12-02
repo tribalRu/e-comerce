@@ -13,6 +13,7 @@ import { readdir } from "fs/promises";
 import path from "path";
 import { isAdminRequest } from "@/lib/admin-auth";
 import { publicDir } from "@/lib/public-dir";
+import { isPublicEdgeRequest, publicEdgeNotFound } from "@/lib/access-control";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|avif|gif)$/i;
 
@@ -22,6 +23,9 @@ const PRODUCT_DIRS = ["products", "uploads"] as const;
 export async function GET(request: NextRequest) {
   try {
     // Список файлов на диске — только для админки
+    if (isPublicEdgeRequest(request)) {
+      return publicEdgeNotFound();
+    }
     if (!isAdminRequest(request)) {
       return NextResponse.json(
         { error: "Требуется авторизация администратора" },

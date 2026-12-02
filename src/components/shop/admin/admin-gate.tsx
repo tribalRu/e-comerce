@@ -4,7 +4,7 @@
 // Пароль проверяется на сервере (ADMIN_PASSWORD), здесь он только передаётся
 // в POST /api/admin/login; сама сессия — httpOnly-cookie, JS её не читает.
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,7 @@ interface AdminGateProps {
   onExit: () => void;
 }
 
-type AuthState = "loading" | "guest" | "admin";
+type AuthState = "loading" | "guest" | "admin" | "hidden";
 
 export function AdminGate({ editTarget, onExit }: AdminGateProps) {
   const [state, setState] = useState<AuthState>("loading");
@@ -24,12 +24,28 @@ export function AdminGate({ editTarget, onExit }: AdminGateProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // onExit пересоздаётся родителем при каждом рендере — держим его в ref,
+  // чтобы проверка сессии не перезапускалась.
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
+
   useEffect(() => {
     let cancelled = false;
     fetch("/api/admin/session", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { admin: false }))
-      .then((data: { admin?: boolean }) => {
-        if (!cancelled) setState(data.admin ? "admin" : "guest");
+      .then(async (res) => {
+        // 404 — на этом периметре админки не существует: форму входа не рисуем.
+        if (res.status === 404) return { hidden: true, admin: false };
+        const data = res.ok ? ((await res.json()) as { admin?: boolean }) : { admin: false };
+        return { hidden: false, admin: Boolean(data.admin) };
+      })
+      .then((result) => {
+        if (cancelled) return;
+        if (result.hidden) {
+          setState("hidden");
+          exitRef.current();
+          return;
+        }
+        setState(result.admin ? "admin" : "guest");
       })
       .catch(() => {
         if (!cancelled) setState("guest");
@@ -87,6 +103,10 @@ export function AdminGate({ editTarget, onExit }: AdminGateProps) {
         <p className="text-sm text-gray-500">Проверка доступа…</p>
       </div>
     );
+  }
+
+  if (state === "hidden") {
+    return null;
   }
 
   if (state === "guest") {

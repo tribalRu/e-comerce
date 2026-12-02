@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { isPublicEdgeRequest } from "@/lib/access-control";
 
 /**
  * HMAC-подпись внутреннего API каталога.
@@ -51,6 +52,14 @@ export type InternalBodyResult =
 export async function readInternalBody(
   request: Request,
 ): Promise<InternalBodyResult> {
+  // На публичном периметре внутреннего API нет — 404 (снаружи о нём не знают).
+  if (isPublicEdgeRequest(request)) {
+    return {
+      ok: false,
+      response: internalError(404, "NOT_FOUND", "Не найдено"),
+    };
+  }
+
   const secret = process.env.INTERNAL_API_SECRET;
   if (!secret || secret.length < MIN_SECRET_LENGTH) {
     return {
