@@ -192,7 +192,14 @@ bunx prisma migrate deploy
 ```bash
 cd /opt/catalog
 bun run build                                   # next build + prepare-standalone
-cd mini-services/importer && bun run build      # next build importer'а
+
+# Сборка importer'а требует env: модуль mini-services/importer/src/lib/env.ts
+# проверяет переменные при импорте, а next build поднимает маршруты
+# ("Collecting page data") — без env сборка падает с «Некорректное окружение
+# importer».
+cd mini-services/importer
+set -a; . /etc/catalog/importer.env; set +a
+bun run build
 ```
 
 Проверка нативного движка:
