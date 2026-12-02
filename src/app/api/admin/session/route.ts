@@ -3,11 +3,11 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { isAdminRequest } from "@/lib/admin-auth";
-import { isPublicEdgeRequest, publicEdgeNotFound } from "@/lib/access-control";
+import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
 
 export async function GET(request: NextRequest) {
   // На публичном периметре админки нет — 404 (UI по этому ответу не рисует вход).
-  if (isPublicEdgeRequest(request)) {
+  if (!isAdminAllowed(request)) {
     return publicEdgeNotFound();
   }
 

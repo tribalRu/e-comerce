@@ -8,7 +8,7 @@
 // Модульные тесты проверяют сами правила; поведение маршрутов — в этом же
 // файле ниже (проверка через настоящие route handlers).
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import {
   ADMIN_EXTERNAL_ACCESS_ENV,
@@ -247,6 +247,90 @@ describe("публичное имя хоста: админка не сущест
         },
         body: JSON.stringify(body),
       })
+    );
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("режим allow: админка доступна снаружи, но с авторизацией", () => {
+  beforeEach(() => {
+    process.env[ADMIN_EXTERNAL_ACCESS_ENV] = "allow";
+  });
+
+  it("GET /api/admin/session → 200 { admin: false }", async () => {
+    const response = await session(routeRequest(`${ORIGIN}/api/admin/session`, EDGE));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ admin: false });
+  });
+
+  it("POST /api/admin/login с неверным паролем → 401 (не 404)", async () => {
+    const response = await login(
+      jsonRequest(`${ORIGIN}/api/admin/login`, { password: "wrong" }, {
+        origin: ORIGIN,
+        host: "localhost:3000",
+        ...EDGE,
+      })
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("GET /api/images без админской cookie → 401 (не 404)", async () => {
+    const response = await images(routeRequest(`${ORIGIN}/api/images`, EDGE));
+    expect(response.status).toBe(401);
+  });
+
+  it("POST /api/products без админской cookie → 401 (не 404)", async () => {
+    const response = await createProduct(
+      jsonRequest(`${ORIGIN}/api/products`, { name: "x" }, {
+        origin: ORIGIN,
+        host: "localhost:3000",
+        ...EDGE,
+      })
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("внутренний API каталога остаётся закрытым → 404", async () => {
+    const body = { sourceUrl: "https://amazon.com/dp/B-EDGE-3", sourceSite: "amazon" };
+    const response = await lookup(
+      new Request(new URL("/api/internal/catalog/lookup", ORIGIN), {
+        method: "POST",
+        headers: { "content-type": "application/json", ...EDGE, ...signInternal("POST", "/api/internal/catalog/lookup", body) },
+        body: JSON.stringify(body),
+      })
+    );
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("доверенный адрес: админка доступна в режиме block", () => {
+  beforeEach(() => {
+    process.env[ADMIN_EXTERNAL_ACCESS_ENV] = "block";
+    process.env[ADMIN_TRUSTED_IPS_ENV] = "203.0.113.0/24";
+  });
+
+  it("GET /api/admin/session с доверенного IP → 200 { admin: false }", async () => {
+    const response = await session(
+      routeRequest(`${ORIGIN}/api/admin/session`, { "cf-connecting-ip": "203.0.113.55" })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ admin: false });
+  });
+
+  it("POST /api/admin/login с доверенного IP → 401 на неверный пароль (не 404)", async () => {
+    const response = await login(
+      jsonRequest(`${ORIGIN}/api/admin/login`, { password: "wrong" }, {
+        origin: ORIGIN,
+        host: "localhost:3000",
+        "cf-connecting-ip": "203.0.113.55",
+      })
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("с недоверенного IP → 404", async () => {
+    const response = await session(
+      routeRequest(`${ORIGIN}/api/admin/session`, { "cf-connecting-ip": "203.0.114.55" })
     );
     expect(response.status).toBe(404);
   });
