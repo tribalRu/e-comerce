@@ -13,9 +13,11 @@ import { NextRequest } from "next/server";
 import {
   ADMIN_EXTERNAL_ACCESS_ENV,
   ADMIN_TRUSTED_IPS_ENV,
+  PUBLIC_HOSTNAMES_ENV,
   clientIp,
   isAdminAllowed,
   isTrustedIp,
+  nearestProxyIp,
 } from "@/lib/access-control";
 import { POST as login } from "@/app/api/admin/login/route";
 import { GET as session } from "@/app/api/admin/session/route";
@@ -26,12 +28,15 @@ import { signInternal } from "./helpers/sign-internal";
 
 const ORIGINAL_EXTERNAL_ACCESS = process.env[ADMIN_EXTERNAL_ACCESS_ENV];
 const ORIGINAL_TRUSTED_IPS = process.env[ADMIN_TRUSTED_IPS_ENV];
+const ORIGINAL_PUBLIC_HOSTNAMES = process.env[PUBLIC_HOSTNAMES_ENV];
 
 afterEach(() => {
   if (ORIGINAL_EXTERNAL_ACCESS === undefined) delete process.env[ADMIN_EXTERNAL_ACCESS_ENV];
   else process.env[ADMIN_EXTERNAL_ACCESS_ENV] = ORIGINAL_EXTERNAL_ACCESS;
   if (ORIGINAL_TRUSTED_IPS === undefined) delete process.env[ADMIN_TRUSTED_IPS_ENV];
   else process.env[ADMIN_TRUSTED_IPS_ENV] = ORIGINAL_TRUSTED_IPS;
+  if (ORIGINAL_PUBLIC_HOSTNAMES === undefined) delete process.env[PUBLIC_HOSTNAMES_ENV];
+  else process.env[PUBLIC_HOSTNAMES_ENV] = ORIGINAL_PUBLIC_HOSTNAMES;
 });
 
 /** Внешний запрос: как его видит Cloudflare. */
@@ -75,6 +80,33 @@ describe("IP клиента", () => {
   it("без заголовков прокси IP неизвестен", () => {
     expect(clientIp(new Request("http://192.168.1.119:3000/"))).toBeNull();
   });
+
+  it("IPv4-mapped IPv6 приводится к обычному IPv4", () => {
+    const request = new Request("https://zetashop.top/", {
+      headers: { "cf-connecting-ip": "::ffff:203.0.113.10" },
+    });
+    expect(clientIp(request)).toBe("203.0.113.10");
+  });
+});
+
+describe("адрес ближайшего прокси", () => {
+  it("X-Real-IP важнее X-Forwarded-For: его подставляет сам прокси", () => {
+    const request = new Request("https://zetashop.top/", {
+      headers: { "x-real-ip": "198.51.100.5", "x-forwarded-for": "192.0.2.7" },
+    });
+    expect(nearestProxyIp(request)).toBe("198.51.100.5");
+  });
+
+  it("без X-Real-IP берётся последний элемент X-Forwarded-For", () => {
+    const request = new Request("https://zetashop.top/", {
+      headers: { "x-forwarded-for": "192.0.2.7, 198.51.100.5" },
+    });
+    expect(nearestProxyIp(request)).toBe("198.51.100.5");
+  });
+
+  it("без заголовков прокси адрес неизвестен", () => {
+    expect(nearestProxyIp(new Request("http://192.168.1.119:3000/"))).toBeNull();
+  });
 });
 
 describe("белый список доверенных адресов", () => {
@@ -102,6 +134,27 @@ describe("белый список доверенных адресов", () => {
     process.env[ADMIN_TRUSTED_IPS_ENV] = " , мусор , 203.0.113.10 , ";
     expect(isTrustedIp(externalRequest("203.0.113.10"))).toBe(true);
     expect(isTrustedIp(externalRequest("203.0.113.11"))).toBe(false);
+  });
+
+  it("IPv4-mapped IPv6 совпадает с обычным IPv4 в списке", () => {
+    process.env[ADMIN_TRUSTED_IPS_ENV] = "203.0.113.10";
+    expect(isTrustedIp(externalRequest("::ffff:203.0.113.10"))).toBe(true);
+  });
+
+  it("IPv4-CIDR: последний адрес сети (/24) входит в сеть", () => {
+    process.env[ADMIN_TRUSTED_IPS_ENV] = "203.0.113.0/24";
+    expect(isTrustedIp(externalRequest("203.0.113.255"))).toBe(true);
+  });
+
+  it("CIDR с неверным префиксом игнорируется (опечатка не расширяет доступ)", () => {
+    process.env[ADMIN_TRUSTED_IPS_ENV] = "203.0.113.0/24oops";
+    expect(isTrustedIp(externalRequest("203.0.113.55"))).toBe(false);
+  });
+
+  it("пробелы вокруг элементов списка не мешают", () => {
+    process.env[ADMIN_TRUSTED_IPS_ENV] = " 203.0.113.10 , 198.51.100.5 ";
+    expect(isTrustedIp(externalRequest("203.0.113.10"))).toBe(true);
+    expect(isTrustedIp(externalRequest("198.51.100.5"))).toBe(true);
   });
 });
 
@@ -131,6 +184,18 @@ describe("режим доступа к админке", () => {
     process.env[ADMIN_EXTERNAL_ACCESS_ENV] = "block";
     process.env[ADMIN_TRUSTED_IPS_ENV] = "203.0.113.0/24";
     expect(isAdminAllowed(externalRequest("203.0.114.55"))).toBe(false);
+  });
+
+  it("значение режима читается с пробелами и в любом регистре", () => {
+    process.env[ADMIN_EXTERNAL_ACCESS_ENV] = " ALLOW ";
+    expect(isAdminAllowed(externalRequest())).toBe(true);
+  });
+
+  it("пустой PUBLIC_HOSTNAMES не отключает проверку публичного имени хоста", () => {
+    delete process.env[ADMIN_EXTERNAL_ACCESS_ENV];
+    process.env[PUBLIC_HOSTNAMES_ENV] = "";
+    const request = new Request("https://zetashop.top/", { headers: { host: "zetashop.top" } });
+    expect(isAdminAllowed(request)).toBe(false);
   });
 });
 

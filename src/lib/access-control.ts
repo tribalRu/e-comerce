@@ -57,15 +57,10 @@ function hostOnly(value: string): string {
   return colon === -1 ? host : host.slice(0, colon);
 }
 
-function isIpLiteral(host: string): boolean {
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  if (host.includes(":")) return true; // IPv6
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
-}
-
 function publicHostnames(): string[] {
-  const configured = process.env[PUBLIC_HOSTNAMES_ENV] ?? DEFAULT_PUBLIC_HOSTNAMES;
-  return configured
+  const configured = process.env[PUBLIC_HOSTNAMES_ENV]?.trim();
+  const list = configured ? configured : DEFAULT_PUBLIC_HOSTNAMES;
+  return list
     .split(",")
     .map((name) => name.trim().toLowerCase())
     .filter(Boolean);
@@ -83,18 +78,40 @@ function requestHosts(request: Request): string[] {
     .filter(Boolean);
 }
 
+/** IPv4-mapped IPv6 (::ffff:192.168.1.15) — это обычный IPv4-адрес. */
+function normalizeIp(ip: string): string {
+  return ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+}
+
 /** IP клиента по стандартной цепочке заголовков прокси. */
 export function clientIp(request: Request): string | null {
   const connecting = request.headers.get(CF_CONNECTING_IP_HEADER)?.trim();
-  if (connecting) return hostOnly(connecting);
+  if (connecting) return normalizeIp(hostOnly(connecting));
 
   const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return hostOnly(realIp);
+  if (realIp) return normalizeIp(hostOnly(realIp));
 
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
-    if (first) return hostOnly(first);
+    if (first) return normalizeIp(hostOnly(first));
+  }
+  return null;
+}
+
+/**
+ * Адрес ближайшего прокси: X-Real-IP подставляет сам прокси (nginx — $remote_addr),
+ * поэтому клиент его не выбирает. Используется для лимита попыток входа:
+ * подмена CF-Connecting-IP не должна выдавать новую попытку.
+ */
+export function nearestProxyIp(request: Request): string | null {
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return normalizeIp(hostOnly(realIp));
+
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const last = forwarded.split(",").at(-1)?.trim();
+    if (last) return normalizeIp(hostOnly(last));
   }
   return null;
 }
@@ -112,7 +129,7 @@ function proxiedClientIp(request: Request): string | null {
 
 /** Частный адрес — значит клиент в LAN. */
 function isPrivateIp(ip: string): boolean {
-  const normalized = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  const normalized = normalizeIp(ip);
   if (normalized === "::1" || normalized.startsWith("fc") || normalized.startsWith("fd")) {
     return true;
   }
@@ -161,9 +178,11 @@ export function isTrustedIp(request: Request): boolean {
 
 /** Совпадение IPv4-адреса с сетью CIDR (a.b.c.d/nn). */
 function matchesCidr(ip: string, cidr: string): boolean {
-  const [network, prefixRaw] = cidr.split("/");
+  const [network, prefixRaw = ""] = cidr.split("/");
+  // Префикс строго цифры: иначе опечатка («/24oops») тихо расширила бы доступ.
+  if (!/^\d{1,2}$/.test(prefixRaw)) return false;
   const prefix = Number.parseInt(prefixRaw, 10);
-  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+  if (prefix > 32) return false;
 
   const address = ipv4ToNumber(ip);
   const net = ipv4ToNumber(network);

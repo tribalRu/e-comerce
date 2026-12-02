@@ -361,9 +361,13 @@ server {
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # Реальный IP клиента (за Cloudflare) — для лимита входа и логов.
+        # Адрес ближайшего прокси ($remote_addr) — приложение определяет по
+        # нему, запрос из интернета или из LAN. $http_cf_connecting_ip пуст
+        # для клиентов вне Cloudflare, поэтому X-Real-IP подставляем всегда.
+        proxy_set_header X-Real-IP $remote_addr;
+
+        # IP клиента по версии Cloudflare — для белого списка и логов.
         proxy_set_header X-Forwarded-For $http_cf_connecting_ip;
-        proxy_set_header X-Real-IP $http_cf_connecting_ip;
 
         client_max_body_size 10m;    # загрузка фото в CMS
         proxy_read_timeout 300s;     # долгие операции importer'а через прокси сайта

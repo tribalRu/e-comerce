@@ -4,6 +4,7 @@ import { POST as login } from "@/app/api/admin/login/route";
 import { GET as session } from "@/app/api/admin/session/route";
 import { POST as logout } from "@/app/api/admin/logout/route";
 import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
+import { ADMIN_EXTERNAL_ACCESS_ENV } from "@/lib/access-control";
 
 /**
  * Админ-авторизация сайта: вход, статус сессии, выход.
@@ -25,10 +26,13 @@ function loginRequest(body: unknown, headers: Record<string, string> = {}): Next
 
 const originalPassword = process.env.ADMIN_PASSWORD;
 const originalSecret = process.env.ADMIN_SESSION_SECRET;
+const originalExternalAccess = process.env[ADMIN_EXTERNAL_ACCESS_ENV];
 
 afterEach(() => {
   process.env.ADMIN_PASSWORD = originalPassword;
   process.env.ADMIN_SESSION_SECRET = originalSecret;
+  if (originalExternalAccess === undefined) delete process.env[ADMIN_EXTERNAL_ACCESS_ENV];
+  else process.env[ADMIN_EXTERNAL_ACCESS_ENV] = originalExternalAccess;
 });
 
 describe("POST /api/admin/login", () => {
@@ -131,6 +135,30 @@ describe("POST /api/admin/login", () => {
 
     expect(blocked.status).toBe(429);
   });
+
+  it("лимит не обходится подменой CF-Connecting-IP", async () => {
+    // Ключ лимита — адрес ближайшего прокси (X-Real-IP), а не заголовок,
+    // который клиент подставляет сам.
+    process.env[ADMIN_EXTERNAL_ACCESS_ENV] = "allow";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await login(
+        loginRequest(
+          { password: "wrong-password" },
+          { "cf-connecting-ip": `203.0.113.${attempt + 1}`, "x-real-ip": "198.51.100.5" },
+        ),
+      );
+      expect(response.status).toBe(401);
+    }
+
+    const blocked = await login(
+      loginRequest(
+        { password: "test-admin-password" },
+        { "cf-connecting-ip": "203.0.113.99", "x-real-ip": "198.51.100.5" },
+      ),
+    );
+
+    expect(blocked.status).toBe(429);
+  });
 });
 
 describe("GET /api/admin/session", () => {
@@ -178,6 +206,17 @@ describe("POST /api/admin/logout", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+
+  it("с публичного периметра → 404 (наружу админки нет)", async () => {
+    const response = await logout(
+      new NextRequest(`${ORIGIN}/api/admin/logout`, {
+        method: "POST",
+        headers: { ...ORIGIN_HEADERS, "cf-connecting-ip": "203.0.113.10" },
+      }),
+    );
+
+    expect(response.status).toBe(404);
   });
 
   it("очищает cookie km_admin", async () => {

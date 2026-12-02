@@ -11,7 +11,7 @@
 
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { clientIp, isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
+import { isAdminAllowed, nearestProxyIp, publicEdgeNotFound } from "@/lib/access-control";
 
 export const ADMIN_COOKIE = "km_admin";
 export const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 дней
@@ -168,9 +168,13 @@ export function clearedAdminCookieOptions() {
   return { ...adminCookieOptions(), maxAge: 0 };
 }
 
-/** IP клиента для ограничения попыток входа. */
+/**
+ * Ключ лимита попыток входа — адрес ближайшего прокси (X-Real-IP), а не IP
+ * клиента: клиент подставляет CF-Connecting-IP сам и мог бы подменять его на
+ * каждом запросе, обходя лимит.
+ */
 function loginClientIp(request: Request): string {
-  return clientIp(request) ?? "unknown";
+  return nearestProxyIp(request) ?? "unknown";
 }
 
 const loginAttempts = new Map<string, number[]>();

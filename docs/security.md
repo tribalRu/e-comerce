@@ -99,10 +99,14 @@ server {
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # Реальный IP клиента: без этого лимит попыток входа, логи и
-        # белый список доверенных адресов видят IP прокси, а не посетителя
+        # Адрес ближайшего прокси ($remote_addr): по нему приложение понимает,
+        # запрос из интернета или из LAN. Подставлять его нужно всегда —
+        # $http_cf_connecting_ip пуст для клиентов, которые идут не через
+        # Cloudflare, и такой запрос выглядел бы как «из LAN».
+        proxy_set_header X-Real-IP $remote_addr;
+
+        # IP клиента по версии Cloudflare — для белого списка и логов.
         proxy_set_header X-Forwarded-For $http_cf_connecting_ip;
-        proxy_set_header X-Real-IP $http_cf_connecting_ip;
 
         client_max_body_size 10m;    # загрузка фото в CMS
         proxy_read_timeout 300s;     # долгие операции importer'а через прокси сайта
@@ -114,6 +118,10 @@ server {
 `CF-Connecting-IP` из входящего запроса — приложение читает IP клиента по
 цепочке `CF-Connecting-IP` → `X-Real-IP` → первый элемент `X-Forwarded-For`
 (`src/lib/access-control.ts`, `clientIp`).
+
+Прочие имена хоста (например, обращение снаружи с `Host: 192.168.1.119:3000`)
+должны отсекаться на самом OPNsense — server-блок по умолчанию с
+`return 404;`. Тогда приложение получает только «свой» домен.
 
 Внутренние сервисы наружу не проксируются: порт **3001** (importer) и
 **6379** (Redis) не должны иметь NAT/port-forward вообще.
@@ -161,6 +169,12 @@ server {
 IP клиента определяется по цепочке `CF-Connecting-IP` → `X-Real-IP` → первый
 элемент `X-Forwarded-For`; для IPv4-mapped адресов (`::ffff:192.168.1.15`)
 префикс отбрасывается.
+
+Лимит попыток входа (5/мин) считается **не** по IP клиента, а по адресу
+ближайшего прокси (`X-Real-IP` → последний элемент `X-Forwarded-For`): IP
+клиента клиент подставляет в заголовке сам, и подмена на каждом запросе
+обошла бы лимит. Практически это значит, что весь трафик через одну точку
+Cloudflare делит один «счётчик» — для входа администратора это нормально.
 
 Внутренний API каталога `/api/internal/catalog/*` этой политикой **не**
 открывается: `ADMIN_EXTERNAL_ACCESS=allow` не даёт ему доступ снаружи — он
