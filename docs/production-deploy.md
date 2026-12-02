@@ -197,8 +197,21 @@ bun run build                                   # next build + prepare-standalon
 # проверяет переменные при импорте, а next build поднимает маршруты
 # ("Collecting page data") — без env сборка падает с «Некорректное окружение
 # importer».
+#
+# Env-файл читаем построчно, а не через source: "&" в значении (например,
+# query-параметры в IMPORTER_DATABASE_URL) bash считает фоновым запуском, и
+# переменная теряется. Формат файла — как у systemd EnvironmentFile.
 cd mini-services/importer
-set -a; . /etc/catalog/importer.env; set +a
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    ''|\#*) continue ;;
+    *=*) ;;
+    *) continue ;;
+  esac
+  key="${line%%=*}"; value="${line#*=}"
+  value="${value%\"}"; value="${value#\"}"
+  export "$key=$value"
+done < /etc/catalog/importer.env
 bun run build
 ```
 
