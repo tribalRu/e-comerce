@@ -107,6 +107,9 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `DATABASE_URL` | да | `file:/var/lib/catalog/catalog.db` — **абсолютный** путь (Prisma считает относительные от каталога `prisma/`) |
 | `ADMIN_PASSWORD` | да | пароль входа в админку |
 | `ADMIN_SESSION_SECRET` | да | ≥ 32 символов, подпись cookie `km_admin` |
+| `ADMIN_EXTERNAL_ACCESS` | нет | `block` (по умолчанию) — админка только из LAN и для адресов из `ADMIN_TRUSTED_IPS`; `allow` — админка доступна снаружи (пароль, CSRF и лимит входа продолжают работать). Подробнее: `docs/security.md` §3.1 |
+| `ADMIN_TRUSTED_IPS` | нет | Белый список IP или IPv4-CIDR через запятую (`192.168.1.15,203.0.113.0/24`) — эти адреса получают админку независимо от режима. По умолчанию пусто |
+| `PUBLIC_HOSTNAMES` | нет | `zetashop.top,www.zetashop.top` — имена хоста публичной витрины; запрос к такому имени считается внешним |
 | `INTERNAL_API_SECRET` | да | ≥ 32 символов, **совпадает** с секретом importer'а (HMAC-SHA256) |
 | `IMPORTER_URL` | да | `http://127.0.0.1:3001` |
 | `IMPORTER_LONG_TIMEOUT_MS` | нет | `180000` — таймаут долгих операций (перевод, фото). Держите **выше** `TRANSLATE_TOTAL_TIMEOUT_MS` importer'а |
@@ -331,9 +334,6 @@ Server-блок OPNsense (nginx) для `zetashop.top`:
 server {
     server_name zetashop.top;
 
-    # Внутренний API каталога — только для importer'а по localhost.
-    location /api/internal/ { return 404; }
-
     location / {
         proxy_pass http://192.168.1.119:3000;
         proxy_http_version 1.1;
@@ -356,6 +356,15 @@ server {
   открыты — importer слушает `127.0.0.1:3001`.
 - `/api/importer/*` — прокси сайта к importer'у: браузер ходит только туда,
   подпись HMAC ставит сервер сайта.
+- `?admin=1`, `/api/internal/*` и другие внутренние маршруты снаружи
+  отсекаются **в коде приложения** (`src/lib/access-control.ts`,
+  `src/lib/internal-auth.ts`): плагин nginx в OPNsense не умеет фильтровать
+  по query-строке. Поэтому nginx не содержит правил по `$args`.
+- `www.zetashop.top` — отдельный сайт (Vaultwarden), к магазину не относится.
+- **Обязательное правило WAN:** 443/80 на OPNsense принимаются только с
+  IP-диапазонов Cloudflare (`docs/security.md` §2.1). Пока origin открыт всему
+  интернету, белый список доверенных IP (`ADMIN_TRUSTED_IPS`) можно обойти
+  подделкой заголовков прокси.
 
 ---
 
