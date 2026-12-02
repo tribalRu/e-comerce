@@ -7,6 +7,7 @@ import path from "path";
 // Конверсия единиц (имперские → метрические) из общего модуля типов магазина
 import { inToCm, lbOzToKg } from "@/components/shop/types";
 import { isPublicStorageUrl } from "@/lib/public-storage";
+import { publicDir } from "@/lib/public-dir";
 // Лимиты текста карточки — общие с формой админки и сбором источников
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -50,13 +51,7 @@ export async function imageFileExists(image: string): Promise<boolean> {
   try {
     const dir = image.startsWith("/images/uploads/") ? "uploads" : "products";
     const info = await stat(
-      path.join(
-        process.cwd(),
-        "public",
-        "images",
-        dir,
-        image.slice(`/images/${dir}/`.length)
-      )
+      path.join(publicDir(), "images", dir, image.slice(`/images/${dir}/`.length))
     );
     return info.isFile();
   } catch {

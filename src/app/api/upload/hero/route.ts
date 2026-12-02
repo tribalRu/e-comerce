@@ -14,6 +14,7 @@ import path from "path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { requireAdmin } from "@/lib/admin-auth";
+import { publicDir } from "@/lib/public-dir";
 
 // Максимальный размер загружаемого файла — 8 МБ
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
     }
 
     const filename = `${randomUUID()}${ext}`;
-    const heroDir = path.join(process.cwd(), "public", "images", "hero");
+    const heroDir = path.join(publicDir(), "images", "hero");
     // Каталог создаётся при необходимости (первая загрузка постера)
     await mkdir(heroDir, { recursive: true });
     const filePath = path.join(heroDir, filename);

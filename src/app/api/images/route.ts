@@ -12,6 +12,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { readdir } from "fs/promises";
 import path from "path";
 import { isAdminRequest } from "@/lib/admin-auth";
+import { publicDir } from "@/lib/public-dir";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|avif|gif)$/i;
 
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
     for (const dirName of dirs) {
       try {
         const entries = await readdir(
-          path.join(process.cwd(), "public", "images", dirName),
+          path.join(publicDir(), "images", dirName),
           { withFileTypes: true }
         );
         for (const entry of entries) {

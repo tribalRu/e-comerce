@@ -49,6 +49,7 @@ import type { SiteSettings } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isPublished } from "@/lib/product-filters";
+import { publicDir } from "@/lib/public-dir";
 
 // Маппинг ключей features из API на поля модели
 const FEATURE_FIELDS = {
@@ -284,7 +285,7 @@ async function heroImageExists(image: string): Promise<boolean> {
       image === DEFAULT_HERO_IMAGE
         ? path.join("images", "hero-dolls.png")
         : path.join("images", "hero", image.slice("/images/hero/".length));
-    const info = await stat(path.join(process.cwd(), "public", relative));
+    const info = await stat(path.join(publicDir(), relative));
     return info.isFile();
   } catch {
     return false;
