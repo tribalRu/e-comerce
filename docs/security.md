@@ -17,13 +17,13 @@ nginx на OPNsense по отдельному домену, домен закр�
 
 ## 1. DNS и Cloudflare
 
-- **Витрина**: `shop.example.com` — прокси Cloudflare (оранжевое облако).
+- **Витрина**: `zetashop.top` — прокси Cloudflare (оранжевое облако).
   Только этот домен публикуется наружу.
-- **Админка**: отдельный hostname `admin.example.com`, который **не
+- **Админка**: отдельный hostname `admin.zetashop.top`, который **не
   публикуется наружу вообще**:
   - в публичном DNS — никакой A-записи (или запись в «чёрную дыру»);
   - в split-horizon DNS (Unbound на OPNsense) для клиентов LAN —
-    `admin.example.com` → **внутренний IP сервера**;
+    `admin.zetashop.top` → **внутренний IP сервера**;
   - в CF такой hostname не создаём вообще: CF не участвует в доступе к
     админке, поэтому её правила/Access тут не нужны.
 
@@ -75,8 +75,8 @@ curl -s https://www.cloudflare.com/ips-v6
 Проверка после настройки (с внешнего интернета, не из LAN):
 
 ```bash
-curl -sI https://shop.example.com | head -1        # 200 — идёт через CF
-curl -sI --resolve shop.example.com:443:<IP_СЕРВЕРА> | head -1   # 403/timeout — origin закрыт
+curl -sI https://zetashop.top | head -1        # 200 — идёт через CF
+curl -sI --resolve zetashop.top:443:<IP_СЕРВЕРА> | head -1   # 403/timeout — origin закрыт
 ```
 
 Если второй запрос отвечает — CF для вас не работает, срочно закрывайте WAN.
@@ -112,13 +112,13 @@ map "$is_admin_query:$from_lan" $admin_blocked {
 
 ```nginx
 server {
-    server_name shop.example.com;
+    server_name zetashop.top;
 
     location / {
         # Админка снаружи не существует
         if ($admin_blocked) { return 404; }
 
-        proxy_pass http://192.168.1.10:3000;
+        proxy_pass http://192.168.1.119:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
@@ -142,11 +142,11 @@ Server-блок админки — только на внутреннем адр
 
 ```nginx
 server {
-    listen 192.168.1.10:443 ssl;
-    server_name admin.example.com;
+    listen 192.168.1.119:443 ssl;
+    server_name admin.zetashop.top;
 
     location / {
-        proxy_pass http://192.168.1.10:3000;
+        proxy_pass http://192.168.1.119:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
@@ -178,14 +178,15 @@ server {
 | Cookie: httpOnly, `sameSite=strict`, `secure` в проде, HMAC-подпись, TTL 7 дней | `src/lib/admin-auth.ts` | было |
 | `X-Powered-By` выключен, добавлены `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS | `next.config.ts` | сделано |
 | Черновики (`draft`) и варианты источников видны только при валидной cookie | `src/app/api/products/*` | было |
+| `GET /images/<path>` отдаёт файлы каталога `PUBLIC_DIR` — только изображения, только внутри `images/`, без выхода за каталог | `src/app/images/[...path]/route.ts` | сделано |
 
 Проверка после внедрения:
 
 ```bash
 # снаружи (из интернета) — 404
-curl -sI 'https://shop.example.com/?admin=1' | head -1
+curl -sI 'https://zetashop.top/?admin=1' | head -1
 # из LAN — 200 и страница входа
-curl -sI 'http://192.168.1.10:3000/?admin=1' | head -1
+curl -sI 'http://192.168.1.119:3000/?admin=1' | head -1
 ```
 
 ## 4. Если сайт всё-таки пробьют: сдержать латеральное движение

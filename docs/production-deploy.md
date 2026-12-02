@@ -16,6 +16,7 @@ nginx → проверка → откат.
 | `POST /api/sources/collect` в importer'е (сбор одного источника, HMAC) | importer должен быть запущен; `INTERNAL_API_SECRET` одинаковый у сайта и importer'а |
 | Сайт ходит в importer по `IMPORTER_URL` (по умолчанию `http://127.0.0.1:3001`) | importer слушает только `127.0.0.1`; наружу порт 3001 не открывать |
 | Фото грузит importer, галерею ведёт сайт | `PUBLIC_STORAGE_URL` сайта **обязан** совпадать с префиксом importer'а: `<S3_PUBLIC_URL>/<S3_BUCKET>` |
+| Фото в `public/images`, добавленные **после** старта сервера (импорт, загрузка в CMS) | `PUBLIC_DIR` сайта = `/var/lib/catalog/public`, `LOCAL_UPLOAD_DIR` importer'а = `/var/lib/catalog/public/images/uploads` — один каталог на оба сервиса |
 | Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
 | YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
 
@@ -30,9 +31,12 @@ nginx → проверка → откат.
 - **Bun** (сборка и запуск), **Node.js 22+** (движок Next.js standalone).
 - **Redis ≥ 7** (`redis-server` из репозитория Debian) — BullMQ требует
   блокирующих команд, эмуляторы не подходят.
-- **nginx** — единственная точка входа снаружи.
+- **nginx на сервере не нужен**: обратный прокси — OPNsense (в той же LAN),
+  он же снимает TLS (Let's Encrypt) и закрывает origin от внешнего мира.
 - **python3-venv** — для сайдкара YouLoveIt.
-- Файрвол: наружу открыт только 80/443; порты **3000, 3001, 6379** закрыты.
+- Файрвол: наружу у сервера открыт только SSH из LAN. Порт **3000** (сайт)
+  слушает `192.168.1.119` — доступен из LAN (через него проксирует OPNsense);
+  порты **3001** (importer) и **6379** (Redis) — только `127.0.0.1`.
 
 Проверка Redis (должен быть `PONG`):
 
@@ -107,6 +111,7 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `IMPORTER_URL` | да | `http://127.0.0.1:3001` |
 | `IMPORTER_LONG_TIMEOUT_MS` | нет | `180000` — таймаут долгих операций (перевод, фото). Держите **выше** `TRANSLATE_TOTAL_TIMEOUT_MS` importer'а |
 | `PUBLIC_STORAGE_URL` | да (для S3) | `<S3_PUBLIC_URL>/<S3_BUCKET>` — **ровно** тот префикс, который собирает importer, без завершающего `/`. Без неё сайт отвергает абсолютные URL фото как «чужой файл» |
+| `PUBLIC_DIR` | да (prod) | `/var/lib/catalog/public` — каталог публичных файлов сайта (фото товаров, постеры баннера). Next 16 перечисляет `public/` один раз при старте, поэтому файлы, добавленные позже, отдаёт route handler `GET /images/<path>`, читающий этот каталог. Без переменной сайт берёт `public/` рядом с приложением (dev) |
 
 ### 3.2 Importer — `/etc/catalog/importer.env`
 
@@ -283,10 +288,29 @@ systemctl status catalog-site catalog-importer catalog-worker
   репозитория, берёт `PORT` и `HOSTNAME` из окружения (по умолчанию `3000` /
   `127.0.0.1`).
 - Standalone отдаёт **свой** каталог `public`, а не `public/` репозитория.
-  Поэтому при `STORAGE_DRIVER=local` в prod задайте
-  `LOCAL_UPLOAD_DIR=/opt/catalog/.next/standalone/public/images/uploads`
-  (и перезапустите importer после сборки) — иначе importer пишет фото в
-  `public/`, а сайт их не отдаёт. Проще и правильнее для prod: `STORAGE_DRIVER=s3`.
+  `next build` перечисляет `public/` один раз при старте сервера, поэтому
+  файлы, добавленные позже (импорт, загрузка в CMS), отдавались бы 404.
+  Поэтому в prod каталог файлов задаётся явно и **один** на оба сервиса:
+
+  ```ini
+  # /etc/catalog/site.env
+  PUBLIC_DIR=/var/lib/catalog/public
+  # /etc/catalog/importer.env
+  STORAGE_DRIVER=local
+  LOCAL_UPLOAD_DIR=/var/lib/catalog/public/images/uploads
+  ```
+
+  Сайт пишет туда фото из CMS (`POST /api/upload`, `POST /api/upload/hero`),
+  importer — фото товаров, а `GET /images/<path>` отдаёт всё, что там есть.
+  Каталог переживает пересборку:
+
+  ```bash
+  install -d -o catalog -g catalog /var/lib/catalog/public/images/uploads
+  # после сборки — статические картинки из репозитория в тот же каталог:
+  cp -r /opt/catalog/public/. /var/lib/catalog/public/
+  ```
+- Альтернатива — S3/MinIO (`STORAGE_DRIVER=s3`): файлы отдаёт CDN, а
+  `PUBLIC_STORAGE_URL` сайта совпадает с префиксом importer'а.
 - Воркер (`worker:prod` → `tsx src/worker/index.ts`) нужен для обычного
   импорта URL через очередь BullMQ. Сбор карточки из нескольких источников
   (`/api/sources/collect`) идёт **синхронно** через API importer'а и очередь не
@@ -294,31 +318,42 @@ systemctl status catalog-site catalog-importer catalog-worker
 
 ---
 
-## 7. nginx
+## 7. Обратный прокси (OPNsense)
 
-Публикуется только сайт; importer и внутренний API наружу не выходят.
+**nginx на этом сервере не устанавливается.** Точка входа снаружи — nginx на
+OPNsense: он снимает TLS, проксирует на сайт и закрывает origin от внешнего
+мира (см. `docs/security.md`). На сервере Apache выключен
+(`systemctl disable --now apache2`), наружу открыт только SSH из LAN.
+
+Server-блок OPNsense (nginx) для `zetashop.top`:
 
 ```nginx
 server {
-    listen 80;
-    server_name example.com;
+    server_name zetashop.top;
 
     # Внутренний API каталога — только для importer'а по localhost.
     location /api/internal/ { return 404; }
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://192.168.1.119:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 300s;   # долгие операции importer'а через прокси сайта
+
+        # Реальный IP клиента (за Cloudflare) — для лимита входа и логов.
+        proxy_set_header X-Forwarded-For $http_cf_connecting_ip;
+        proxy_set_header X-Real-IP $http_cf_connecting_ip;
+
+        client_max_body_size 10m;    # загрузка фото в CMS
+        proxy_read_timeout 300s;     # долгие операции importer'а через прокси сайта
     }
 }
 ```
 
-- Порты 3000 и 3001 в nginx не проксируются наружу.
+- Наружу проксируется только сайт (`192.168.1.119:3000`).
+- Порты 3001 (importer) и 6379 (Redis) в прокси не попадают и наружу не
+  открыты — importer слушает `127.0.0.1:3001`.
 - `/api/importer/*` — прокси сайта к importer'у: браузер ходит только туда,
   подпись HMAC ставит сервер сайта.
 
@@ -342,9 +377,9 @@ server {
    Если `storage` не `ok` — importer не видит бакет S3 (`HeadBucket`) или
    каталог `local` недоступен на запись.
 
-3. **Сайт отвечает:** `curl -I http://127.0.0.1:3000/` → 200.
+3. **Сайт отвечает:** `curl -I http://192.168.1.119:3000/` → 200.
 
-4. **Внутренний API не торчит наружу:** `curl -i https://example.com/api/internal/catalog/products` → 404.
+4. **Внутренний API не торчит наружу:** `curl -i https://zetashop.top/api/internal/catalog/products` → 404.
 
 5. **Функциональная проверка новой фичи** (в админке):
 
@@ -361,8 +396,16 @@ server {
    ```
 
 6. **Фото видны витрине:** URL файла из `ProductImage` открывается (локальный
-   путь `/images/uploads/<sha>.webp` — через nginx, S3 — через публичный
-   bucket).
+   путь `/images/uploads/<sha>.webp` — через OPNsense, S3 — через публичный
+   bucket). Проверка, что отдаются и файлы, появившиеся **после** старта
+   сервера (главный сюрприз Next 16):
+
+   ```bash
+   sudo -u catalog bash -c 'printf probe > /var/lib/catalog/public/images/uploads/probe.webp'
+   curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
+     http://192.168.1.119:3000/images/uploads/probe.webp     # ожидается 200 image/webp
+   sudo -u catalog rm -f /var/lib/catalog/public/images/uploads/probe.webp
+   ```
 
 ---
 
@@ -389,3 +432,7 @@ server {
   отвергнуты как «чужой файл».
 - Стадия перевода — мягкая: без настроенного провайдера карточка импортируется
   без перевода, ошибка одного источника не срывает остальные.
+- Next 16 перечисляет `public/` один раз при старте сервера: файлы, добавленные
+  после старта, отдаёт route handler `GET /images/<path>` (читает `PUBLIC_DIR`).
+  Файлы вне `images/` (например, `public/logo.svg`) таким маршрутом не
+  отдаются — они попадают в сборку и доступны как статика.
