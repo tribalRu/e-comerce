@@ -12,6 +12,7 @@ import { createAdminSessionToken, ADMIN_COOKIE } from "@/lib/admin-auth";
 import { GET, PUT } from "@/app/api/settings/route";
 import { GET as GET_PRODUCTS } from "@/app/api/products/route";
 import { POST } from "@/app/api/upload/brand/route";
+import { parseLineParam } from "@/app/page";
 import {
   brandBarHref,
   DEFAULT_HERO_BANNERS,
@@ -66,6 +67,21 @@ describe("brandBarHref", () => {
     expect(brandBarHref(item({}))).toBe(`/?line=${encodeURIComponent("Модный показ")}`);
     expect(brandBarHref(item({ link: { type: "category", categorySlug: "dolls" } }))).toBe("/?category=dolls");
     expect(brandBarHref(item({ link: { type: "collection", collectionSlug: "barbie" } }))).toBe("/?collection=barbie");
+  });
+});
+
+describe("parseLineParam", () => {
+  it("useSearchParams уже декодирует: значение приходит как есть, включая %", () => {
+    expect(parseLineParam("Модный показ")).toBe("Модный показ");
+    expect(parseLineParam("Скидка 50%")).toBe("Скидка 50%");
+  });
+
+  it("мусор отбрасывается: пустое, слишком длинное", () => {
+    expect(parseLineParam(null)).toBeNull();
+    expect(parseLineParam("")).toBeNull();
+    expect(parseLineParam("   ")).toBeNull();
+    expect(parseLineParam("л".repeat(81))).toBeNull();
+    expect(parseLineParam("л".repeat(80))).toBe("л".repeat(80));
   });
 });
 

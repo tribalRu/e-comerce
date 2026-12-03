@@ -600,15 +600,11 @@ function parseCollectionSlug(value: string | null): string | null {
   return /^[a-z0-9][a-z0-9-]{0,59}$/.test(value) ? value : null;
 }
 
-/** Значение линейки из ?line= (кириллица допустима) или null */
-function parseLineParam(value: string | null): string | null {
-  if (value == null || value === "") return null;
-  try {
-    const decoded = decodeURIComponent(value).trim();
-    return decoded && decoded.length <= 80 ? decoded : null;
-  } catch {
-    return null;
-  }
+/** Значение линейки из ?line= (useSearchParams уже декодирует) или null */
+export function parseLineParam(value: string | null): string | null {
+  if (value == null) return null;
+  const value_ = value.trim();
+  return value_ && value_.length <= 80 ? value_ : null;
 }
 
 /** Параметр edit админки: "new" — создание, число — id товара, иначе null (список) */

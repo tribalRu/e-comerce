@@ -32,6 +32,14 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -231,15 +239,12 @@ export function BrandsTab({ settings, onSaved, categories, collections }: Brands
               event.target.value = "";
             }}
           />
-          {items.length < MAX_BRAND_BAR_ITEMS && (
-            <AddBrandPopover
-              open={addOpen}
-              onOpenChange={setAddOpen}
-              options={lineOptions === null ? [] : availableLines}
-              loading={lineOptions === null}
-              onSelect={addBrand}
-            />
-          )}
+          <AddBrandPopover
+            options={lineOptions === null ? [] : availableLines}
+            loading={lineOptions === null}
+            disabled={items.length >= MAX_BRAND_BAR_ITEMS}
+            onSelect={addBrand}
+          />
           <Button
             type="button"
             onClick={() => void saveBrands()}
@@ -295,62 +300,54 @@ export function BrandsTab({ settings, onSaved, categories, collections }: Brands
   );
 }
 
-/** Выбор значения «Линейки» из справочника (Popover + список) */
+/** Выбор значения «Линейки» из справочника (cmdk с поиском — как цели ссылок у баннеров) */
 function AddBrandPopover({
-  open,
-  onOpenChange,
   options,
   loading,
+  disabled,
   onSelect,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   options: string[];
   loading: boolean;
+  disabled: boolean;
   onSelect: (name: string) => void;
 }) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="outline"
-        disabled={loading}
-        onClick={() => onOpenChange(!open)}
-        className="rounded-full font-semibold"
-      >
-        {loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
-        Добавить бренд
-      </Button>
-      {open && (
-        <div className="fixed inset-0 z-50" onClick={() => onOpenChange(false)}>
-          <div
-            className="absolute mt-2 w-72 max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
-            style={{
-              top: (triggerRef.current?.getBoundingClientRect().bottom ?? 0) + 4,
-              left: triggerRef.current?.getBoundingClientRect().left ?? 0,
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {options.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-gray-400">Все значения «Линейки» уже добавлены</p>
-            ) : (
-              options.map((line) => (
-                <button
-                  key={line}
-                  type="button"
-                  onClick={() => onSelect(line)}
-                  className="block w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-[#FDF4F4]"
-                >
-                  {line}
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-    </>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={loading || disabled}
+          aria-expanded={open}
+          className="rounded-full font-semibold"
+        >
+          {loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
+          Добавить бренд
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-0">
+        <Command>
+          <CommandInput placeholder="Поиск:" />
+          <CommandList>
+            <CommandEmpty>Все значения «Линейки» уже добавлены</CommandEmpty>
+            {options.map((line) => (
+              <CommandItem
+                key={line}
+                value={line}
+                onSelect={() => {
+                  onSelect(line);
+                  setOpen(false);
+                }}
+              >
+                {line}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
