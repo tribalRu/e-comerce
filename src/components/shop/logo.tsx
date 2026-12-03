@@ -2,6 +2,7 @@
 
 export function ShopLogo({ className = "" }: { className?: string }) {
   return (
-    <img src="/logo.png" alt="Zetashop" className={className} draggable={false} />
+    {/* ?v=2 — сброс кэша при замене лого (CF держит 4 ч) */}
+    <img src="/logo.png?v=2" alt="Zetashop" className={className} draggable={false} />
   );
 }
