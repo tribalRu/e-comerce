@@ -75,8 +75,8 @@ export function Header({
       {/* Тонкая красная полоса, как на референсе */}
       <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
 
-      {/* Основной белый бар */}
-      <div className="shop-container flex h-16 items-center gap-3 sm:gap-5">
+      {/* Основной белый бар — высота от логотипа (masthead), не фиксированная */}
+      <div className="shop-container flex items-center gap-3 py-3 sm:gap-5 sm:py-4">
         {/* Логотип-яблочко (только знак, как у Target): со страницы товара — на витрину */}
         <button
           type="button"
@@ -84,7 +84,7 @@ export function Header({
           className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
           aria-label="Zetashop — на главную"
         >
-          <ShopLogo className="h-14 w-auto sm:h-16" />
+          <ShopLogo className="h-28 w-auto sm:h-32" />
         </button>
 
         {/* Навигация: Категории (дропдаун) · Акции · Доставка (заглушка) */}
