@@ -847,11 +847,12 @@ function normalizeBrandLink(value: unknown, fallbackName: string): BrandBarLink 
  * Старые ответы без brandBar (кэш) и битые элементы отбрасываются.
  */
 export function normalizeBrandBar(settings: SiteSettings | null | undefined): BrandBarItem[] {
-  const raw = settings?.brandBar?.items;
+  // Вход — недоверенные данные (кэш, старый ответ API): работаем через unknown
+  const raw: unknown = settings?.brandBar?.items;
   if (!Array.isArray(raw)) return [];
   const items: BrandBarItem[] = [];
   const usedIds = new Set<string>();
-  for (const [index, entry] of raw.entries()) {
+  for (const [index, entry] of (raw as unknown[]).entries()) {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
     const record = entry as Record<string, unknown>;
     const name = specString(record.name, BRAND_NAME_MAX);

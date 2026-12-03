@@ -11,7 +11,9 @@
 //
 // mode="category" — категория каталога (постер, «товаров в категории»);
 // mode="collection" — коллекция из админки (без постера категории, ярлык
-// «Коллекция», «товаров в коллекции», у каждого товара свой состав).
+// «Коллекция», «товаров в коллекции», у каждого товара свой состав);
+// mode="line" — товары линейки из полосы брендов (без постера, название —
+// само значение линейки из URL).
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
@@ -31,8 +33,8 @@ import { pluralize } from "./utils";
 import type { CategoryWithCount, CollectionWithCount, Product } from "./types";
 
 interface CategoryPageProps {
-  /** Категория каталога или коллекция (подборка) из админки */
-  mode?: "category" | "collection";
+  /** Категория каталога, коллекция (подборка) или линейка (полоса брендов) */
+  mode?: "category" | "collection" | "line";
   slug: string;
   categories: CategoryWithCount[];
   /** true, когда список категорий загружен (до этого «не найдено» не показываем) */
@@ -60,6 +62,7 @@ export function CategoryPage({
   onGoCatalog,
 }: CategoryPageProps) {
   const isCollection = mode === "collection";
+  const isLine = mode === "line";
 
   // Все товары страницы — загружаются один раз; фильтры и сортировка
   // применяются на клиенте мгновенно, без перезагрузки списка
@@ -77,7 +80,7 @@ export function CategoryPage({
   // в инициализации (не в effect)
   useEffect(() => {
     const controller = new AbortController();
-    const query = isCollection ? "collection" : "category";
+    const query = isCollection ? "collection" : isLine ? "line" : "category";
     fetch(`/api/products?${query}=${encodeURIComponent(slug)}`, {
       signal: controller.signal,
     })
@@ -91,7 +94,7 @@ export function CategoryPage({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [isCollection, slug]);
+  }, [isCollection, isLine, slug]);
 
   // Список коллекций магазина нужен странице коллекции: название из него,
   // удалённая коллекция — «не найдено»
@@ -121,9 +124,14 @@ export function CategoryPage({
   const info = isCollection
     ? collections.find((item) => item.slug === slug)
     : categories.find((item) => item.slug === slug);
-  const isNotFound = isCollection ? collectionsReady && !info : categoriesReady && !info;
-  const pageName = info?.name ?? (isCollection ? "Коллекция" : "Категория");
-  const inWhat = isCollection ? "в коллекции" : "в категории";
+  // У линейки нет справочника: значение из URL — уже название страницы
+  const isNotFound = isLine
+    ? false
+    : isCollection
+      ? collectionsReady && !info
+      : categoriesReady && !info;
+  const pageName = isLine ? slug : (info?.name ?? (isCollection ? "Коллекция" : "Категория"));
+  const inWhat = isCollection ? "в коллекции" : isLine ? "в линейке" : "в категории";
 
   // Неизвестный слаг — честная страница «не найдено» (когда список точно загружен)
   if (isNotFound) {
@@ -196,7 +204,7 @@ export function CategoryPage({
                 : `${allProducts.length} ${pluralize(allProducts.length, "товар", "товара", "товаров")} ${inWhat}`}
           </p>
         </div>
-        {!isCollection && (
+        {!isCollection && !isLine && (
           <span className="block shrink-0 overflow-hidden rounded-2xl ring-1 ring-gray-200">
             <Image
               src={categoryTileImage(slug)}
@@ -218,7 +226,7 @@ export function CategoryPage({
           <CategoryFilterBar
             allProducts={allProducts}
             categories={categories}
-            currentCategory={isCollection ? "" : slug}
+            currentCategory={isCollection || isLine ? "" : slug}
             onSelectCategory={onSelectCategory}
             filters={filters}
             onFiltersChange={setFilters}
@@ -243,12 +251,18 @@ export function CategoryPage({
       ) : allProducts.length === 0 ? (
         <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gray-300 py-16 text-center">
           <p className="text-base font-bold text-gray-900">
-            {isCollection ? "В этой коллекции пока пусто" : "В этой категории пока пусто"}
+            {isCollection
+              ? "В этой коллекции пока пусто"
+              : isLine
+                ? "В этой линейке пока пусто"
+                : "В этой категории пока пусто"}
           </p>
           <p className="max-w-xs text-sm text-gray-500">
             {isCollection
               ? "Товары коллекции назначаются в админ-панели — загляните в соседние категории."
-              : "Загляните в соседние категории или вернитесь к полному каталогу."}
+              : isLine
+                ? "Товары этой линейки появятся здесь, как только будут добавлены в каталог."
+                : "Загляните в соседние категории или вернитесь к полному каталогу."}
           </p>
           <button
             type="button"

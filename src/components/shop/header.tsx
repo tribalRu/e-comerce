@@ -25,8 +25,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { brandBarHref } from "./types";
 import { ShopLogo } from "./logo";
-import type { CategoryWithCount, SiteFeatures } from "./types";
+import type { BrandBarItem, CategoryWithCount, SiteFeatures } from "./types";
 
 interface HeaderProps {
   /** Переключатели функционала из /api/settings (админ-панель) */
@@ -34,6 +35,9 @@ interface HeaderProps {
   categories: CategoryWithCount[];
   activeCategory: string;
   onSelectCategory: (slug: string) => void;
+  /** Бренды полосы под меню (пустой список — полосы нет) */
+  brands: BrandBarItem[];
+  onSelectBrand: (item: BrandBarItem) => void;
   cartCount: number;
   onOpenCart: () => void;
   searchInput: string;
@@ -48,6 +52,8 @@ export function Header({
   categories,
   activeCategory,
   onSelectCategory,
+  brands,
+  onSelectBrand,
   cartCount,
   onOpenCart,
   searchInput,
@@ -81,7 +87,7 @@ export function Header({
         <button
           type="button"
           onClick={onGoHome}
-          className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
+          className="relative z-10 -mb-6 flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 sm:-mb-7"
           aria-label="Zetashop — на главную"
         >
           <ShopLogo className="h-28 w-auto sm:h-32" />
@@ -228,6 +234,42 @@ export function Header({
           </button>
         )}
       </div>
+
+      {/* Полоса брендов: белые силуэты логотипов на красном; клик — фильтр по линейке.
+          Нижняя часть логотипа сайта заходит на полосу (z-10 + отрицательный отступ). */}
+      {brands.length > 0 && (
+        <div className="relative bg-[#CC0000]">
+          <nav
+            aria-label="Бренды"
+            className="shop-container flex items-center gap-8 overflow-x-auto py-2 pl-4 [scrollbar-width:none] md:justify-around md:pl-56 [&::-webkit-scrollbar]:hidden"
+          >
+            {brands.map((brand) => (
+              <a
+                key={brand.id}
+                href={brandBarHref(brand) ?? "#"}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onSelectBrand(brand);
+                }}
+                className="flex shrink-0 items-center justify-center rounded-sm px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                aria-label={`Бренд ${brand.name}`}
+              >
+                {brand.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={brand.logo}
+                    alt=""
+                    draggable={false}
+                    className="h-7 w-auto max-w-28 object-contain [filter:brightness(0)_invert(1)]"
+                  />
+                ) : (
+                  <span className="text-sm font-extrabold tracking-wide text-white">{brand.name}</span>
+                )}
+              </a>
+            ))}
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

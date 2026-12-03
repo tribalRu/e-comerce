@@ -3,7 +3,9 @@
 // КуклаМаркет — единый пользовательский роут `/` (ограничение песочницы):
 // без параметров — витрина (hero → категории → хиты → каталог → футер),
 // с ?product=<id> — страница товара, с ?category=<slug> — отдельная
-// страница категории (хлебные крошки, шапка категории, её товары).
+// страница категории (хлебные крошки, шапка категории, её товары),
+// с ?collection=<slug> — страница коллекции, с ?line=<значение> —
+// товары линейки (клик по бренду в полосе под меню).
 // Виртуальные переходы меняют URL, работают «Назад»/«Вперёд» браузера —
 // ощущение настоящих страниц сайта.
 
@@ -42,8 +44,14 @@ import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
 import { useCart } from "@/components/shop/use-cart";
 import { SORT_OPTIONS, pluralize } from "@/components/shop/utils";
-import { DEFAULT_SITE_FEATURES, normalizeHeroBanners } from "@/components/shop/types";
-import type { CategoryWithCount, HeroBanner, Product, SiteSettings } from "@/components/shop/types";
+import { brandBarHref, DEFAULT_SITE_FEATURES, normalizeBrandBar, normalizeHeroBanners } from "@/components/shop/types";
+import type {
+  BrandBarItem,
+  CategoryWithCount,
+  HeroBanner,
+  Product,
+  SiteSettings,
+} from "@/components/shop/types";
 
 export default function HomePage() {
   return (
@@ -76,6 +84,11 @@ function Storefront() {
     isAdmin || routeProductId != null || routeCategory != null
       ? null
       : parseCollectionSlug(searchParams.get("collection"));
+  // Линейка из полосы брендов: минимальный приоритет после коллекции
+  const routeLine =
+    isAdmin || routeProductId != null || routeCategory != null || routeCollection != null
+      ? null
+      : parseLineParam(searchParams.get("line"));
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
@@ -232,6 +245,19 @@ function Storefront() {
     [router],
   );
 
+  // Клик по бренду в полосе: линейка → фильтр каталога, переопределение → категория/коллекция
+  const handleSelectBrand = useCallback(
+    (item: BrandBarItem) => {
+      const href = brandBarHref(item);
+      if (href) {
+        router.push(href);
+      } else {
+        goCatalog("catalog");
+      }
+    },
+    [router, goCatalog],
+  );
+
   const handleSubmitSearch = useCallback(
     (query: string) => {
       const trimmed = query.trim();
@@ -292,6 +318,8 @@ function Storefront() {
         categories={categories}
         activeCategory={routeCategory ?? category}
         onSelectCategory={handleSelectCategory}
+        brands={normalizeBrandBar(siteSettings)}
+        onSelectBrand={handleSelectBrand}
         cartCount={cart.count}
         onOpenCart={() => setCartOpen(true)}
         searchInput={searchInput}
@@ -332,6 +360,20 @@ function Storefront() {
             key={`collection-${routeCollection}`}
             mode="collection"
             slug={routeCollection}
+            categories={categories}
+            categoriesReady={categoriesReady}
+            cartEnabled={features.cart}
+            onQuickAdd={handleQuickAdd}
+            onOpenProduct={openProduct}
+            onSelectCategory={handleSelectCategory}
+            onGoHome={goHome}
+            onGoCatalog={() => goCatalog("catalog")}
+          />
+        ) : routeLine != null ? (
+          <CategoryPage
+            key={`line-${routeLine}`}
+            mode="line"
+            slug={routeLine}
             categories={categories}
             categoriesReady={categoriesReady}
             cartEnabled={features.cart}
@@ -556,6 +598,17 @@ function parseCategorySlug(value: string | null): string | null {
 function parseCollectionSlug(value: string | null): string | null {
   if (value == null || value === "") return null;
   return /^[a-z0-9][a-z0-9-]{0,59}$/.test(value) ? value : null;
+}
+
+/** Значение линейки из ?line= (кириллица допустима) или null */
+function parseLineParam(value: string | null): string | null {
+  if (value == null || value === "") return null;
+  try {
+    const decoded = decodeURIComponent(value).trim();
+    return decoded && decoded.length <= 80 ? decoded : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Параметр edit админки: "new" — создание, число — id товара, иначе null (список) */
