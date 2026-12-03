@@ -35,8 +35,11 @@ nginx → проверка → откат.
   он же снимает TLS (Let's Encrypt) и закрывает origin от внешнего мира.
 - **python3-venv** — для сайдкара YouLoveIt.
 - Файрвол: наружу у сервера открыт только SSH из LAN. Порт **3000** (сайт)
-  слушает `192.168.1.119` — доступен из LAN (через него проксирует OPNsense);
-  порты **3001** (importer) и **6379** (Redis) — только `127.0.0.1`.
+  слушает все интерфейсы (`HOSTNAME=0.0.0.0`): из LAN доступен по IP сервера
+  (`192.168.1.119`, через него проксирует OPNsense), внутренние вызовы
+  importer'а и воркера идут на `127.0.0.1` — при переезде на другой сервер
+  меняется только IP в юните-прокси и белых списках, связи сервисов не зависят
+  от IP. Порты **3001** (importer) и **6379** (Redis) — только `127.0.0.1`.
 
 Проверка Redis (должен быть `PONG`):
 
@@ -246,7 +249,9 @@ WorkingDirectory=/opt/catalog
 EnvironmentFile=/etc/catalog/site.env
 Environment=NODE_ENV=production
 Environment=PORT=3000
-Environment=HOSTNAME=127.0.0.1
+# 0.0.0.0 — все интерфейсы: LAN/OPNsense по IP сервера + 127.0.0.1
+# для внутренних вызовов importer'а (не зависят от IP машины).
+Environment=HOSTNAME=0.0.0.0
 ExecStart=/usr/local/bin/bun run start
 Restart=always
 RestartSec=5
