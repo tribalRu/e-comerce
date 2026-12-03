@@ -76,7 +76,7 @@ export function Header({
       <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
 
       {/* Основной белый бар — высота от логотипа (masthead), не фиксированная */}
-      <div className="shop-container flex items-center gap-3 py-3 sm:gap-5 sm:py-4">
+      <div className="shop-container flex items-center gap-3 py-1.5 sm:gap-5 sm:py-2">
         {/* Логотип-яблочко (только знак, как у Target): со страницы товара — на витрину */}
         <button
           type="button"
