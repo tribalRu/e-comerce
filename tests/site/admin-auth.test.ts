@@ -105,6 +105,22 @@ describe("POST /api/admin/login", () => {
     expect(cookie).toContain("Path=/");
   });
 
+  it("по HTTP cookie без Secure (браузер отбрасывает Secure поверх HTTP)", async () => {
+    const response = await login(loginRequest({ password: "test-admin-password" }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).not.toContain("Secure");
+  });
+
+  it("по HTTPS (x-forwarded-proto) cookie с Secure", async () => {
+    const response = await login(
+      loginRequest({ password: "test-admin-password" }, { "x-forwarded-proto": "https" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("Secure");
+  });
+
   it("выдаёт cookie, которую принимает проверка сессии", async () => {
     const response = await login(loginRequest({ password: "test-admin-password" }));
     const cookie = response.headers.get("set-cookie");

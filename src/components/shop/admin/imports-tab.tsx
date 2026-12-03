@@ -48,8 +48,9 @@ interface ImportsTabProps {
   onImportsSettled?: () => void;
 }
 
+/** Ошибки двух форм: {error:{message,details}} у прокси importer'а и {error:"строка"} у гвардов авторизации. */
 interface ApiErrorBody {
-  error?: {
+  error?: string | {
     code?: string;
     message?: string;
     details?: unknown;
@@ -68,9 +69,15 @@ class ApiError extends Error {
   }
 }
 
-function errorDetails(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
+function apiErrorMessage(body: ApiErrorBody | null): string | null {
+  if (typeof body?.error === "string") return body.error;
+  return body?.error?.message ?? null;
+}
+
+function errorDetails(body: ApiErrorBody | null): string[] {
+  const details = typeof body?.error === "string" ? undefined : body?.error?.details;
+  return Array.isArray(details)
+    ? details.filter((item): item is string => typeof item === "string")
     : [];
 }
 
@@ -85,8 +92,8 @@ async function requestJson<T>(url: string, signal: AbortSignal): Promise<T> {
     const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
     throw new ApiError(
       response.status,
-      body?.error?.message ?? "Не удалось выполнить запрос",
-      errorDetails(body?.error?.details),
+      apiErrorMessage(body) ?? "Не удалось выполнить запрос",
+      errorDetails(body),
     );
   }
 
@@ -369,11 +376,11 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
         const message =
-          body?.error?.message ??
+          apiErrorMessage(body) ??
           (response.status === 503
             ? "Сервис импорта недоступен"
             : "Не удалось создать импорт");
-        const details = errorDetails(body?.error?.details);
+        const details = errorDetails(body);
         const fullMessage = details.length > 0 ? `${message}: ${details.join("; ")}` : message;
         setFormError(fullMessage);
         toast({

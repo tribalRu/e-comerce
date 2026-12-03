@@ -23,6 +23,6 @@ export async function POST(request: NextRequest) {
   }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(ADMIN_COOKIE, "", clearedAdminCookieOptions());
+  response.cookies.set(ADMIN_COOKIE, "", clearedAdminCookieOptions(request));
   return response;
 }

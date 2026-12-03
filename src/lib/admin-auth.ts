@@ -152,20 +152,31 @@ export function requireAdmin(request: Request): NextResponse | null {
   return null;
 }
 
-/** Параметры cookie сессии (secure включается в production). */
-export function adminCookieOptions() {
+/** Запрос пришёл по HTTPS — напрямую или через прокси (x-forwarded-proto). */
+function isHttpsRequest(request: Request): boolean {
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0]?.trim() === "https";
+  return new URL(request.url).protocol === "https:";
+}
+
+/**
+ * Параметры cookie сессии. Secure — только для HTTPS-запросов: браузер
+ * молча отбрасывает Secure-cookie поверх HTTP, и админка на LAN-сервере
+ * с production-сборкой (http://192.168.x.x:3000) полностью перестаёт работать.
+ */
+export function adminCookieOptions(request: Request) {
   return {
     httpOnly: true,
     sameSite: "strict" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsRequest(request),
     path: "/",
     maxAge: ADMIN_SESSION_TTL_SECONDS,
   };
 }
 
 /** Параметры для удаления cookie сессии. */
-export function clearedAdminCookieOptions() {
-  return { ...adminCookieOptions(), maxAge: 0 };
+export function clearedAdminCookieOptions(request: Request) {
+  return { ...adminCookieOptions(request), maxAge: 0 };
 }
 
 /**

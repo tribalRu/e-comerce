@@ -63,6 +63,6 @@ export async function POST(request: NextRequest) {
 
   resetLoginFailures(request);
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(ADMIN_COOKIE, token, adminCookieOptions());
+  response.cookies.set(ADMIN_COOKIE, token, adminCookieOptions(request));
   return response;
 }
