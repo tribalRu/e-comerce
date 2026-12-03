@@ -683,6 +683,8 @@ export interface SiteSettings {
   hero: HeroContent;
   /** Все баннеры и настройки слайдера */
   banners: HeroBannersSettings;
+  /** Полоса брендов под меню */
+  brandBar: BrandBarSettings;
 }
 
 // Пока настройки не загрузились — считаем, что всё включено (текущее поведение)
@@ -770,4 +772,116 @@ export function clampHeroInterval(value: number | undefined): number {
       ? Math.round(value)
       : DEFAULT_HERO_BANNERS.interval;
   return Math.max(HERO_INTERVAL_MIN, Math.min(HERO_INTERVAL_MAX, safe));
+}
+
+// ---------- Полоса брендов под меню (GET/PUT /api/settings brandBar) ----------
+
+/** Тип цели клика по бренду: фильтр по линейке (по умолчанию) или переопределение */
+export type BrandBarLinkType = "line" | "category" | "collection";
+export const BRAND_BAR_LINK_TYPES: readonly BrandBarLinkType[] = ["line", "category", "collection"];
+
+export interface BrandBarLink {
+  type: BrandBarLinkType;
+  /** Значение справочника «Линейка» (при type = "line") */
+  line?: string;
+  /** Слаг категории (при type = "category") */
+  categorySlug?: string;
+  /** Слаг коллекции (при type = "collection") */
+  collectionSlug?: string;
+}
+
+/** Один бренд в полосе под меню */
+export interface BrandBarItem {
+  /** Стабильный идентификатор для редактора и drag-and-drop */
+  id: string;
+  /** Значение справочника «Линейка» */
+  name: string;
+  /** Логотип: /images/brands/<файл> или "" (белая подпись имени) */
+  logo: string;
+  link: BrandBarLink;
+}
+
+export interface BrandBarSettings {
+  items: BrandBarItem[];
+}
+
+export const MAX_BRAND_BAR_ITEMS = 16;
+export const DEFAULT_BRAND_BAR: BrandBarSettings = { items: [] };
+
+/** Путь загруженного логотипа (свой public-каталог, без чужих хостов) */
+const BRAND_LOGO_PATTERN = /^\/images\/brands\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** Лимит имени — тот же, что у значения справочника «Линейка» */
+const BRAND_NAME_MAX = 80;
+
+/** Мягкая нормализация ссылки бренда: битые значения → фильтр по линейке */
+function normalizeBrandLink(value: unknown, fallbackName: string): BrandBarLink {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { type: "line", line: fallbackName };
+  }
+  const record = value as Record<string, unknown>;
+  const type =
+    typeof record.type === "string" && (BRAND_BAR_LINK_TYPES as readonly string[]).includes(record.type)
+      ? (record.type as BrandBarLinkType)
+      : "line";
+  if (type === "category") {
+    const categorySlug =
+      typeof record.categorySlug === "string" && BANNER_LINK_SLUG_PATTERN.test(record.categorySlug)
+        ? record.categorySlug
+        : null;
+    if (categorySlug) return { type, categorySlug };
+  }
+  if (type === "collection") {
+    const collectionSlug =
+      typeof record.collectionSlug === "string" && BANNER_LINK_SLUG_PATTERN.test(record.collectionSlug)
+        ? record.collectionSlug
+        : null;
+    if (collectionSlug) return { type, collectionSlug };
+  }
+  const line = specString(record.line, BRAND_NAME_MAX) || fallbackName;
+  return { type: "line", line };
+}
+
+/**
+ * Безопасно приводит ответ сервера к списку брендов полосы.
+ * Старые ответы без brandBar (кэш) и битые элементы отбрасываются.
+ */
+export function normalizeBrandBar(settings: SiteSettings | null | undefined): BrandBarItem[] {
+  const raw = settings?.brandBar?.items;
+  if (!Array.isArray(raw)) return [];
+  const items: BrandBarItem[] = [];
+  const usedIds = new Set<string>();
+  for (const [index, entry] of raw.entries()) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+    const name = specString(record.name, BRAND_NAME_MAX);
+    if (!name) continue;
+    // Логотип: пустая строка (белая подпись) или валидный путь; иное бракует элемент
+    if (typeof record.logo !== "string" || (record.logo !== "" && !BRAND_LOGO_PATTERN.test(record.logo))) continue;
+    const logo = record.logo;
+    const baseId = typeof record.id === "string" && record.id.trim() ? record.id.trim().slice(0, 64) : `brand-${index + 1}`;
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `${baseId.slice(0, 55)}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(id);
+    items.push({ id, name, logo, link: normalizeBrandLink(record.link, name) });
+  }
+  return items;
+}
+
+/** Адрес страницы для перехода; неопределённая цель → null (клик ведёт к каталогу) */
+export function brandBarHref(item: BrandBarItem): string | null {
+  switch (item.link.type) {
+    case "line":
+      return item.link.line ? `/?line=${encodeURIComponent(item.link.line)}` : null;
+    case "category":
+      return item.link.categorySlug ? `/?category=${encodeURIComponent(item.link.categorySlug)}` : null;
+    case "collection":
+      return item.link.collectionSlug ? `/?collection=${encodeURIComponent(item.link.collectionSlug)}` : null;
+    default:
+      return null;
+  }
 }
