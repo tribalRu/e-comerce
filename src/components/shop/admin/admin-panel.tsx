@@ -4,7 +4,8 @@
 //   /?admin=1            — панель: «Товары» (таблица: поиск, фильтр статуса,
 //                          черновики импорта, удаление с подтверждением),
 //                          «Импорт» (ссылки, очередь и статусы импорта),
-//                          «Баннеры» (редактор слайдера главной), «Категории»
+//                          «Баннеры» (редактор слайдера главной), «Бренды»
+//                          (полоса брендов под меню), «Категории»
 //                          (создание, правка, порядок, удаление пустых), «Коллекции»
 //                          (серии/тематики: список, назначение товаров) и «Функционал»
 //                          (переключатели витрины)
@@ -56,6 +57,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ShopLogo } from "../logo";
+import { BrandsTab } from "./brands-tab";
 import { StoreBannersTab } from "./banners-tab";
 import { CategoriesTab } from "./categories-tab";
 import { CollectionsTab } from "./collections-tab";
@@ -361,6 +363,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   Баннеры
                 </TabsTrigger>
                 <TabsTrigger
+                  value="brands"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Бренды
+                </TabsTrigger>
+                <TabsTrigger
                   value="categories"
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
@@ -636,6 +644,16 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               {/* ============ Баннеры ============ */}
               <TabsContent value="banners" className="mt-5">
                 <StoreBannersTab
+                  settings={settings}
+                  onSaved={loadSettings}
+                  categories={categories ?? []}
+                  collections={collections ?? []}
+                />
+              </TabsContent>
+
+              {/* ============ Бренды (полоса под меню) ============ */}
+              <TabsContent value="brands" className="mt-5">
+                <BrandsTab
                   settings={settings}
                   onSaved={loadSettings}
                   categories={categories ?? []}
