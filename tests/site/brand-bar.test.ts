@@ -3,9 +3,14 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import sharp from "sharp";
 import { db } from "@/lib/db";
 import { createAdminSessionToken, ADMIN_COOKIE } from "@/lib/admin-auth";
 import { GET, PUT } from "@/app/api/settings/route";
+import { POST } from "@/app/api/upload/brand/route";
 import {
   brandBarHref,
   DEFAULT_HERO_BANNERS,
@@ -152,5 +157,45 @@ describe("PUT/GET /api/settings brandBar", () => {
       { id: "b2", name: "Barbie", logo: "", link: { type: "line", line: "Barbie" } },
     ];
     expect((await putSettings({ brandBar: { items: dup } })).status).toBe(400);
+  });
+});
+
+describe("POST /api/upload/brand", () => {
+  const originalPublicDir = process.env.PUBLIC_DIR;
+  const tempPublic = path.join(os.tmpdir(), `brand-bar-test-${process.pid}-${Date.now()}`);
+
+  beforeEach(() => {
+    process.env.PUBLIC_DIR = tempPublic;
+  });
+
+  afterEach(() => {
+    if (originalPublicDir === undefined) delete process.env.PUBLIC_DIR;
+    else process.env.PUBLIC_DIR = originalPublicDir;
+  });
+
+  it("загружает PNG в PUBLIC_DIR и возвращает путь /images/brands/…", async () => {
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 4, background: { r: 200, g: 0, b: 0, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    form.set("file", new File([png], "logo.png", { type: "image/png" }));
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/upload/brand", { method: "POST", headers: HEADERS, body: form }),
+    );
+    expect(res.status).toBe(201);
+    const { url } = (await res.json()) as { url: string };
+    expect(url).toMatch(/^\/images\/brands\/[0-9a-f-]+\.png$/);
+    await expect(stat(path.join(tempPublic, url.slice(1)))).resolves.toBeTruthy();
+  });
+
+  it("не-картинка → 400", async () => {
+    const form = new FormData();
+    form.set("file", new File([new TextEncoder().encode("hello")], "x.txt", { type: "text/plain" }));
+    const res = await POST(
+      new NextRequest("http://localhost:3000/api/upload/brand", { method: "POST", headers: HEADERS, body: form }),
+    );
+    expect(res.status).toBe(400);
   });
 });
