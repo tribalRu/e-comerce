@@ -12,7 +12,7 @@
 // на белом фоне → аккордеон «Детали» (открыт: слева «Особенности» — буллеты с
 // кнопкой «Показать ещё», справа «Описание») тоже на белом → затем серая
 // подложка #F7F7F7 с белой карточкой, внутри которой три свёрнутых раздела с
-// шевронами: «Характеристики», «Доставка и возврат», «Вопросы и ответы».
+// шевронами: «Характеристики», «Доставка», «Вопросы и ответы».
 // Внизу — карусель похожих товаров.
 //
 // При прокрутке, когда блок с ценой, количеством и кнопкой «Добавить в корзину»
@@ -27,7 +27,6 @@ import {
   Maximize2,
   TriangleAlert,
   Truck,
-  Undo2,
 } from "lucide-react";
 import {
   Accordion,
@@ -282,7 +281,7 @@ export function ProductPage({
   useEffect(() => {
     if (!product) return;
     const previous = document.title;
-    document.title = `${product.name} — КуклаМаркет`;
+    document.title = `${product.name} — Zetashop`;
     return () => {
       document.title = previous;
     };
@@ -755,7 +754,7 @@ function AboutItemSection({ product }: { product: Product }) {
               </AccordionItem>
 
               <AccordionItem value="shipping">
-                <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Доставка и возврат</AccordionTrigger>
+                <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Доставка</AccordionTrigger>
                 <AccordionContent className="pb-6 sm:pb-8">
                   <ShippingBlock product={product} />
                 </AccordionContent>
@@ -941,17 +940,6 @@ function ShippingBlock({ product }: { product: Product }) {
             </span>
           </button>
         </li>
-        <li className="flex gap-3.5">
-          <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-[#FDF4F4] text-[#CC0000]">
-            <Undo2 className="size-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-gray-900">Лёгкий возврат</p>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-gray-600">
-              30 дней на возврат — в магазине или почтой, с полным возмещением
-            </p>
-          </div>
-        </li>
       </ul>
 
       {/* Предупреждение (как WARNING на референсе) */}
@@ -980,11 +968,6 @@ function QaBlock({ product }: { product: Product }) {
         product.stock > 0
           ? `Да, сейчас на складе ${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}. Доставим курьером за 1–2 рабочих дня или подготовим к самовывозу уже через 2 часа.`
           : "Сейчас товар распродан. Загляните в похожие товары ниже — возможно, там есть похожая модель.",
-    },
-    {
-      question: "Что делать, если кукла не понравится?",
-      answer:
-        "У вас есть 30 дней на лёгкий возврат: в магазине или почтой, с полным возмещением. Достаточно сохранить упаковку и чек.",
     },
   ];
 

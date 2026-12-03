@@ -145,7 +145,7 @@ async function findOrCreateDraft(
         data: {
           slug,
           name: data.name,
-          brand: data.brand ?? "КуклаМаркет",
+          brand: data.brand ?? "Zetashop",
           brandOriginal: data.brand ?? null,
           sourceName: data.name,
           sourceDescription: data.description ?? "",

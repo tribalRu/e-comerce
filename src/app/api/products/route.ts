@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
       data: {
         slug,
         name: data.name ?? "",
-        brand: data.brand ?? "КуклаМаркет",
+        brand: data.brand ?? "Zetashop",
         brandOriginal: data.brandOriginal ?? null,
         description: data.description ?? "",
         price: data.price ?? 0,
@@ -221,7 +221,7 @@ export async function POST(request: NextRequest) {
         sourceCodes: data.sourceCodes ?? "",
         searchTerms: buildSearchTerms({
           name: data.name ?? "",
-          brand: data.brand ?? "КуклаМаркет",
+          brand: data.brand ?? "Zetashop",
           brandOriginal: data.brandOriginal ?? null,
           character: specsValue.character,
           productLine: specsValue.productLine,

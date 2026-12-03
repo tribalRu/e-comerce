@@ -129,7 +129,7 @@ export function parseProductInput(
     data.name = name;
   }
 
-  // brand: опционально (дефолт "КуклаМаркет" применяется при создании); trim, 1..80
+  // brand: опционально (дефолт "Zetashop" применяется при создании); trim, 1..80
   if (has("brand")) {
     if (typeof raw.brand !== "string") {
       return { ok: false, error: "Бренд должен быть строкой" };

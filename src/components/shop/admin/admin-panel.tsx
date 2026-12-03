@@ -1,6 +1,6 @@
 "use client";
 
-// Админ-панель «КуклаМаркет» — виртуальные роуты на единственном URL `/`:
+// Админ-панель Zetashop — виртуальные роуты на единственном URL `/`:
 //   /?admin=1            — панель: «Товары» (таблица: поиск, фильтр статуса,
 //                          черновики импорта, удаление с подтверждением),
 //                          «Импорт» (ссылки, очередь и статусы импорта),
@@ -55,7 +55,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { BullseyeLogo } from "../logo";
+import { ShopLogo } from "../logo";
 import { StoreBannersTab } from "./banners-tab";
 import { CategoriesTab } from "./categories-tab";
 import { CollectionsTab } from "./collections-tab";
@@ -199,10 +199,10 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
     const previous = document.title;
     document.title =
       editTarget === null
-        ? "Админ-панель — КуклаМаркет"
+        ? "Админ-панель — Zetashop"
         : editTarget === "new"
-          ? "Новый товар — КуклаМаркет"
-          : "Редактирование товара — КуклаМаркет";
+          ? "Новый товар — Zetashop"
+          : "Редактирование товара — Zetashop";
     return () => {
       document.title = previous;
     };
@@ -272,13 +272,13 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
           <button
             type="button"
             onClick={onExit}
-            aria-label="КуклаМаркет — вернуться на витрину"
+            aria-label="Zetashop — вернуться на витрину"
             className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
           >
-            <BullseyeLogo className="size-9 sm:size-10" />
+            <ShopLogo className="size-9 sm:size-10" />
           </button>
           <div className="min-w-0">
-            <p className="text-sm font-extrabold leading-tight text-gray-900">КуклаМаркет</p>
+            <p className="text-sm font-extrabold leading-tight text-gray-900">Zetashop</p>
             <p className="text-xs text-gray-500">Управление магазином</p>
           </div>
           <Button
@@ -664,7 +664,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
 
       <footer className="mt-auto border-t border-gray-200 bg-white">
         <div className="shop-container flex flex-wrap items-center justify-between gap-2 py-4 text-xs text-gray-400">
-          <span>Админ-панель КуклаМаркет · демо-режим без авторизации</span>
+          <span>Админ-панель Zetashop · демо-режим без авторизации</span>
           <button
             type="button"
             onClick={onExit}

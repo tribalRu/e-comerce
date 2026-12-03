@@ -1,9 +1,9 @@
 "use client";
 
 // Шапка в стиле Target (референс — скриншот 2025-редизайна):
-// тонкая красная полоса сверху → белый бар: лого-яблочко, ссылки
+// тонкая красная полоса сверху → белый бар: логотип, ссылки
 // «Категории ▾ / Акции / Доставка», серая пилюля поиска с
-// микрофоном и лупой, кнопка ИИ «Спроси КуклаМаркет», аккаунт, корзина.
+// микрофоном и лупой, кнопка ИИ «Спроси у Zeta», аккаунт, корзина.
 // ИИ-функции, голосовой поиск, самовывоз и аккаунт — заглушки «В разработке».
 
 import {
@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { BullseyeLogo } from "./logo";
+import { ShopLogo } from "./logo";
 import type { CategoryWithCount, SiteFeatures } from "./types";
 
 interface HeaderProps {
@@ -82,9 +82,9 @@ export function Header({
           type="button"
           onClick={onGoHome}
           className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
-          aria-label="КуклаМаркет — на главную"
+          aria-label="Zetashop — на главную"
         >
-          <BullseyeLogo className="size-9 sm:size-10" />
+          <ShopLogo className="size-9 sm:size-10" />
         </button>
 
         {/* Навигация: Категории (дропдаун) · Акции · Доставка (заглушка) */}
@@ -181,18 +181,18 @@ export function Header({
             </div>
           </div>
 
-          {/* ИИ-кнопка «Спроси КуклаМаркет» (заглушка «В разработке»);
+          {/* ИИ-кнопка «Спроси у Zeta» (заглушка «В разработке»);
               скрывается, когда ИИ-помощник выключен в админ-панели */}
           {features.aiAssistant && (
             <button
               type="button"
-              onClick={() => comingSoon("ИИ-помощник КуклаМаркет")}
+              onClick={() => comingSoon("ИИ-помощник Zeta")}
               className="hidden h-10 shrink-0 items-center gap-2 rounded-full border border-[#CC0000] bg-white px-3 text-[13px] font-bold transition-colors hover:bg-[#FDF4F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 focus-visible:ring-offset-2 sm:flex sm:h-11 sm:px-3.5"
-              aria-label="Спроси КуклаМаркет — ИИ-помощник"
+              aria-label="Спроси у Zeta — ИИ-помощник"
             >
               <Sparkles className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-              <span className="hidden text-gray-900 sm:inline">Спроси&nbsp;</span>
-              <span className="hidden text-[#CC0000] sm:inline">КуклаМаркет</span>
+              <span className="hidden text-gray-900 sm:inline">Спроси&nbsp;у&nbsp;</span>
+              <span className="hidden text-[#CC0000] sm:inline">Zeta</span>
               <span className="sr-only">— ИИ-помощник</span>
             </button>
           )}

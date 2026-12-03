@@ -242,7 +242,7 @@ const EMPTY_SOURCE_CODES_FORM: SourceCodesForm = {
 
 const EMPTY_FORM: FormState = {
   name: "",
-  brand: "КуклаМаркет",
+  brand: "Zetashop",
   categoryId: "",
   price: "",
   oldPrice: "",
@@ -955,7 +955,7 @@ function ProductEditPageContent({
 
     const payload = {
       name,
-      brand: form.brand.trim() || "КуклаМаркет",
+      brand: form.brand.trim() || "Zetashop",
       categoryId,
       price: Math.round(price),
       oldPrice,
@@ -1470,7 +1470,7 @@ function ProductEditPageContent({
       rating: autoStats.rating,
       reviewsCount: autoStats.reviewsCount,
       badge: form.badge === "none" ? null : form.badge,
-      brand: form.brand.trim() || "КуклаМаркет",
+      brand: form.brand.trim() || "Zetashop",
       ageMin: toInt(form.ageMin, 3, 0, 18),
       stock: toInt(form.stock, 25, 0, 100_000),
       featured: form.featured,

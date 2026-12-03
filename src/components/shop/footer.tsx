@@ -5,13 +5,12 @@
 
 import { Mail, MapPin, Phone } from "lucide-react";
 import type { MouseEvent } from "react";
-import { BullseyeLogo } from "./logo";
+import { ShopLogo } from "./logo";
 import type { CategoryWithCount } from "./types";
 
 const BUYER_INFO = [
   { title: "Доставка", text: "Курьером по России 2–4 дня, бесплатно от 3 000 ₽" },
   { title: "Оплата", text: "Картой онлайн или при получении" },
-  { title: "Возврат", text: "90 дней на возврат без лишних вопросов" },
   { title: "Гарантия", text: "Все куклы сертифицированы" },
 ];
 
@@ -34,8 +33,8 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
       <div className="shop-container grid gap-10 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
         <div>
           <div className="flex items-center gap-2.5">
-            <BullseyeLogo className="size-9" />
-            <span className="text-lg font-extrabold tracking-tight text-[#CC0000]">КуклаМаркет</span>
+            <ShopLogo className="size-9" />
+            <span className="text-lg font-extrabold tracking-tight text-[#CC0000]">Zetashop</span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-gray-500">
             Всё для кукол и их маленьких хозяек: от первых пупсов до коллекционного фарфора.
@@ -89,7 +88,7 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
             </li>
             <li className="flex items-center gap-2">
               <Mail className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-              hello@kuklamarket.ru
+              mail@zetashop.top
             </li>
             <li className="flex items-start gap-2">
               <MapPin className="mt-0.5 size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
@@ -102,7 +101,7 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
 
       <div className="border-t border-gray-200">
         <div className="shop-container flex flex-col items-center justify-between gap-2 py-4 text-xs text-gray-500 sm:flex-row">
-          <p>© {new Date().getFullYear()} КуклаМаркет. Все права защищены.</p>
+          <p>© {new Date().getFullYear()} Zetashop. Все права защищены.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
             <p>Цены на сайте не являются публичной офертой</p>
           </div>

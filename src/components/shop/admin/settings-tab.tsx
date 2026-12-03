@@ -21,7 +21,7 @@ const FEATURE_ROWS: { key: keyof SiteFeatures; title: string; desc: string }[] =
   },
   {
     key: "aiAssistant",
-    title: "ИИ-помощник «Спроси КуклаМаркет»",
+    title: "ИИ-помощник «Спроси у Zeta»",
     desc: "Кнопка в шапке рядом со строкой поиска",
   },
   {
