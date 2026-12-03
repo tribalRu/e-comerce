@@ -33,7 +33,7 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
       <div className="shop-container grid gap-10 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
         <div>
           <div className="flex items-center gap-2.5">
-            <ShopLogo className="size-12" />
+            <ShopLogo className="h-12 w-auto" />
             <span className="text-lg font-extrabold tracking-tight text-[#CC0000]">Zetashop</span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-gray-500">
