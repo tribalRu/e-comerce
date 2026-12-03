@@ -3,7 +3,8 @@
 // и collections: [{ id, slug, name }] (коллекции — предустановленный фильтр).
 // Параметры: category=<slug>, collection=<slug>, search=<q>,
 // sort=popular|price_asc|price_desc|rating|new, featured=1, limit=N,
-// includeDrafts=1 (только админка: показывает и draft).
+// line=<значение линейки> (полоса брендов), includeDrafts=1 (только админка:
+// показывает и draft).
 // Витрина по умолчанию отдаёт только Product со status = "published".
 // search — регистронезависимо по name+description (в JS, т.к. SQLite contains
 // чувствителен к регистру).
@@ -47,6 +48,7 @@ export async function GET(request: NextRequest) {
     const params = new URL(request.url).searchParams;
     const category = params.get("category");
     const collection = params.get("collection");
+    const line = (params.get("line") ?? "").trim();
     const search = (params.get("search") ?? "").trim().toLowerCase();
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
@@ -103,6 +105,14 @@ export async function GET(request: NextRequest) {
           product.searchTerms.toLowerCase().includes(search) ||
           product.name.toLowerCase().includes(search) ||
           product.description.toLowerCase().includes(search)
+      );
+    }
+
+    if (line) {
+      // Фильтр полосы брендов: по «Линейке» из характеристик, без учёта регистра
+      products = products.filter(
+        (product) =>
+          normalizeProductSpecs(product.specs).productLine.toLowerCase() === line.toLowerCase()
       );
     }
 

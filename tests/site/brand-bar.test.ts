@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { db } from "@/lib/db";
 import { createAdminSessionToken, ADMIN_COOKIE } from "@/lib/admin-auth";
 import { GET, PUT } from "@/app/api/settings/route";
+import { GET as GET_PRODUCTS } from "@/app/api/products/route";
 import { POST } from "@/app/api/upload/brand/route";
 import {
   brandBarHref,
@@ -197,5 +198,28 @@ describe("POST /api/upload/brand", () => {
       new NextRequest("http://localhost:3000/api/upload/brand", { method: "POST", headers: HEADERS, body: form }),
     );
     expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /api/products?line=", () => {
+  it("фильтрует по specs.productLine без учёта регистра, черновики не показывает", async () => {
+    const cat = await db.category.create({ data: { slug: "test-line-cat", name: "Тест" } });
+    // published явно: дефолт схемы — draft, витрина черновики не показывает
+    const base = { description: "d", price: 100, image: "/images/hero-dolls.png", categoryId: cat.id, status: "published" };
+    await db.product.create({ data: { ...base, slug: "line-a", name: "A", specs: JSON.stringify({ productLine: "Модный показ" }) } });
+    await db.product.create({ data: { ...base, slug: "line-b", name: "B", specs: JSON.stringify({ productLine: "Другая" }) } });
+    await db.product.create({ data: { ...base, slug: "line-c", name: "C", status: "draft", specs: JSON.stringify({ productLine: "Модный показ" }) } });
+
+    const res = await GET_PRODUCTS(
+      new NextRequest("http://localhost:3000/api/products?line=" + encodeURIComponent("модный показ")),
+    );
+    const data = (await res.json()) as { slug: string }[];
+    expect(data.map((p) => p.slug)).toEqual(["line-a"]);
+  });
+
+  it("без параметра — прежний полный список", async () => {
+    const res = await GET_PRODUCTS(new NextRequest("http://localhost:3000/api/products"));
+    const data = (await res.json()) as { slug: string }[];
+    expect(data.some((p) => p.slug === "line-a")).toBe(true);
   });
 });
