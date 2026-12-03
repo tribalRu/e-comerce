@@ -1,0 +1,25 @@
+-- RedefineTables
+PRAGMA defer_foreign_keys=ON;
+PRAGMA foreign_keys=OFF;
+CREATE TABLE "new_SiteSettings" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT DEFAULT 1,
+    "aiAssistantEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "voiceSearchEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "accountEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "cartEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "heroImage" TEXT NOT NULL DEFAULT '/images/hero-dolls.png',
+    "heroKicker" TEXT NOT NULL DEFAULT 'Неделя кукол',
+    "heroTitle" TEXT NOT NULL DEFAULT 'Мир кукол со скидками до 40%',
+    "heroSubtitle" TEXT NOT NULL DEFAULT 'Модные наряды, уютные домики и фарфоровые коллекционные куклы — всё для игры и восхищения.',
+    "heroCtaText" TEXT NOT NULL DEFAULT 'Смотреть каталог',
+    "heroBanners" TEXT NOT NULL DEFAULT '[]',
+    "heroVisible" INTEGER NOT NULL DEFAULT 1,
+    "heroInterval" INTEGER NOT NULL DEFAULT 6,
+    "brandBar" TEXT NOT NULL DEFAULT '[]',
+    "updatedAt" DATETIME NOT NULL
+);
+INSERT INTO "new_SiteSettings" ("accountEnabled", "aiAssistantEnabled", "cartEnabled", "heroBanners", "heroCtaText", "heroImage", "heroInterval", "heroKicker", "heroSubtitle", "heroTitle", "heroVisible", "id", "updatedAt", "voiceSearchEnabled") SELECT "accountEnabled", "aiAssistantEnabled", "cartEnabled", "heroBanners", "heroCtaText", "heroImage", "heroInterval", "heroKicker", "heroSubtitle", "heroTitle", "heroVisible", "id", "updatedAt", "voiceSearchEnabled" FROM "SiteSettings";
+DROP TABLE "SiteSettings";
+ALTER TABLE "new_SiteSettings" RENAME TO "SiteSettings";
+PRAGMA foreign_keys=ON;
+PRAGMA defer_foreign_keys=OFF;

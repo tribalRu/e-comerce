@@ -226,6 +226,8 @@ model SiteSettings {
   heroBanners        String   @default("[]")
   heroVisible        Int      @default(1)
   heroInterval       Int      @default(6)
+  // Полоса брендов под меню: JSON [{ id, name, logo, link }] (см. types.ts BrandBarItem)
+  brandBar           String   @default("[]")
   updatedAt          DateTime @updatedAt
 }
 
