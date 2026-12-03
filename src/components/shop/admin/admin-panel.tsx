@@ -275,7 +275,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
             aria-label="Zetashop — вернуться на витрину"
             className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
           >
-            <ShopLogo className="size-9 sm:size-10" />
+            <ShopLogo className="size-12 sm:size-14" />
           </button>
           <div className="min-w-0">
             <p className="text-sm font-extrabold leading-tight text-gray-900">Zetashop</p>

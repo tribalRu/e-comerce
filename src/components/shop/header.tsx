@@ -84,7 +84,7 @@ export function Header({
           className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
           aria-label="Zetashop — на главную"
         >
-          <ShopLogo className="size-9 sm:size-10" />
+          <ShopLogo className="size-12 sm:size-14" />
         </button>
 
         {/* Навигация: Категории (дропдаун) · Акции · Доставка (заглушка) */}
