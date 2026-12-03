@@ -14,6 +14,7 @@
 //                                                              // один баннер за раз
 //     interval: 2..20                                          // скорость смены, секунд
 //   }
+//   brandBar: { items: [{ id, name, logo, link }] }            // полоса брендов под меню
 // }
 // Оформление баннера (опционально в PUT, значения из фиксированных списков):
 //   textVertical: top | center | bottom — положение текстового блока;
@@ -46,6 +47,12 @@ import { stat } from "fs/promises";
 import path from "path";
 import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
+import {
+  MAX_BRAND_BAR_ITEMS,
+  normalizeBrandBar,
+  type BrandBarItem,
+  type SiteSettings as StorefrontSettings,
+} from "@/components/shop/types";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { isPublished } from "@/lib/product-filters";
@@ -243,6 +250,7 @@ type SettingsFields = {
   heroBanners?: string;
   heroVisible?: number;
   heroInterval?: number;
+  brandBar?: string;
 };
 
 // Дефолты (совпадают с дефолтами полей в prisma/schema.prisma)
@@ -260,6 +268,7 @@ const SETTINGS_DEFAULTS = {
   heroBanners: "[]",
   heroVisible: 1,
   heroInterval: 6,
+  brandBar: "[]",
 } satisfies SettingsFields;
 
 /** Стандартный постер баннера */
@@ -286,6 +295,19 @@ async function heroImageExists(image: string): Promise<boolean> {
         ? path.join("images", "hero-dolls.png")
         : path.join("images", "hero", image.slice("/images/hero/".length));
     const info = await stat(path.join(publicDir(), relative));
+    return info.isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Логотип бренда: путь из своего public-каталога (клиентская нормализация — та же) */
+const BRAND_LOGO_PATTERN = /^\/images\/brands\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** Проверка существования файла логотипа бренда */
+async function brandLogoExists(logo: string): Promise<boolean> {
+  try {
+    const info = await stat(path.join(publicDir(), logo.slice(1)));
     return info.isFile();
   } catch {
     return false;
@@ -401,6 +423,18 @@ function parseStoredBanners(raw: unknown): HeroBanner[] {
   }
 }
 
+/** Читает сохранённый JSON-массив брендов полосы (нормализация клиентских типов) */
+function parseStoredBrandBar(raw: unknown): BrandBarItem[] {
+  if (typeof raw !== "string") return [];
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!Array.isArray(data)) return [];
+    return normalizeBrandBar({ brandBar: { items: data } } as StorefrontSettings);
+  } catch {
+    return [];
+  }
+}
+
 /** Первый баннер из legacy-полей */
 function legacyBanner(settings: SiteSettings): HeroBanner {
   return {
@@ -456,6 +490,9 @@ function toSettingsResponse(settings: SiteSettings) {
       visible: safeVisible(settings.heroVisible),
       interval: safeInterval(settings.heroInterval),
     },
+    brandBar: {
+      items: parseStoredBrandBar(settings.brandBar),
+    },
   };
 }
 
@@ -474,6 +511,7 @@ type SettingsRow = {
   heroBanners: string;
   heroVisible: number;
   heroInterval: number;
+  brandBar: string;
   updatedAt: Date;
 };
 
@@ -492,6 +530,7 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     heroBanners: row.heroBanners,
     heroVisible: row.heroVisible,
     heroInterval: row.heroInterval,
+    brandBar: row.brandBar,
     updatedAt: row.updatedAt,
   };
 }
@@ -508,7 +547,7 @@ async function readSettings(): Promise<SiteSettings | null> {
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
            heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-           heroBanners, heroVisible, heroInterval, updatedAt
+           heroBanners, heroVisible, heroInterval, brandBar, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -523,13 +562,13 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
        heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-       heroBanners, heroVisible, heroInterval, updatedAt)
+       heroBanners, heroVisible, heroInterval, brandBar, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
        ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
-       ${values.heroInterval}, ${updatedAt})`;
+       ${values.heroInterval}, ${values.brandBar}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -578,6 +617,9 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.heroInterval !== undefined) {
     push("heroInterval", fields.heroInterval);
+  }
+  if (fields.brandBar !== undefined) {
+    push("brandBar", fields.brandBar);
   }
   push("updatedAt", new Date());
   await db.$executeRawUnsafe(
@@ -951,6 +993,170 @@ export async function PUT(request: NextRequest) {
           );
         }
         fields.heroInterval = banners.interval;
+      }
+    }
+
+    // brandBar: полный список брендов полосы (имя — значение справочника «Линейка»)
+    if (raw.brandBar !== undefined) {
+      if (
+        typeof raw.brandBar !== "object" ||
+        raw.brandBar === null ||
+        Array.isArray(raw.brandBar)
+      ) {
+        return NextResponse.json(
+          { error: "Поле brandBar должно быть объектом" },
+          { status: 400 }
+        );
+      }
+      const brandBar = raw.brandBar as Record<string, unknown>;
+      const itemsInput = brandBar.items;
+
+      if (itemsInput !== undefined) {
+        if (!Array.isArray(itemsInput)) {
+          return NextResponse.json(
+            { error: "Поле brandBar.items должно быть массивом" },
+            { status: 400 }
+          );
+        }
+        if (itemsInput.length > MAX_BRAND_BAR_ITEMS) {
+          return NextResponse.json(
+            { error: `Не больше ${MAX_BRAND_BAR_ITEMS} брендов` },
+            { status: 400 }
+          );
+        }
+
+        const parsed: BrandBarItem[] = [];
+        const usedIds = new Set<string>();
+        const usedNames = new Set<string>();
+
+        for (const [index, item] of itemsInput.entries()) {
+          const prefix = `Бренд №${index + 1}`;
+          if (typeof item !== "object" || item === null || Array.isArray(item)) {
+            return NextResponse.json(
+              { error: `${prefix} должен быть объектом` },
+              { status: 400 }
+            );
+          }
+          const record = item as Record<string, unknown>;
+
+          const name = typeof record.name === "string" ? record.name.trim() : "";
+          if (!name || name.length > 80) {
+            return NextResponse.json(
+              { error: `${prefix}: имя бренда — непустая строка до 80 символов` },
+              { status: 400 }
+            );
+          }
+          // Имя — значение справочника «Линейка»: иначе бренд не связан с товарами
+          const lineOption = await db.specOption.findFirst({
+            where: { field: "productLine", value: name },
+            select: { id: true },
+          });
+          if (!lineOption) {
+            return NextResponse.json(
+              { error: `${prefix}: значения «${name}» нет в справочнике «Линейка»` },
+              { status: 400 }
+            );
+          }
+          if (usedNames.has(name)) {
+            return NextResponse.json(
+              { error: `${prefix}: бренд «${name}» уже добавлен` },
+              { status: 400 }
+            );
+          }
+          usedNames.add(name);
+
+          let logo = "";
+          if (record.logo !== undefined && record.logo !== null && record.logo !== "") {
+            if (typeof record.logo !== "string" || !BRAND_LOGO_PATTERN.test(record.logo)) {
+              return NextResponse.json(
+                { error: `${prefix}: логотип должен быть «/images/brands/<файл>»` },
+                { status: 400 }
+              );
+            }
+            if (!(await brandLogoExists(record.logo))) {
+              return NextResponse.json(
+                { error: `${prefix}: файл логотипа не найден` },
+                { status: 400 }
+              );
+            }
+            logo = record.logo;
+          }
+
+          // Ссылка: отсутствует → фильтр по линейке; типы — строгая проверка
+          const linkInput = record.link;
+          let link: BrandBarItem["link"];
+          if (linkInput === undefined || linkInput === null) {
+            link = { type: "line", line: name };
+          } else if (typeof linkInput !== "object" || Array.isArray(linkInput)) {
+            return NextResponse.json(
+              { error: `${prefix}: ссылка должна быть объектом` },
+              { status: 400 }
+            );
+          } else {
+            const linkRecord = linkInput as Record<string, unknown>;
+            if (linkRecord.type === "line") {
+              const line =
+                typeof linkRecord.line === "string" && linkRecord.line.trim()
+                  ? linkRecord.line.trim().slice(0, 80)
+                  : name;
+              link = { type: "line", line };
+            } else if (linkRecord.type === "category") {
+              const slug = linkRecord.categorySlug;
+              if (typeof slug !== "string" || !BANNER_LINK_SLUG_PATTERN.test(slug)) {
+                return NextResponse.json(
+                  { error: `${prefix}: выберите категорию для перехода` },
+                  { status: 400 }
+                );
+              }
+              const exists = await db.category.findUnique({ where: { slug }, select: { id: true } });
+              if (!exists) {
+                return NextResponse.json(
+                  { error: `${prefix}: категория для перехода не найдена` },
+                  { status: 400 }
+                );
+              }
+              link = { type: "category", categorySlug: slug };
+            } else if (linkRecord.type === "collection") {
+              const slug = linkRecord.collectionSlug;
+              if (typeof slug !== "string" || !BANNER_LINK_SLUG_PATTERN.test(slug)) {
+                return NextResponse.json(
+                  { error: `${prefix}: выберите коллекцию для перехода` },
+                  { status: 400 }
+                );
+              }
+              const exists = await db.collection.findUnique({ where: { slug }, select: { id: true } });
+              if (!exists) {
+                return NextResponse.json(
+                  { error: `${prefix}: коллекция для перехода не найдена` },
+                  { status: 400 }
+                );
+              }
+              link = { type: "collection", collectionSlug: slug };
+            } else {
+              return NextResponse.json(
+                { error: `${prefix}: тип ссылки должен быть «line», «category» или «collection»` },
+                { status: 400 }
+              );
+            }
+          }
+
+          // id: необязателен; при отсутствии/дубле генерируем новый
+          const baseId =
+            typeof record.id === "string" && record.id.trim()
+              ? record.id.trim().slice(0, 64)
+              : `brand-${index + 1}-${randomUUID().slice(0, 8)}`;
+          let id = baseId;
+          let suffix = 2;
+          while (usedIds.has(id)) {
+            id = `${baseId.slice(0, 55)}-${suffix}`;
+            suffix += 1;
+          }
+          usedIds.add(id);
+
+          parsed.push({ id, name, logo, link });
+        }
+
+        fields.brandBar = JSON.stringify(parsed);
       }
     }
 
