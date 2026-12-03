@@ -14,8 +14,11 @@ const TARGET_TCIN = /\/A-(\d{6,12})/i;
 const TARGET_DPCI = /DPCI=(\d{3}-\d{2}-\d{3})/i;
 /** Walmart item id: /ip/<slug>/<числовой id> */
 const WALMART_ITEM = /\/ip\/[^/]*\/(\d{5,15})/i;
-/** Артикул Mattel: сегмент пути /product/<SKU>.html или хвостовой токен */
+/** Артикул Mattel: сегмент пути /product/<SKU>.html */
 const MATTEL_SKU = /\/product\/([A-Za-z0-9]{4,32})(?:\.html)?/i;
+/** Артикул Mattel из слага Shopify: /products/<name>-<sku> — sku = хвостовой
+ *  токен целиком (буквы 2-5 + цифры 2-4), иначе код не выдумывается. */
+const MATTEL_SLUG_SKU = /\/products\/(?:[a-z0-9]+-)*([a-z]{2,5}\d{2,4})\/?$/i;
 
 /**
  * Извлекает коды из URL. Возвращает только найденное — пустой объект
@@ -48,7 +51,9 @@ export function extractSourceCodes(
     }
 
     if (source === "mattel") {
-      const sku = MATTEL_SKU.exec(parsed.pathname)?.[1];
+      const sku =
+        MATTEL_SKU.exec(parsed.pathname)?.[1] ??
+        MATTEL_SLUG_SKU.exec(parsed.pathname)?.[1];
       if (sku) codes.mattel = sku.toUpperCase();
     }
   } catch {

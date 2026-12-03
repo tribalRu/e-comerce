@@ -37,6 +37,33 @@ describe("extractSourceCodes", () => {
     });
   });
 
+  it("Mattel: артикул — хвостовой токен слага /products/<name>-<sku>", () => {
+    expect(
+      extractSourceCodes(
+        "mattel",
+        "https://creations.mattel.com/products/monster-high-skullector-krampus-doll-jkm52",
+      ),
+    ).toEqual({ mattel: "JKM52" });
+    expect(
+      extractSourceCodes(
+        "mattel",
+        "https://creations.mattel.com/products/barbie-signature-2026-holiday-barbie-doll-5-jjx74",
+      ),
+    ).toEqual({ mattel: "JJX74" });
+    expect(
+      extractSourceCodes("mattel", "https://creations.mattel.com/products/jkm52"),
+    ).toEqual({ mattel: "JKM52" });
+  });
+
+  it("Mattel: хвост слага без артикула — код не выдумывается", () => {
+    expect(
+      extractSourceCodes("mattel", "https://creations.mattel.com/products/monster-high-pink-chase"),
+    ).toEqual({});
+    expect(
+      extractSourceCodes("mattel", "https://creations.mattel.com/products/holiday-barbie-2026"),
+    ).toEqual({});
+  });
+
   it("чужой источник или URL без кода — пустой объект", () => {
     expect(extractSourceCodes("amazon", "https://www.amazon.com/s?k=dolls")).toEqual({});
     expect(extractSourceCodes("youloveit", "https://www.youloveit.com/anything/")).toEqual({});
