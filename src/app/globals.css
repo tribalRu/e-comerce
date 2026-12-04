@@ -232,7 +232,11 @@
 }
 
 /* Фоны */
-.dark .bg-\[\#F7F7F7\] { background-color: oklch(0.16 0 0); }
+/* Фон страницы админки: темнее карточек (0.205), как #F7F7F7 на белом. */
+.dark .bg-\[\#F5F5F5\] { background-color: oklch(0.155 0 0); }
+/* #F7F7F7 внутри карточек — поля поиска, подложки, плашки: чуть темнее карточки, как #F9F9F9. */
+.dark .bg-\[\#F7F7F7\] { background-color: oklch(0.18 0 0); }
+.dark .bg-\[\#F0F0F0\] { background-color: oklch(0.22 0 0); }
 .dark .bg-\[\#EBEBEB\] { background-color: oklch(0.22 0 0); }
 .dark .bg-white { background-color: oklch(0.205 0 0); }
 .dark .bg-gray-50 { background-color: oklch(0.22 0 0); }
