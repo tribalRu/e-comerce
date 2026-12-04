@@ -93,11 +93,11 @@ export function Header({
           className={cn(
             "relative z-10 flex shrink-0 items-start overflow-visible rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30",
             // с полосой: компактный бар, лого нижней частью заходит на полосу
-            hasStrip ? "h-20" : "h-28 sm:h-32",
+            hasStrip ? "h-[60px]" : "h-[92px] sm:h-[108px]",
           )}
           aria-label="Zetashop — на главную"
         >
-          <ShopLogo className="h-28 w-auto sm:h-32" />
+          <ShopLogo className="h-[92px] w-auto sm:h-[108px]" />
         </button>
 
         {/* Навигация: Категории (дропдаун) · Акции · Доставка (заглушка) */}
