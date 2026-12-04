@@ -1827,7 +1827,12 @@ function ProductEditPageContent({
                         </>
                       )}
                     </Button>
-                    {savedProduct.translatedAt ? (
+                    {translating ? (
+                      <p className="mt-1.5 text-xs text-amber-600" role="status">
+                        Перевод выполняется через LLM — это может занять до 5–7 минут.
+                        Не закрывайте страницу: результат появится автоматически.
+                      </p>
+                    ) : savedProduct.translatedAt ? (
                       <p className="mt-1.5 text-xs text-gray-500">
                         Автоперевод: {formatImportDate(savedProduct.translatedAt)}. Оригинал EN
                         сохранён в базе — кнопка «Перевести заново» применит его к текущим
