@@ -39,6 +39,7 @@ export function translationChain(): TranslationProvider[] {
   const all: TranslationProvider[] = [
     zaiProvider(),
     openaiCompatProvider(),
+    openaiCompatNvidiaProvider(),
     openaiCompatLocalProvider(),
   ];
   const chain = (env.TRANSLATE_PROVIDER_CHAIN ?? "zai,openai-compat")
@@ -272,6 +273,38 @@ function openaiCompatProvider(): TranslationProvider {
       apiKey: env.TRANSLATE_API_KEY,
       models: parseModels(env.TRANSLATE_MODEL),
     }),
+  });
+}
+
+/**
+ * NVIDIA NIM (build.nvidia.com) — запасной OpenAI-совместимый эндпоинт на
+ * случай недоступности моделей основного провайдера. Хост фиксированный,
+ * поэтому провайдер считается настроенным при наличии ключа; базовый URL
+ * переопределяется TRANSLATE_NVIDIA_BASE_URL (например, для тестов).
+ */
+const NVIDIA_NIM_DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1";
+
+function openaiCompatNvidiaProvider(): TranslationProvider {
+  return compatProvider({
+    name: "openai-compat-nvidia",
+    baseUrlEnv: "TRANSLATE_NVIDIA_BASE_URL",
+    read: () => {
+      const apiKey = env.TRANSLATE_NVIDIA_API_KEY?.trim() ?? "";
+      const configured = env.TRANSLATE_NVIDIA_BASE_URL?.trim() ?? "";
+      return {
+        // Без ключа baseUrl пустой → провайдер «не настроен», цепочка
+        // пропускает звено без лишнего запроса.
+        baseUrl:
+          apiKey === ""
+            ? ""
+            : (configured !== ""
+                ? configured
+                : NVIDIA_NIM_DEFAULT_BASE_URL
+              ).replace(/\/+$/, ""),
+        apiKey: apiKey === "" ? undefined : apiKey,
+        models: parseModels(env.TRANSLATE_NVIDIA_MODEL),
+      };
+    },
   });
 }
 

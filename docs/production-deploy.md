@@ -141,6 +141,7 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `TRANSLATE_PROVIDER_CHAIN` | нет | `zai,openai-compat` или `openai-compat,openai-compat-local` |
 | `TRANSLATE_BASE_URL`, `TRANSLATE_API_KEY`, `TRANSLATE_MODEL` | для `openai-compat` | пусто → провайдер считается ненастроенным, цепочка идёт дальше |
 | `TRANSLATE_LOCAL_BASE_URL`, `TRANSLATE_LOCAL_MODEL` | для локального переводчика | Ollama / LM Studio |
+| `TRANSLATE_NVIDIA_API_KEY`, `TRANSLATE_NVIDIA_MODEL` | для запасного провайдера NVIDIA NIM (имя в цепочке `openai-compat-nvidia`) | ключ с build.nvidia.com (`nvapi-…`); без ключа звено пропускается. Хост по умолчанию `https://integrate.api.nvidia.com/v1` (переопределяется `TRANSLATE_NVIDIA_BASE_URL`) |
 | `TRANSLATE_TIMEOUT_MS`, `TRANSLATE_TOTAL_TIMEOUT_MS`, `TRANSLATE_LOCAL_TIMEOUT_MS` | нет | `120000` / `150000` / `300000`. `TRANSLATE_TOTAL_TIMEOUT_MS` держите **ниже** `IMPORTER_LONG_TIMEOUT_MS` сайта |
 | `IMAGE_AUTO_MATCH_THRESHOLD`, `IMAGE_MAX_CANDIDATES_PER_ITEM` | нет | `0.55` / `24` |
 | `IMPORT_MAX_PER_HOUR`, `REFRESH_COOLDOWN_SECONDS` | нет | `20` / `300` |

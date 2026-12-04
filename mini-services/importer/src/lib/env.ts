@@ -129,6 +129,10 @@ const envSchema = z
     TRANSLATE_LOCAL_BASE_URL: optionalString,
     TRANSLATE_LOCAL_API_KEY: optionalString,
     TRANSLATE_LOCAL_MODEL: optionalString,
+    // NVIDIA NIM (build.nvidia.com) — запасной OpenAI-совместимый провайдер.
+    TRANSLATE_NVIDIA_BASE_URL: optionalString,
+    TRANSLATE_NVIDIA_API_KEY: optionalString,
+    TRANSLATE_NVIDIA_MODEL: optionalString,
     // Лимит одной попытки локального провайдера: локальная модель на CPU
     // отвечает минутами, общий TRANSLATE_TIMEOUT_MS её обрезает.
     TRANSLATE_LOCAL_TIMEOUT_MS: optionalNumber,

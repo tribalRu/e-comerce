@@ -24,6 +24,9 @@ const mocks = vi.hoisted(() => ({
     TRANSLATE_LOCAL_MODEL: "",
     TRANSLATE_LOCAL_TIMEOUT_MS: undefined as number | undefined,
     TRANSLATE_TOTAL_TIMEOUT_MS: 150_000,
+    TRANSLATE_NVIDIA_BASE_URL: "",
+    TRANSLATE_NVIDIA_API_KEY: "",
+    TRANSLATE_NVIDIA_MODEL: "",
   },
 }));
 
@@ -52,6 +55,9 @@ beforeEach(() => {
   mocks.env.TRANSLATE_LOCAL_MODEL = "";
   mocks.env.TRANSLATE_LOCAL_TIMEOUT_MS = undefined;
   mocks.env.TRANSLATE_TIMEOUT_MS = 5_000;
+  mocks.env.TRANSLATE_NVIDIA_BASE_URL = "";
+  mocks.env.TRANSLATE_NVIDIA_API_KEY = "";
+  mocks.env.TRANSLATE_NVIDIA_MODEL = "";
 });
 
 /** Провайдер цепочки по имени; падает, если звено не найдено. */
@@ -391,6 +397,70 @@ describe("цепочка провайдеров", () => {
       "openai-compat",
       "openai-compat-local",
     ]);
+  });
+});
+
+describe("openai-compat-nvidia", () => {
+  it("входит в цепочку по имени с сохранением порядка", () => {
+    mocks.env.TRANSLATE_PROVIDER_CHAIN =
+      "openai-compat,openai-compat-nvidia,openai-compat-local";
+
+    expect(translationChain().map((provider) => provider.name)).toEqual([
+      "openai-compat",
+      "openai-compat-nvidia",
+      "openai-compat-local",
+    ]);
+  });
+
+  it("без TRANSLATE_NVIDIA_API_KEY не считается настроенным", () => {
+    mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat-nvidia";
+
+    expect(providerByName("openai-compat-nvidia").isConfigured()).toBe(false);
+  });
+
+  it("запрос идёт на дефолтный хост NIM с ключом из env", async () => {
+    mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat-nvidia";
+    mocks.env.TRANSLATE_NVIDIA_API_KEY = "nvapi-test-key";
+    mocks.env.TRANSLATE_NVIDIA_MODEL = "meta/llama-3.3-70b-instruct";
+
+    // fetch замокан: проверяем адрес и заголовки, сеть не дёргается.
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "{\"nameRu\":\"Кукла\"}" } }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    try {
+      const answer = await providerByName("openai-compat-nvidia").complete("system", "user");
+
+      expect(answer).toBe("{\"nameRu\":\"Кукла\"}");
+      const url = String(fetchSpy.mock.calls[0]?.[0]);
+      expect(url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+      const init = fetchSpy.mock.calls[0]?.[1] as { headers?: Record<string, string> };
+      expect(init.headers?.authorization).toBe("Bearer nvapi-test-key");
+      expect(init.headers?.["content-type"]).toBe("application/json");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("TRANSLATE_NVIDIA_BASE_URL переопределяет хост", async () => {
+    const server = await MockServer.start();
+    try {
+      server.respond("/chat/completions", modelResponse("{\"nameRu\":\"Кукла\"}"));
+      mocks.env.TRANSLATE_PROVIDER_CHAIN = "openai-compat-nvidia";
+      mocks.env.TRANSLATE_NVIDIA_BASE_URL = server.url;
+      mocks.env.TRANSLATE_NVIDIA_API_KEY = "nvapi-test-key";
+      mocks.env.TRANSLATE_NVIDIA_MODEL = "test-model";
+
+      const answer = await providerByName("openai-compat-nvidia").complete("system", "user");
+
+      expect(answer).toBe("{\"nameRu\":\"Кукла\"}");
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.path).toBe("/chat/completions");
+    } finally {
+      await server.close();
+    }
   });
 });
 
