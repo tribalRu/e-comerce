@@ -46,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
@@ -90,7 +91,6 @@ export function BrandsTab({ settings, onSaved, categories, collections }: Brands
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   /** Значения справочника «Линейка» (SpecOption, field=productLine) */
   const [lineOptions, setLineOptions] = useState<string[] | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<string | null>(null);
 
@@ -128,10 +128,9 @@ export function BrandsTab({ settings, onSaved, categories, collections }: Brands
     if (items.length >= MAX_BRAND_BAR_ITEMS) return;
     setItems((current) => [
       ...current,
-      { id: newBrandId(), name, logo: "", link: { type: "line", line: name } },
+      { id: newBrandId(), name, logo: "", link: { type: "line", line: name }, hidden: false },
     ]);
     setDirty(true);
-    setAddOpen(false);
   };
 
   const removeItem = (id: string) => {
@@ -268,7 +267,7 @@ export function BrandsTab({ settings, onSaved, categories, collections }: Brands
         <div className="mt-4">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-              <ul className="divide-y divide-gray-100">
+              <ul>
                 {items.map((item) => (
                   <SortableBrandRow
                     key={item.id}
@@ -395,8 +394,9 @@ function SortableBrandRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "flex flex-wrap items-center gap-3 py-3",
-        isDragging ? "relative z-10 rounded-lg bg-white shadow-lg" : "",
+        "flex flex-wrap items-center gap-3 rounded-lg py-3",
+        item.hidden && "opacity-50",
+        isDragging ? "relative z-10 bg-white shadow-lg" : "",
       )}
     >
       <button
@@ -423,12 +423,23 @@ function SortableBrandRow({
         <p className="text-xs text-gray-400">
           {uploading
             ? "Загрузка логотипа…"
-            : item.link.type === "line"
-              ? "Ведёт: фильтр по линейке"
-              : item.link.type === "category"
-                ? `Ведёт: категория «${categories.find((c) => c.slug === item.link.categorySlug)?.name ?? item.link.categorySlug}»`
-                : `Ведёт: коллекция «${collections.find((c) => c.slug === item.link.collectionSlug)?.name ?? item.link.collectionSlug}»`}
+            : item.hidden
+              ? "Скрыт с витрины"
+              : item.link.type === "line"
+                ? "Ведёт: фильтр по линейке"
+                : item.link.type === "category"
+                  ? `Ведёт: категория «${categories.find((c) => c.slug === item.link.categorySlug)?.name ?? item.link.categorySlug}»`
+                  : `Ведёт: коллекция «${collections.find((c) => c.slug === item.link.collectionSlug)?.name ?? item.link.collectionSlug}»`}
         </p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Switch
+          checked={!item.hidden}
+          onCheckedChange={(checked) => onPatch({ hidden: !checked })}
+          aria-label={`Показывать бренд ${item.name} на витрине`}
+        />
+        <span className="text-xs text-gray-400">на витрине</span>
       </div>
 
       <Button

@@ -26,6 +26,7 @@ const item = (over: Partial<BrandBarItem>): BrandBarItem => ({
   name: "Модный показ",
   logo: "",
   link: { type: "line", line: "Модный показ" },
+  hidden: false,
   ...over,
 });
 
@@ -59,6 +60,14 @@ describe("normalizeBrandBar", () => {
   it("дубликаты id получают суффикс", () => {
     const result = normalizeBrandBar({ brandBar: { items: [item({}), item({})] } } as never);
     expect(result[1].id).toMatch(/^b1-2$/);
+  });
+
+  it("скрытие бренда сохраняется, отсутствие поля — видимый", () => {
+    const result = normalizeBrandBar({
+      brandBar: { items: [item({}), item({ id: "b2", name: "Barbie", hidden: true })] },
+    } as never);
+    expect(result[0].hidden).toBe(false);
+    expect(result[1].hidden).toBe(true);
   });
 });
 
@@ -124,12 +133,17 @@ describe("PUT/GET /api/settings brandBar", () => {
   it("валидный список сохраняется и читается", async () => {
     await ensureLine("Модный показ");
     const put = await putSettings({
-      brandBar: { items: [{ id: "b1", name: "Модный показ", logo: "", link: { type: "line", line: "Модный показ" } }] },
+      brandBar: {
+        items: [
+          { id: "b1", name: "Модный показ", logo: "", hidden: true, link: { type: "line", line: "Модный показ" } },
+        ],
+      },
     });
     expect(put.status).toBe(200);
     const data = await getSettings().then((r) => r.json());
     expect(data.brandBar.items).toHaveLength(1);
     expect(data.brandBar.items[0].name).toBe("Модный показ");
+    expect(data.brandBar.items[0].hidden).toBe(true);
   });
 
   it("без brandBar ответ содержит пустой список", async () => {

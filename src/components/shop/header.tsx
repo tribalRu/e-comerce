@@ -64,6 +64,9 @@ export function Header({
 }: HeaderProps) {
   const { toast } = useToast();
   const totalProducts = categories.reduce((sum, item) => sum + item.count, 0);
+  // Скрытые бренды остаются в настройках, но на полосе не показываются
+  const visibleBrands = brands.filter((brand) => !brand.hidden);
+  const hasStrip = visibleBrands.length > 0;
 
   // Заглушка для функций в разработке (ИИ, голосовой поиск, самовывоз, аккаунт)
   const comingSoon = (feature: string) => {
@@ -81,13 +84,17 @@ export function Header({
       {/* Тонкая красная полоса, как на референсе */}
       <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
 
-      {/* Основной белый бар — высота от логотипа (masthead), не фиксированная */}
-      <div className="shop-container flex items-center gap-3 py-1.5 sm:gap-5 sm:py-2">
+      {/* Основной белый бар — компактный, лого заходит нижней частью на полосу брендов */}
+      <div className="shop-container flex items-center gap-3 py-1 sm:gap-5">
         {/* Логотип-яблочко (только знак, как у Target): со страницы товара — на витрину */}
         <button
           type="button"
           onClick={onGoHome}
-          className="relative z-10 -mb-6 flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 sm:-mb-7"
+          className={cn(
+            "relative z-10 flex shrink-0 items-start overflow-visible rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30",
+            // с полосой: компактный бар, лого нижней частью заходит на полосу
+            hasStrip ? "h-20" : "h-28 sm:h-32",
+          )}
           aria-label="Zetashop — на главную"
         >
           <ShopLogo className="h-28 w-auto sm:h-32" />
@@ -236,14 +243,14 @@ export function Header({
       </div>
 
       {/* Полоса брендов: белые силуэты логотипов на красном; клик — фильтр по линейке.
-          Нижняя часть логотипа сайта заходит на полосу (z-10 + отрицательный отступ). */}
-      {brands.length > 0 && (
+          Нижняя часть логотипа сайта заходит на полосу (лого выше коробки кнопки). */}
+      {hasStrip && (
         <div className="relative bg-[#CC0000]">
           <nav
             aria-label="Бренды"
             className="shop-container flex items-center gap-8 overflow-x-auto py-2 pl-4 [scrollbar-width:none] md:justify-around md:pl-56 [&::-webkit-scrollbar]:hidden"
           >
-            {brands.map((brand) => (
+            {visibleBrands.map((brand) => (
               <a
                 key={brand.id}
                 href={brandBarHref(brand) ?? "#"}

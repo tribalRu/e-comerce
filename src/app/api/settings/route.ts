@@ -1153,7 +1153,7 @@ export async function PUT(request: NextRequest) {
           }
           usedIds.add(id);
 
-          parsed.push({ id, name, logo, link });
+          parsed.push({ id, name, logo, link, hidden: record.hidden === true });
         }
 
         fields.brandBar = JSON.stringify(parsed);

@@ -799,6 +799,8 @@ export interface BrandBarItem {
   /** Логотип: /images/brands/<файл> или "" (белая подпись имени) */
   logo: string;
   link: BrandBarLink;
+  /** Скрыт на витрине без удаления (переключатель в админке) */
+  hidden: boolean;
 }
 
 export interface BrandBarSettings {
@@ -868,7 +870,13 @@ export function normalizeBrandBar(settings: SiteSettings | null | undefined): Br
       suffix += 1;
     }
     usedIds.add(id);
-    items.push({ id, name, logo, link: normalizeBrandLink(record.link, name) });
+    items.push({
+      id,
+      name,
+      logo,
+      link: normalizeBrandLink(record.link, name),
+      hidden: record.hidden === true,
+    });
   }
   return items;
 }
