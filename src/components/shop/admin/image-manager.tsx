@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Менеджер фотографий товара для страницы редактирования (CMS):
 //   • загрузка с компьютера — кнопкой «Выбрать файлы» (диалог) и перетаскиванием
@@ -14,13 +14,13 @@
 // setImages (обёртка, помечающая форму «грязной»). Инвариант: ровно одна
 // isMain=true, пока список не пуст.
 
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Check,
-  ChevronDown,
   GripVertical,
   ImagePlus,
   Loader2,
+  Sparkles,
   Star,
   Trash2,
   UploadCloud,
@@ -42,8 +42,23 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +82,15 @@ export interface ManagedImage {
   isMain: boolean;
 }
 
+/** Запись библиотеки фото (GET /api/images?meta=1) */
+export interface LibraryImage {
+  url: string;
+  /** Дата файла (mtime) в ISO — для сортировки «новые сверху» */
+  addedAt: string;
+  /** Кто использует файл; null — сирота (ни один товар/баннер не ссылается) */
+  usedBy: string | null;
+}
+
 /** Уникальный ключ без зависимости от crypto.randomUUID (не secure context) */
 export function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -76,16 +100,82 @@ interface ImageManagerProps {
   images: ManagedImage[];
   /** Сеттер родителя (в т.ч. функциональные обновления) — помечает форму изменённой */
   setImages: (action: React.SetStateAction<ManagedImage[]>) => void;
-  /** Доступные фото магазина из GET /api/images */
-  library: string[];
+  /** Библиотека фото магазина (GET /api/images?meta=1) */
+  library: LibraryImage[];
+  /** Перезагрузить библиотеку (после удаления файлов) */
+  reloadLibrary: () => void;
 }
 
-export function ImageManager({ images, setImages, library }: ImageManagerProps) {
+export function ImageManager({ images, setImages, library, reloadLibrary }: ImageManagerProps) {
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const dragDepth = useRef(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryFilter, setLibraryFilter] = useState<"all" | "free">("all");
+  const [libraryVisible, setLibraryVisible] = useState(48);
+  const [libraryDeleting, setLibraryDeleting] = useState(false);
+  /** Что собираемся удалить: имена файлов из uploads/ (для подтверждения) */
+  const [libraryDeleteTarget, setLibraryDeleteTarget] = useState<string[] | null>(null);
+
+  /** URL уже добавлены в текущую (несохранённую) форму */
+  const addedUrls = useMemo(
+    () => new Set(images.map((image) => image.url).filter((url): url is string => url !== null)),
+    [images],
+  );
+
+  const sortedLibrary = useMemo(
+    () => [...library].sort((left, right) => right.addedAt.localeCompare(left.addedAt)),
+    [library],
+  );
+  const freeLibrary = useMemo(
+    () => sortedLibrary.filter((image) => image.usedBy === null && !addedUrls.has(image.url)),
+    [sortedLibrary, addedUrls],
+  );
+  const visibleLibrary = useMemo(() => {
+    const list = libraryFilter === "free" ? freeLibrary : sortedLibrary;
+    return list.slice(0, libraryVisible);
+  }, [libraryFilter, freeLibrary, sortedLibrary, libraryVisible]);
+
+  /** Относительное имя файла для DELETE /api/images: /images/uploads/x.webp → uploads/x.webp */
+  const libraryFileName = (url: string): string | null => {
+    const match = /^\/images\/(uploads\/[^/]+)$/.exec(url);
+    return match ? match[1] : null;
+  };
+
+  const deleteLibraryImages = useCallback(
+    async (names: string[]) => {
+      setLibraryDeleting(true);
+      try {
+        const response = await fetch("/api/images", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ names }),
+        });
+        const body = (await response.json().catch(() => null)) as
+          | { deleted?: number; skipped?: { name: string; reason: string }[] }
+          | null;
+        if (!response.ok) {
+          toast({ title: "Не удалось удалить", description: "Попробуйте ещё раз", variant: "destructive" });
+          return;
+        }
+        const skipped = body?.skipped ?? [];
+        toast({
+          title: `Удалено файлов: ${body?.deleted ?? 0}`,
+          description:
+            skipped.length > 0
+              ? `Пропущены: ${skipped.map((item) => `${item.name} (${item.reason})`).join(", ")}`
+              : undefined,
+        });
+        reloadLibrary();
+      } catch {
+        toast({ title: "Сервер недоступен — попробуйте ещё раз", variant: "destructive" });
+      } finally {
+        setLibraryDeleting(false);
+      }
+    },
+    [reloadLibrary, toast],
+  );
 
   // Датчики сортировки: мышь/палец (после смещения 6px — клики по кнопкам работают)
   // и клавиатура (Space — взять, стрелки — переместить, Space — положить)
@@ -354,58 +444,74 @@ export function ImageManager({ images, setImages, library }: ImageManagerProps) 
         </div>
       )}
 
-      {/* Библиотека магазина */}
-      <Collapsible open={libraryOpen} onOpenChange={setLibraryOpen} className="mt-4">
-        <CollapsibleTrigger
-          className={cn(
-            "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
-            !libraryOpen && "text-left",
-          )}
+      {/* Библиотека магазина: модалка с фильтрами и удалением сирот */}
+      <div className="mt-4">
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-start rounded-lg px-2 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          onClick={() => {
+            setLibraryVisible(LIBRARY_PAGE);
+            setLibraryOpen(true);
+          }}
         >
-          <ChevronDown
-            className={cn("size-4 shrink-0 text-gray-400 transition-transform", libraryOpen && "rotate-180")}
-            aria-hidden="true"
-          />
+          <ImagePlus className="size-4 text-gray-400" aria-hidden="true" />
           Добавить из библиотеки магазина
-          <span className="ml-auto text-xs font-normal text-gray-400">{library.length} фото</span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {library.length === 0 ? (
-            <p className="px-2 pb-2 pt-1 text-xs text-gray-400">
-              Библиотека пуста — загрузите фото с компьютера, и они появятся здесь
-            </p>
-          ) : (
-            <div className="thin-scrollbar mt-1 grid max-h-64 grid-cols-3 gap-2 overflow-y-auto pb-1 pr-1 sm:grid-cols-6">
-              {library.map((url) => {
-                const added = images.some((image) => image.url === url);
-                return (
-                  <button
-                    key={url}
-                    type="button"
-                    disabled={added}
-                    onClick={() => addFromLibrary(url)}
-                    aria-label={added ? `Уже добавлено: ${url}` : `Добавить фото: ${url}`}
-                    className={cn(
-                      "relative aspect-square overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]",
-                      added
-                        ? "cursor-default opacity-50 ring-gray-200"
-                        : "cursor-pointer ring-gray-200 hover:ring-gray-400 active:scale-95",
-                    )}
-                  >
-                    {/* blob-превью и локальные пути без оптимизации Next */}
-                    <img src={url} alt="" className="size-full object-cover" loading="lazy" />
-                    {added && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-white/60">
-                        <Check className="size-5 text-emerald-600" aria-hidden="true" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </CollapsibleContent>
-      </Collapsible>
+          <span className="ml-auto text-xs font-normal text-gray-400">
+            {library.length} шт · свободных {freeLibrary.length}
+          </span>
+        </Button>
+      </div>
+
+      <LibraryModal
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        all={sortedLibrary}
+        freeCount={freeLibrary.length}
+        visible={visibleLibrary}
+        filter={libraryFilter}
+        onFilterChange={(filter) => {
+          setLibraryFilter(filter);
+          setLibraryVisible(LIBRARY_PAGE);
+        }}
+        onShowMore={() => setLibraryVisible((visible) => visible + LIBRARY_PAGE)}
+        addedUrls={addedUrls}
+        onAdd={addFromLibrary}
+        deleting={libraryDeleting}
+        onDelete={(names) => setLibraryDeleteTarget(names)}
+      />
+
+      <AlertDialog
+        open={libraryDeleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setLibraryDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить файлы из библиотеки?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Будут удалены {libraryDeleteTarget?.length ?? 0} файл(ов), не
+              используемые ни одним товаром или баннером. Привязать файл
+              обратно можно будет только повторной загрузкой или импортом.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700"
+              disabled={libraryDeleting}
+              onClick={() => {
+                const names = libraryDeleteTarget;
+                setLibraryDeleteTarget(null);
+                if (names && names.length > 0) void deleteLibraryImages(names);
+              }}
+            >
+              {libraryDeleting ? "Удаляем…" : "Удалить"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -493,5 +599,160 @@ function SortableTile({
         </button>
       )}
     </li>
+  );
+}
+
+
+/** Порция библиотеки, показываемая за раз */
+const LIBRARY_PAGE = 48;
+
+/** Относительное имя для DELETE /api/images: /images/uploads/x.webp → uploads/x.webp */
+function libraryFileName(url: string): string | null {
+  const match = /^\/images\/(uploads\/[^/]+)$/.exec(url);
+  return match ? match[1] : null;
+}
+
+/**
+ * Модалка библиотеки фото: фильтры «Все / Свободные», сетка с бейджами
+ * использования, пагинация порциями, удаление файлов-сирот.
+ */
+function LibraryModal({
+  open,
+  onOpenChange,
+  all,
+  freeCount,
+  visible,
+  filter,
+  onFilterChange,
+  onShowMore,
+  addedUrls,
+  onAdd,
+  deleting,
+  onDelete,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  all: LibraryImage[];
+  freeCount: number;
+  visible: LibraryImage[];
+  filter: "all" | "free";
+  onFilterChange: (filter: "all" | "free") => void;
+  onShowMore: () => void;
+  addedUrls: Set<string>;
+  onAdd: (url: string) => void;
+  deleting: boolean;
+  onDelete: (names: string[]) => void;
+}) {
+  const hasMore =
+    filter === "all" ? visible.length < all.length : visible.length < freeCount;
+
+  const deleteFreeAll = () => {
+    const names = visible
+      .filter((image) => image.usedBy === null && !addedUrls.has(image.url))
+      .map((image) => libraryFileName(image.url))
+      .filter((name): name is string => name !== null);
+    if (names.length > 0) onDelete(names);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden sm:max-w-[min(1100px,95vw)]">
+        <DialogHeader>
+          <DialogTitle>Библиотека фото</DialogTitle>
+        </DialogHeader>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={filter === "all" ? "default" : "outline"}
+            onClick={() => onFilterChange("all")}
+          >
+            Все ({all.length})
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={filter === "free" ? "default" : "outline"}
+            onClick={() => onFilterChange("free")}
+          >
+            Свободные ({freeCount})
+          </Button>
+          {filter === "free" && freeCount > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="ml-auto border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+              disabled={deleting}
+              onClick={deleteFreeAll}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              Удалить все свободные ({freeCount})
+            </Button>
+          )}
+        </div>
+
+        {visible.length === 0 ? (
+          <p className="py-8 text-center text-sm text-gray-400">
+            {filter === "free"
+              ? "Свободных файлов нет — все используются в товарах и баннерах."
+              : "Библиотека пуста — загрузите фото в карточки, и они появятся здесь."}
+          </p>
+        ) : (
+          <div className="thin-scrollbar grid flex-1 grid-cols-3 gap-3 overflow-y-auto pr-1 sm:grid-cols-6 lg:grid-cols-8">
+            {visible.map((image) => {
+              const added = addedUrls.has(image.url);
+              const free = image.usedBy === null && !added;
+              const name = libraryFileName(image.url);
+              return (
+                <div key={image.url} className="relative">
+                  <button
+                    type="button"
+                    disabled={added}
+                    onClick={() => onAdd(image.url)}
+                    aria-label={added ? `Уже добавлено: ${image.url}` : `Добавить фото: ${image.url}`}
+                    className={cn(
+                      "block aspect-square w-full overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]",
+                      added
+                        ? "cursor-default opacity-50 ring-gray-200"
+                        : "cursor-pointer ring-gray-200 hover:ring-gray-400 active:scale-95",
+                    )}
+                  >
+                    <img src={image.url} alt="" className="size-full object-cover" loading="lazy" />
+                    {added && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-white/60">
+                        <Check className="size-5 text-emerald-600" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                  {free && name && (
+                    <button
+                      type="button"
+                      title="Удалить из библиотеки"
+                      onClick={() => onDelete([name])}
+                      className="absolute right-1 top-1 rounded bg-white/90 p-1 text-gray-500 shadow transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                  {image.usedBy && (
+                    <span className="absolute inset-x-1 bottom-1 truncate rounded bg-black/60 px-1 py-0.5 text-[10px] leading-tight text-white">
+                      {image.usedBy}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {hasMore && (
+          <Button type="button" variant="ghost" className="mx-auto" onClick={onShowMore}>
+            Показать ещё {Math.min(LIBRARY_PAGE, (filter === "all" ? all.length : freeCount) - visible.length)}
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

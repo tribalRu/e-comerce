@@ -80,7 +80,7 @@ import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
 import { CandidatePhotos } from "./candidate-photos";
-import { ImageManager, uid, type ManagedImage } from "./image-manager";
+import { ImageManager, uid, type LibraryImage, type ManagedImage } from "./image-manager";
 import {
   formatImportDate,
   formatOriginalPrice,
@@ -558,7 +558,7 @@ function ProductEditPageContent({
   // рассчитываться автоматически из реальных отзывов покупателей
   const [autoStats, setAutoStats] = useState({ rating: 0, reviewsCount: 0 });
   const [images, setImages] = useState<ManagedImage[]>([]);
-  const [library, setLibrary] = useState<string[]>([]);
+  const [library, setLibrary] = useState<LibraryImage[]>([]);
   const [slug, setSlug] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -718,13 +718,17 @@ function ProductEditPageContent({
     return () => refreshAbortRef.current?.abort();
   }, []);
 
-  // Библиотека фото магазина
-  useEffect(() => {
-    fetch("/api/images")
+  // Библиотека фото магазина (перечитывается после удаления файлов)
+  const reloadLibrary = useCallback(() => {
+    fetch("/api/images?meta=1")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: string[]) => setLibrary(data))
+      .then((data: { images: LibraryImage[] }) => setLibrary(data.images))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    reloadLibrary();
+  }, [reloadLibrary]);
 
   const set = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -2652,7 +2656,7 @@ function ProductEditPageContent({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <ImageManager images={images} setImages={updateImages} library={library} />
+              <ImageManager images={images} setImages={updateImages} library={library} reloadLibrary={reloadLibrary} />
             </CardContent>
           </Card>
 
