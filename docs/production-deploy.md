@@ -143,7 +143,9 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `TRANSLATE_LOCAL_BASE_URL`, `TRANSLATE_LOCAL_MODEL` | для локального переводчика | Ollama / LM Studio |
 | `TRANSLATE_NVIDIA_API_KEY`, `TRANSLATE_NVIDIA_MODEL` | для запасного провайдера NVIDIA NIM (имя в цепочке `openai-compat-nvidia`) | ключ с build.nvidia.com (`nvapi-…`); без ключа звено пропускается. Хост по умолчанию `https://integrate.api.nvidia.com/v1` (переопределяется `TRANSLATE_NVIDIA_BASE_URL`) |
 | `TRANSLATE_TIMEOUT_MS`, `TRANSLATE_TOTAL_TIMEOUT_MS`, `TRANSLATE_LOCAL_TIMEOUT_MS` | нет | `120000` / `150000` / `300000`. `TRANSLATE_TOTAL_TIMEOUT_MS` держите **ниже** `IMPORTER_LONG_TIMEOUT_MS` сайта |
-| `IMAGE_AUTO_MATCH_THRESHOLD`, `IMAGE_MAX_CANDIDATES_PER_ITEM` | нет | `0.55` / `24` |
+| `IMAGE_AUTO_MATCH_THRESHOLD`, `IMAGE_MAX_CANDIDATES_PER_ITEM` | нет | `0.55` / `24` — авто-подбор кандидатов фото (этап 9) |
+| `IMAGE_MAX_PER_ITEM` | нет | `8` (максимум 50) — сколько фото товара скачивается за одну обработку; остальные добираются refresh'ом |
+| `IMAGE_FILE_TIMEOUT_MS` | нет | `30000` — таймаут скачивания одного файла |
 | `IMPORT_MAX_PER_HOUR`, `REFRESH_COOLDOWN_SECONDS` | нет | `20` / `300` |
 | `LOG_LEVEL` | нет | `info` |
 
