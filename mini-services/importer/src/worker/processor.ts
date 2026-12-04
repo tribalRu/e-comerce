@@ -1,4 +1,4 @@
-import type { Job } from "bullmq";
+﻿import type { Job } from "bullmq";
 import type { ImportItem } from "../generated/prisma";
 import { db } from "../lib/db";
 import { env } from "../lib/env";
@@ -25,6 +25,7 @@ import type { ScrapeJobData } from "../types/import";
 import { translateProduct } from "../lib/translate";
 import { enrichImages } from "./enrich-images";
 import { finalizeImport, type ImportFinalStatus } from "./import-state";
+import { pruneImports, pruneScraperLogs } from "./retention";
 
 /**
  * Обработка одной задачи импорта.
@@ -114,6 +115,7 @@ export async function processImport(job: Job<ScrapeJobData>): Promise<ProcessImp
   }
 
   const status = await finalizeImport(importId);
+  await pruneRetentionSafely();
   return { importId, status, ...counts };
 }
 
@@ -281,6 +283,15 @@ async function processItem(
  * данные источника (имя/бренд не трогаем), дописываем новые фото и помечаем
  * элемент updated. Цена, статус и прочие поля каталога остаются за админом.
  */
+/** Ретеншн не влияет на результат импорта: сбой только в лог. */
+async function pruneRetentionSafely(): Promise<void> {
+  try {
+    await pruneImports();
+    await pruneScraperLogs();
+  } catch (error) {
+    logger.warn({ err: error }, "Ретеншн не выполнен — попробуется после следующего импорта");
+  }
+}
 async function processRefreshItem(item: ImportItem): Promise<ItemOutcome> {
   if (item.productId === null) {
     await saveItem(item.id, {

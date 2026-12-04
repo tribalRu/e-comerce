@@ -147,6 +147,8 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `IMAGE_MAX_PER_ITEM` | нет | `8` (максимум 50) — сколько фото товара скачивается за одну обработку; остальные добираются refresh'ом |
 | `IMAGE_FILE_TIMEOUT_MS` | нет | `30000` — таймаут скачивания одного файла |
 | `IMPORT_MAX_PER_HOUR`, `REFRESH_COOLDOWN_SECONDS` | нет | `20` / `300` |
+| `IMPORT_RETENTION_COUNT` | нет | `200` — сколько завершённых импортов хранить; лишние удаляются после каждого импорта и по кнопке «Очистить историю» (каскадом элементы и кандидаты фото) |
+| `IMPORT_LOG_RETENTION_DAYS` | нет | `30` — сырые ответы скраперов (logs/*) старше N дней удаляются; `0` — отключить |
 | `LOG_LEVEL` | нет | `info` |
 
 Полный шаблон с комментариями: `mini-services/importer/.env.example`.

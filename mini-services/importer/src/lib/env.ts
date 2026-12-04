@@ -60,6 +60,11 @@ const envSchema = z
 
     // Не больше стольких импортов kind=import за последний час.
     IMPORT_MAX_PER_HOUR: z.coerce.number().int().positive().max(1_000).default(20),
+    // Ретеншн: сколько завершённых импортов хранить (сверх лимита удаляется
+    // каскадом: ImportItem + ImageCandidate). SeenImage и Translation не
+    // затрагиваются. Сырые ответы скраперов чистятся по возрасту.
+    IMPORT_RETENTION_COUNT: z.coerce.number().int().positive().max(10_000).default(200),
+    IMPORT_LOG_RETENTION_DAYS: z.coerce.number().int().nonnegative().max(3650).default(30),
     // Пауза между refresh одного товара.
     REFRESH_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().max(86_400).default(300),
 

@@ -14,6 +14,7 @@ import { logger } from "@/lib/logger";
 import { enqueueImport, withTimeout } from "@/lib/queue";
 import { lookup } from "@/lib/siteApi";
 import { detectSource, normalizeUrl, type SourceName } from "@/lib/sources";
+import { pruneImports, pruneScraperLogs } from "@/worker/retention";
 import {
   formatZodIssues,
   importRequestSchema,
@@ -33,7 +34,12 @@ interface NormalizedUrl {
  * GET /api/imports?limit=N — последние импорты (новые сверху) со счётчиками
  * элементов по статусам. limit: 20 по умолчанию, не больше 50.
  *
- * POST /api/imports — принять 1–5 URL и поставить импорт в очередь.
+ * POST /api/imports - принять 1–5 URL и поставить импорт в очередь.
+ *
+ * DELETE /api/imports - ретеншн вручную (кнопка «Очистить историю»): удаляет
+ * завершённые/проваленные импорты сверх IMPORT_RETENTION_COUNT (каскадом
+ * элементы и кандидатов) и сырые ответы скраперов старше
+ * IMPORT_LOG_RETENTION_DAYS. SeenImage и кэш Translation не затрагиваются.
  *
  * Скрапинг здесь не выполняется: создаются Import + ImportItem (status pending)
  * и задача BullMQ с jobId import-<id>. Обработка — задача воркера (этап 4).
@@ -54,6 +60,36 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json(serializeImportList(records), {
       headers: { "cache-control": "no-store" },
     });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+/** Ручной ретеншн: те же правила, что и у авто-уборки после импорта. */
+export async function DELETE(request: Request): Promise<NextResponse> {
+  try {
+    const auth = await readSignedBody(request);
+    if (!auth.ok) return auth.response;
+
+    let deletedImports = 0;
+    let deletedLogs = 0;
+    try {
+      deletedImports = await pruneImports();
+      deletedLogs = await pruneScraperLogs();
+    } catch (error) {
+      throw new DatabaseError("Не удалось очистить историю импортов", {
+        cause: error,
+      });
+    }
+
+    logger.info(
+      { deletedImports, deletedLogs },
+      "Ретеншн выполнен вручную",
+    );
+    return NextResponse.json(
+      { deletedImports, deletedLogs },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (error) {
     return errorResponse(error);
   }

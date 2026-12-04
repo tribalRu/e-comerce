@@ -57,3 +57,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return importerErrorResponse(error);
   }
 }
+
+/**
+ * DELETE /api/importer/imports — ручной ретеншн (кнопка «Очистить историю»).
+ * Импортёр удаляет завершённые/проваленные импорты сверх лимита хранения и
+ * старые сырые ответы скраперов; увидит результат только админ.
+ */
+export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
+
+  try {
+    const response = await importerRequest("DELETE", "/api/imports");
+
+    return NextResponse.json(response.body, {
+      status: response.status,
+      headers: { "cache-control": "no-store" },
+    });
+  } catch (error) {
+    return importerErrorResponse(error);
+  }
+}

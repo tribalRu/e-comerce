@@ -14,7 +14,18 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -423,6 +434,40 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
     void loadImports(controller.signal);
   };
 
+  // Ручной ретеншн: importer удаляет завершённые/проваленные импорты сверх
+  // лимита хранения и старые сырые ответы скраперов (DELETE /api/importer/imports).
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+
+  const handleCleanup = async () => {
+    if (cleanupBusy) return;
+    setCleanupBusy(true);
+    try {
+      const response = await fetch("/api/importer/imports", { method: "DELETE" });
+      const body = (await response.json().catch(() => null)) as
+        | { deletedImports?: number; deletedLogs?: number; error?: { message?: string } }
+        | null;
+      if (!response.ok) {
+        toast({
+          title: "Не удалось очистить историю",
+          description: body?.error?.message ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: "История очищена",
+        description: `Удалено импортов: ${body?.deletedImports ?? 0}, сырых файлов: ${body?.deletedLogs ?? 0}`,
+      });
+      setCleanupOpen(false);
+      refreshList();
+    } catch {
+      toast({ title: "Сервер недоступен — попробуйте ещё раз", variant: "destructive" });
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
@@ -502,16 +547,29 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
       <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-gray-900">Последние импорты</h2>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={refreshList}
-            className="rounded-full"
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            Обновить список
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+              disabled={cleanupBusy || imports === null || imports.length === 0}
+              onClick={() => setCleanupOpen(true)}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              Очистить историю
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refreshList}
+              className="rounded-full"
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              Обновить список
+            </Button>
+          </div>
         </div>
 
         {listError && !unavailable ? (
@@ -688,6 +746,31 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
           </ul>
         )}
       </div>
+
+      <AlertDialog open={cleanupOpen} onOpenChange={setCleanupOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Очистить историю импортов?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Будут удалены все завершённые и проваленные импорты, кроме
+              последних 200 (лимит хранения), вместе с их элементами и
+              кандидатами фото. Также удалятся сырые ответы скраперов старше
+              30 дней. Товары, фото и настройки не затрагиваются. Отменить
+              удаление нельзя.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700"
+              disabled={cleanupBusy}
+              onClick={() => void handleCleanup()}
+            >
+              {cleanupBusy ? "Очищаем…" : "Очистить"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
