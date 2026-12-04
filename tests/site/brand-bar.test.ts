@@ -211,7 +211,7 @@ describe("POST /api/upload/brand", () => {
       .png()
       .toBuffer();
     const form = new FormData();
-    form.set("file", new File([png], "logo.png", { type: "image/png" }));
+    form.set("file", new File([new Uint8Array(png)], "logo.png", { type: "image/png" }));
     const res = await POST(
       new NextRequest("http://localhost:3000/api/upload/brand", { method: "POST", headers: HEADERS, body: form }),
     );
