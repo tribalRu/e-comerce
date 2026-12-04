@@ -245,6 +245,12 @@
 .dark .bg-\[\#FCE8E8\] { background-color: oklch(0.28 0.06 22); }
 .dark .bg-emerald-50 { background-color: oklch(0.26 0.05 160); }
 .dark .bg-amber-50 { background-color: oklch(0.26 0.06 70); }
+/* Подложка раскрытых деталей импорта (#FAFAFA): как #F9F9F9 — чуть темнее карточки. */
+.dark .bg-\[\#FAFAFA\] { background-color: oklch(0.18 0 0); }
+/* Статусы импортов: processing (sky) и updated (indigo), чип предупреждений перевода (amber-100). */
+.dark .bg-sky-50 { background-color: oklch(0.26 0.05 240); }
+.dark .bg-indigo-50 { background-color: oklch(0.26 0.05 275); }
+.dark .bg-amber-100 { background-color: oklch(0.3 0.06 70); }
 
 /* Текст */
 .dark .text-gray-900 { color: oklch(0.985 0 0); }
@@ -256,16 +262,34 @@
 .dark .text-gray-300 { color: oklch(0.5 0 0); }
 .dark .text-emerald-700 { color: oklch(0.75 0.15 160); }
 .dark .text-amber-700 { color: oklch(0.8 0.15 70); }
+.dark .text-sky-700 { color: oklch(0.75 0.12 240); }
+.dark .text-indigo-700 { color: oklch(0.72 0.12 275); }
+.dark .text-amber-800 { color: oklch(0.8 0.15 70); }
+.dark .text-amber-900 { color: oklch(0.85 0.1 70); }
+/* Фирменный красный в тёмной теме светлеет, иначе текст ошибок не читается. */
+.dark .text-\[\#CC0000\] { color: oklch(0.72 0.17 25); }
+.dark .text-\[\#A80000\] { color: oklch(0.72 0.17 25); }
 
 /* Границы */
 .dark .border-gray-100 { border-color: oklch(1 0 0 / 8%); }
 .dark .border-gray-200 { border-color: oklch(1 0 0 / 10%); }
 .dark .border-gray-300 { border-color: oklch(1 0 0 / 15%); }
 .dark .border-gray-400 { border-color: oklch(1 0 0 / 20%); }
+.dark .border-amber-200 { border-color: oklch(1 0 0 / 15%); }
+.dark .border-\[\#F5C2C2\] { border-color: oklch(1 0 0 / 15%); }
+/* Разделители списка импортов: divide-* вешает border на дочерние строки. */
+.dark .divide-gray-100 > :not(:last-child) { border-color: oklch(1 0 0 / 8%); }
+/* Цвет подчёркивания ссылок. */
+.dark .decoration-gray-300 { text-decoration-color: oklch(1 0 0 / 20%); }
 
 /* Кольца */
 .dark .ring-gray-200 { --tw-ring-color: oklch(1 0 0 / 10%); }
 .dark .ring-gray-400 { --tw-ring-color: oklch(1 0 0 / 20%); }
+.dark .ring-sky-200 { --tw-ring-color: oklch(1 0 0 / 10%); }
+.dark .ring-indigo-200 { --tw-ring-color: oklch(1 0 0 / 10%); }
+.dark .ring-emerald-200 { --tw-ring-color: oklch(1 0 0 / 10%); }
+.dark .ring-amber-200 { --tw-ring-color: oklch(1 0 0 / 10%); }
+.dark .ring-\[\#F5C2C2\] { --tw-ring-color: oklch(1 0 0 / 10%); }
 
 /* Hover-фоны */
 .dark .hover\:bg-gray-50:hover { background-color: oklch(0.24 0 0); }
