@@ -211,13 +211,45 @@
   animation: hero-content-enter 0.7s ease-out 0.15s both;
 }
 
+/* Текстовый блок баннера: выезжает со своей стороны после того, как слайд встал на место */
+@keyframes hero-text-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hero-text-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.hero-text-appear.hero-text-in-left {
+  animation: hero-text-in-left 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.hero-text-appear.hero-text-in-right {
+  animation: hero-text-in-right 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
 /* Читаемость текста на постере — локальная подложка под блоком текста
    (см. textPanelClass в hero-carousel.tsx), а не обводка вокруг букв:
    она выглядит аккуратно и работает на любом фоне. Классы halo удалены. */
 @media (prefers-reduced-motion: reduce) {
   .hero-anim-zoom,
   .hero-anim-pan,
-  .hero-anim-enter {
+  .hero-anim-enter,
+  .hero-text-appear {
     animation: none;
   }
 }

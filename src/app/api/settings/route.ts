@@ -1,4 +1,4 @@
-// GET/PUT /api/settings — настройки витрины (CMS): переключатели фич и баннеры.
+﻿// GET/PUT /api/settings — настройки витрины (CMS): переключатели фич и баннеры.
 //
 // Контракт ответа:
 // {
@@ -70,7 +70,7 @@ type FeatureKey = keyof typeof FEATURE_FIELDS;
 
 /** Один баннер в слайдере — оформление (форматирование текста, кнопка) + контент */
 const BANNER_TEXT_VERTICALS = ["top", "center", "bottom"] as const;
-const BANNER_TEXT_ALIGNS = ["left", "center"] as const;
+const BANNER_TEXT_ALIGNS = ["left", "center", "right"] as const;
 const BANNER_TEXT_SCALES = ["normal", "large"] as const;
 const BANNER_TEXT_TONES = ["light", "dark"] as const;
 const BANNER_BUTTON_PLACEMENTS = ["under", "bottom-left", "bottom-right"] as const;
@@ -391,9 +391,7 @@ function parseStoredBanners(raw: unknown): HeroBanner[] {
         title,
         subtitle: typeof record.subtitle === "string" ? record.subtitle : "",
         ctaText:
-          typeof record.ctaText === "string" && record.ctaText.trim()
-            ? record.ctaText
-            : DEFAULT_HERO_CTA,
+          typeof record.ctaText === "string" ? record.ctaText.trim() : DEFAULT_HERO_CTA,
         // Оформление появилось позже записей старого формата — дополняем дефолтами
         textVertical: pickStyle(
           record.textVertical,
@@ -859,10 +857,10 @@ export async function PUT(request: NextRequest) {
           }
 
           const cta = parseHeroText(
-            record.ctaText ?? DEFAULT_HERO_CTA,
+            record.ctaText ?? "",
             "Текст кнопки",
             40,
-            true
+            false
           );
           if (!cta.ok) {
             return NextResponse.json(
@@ -888,7 +886,7 @@ export async function PUT(request: NextRequest) {
               key: "textAlign",
               value: record.textAlign,
               allowed: BANNER_TEXT_ALIGNS,
-              error: "Выравнивание текста должно быть «left» или «center»",
+              error: "Выравнивание текста должно быть «left», «center» или «right»",
             },
             {
               key: "textScale",

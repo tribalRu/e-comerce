@@ -526,7 +526,7 @@ export interface SiteFeatures {
 export type BannerTextVertical = "top" | "center" | "bottom";
 
 /** Горизонтальное выравнивание текста на постере */
-export type BannerTextAlign = "left" | "center";
+export type BannerTextAlign = "left" | "center" | "right";
 
 /** Масштаб текста на постере */
 export type BannerTextScale = "normal" | "large";
@@ -564,7 +564,7 @@ export const DEFAULT_BANNER_STYLE: BannerStyle = {
 /** Допустимые значения оформления (те же списки валидирует сервер /api/settings) */
 export const BANNER_STYLE_VALUES = {
   textVertical: ["top", "center", "bottom"],
-  textAlign: ["left", "center"],
+  textAlign: ["left", "center", "right"],
   textScale: ["normal", "large"],
   textTone: ["light", "dark"],
   buttonPlacement: ["under", "bottom-left", "bottom-right"],

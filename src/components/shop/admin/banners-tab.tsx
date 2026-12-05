@@ -1,15 +1,16 @@
 ﻿"use client";
 
 // Раздел «Баннеры» админ-панели — редактор баннеров главной страницы.
-// Баннер — чистый постер: весь текст (надзаголовок, заголовок, подпись,
-// кнопка) вшивается непосредственно в картинку, поэтому полей текста и
-// настроек оформления в редакторе нет — только постер и анимация:
+// Баннер — постер + текстовый блок поверх него (клик по баннеру и по кнопке
+// ведут на одну цель):
 //   • список баннеров (добавление, дублирование, удаление, порядок);
 //   • постер каждого баннера (загрузка кнопкой и перетаскиванием, библиотека,
 //     возврат стандартного);
-//   • анимация постера (без / медленный зум / панорама; GIF и WEBP двигаются сами);
-//   • скорость автоматической смены. На экране всегда один баннер
-//     (настройка «сколько баннеров на экране» убрана за ненадобностью);
+//   • надпись: две строки (крупная + мелкая), кнопка («Купить» / «Предзаказ»
+//     или без кнопки), положение блока слева/справа;
+//   • анимация: постер (без / зум / панорама) + текстовый блок выезжает со
+//     своей стороны после того, как слайд встал на место;
+//   • скорость автоматической смены. На экране всегда один баннер;
 //   • живое превью — тот же компонент, что на витрине (реальный вид и анимация),
 //     с переключением «компьютер / телефон».
 // Сохранение — одна кнопка: PUT /api/settings { banners: { items, visible, interval } }.
@@ -52,6 +53,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Command,
@@ -892,6 +901,88 @@ function StoreBannersEditor({
                   JPEG, WebP, AVIF, GIF · до 8 МБ · весь текст зашивайте в картинку —
                   поверх постера ничего не добавляется
                 </p>
+
+                {/* Надпись на баннере: две строки + кнопка + положение */}
+                <div className="mt-3 space-y-2.5 border-t border-gray-100 pt-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">
+                    Надпись на баннере
+                  </p>
+                  <div>
+                    <Label>Заголовок (крупная строка)</Label>
+                    <Input
+                      value={selected.title}
+                      onChange={(event) => patchSelected({ title: event.target.value })}
+                      maxLength={140}
+                      placeholder="FULL GRID. FRESH BOX."
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label>Подпись (мелкая строка)</Label>
+                    <Input
+                      value={selected.subtitle}
+                      onChange={(event) => patchSelected({ subtitle: event.target.value })}
+                      maxLength={220}
+                      placeholder="Hot Wheels 2026 Formula 1 Season Display Set"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label>Надпись на кнопке</Label>
+                      <Select
+                        value={selected.ctaText.trim() || "__none"}
+                        onValueChange={(value) =>
+                          patchSelected({ ctaText: value === "__none" ? "" : value })
+                        }
+                      >
+                        <SelectTrigger className="mt-1">
+                          <SelectValue placeholder="Без кнопки" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none">Без кнопки</SelectItem>
+                          <SelectItem value="Купить">Купить</SelectItem>
+                          <SelectItem value="Предзаказ">Предзаказ</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Положение текста</Label>
+                      <div className="mt-1 flex overflow-hidden rounded-lg border border-gray-200">
+                        <button
+                          type="button"
+                          onClick={() => patchSelected({ textAlign: "left" })}
+                          aria-pressed={selected.textAlign !== "right"}
+                          className={cn(
+                            "flex-1 px-2 py-1.5 text-xs font-semibold transition-colors",
+                            selected.textAlign !== "right"
+                              ? "bg-gray-900 text-white"
+                              : "text-gray-500 hover:text-gray-900",
+                          )}
+                        >
+                          Слева
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => patchSelected({ textAlign: "right" })}
+                          aria-pressed={selected.textAlign === "right"}
+                          className={cn(
+                            "flex-1 px-2 py-1.5 text-xs font-semibold transition-colors",
+                            selected.textAlign === "right"
+                              ? "bg-gray-900 text-white"
+                              : "text-gray-500 hover:text-gray-900",
+                          )}
+                        >
+                          Справа
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-snug text-gray-400">
+                    Кнопка появляется, только если выбрана надпись. Клик по баннеру и по
+                    кнопке ведут на одну цель (см. «Переход» выше).
+                  </p>
+                </div>
               </div>
 
               {/* Библиотека постеров магазина */}

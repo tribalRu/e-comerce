@@ -75,6 +75,16 @@ function posterAnimClass(style: BannerStyle): string | null {
   return null;
 }
 
+/** Текстовый блок: слева или справа (style.textAlign), иначе — слева */
+function textSideClass(style: BannerStyle): string {
+  return style.textAlign === "right" ? "right-0 justify-end text-right" : "left-0 justify-start text-left";
+}
+
+/** Направление выезда текстового блока — с той же стороны, где он стоит */
+function textInClass(style: BannerStyle): string {
+  return style.textAlign === "right" ? "hero-text-in-right" : "hero-text-in-left";
+}
+
 /** Подпись кнопки-постера для скринридеров: цель перехода конкретного баннера */
 function bannerClickLabel(banner: HeroBanner, index: number, total: number): string {
   const type = normalizeBannerLink(banner.link).type;
@@ -181,13 +191,14 @@ export function HeroBannerCarousel({
               >
                 <div
                   className={cn(
-                    "relative isolate overflow-hidden bg-gray-100",
+                    "relative isolate overflow-hidden bg-gray-100 [container-type:inline-size]",
                     frameClassName ??
                       "h-[300px] rounded-xl sm:h-[400px] sm:rounded-2xl lg:h-[460px]",
                   )}
                 >
-                  {/* Баннер — чистый постер: весь постер кликабелен и ведёт на цель
-                      перехода баннера, а без цели — к каталогу (onShopNow) */}
+                  {/* Баннер — постер кликабелен целиком и ведёт на цель
+                      перехода баннера, а без цели — к каталогу (onShopNow);
+                      текстовый блок не перехватывает клик — ведёт туда же */}
                   <button
                     type="button"
                     onClick={() =>
@@ -207,6 +218,36 @@ export function HeroBannerCarousel({
                       sizes="(max-width: 768px) 100vw, 1200px"
                       className={cn("object-cover", posterAnimClass(style))}
                     />
+
+                    {/* Текстовый блок: появляется слайдом со своей стороны после
+                        того, как баннер встал на место; ключ пересоздаёт блок при
+                        смене активного слайда — анимация проигрывается заново */}
+                    {(banner.title.trim() || banner.subtitle.trim() || banner.ctaText.trim()) && (
+                      <span
+                        key={`text-${banner.id}-${current === index}`}
+                        className={cn(
+                          "pointer-events-none absolute inset-y-0 flex w-[46%] max-w-[560px] flex-col justify-center gap-[1.2cqw] px-[4cqw]",
+                          textSideClass(style),
+                          !reduceMotion && `hero-text-appear ${textInClass(style)}`,
+                        )}
+                      >
+                        {banner.title.trim() && (
+                          <span className="block text-[5.2cqw] font-extrabold uppercase leading-[1.04] tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
+                            {banner.title}
+                          </span>
+                        )}
+                        {banner.subtitle.trim() && (
+                          <span className="block text-[1.7cqw] font-medium leading-snug text-white/95 [text-shadow:0_1px_8px_rgba(0,0,0,0.45)]">
+                            {banner.subtitle}
+                          </span>
+                        )}
+                        {banner.ctaText.trim() && (
+                          <span className="mt-[1.4cqw] inline-flex w-fit items-center justify-center bg-white px-[2.8cqw] py-[1.2cqw] text-[1.4cqw] font-bold uppercase tracking-wide text-gray-900 shadow-md">
+                            {banner.ctaText}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </button>
                 </div>
               </CarouselItem>
