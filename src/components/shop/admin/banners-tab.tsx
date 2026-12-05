@@ -1060,6 +1060,11 @@ function StoreBannersEditor({
                   banners={banners}
                   interval={heroInterval}
                   preview
+                  frameClassName={
+                    previewDevice === "mobile"
+                      ? "aspect-[343/300] rounded-[1.25rem]"
+                      : "aspect-[1256/460] rounded-2xl"
+                  }
                   onShopNow={() =>
                     toast({
                       title: "Это превью",

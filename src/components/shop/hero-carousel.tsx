@@ -47,6 +47,12 @@ interface HeroBannerCarouselProps {
   onBannerClick?: (banner: HeroBanner, href: string | null) => void;
   /** Режим превью в админке: кнопка паузы и отсутствие паузы при наведении */
   preview?: boolean;
+  /**
+   * Класс кадра для превью (aspect-ratio витрины). Задан — заменяет витринные
+   * фиксированные высоты: в узкой колонке админки кадр той же пропорции, что
+   * на витрине, иначе object-cover режет постер иначе, чем на сайте.
+   */
+  frameClassName?: string;
   className?: string;
 }
 
@@ -89,6 +95,7 @@ export function HeroBannerCarousel({
   onShopNow,
   onBannerClick,
   preview = false,
+  frameClassName,
   className,
 }: HeroBannerCarouselProps) {
   const items = banners.length > 0 ? banners : DEFAULT_HERO_BANNERS.items;
@@ -172,7 +179,13 @@ export function HeroBannerCarousel({
                 className="pl-3 sm:pl-4"
                 aria-label={`Баннер ${index + 1} из ${items.length}`}
               >
-                <div className="relative isolate h-[300px] overflow-hidden rounded-xl bg-gray-100 sm:h-[400px] sm:rounded-2xl lg:h-[460px]">
+                <div
+                  className={cn(
+                    "relative isolate overflow-hidden bg-gray-100",
+                    frameClassName ??
+                      "h-[300px] rounded-xl sm:h-[400px] sm:rounded-2xl lg:h-[460px]",
+                  )}
+                >
                   {/* Баннер — чистый постер: весь постер кликабелен и ведёт на цель
                       перехода баннера, а без цели — к каталогу (onShopNow) */}
                   <button
