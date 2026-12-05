@@ -59,10 +59,16 @@ async function seedDb(): Promise<void> {
     where: { id: 1 },
     create: {
       id: 1,
-      heroBanners: JSON.stringify([{ id: "b1", image: "/images/uploads/hero-banner.webp", title: "Баннер" }]),
+      heroBanners: JSON.stringify([
+        { id: "b1", image: "/images/uploads/hero-banner.webp", title: "Баннер" },
+        { id: "b2", image: "/images/hero/used-poster.webp", title: "Баннер 2" },
+      ]),
     },
     update: {
-      heroBanners: JSON.stringify([{ id: "b1", image: "/images/uploads/hero-banner.webp", title: "Баннер" }]),
+      heroBanners: JSON.stringify([
+        { id: "b1", image: "/images/uploads/hero-banner.webp", title: "Баннер" },
+        { id: "b2", image: "/images/hero/used-poster.webp", title: "Баннер 2" },
+      ]),
     },
   });
   return void product;
@@ -71,6 +77,7 @@ async function seedDb(): Promise<void> {
 beforeEach(() => {
   mkdirSync(UPLOADS, { recursive: true });
   mkdirSync(path.join(tempRoot, "images", "products"), { recursive: true });
+  mkdirSync(path.join(tempRoot, "images", "hero"), { recursive: true });
   for (const name of [
     "free-photo.webp",
     "used-photo.webp",
@@ -81,6 +88,8 @@ beforeEach(() => {
     writeFileSync(path.join(UPLOADS, name), `bytes:${name}`);
   }
   writeFileSync(path.join(tempRoot, "images", "products", "keep.webp"), "bytes:keep");
+  writeFileSync(path.join(tempRoot, "images", "hero", "free-poster.webp"), "bytes:poster-free");
+  writeFileSync(path.join(tempRoot, "images", "hero", "used-poster.webp"), "bytes:poster-used");
 });
 
 afterEach(async () => {
@@ -156,9 +165,32 @@ describe("DELETE /api/images", () => {
 
     const reasons = new Map(body.skipped.map((item) => [item.name, item.reason]));
     expect(reasons.get("uploads/used-photo.webp")).toBe("in_use");
-    expect(reasons.get("products/keep.webp")).toBe("not_uploads");
+    expect(reasons.get("products/keep.webp")).toBe("not_library");
     expect(reasons.get("uploads/missing.webp")).toBe("not_found");
     expect(existsSync(path.join(UPLOADS, "used-photo.webp"))).toBe(true);
+  });
+
+  it("постеры баннеров (hero): свободный удаляется, назначенный баннеру — занят", async () => {
+    await seedDb();
+
+    const response = await deleteImages(
+      request("http://localhost:3000/api/images", "DELETE", {
+        names: ["hero/free-poster.webp", "hero/used-poster.webp"],
+      }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      deleted: number;
+      skipped: { name: string; reason: string }[];
+    };
+
+    expect(body.deleted).toBe(1);
+    expect(existsSync(path.join(tempRoot, "images", "hero", "free-poster.webp"))).toBe(false);
+
+    const reasons = new Map(body.skipped.map((item) => [item.name, item.reason]));
+    // used-poster.webp назначен баннеру в heroBanners — сервер его защищает.
+    expect(reasons.get("hero/used-poster.webp")).toBe("in_use");
+    expect(existsSync(path.join(tempRoot, "images", "hero", "used-poster.webp"))).toBe(true);
   });
 
   it("файл баннера главной — занят, не удаляется", async () => {

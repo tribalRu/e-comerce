@@ -173,6 +173,10 @@ const deleteSchema = z.object({
   names: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
 });
 
+// Каталоги библиотеки, файлы которых можно удалять (products/ — ручные
+// старые фото, их не трогаем).
+const DELETABLE_DIRS = ["uploads", "hero"] as const;
+
 export async function DELETE(request: NextRequest) {
   try {
     if (!isAdminAllowed(request)) {
@@ -194,29 +198,34 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Ссылки перепроверяются непосредственно перед удалением: пока модалка
-    // открыта, файл могли привязать к товару из другого окна.
+    // открыта, файл могли привязать к товару или баннеру из другого окна.
     const usage = await collectUsage();
 
-    const uploadsDir = path.join(publicDir(), "images", "uploads");
     let deleted = 0;
     const skipped: { name: string; reason: string }[] = [];
 
     for (const raw of parsed.data.names) {
-      // basename отсекает «../» и вложенность: удаляем только плоские файлы
-      // из uploads/, другие каталоги библиотеки (products, hero) не трогаем.
-      const base = path.basename(raw);
-      if (path.posix.join("uploads", base) !== path.posix.normalize(raw)) {
-        skipped.push({ name: raw, reason: "not_uploads" });
+      const normalized = path.posix.normalize(raw);
+      const dir = normalized.split("/")[0] ?? "";
+      const base = path.basename(normalized);
+      if (
+        !((DELETABLE_DIRS as readonly string[]).includes(dir)) ||
+        path.posix.join(dir, base) !== normalized ||
+        !IMAGE_EXTENSIONS.test(base)
+      ) {
+        // basename отсекает «../» и вложенность: удаляются только плоские
+        // файлы разрешённых каталогов библиотеки.
+        skipped.push({ name: raw, reason: "not_library" });
         continue;
       }
 
-      const url = `/images/uploads/${base}`;
+      const url = `/images/${dir}/${base}`;
       if (usage.has(url)) {
         skipped.push({ name: raw, reason: "in_use" });
         continue;
       }
 
-      const filePath = path.join(uploadsDir, base);
+      const filePath = path.join(publicDir(), "images", dir, base);
       try {
         await unlink(filePath);
         deleted += 1;

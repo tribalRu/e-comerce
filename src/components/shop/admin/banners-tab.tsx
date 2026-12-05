@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Раздел «Баннеры» админ-панели — редактор баннеров главной страницы.
 // Баннер — чистый постер: весь текст (надзаголовок, заголовок, подпись,
@@ -18,7 +18,7 @@
 // Старые текстовые поля (kicker/title/subtitle/ctaText) и оформление текста
 // сохраняются в хранилище для совместимости, но в UI не используются.
 
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -41,6 +41,16 @@ import {
   Trash2,
   UploadCloud,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -56,6 +66,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { LibraryModal, libraryFileName, type LibraryImage } from "./library-modal";
 import { HeroBannerCarousel } from "../hero-carousel";
 import {
   DEFAULT_BANNER_LINK,
@@ -201,16 +212,73 @@ function StoreBannersEditor({
   );
   const [dragActive, setDragActive] = useState(false);
   const dragDepth = useRef(0);
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  const [posters, setPosters] = useState<string[]>([]);
+  const [posterLibraryOpen, setPosterLibraryOpen] = useState(false);
+  const [posterLibrary, setPosterLibrary] = useState<LibraryImage[]>([]);
+  const [posterDeleting, setPosterDeleting] = useState(false);
+  /** Что собираемся удалить из библиотеки постеров (для подтверждения) */
+  const [posterDeleteTarget, setPosterDeleteTarget] = useState<string[] | null>(null);
 
-  // Библиотека постеров (загруженные ранее + стандартный)
-  useEffect(() => {
-    fetch("/api/images?dir=hero")
+  // Библиотека постеров (готовые экраны баннеров; стандартный добавляется отдельно)
+  const reloadPosters = useCallback(() => {
+    fetch("/api/images?dir=hero&meta=1")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: string[]) => setPosters(data))
+      .then((data: { images: LibraryImage[] }) => setPosterLibrary(data.images))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    reloadPosters();
+  }, [reloadPosters]);
+
+  // Модалка библиотеки: стандартный постер + загруженные экраны
+  const assignedPosterUrls = useMemo(
+    () => new Set(banners.map((banner) => banner.image.trim() || DEFAULT_HERO_IMAGE)),
+    [banners],
+  );
+  const posterLibraryItems = useMemo<LibraryImage[]>(
+    () => [
+      { url: DEFAULT_HERO_IMAGE, addedAt: "", usedBy: "Стандартный постер" },
+      ...posterLibrary,
+    ],
+    [posterLibrary],
+  );
+  const freePosterCount = useMemo(
+    () => posterLibraryItems.filter((image) => image.usedBy === null && !assignedPosterUrls.has(image.url)).length,
+    [posterLibraryItems, assignedPosterUrls],
+  );
+  const deletePosterImages = async (names: string[]) => {
+    if (posterDeleting) return;
+    setPosterDeleting(true);
+    try {
+      const response = await fetch("/api/images", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ names }),
+      });
+      const body = (await response.json().catch(() => null)) as
+        | { deleted?: number; skipped?: { name: string; reason: string }[]; error?: string }
+        | null;
+      if (!response.ok) {
+        toast({
+          title: "Не удалось удалить",
+          description: body?.error ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+      const skipped = body?.skipped ?? [];
+      toast({
+        title: `Удалено файлов: ${body?.deleted ?? 0}`,
+        description: skipped.length > 0 ? skipped.map((item) => `${item.name} (${item.reason})`).join(", ") : undefined,
+      });
+      setPosterDeleteTarget(null);
+      reloadPosters();
+    } catch {
+      toast({ title: "Сервер недоступен — попробуйте ещё раз", variant: "destructive" });
+    } finally {
+      setPosterDeleting(false);
+    }
+  };
 
   // Варианты цели перехода для выпадающих списков редактора
   const productLinkOptions = useMemo<LinkTargetOption[]>(
@@ -309,7 +377,7 @@ function StoreBannersEditor({
       });
       return;
     }
-    const image = posters.length > 0 ? posters[banners.length % posters.length] : DEFAULT_HERO_IMAGE;
+    const image = posterLibrary.length > 0 ? posterLibrary[banners.length % posterLibrary.length].url : DEFAULT_HERO_IMAGE;
     const banner: HeroBanner = {
       ...DEFAULT_BANNER_STYLE,
       id: newBannerId(),
@@ -322,7 +390,7 @@ function StoreBannersEditor({
     };
     setBanners((list) => [...list, banner]);
     setSelectedId(banner.id);
-    setLibraryOpen(false);
+    setPosterLibraryOpen(false);
   };
 
   const duplicateBanner = (id: string) => {
@@ -377,7 +445,7 @@ function StoreBannersEditor({
 
   const selectBanner = (id: string) => {
     setSelectedId(id);
-    setLibraryOpen(false);
+    setPosterLibraryOpen(false);
   };
 
   // ---------- Загрузка постера выбранного баннера ----------
@@ -416,7 +484,11 @@ function StoreBannersEditor({
       })
       .then((url) => {
         patchBanner(targetId, { image: url });
-        setPosters((prev) => (prev.includes(url) ? prev : [url, ...prev]));
+        setPosterLibrary((prev) =>
+          prev.some((poster) => poster.url === url)
+            ? prev
+            : [{ url, addedAt: new Date().toISOString(), usedBy: null }, ...prev],
+        );
         window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
       })
       .catch((error: unknown) => {
@@ -823,72 +895,67 @@ function StoreBannersEditor({
               </div>
 
               {/* Библиотека постеров магазина */}
-              <Collapsible open={libraryOpen} onOpenChange={setLibraryOpen} className="mt-2">
-                <CollapsibleTrigger
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
-                    !libraryOpen && "text-left",
-                  )}
+                            {/* Библиотека постеров: общая модалка (как диспетчер фото товара) */}
+              <div className="mt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start rounded-lg px-2 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                  onClick={() => setPosterLibraryOpen(true)}
                 >
-                  <ChevronDown
-                    className={cn(
-                      "size-4 shrink-0 text-gray-400 transition-transform",
-                      libraryOpen && "rotate-180",
-                    )}
-                    aria-hidden="true"
-                  />
+                  <ImagePlus className="size-4 text-gray-400" aria-hidden="true" />
                   Библиотека постеров
                   <span className="ml-auto text-xs font-normal text-gray-400">
-                    {posters.length + 1} постера
+                    {posterLibraryItems.length} шт · свободных {freePosterCount}
                   </span>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  {posters.length === 0 ? (
-                    <p className="px-2 pb-2 pt-1 text-xs text-gray-400">
-                      Загруженных постеров пока нет — есть только стандартный
-                    </p>
-                  ) : (
-                    <div className="thin-scrollbar mt-1 grid grid-cols-3 gap-2 overflow-y-auto pb-1 pr-1">
-                      {[DEFAULT_HERO_IMAGE, ...posters].map((url) => {
-                        const current = selected.image === url;
-                        return (
-                          <button
-                            key={url}
-                            type="button"
-                            onClick={() => patchSelected({ image: url })}
-                            aria-pressed={current}
-                            aria-label={
-                              current
-                                ? `Текущий постер: ${url}`
-                                : url === DEFAULT_HERO_IMAGE
-                                  ? "Выбрать стандартный постер"
-                                  : `Выбрать постер: ${url}`
-                            }
-                            className={cn(
-                              "relative aspect-[2/1] overflow-hidden rounded-lg bg-[#F7F7F7] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]",
-                              current
-                                ? "ring-2 ring-[#CC0000]"
-                                : "ring-1 ring-gray-200 hover:ring-gray-400 active:scale-[0.98]",
-                            )}
-                          >
-                            <img src={url} alt="" className="size-full object-cover" loading="lazy" />
-                            {url === DEFAULT_HERO_IMAGE && (
-                              <span className="absolute left-1 top-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
-                                Стандартный
-                              </span>
-                            )}
-                            {current && (
-                              <span className="absolute inset-0 flex items-center justify-center bg-white/55">
-                                <Check className="size-5 text-[#CC0000]" aria-hidden="true" />
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </CollapsibleContent>
-              </Collapsible>
+                </Button>
+              </div>
+
+              <LibraryModal
+                open={posterLibraryOpen}
+                onOpenChange={setPosterLibraryOpen}
+                title="Библиотека постеров"
+                items={posterLibraryItems}
+                addedUrls={assignedPosterUrls}
+                onAdd={(url) => patchSelected({ image: url })}
+                onDelete={(names) => setPosterDeleteTarget(names)}
+                deleting={posterDeleting}
+                tileAspect="aspect-[2/1]"
+                emptyAllText="Загруженных постеров нет — выберите стандартный или загрузите свой."
+                emptyFreeText="Свободных постеров нет — все используются баннерами."
+              />
+
+              <AlertDialog
+                open={posterDeleteTarget !== null}
+                onOpenChange={(open) => {
+                  if (!open) setPosterDeleteTarget(null);
+                }}
+              >
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Удалить постеры из библиотеки?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Будут удалены {posterDeleteTarget?.length ?? 0} постер(ов), не
+                      используемые ни одним баннером. Отменить нельзя — файл
+                      можно будет вернуть только повторной загрузкой.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Отмена</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-red-600 hover:bg-red-700"
+                      disabled={posterDeleting}
+                      onClick={() => {
+                        const names = posterDeleteTarget;
+                        setPosterDeleteTarget(null);
+                        if (names && names.length > 0) void deletePosterImages(names);
+                      }}
+                    >
+                      {posterDeleting ? "Удаляем…" : "Удалить"}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
 
               {/* Анимация постера: камера движется, статичный кадр — нет.
                   GIF/WEBP-постеры двигаются сами */}

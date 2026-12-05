@@ -80,7 +80,8 @@ import { ProductCard } from "../product-card";
 import { Stars } from "../stars";
 import { BADGE_LABELS, pluralize } from "../utils";
 import { CandidatePhotos } from "./candidate-photos";
-import { ImageManager, uid, type LibraryImage, type ManagedImage } from "./image-manager";
+import { ImageManager, uid, type ManagedImage } from "./image-manager";
+import type { LibraryImage } from "./library-modal";
 import {
   formatImportDate,
   formatOriginalPrice,
