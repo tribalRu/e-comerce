@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -909,13 +910,17 @@ function StoreBannersEditor({
                   </p>
                   <div>
                     <Label>Заголовок (крупная строка)</Label>
-                    <Input
+                    <Textarea
                       value={selected.title}
                       onChange={(event) => patchSelected({ title: event.target.value })}
                       maxLength={140}
-                      placeholder="FULL GRID. FRESH BOX."
-                      className="mt-1"
+                      rows={2}
+                      placeholder={"FULL GRID.\nFRESH BOX."}
+                      className="mt-1 resize-none"
                     />
+                    <p className="mt-1 text-[11px] text-gray-400">
+                      Enter — перенос строки (можно вручную разбить заголовок)
+                    </p>
                   </div>
                   <div>
                     <Label>Подпись (мелкая строка)</Label>

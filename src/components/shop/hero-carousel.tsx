@@ -207,7 +207,7 @@ export function HeroBannerCarousel({
                         : onShopNow()
                     }
                     aria-label={bannerClickLabel(banner, index, items.length)}
-                    className="absolute inset-0 h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#CC0000]"
+                    className="group absolute inset-0 h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#CC0000]"
                   >
                     <Image
                       src={banner.image?.trim() || DEFAULT_HERO_IMAGE}
@@ -232,7 +232,7 @@ export function HeroBannerCarousel({
                         )}
                       >
                         {banner.title.trim() && (
-                          <span className="block text-[5.2cqw] font-extrabold uppercase leading-[1.04] tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
+                          <span className="block whitespace-pre-line text-[4.4cqw] font-extrabold uppercase leading-[1.04] tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
                             {banner.title}
                           </span>
                         )}
@@ -242,7 +242,7 @@ export function HeroBannerCarousel({
                           </span>
                         )}
                         {banner.ctaText.trim() && (
-                          <span className="mt-[1.4cqw] inline-flex w-fit items-center justify-center bg-white px-[2.8cqw] py-[1.2cqw] text-[1.4cqw] font-bold uppercase tracking-wide text-gray-900 shadow-md">
+                          <span className="mt-[1.4cqw] inline-flex w-fit items-center justify-center rounded-full bg-[#CC0000] px-[2.8cqw] py-[1.2cqw] text-[1.4cqw] font-bold text-white shadow-md transition-colors group-hover:bg-[#A80000]">
                             {banner.ctaText}
                           </span>
                         )}
