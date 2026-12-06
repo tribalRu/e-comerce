@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Слайдер главных баннеров. Один и тот же компонент используется на витрине и
 // в превью редактора админки — поэтому превью показывает реальный вид блока
@@ -47,12 +47,6 @@ interface HeroBannerCarouselProps {
   onBannerClick?: (banner: HeroBanner, href: string | null) => void;
   /** Режим превью в админке: кнопка паузы и отсутствие паузы при наведении */
   preview?: boolean;
-  /**
-   * Класс кадра для превью (aspect-ratio витрины). Задан — заменяет витринные
-   * фиксированные высоты: в узкой колонке админки кадр той же пропорции, что
-   * на витрине, иначе object-cover режет постер иначе, чем на сайте.
-   */
-  frameClassName?: string;
   className?: string;
 }
 
@@ -75,9 +69,10 @@ function posterAnimClass(style: BannerStyle): string | null {
   return null;
 }
 
-/** Текстовый блок: слева или справа (style.textAlign), иначе — слева */
+/** Текстовый блок: слева или справа (style.textAlign), иначе — слева.
+ *  Только горизонталь: вертикаль всегда центр кадра (justify-center в базе). */
 function textSideClass(style: BannerStyle): string {
-  return style.textAlign === "right" ? "right-0 justify-end text-right" : "left-0 justify-start text-left";
+  return style.textAlign === "right" ? "right-0 text-right" : "left-0 text-left";
 }
 
 /** Направление выезда текстового блока — с той же стороны, где он стоит */
@@ -105,7 +100,6 @@ export function HeroBannerCarousel({
   onShopNow,
   onBannerClick,
   preview = false,
-  frameClassName,
   className,
 }: HeroBannerCarouselProps) {
   const items = banners.length > 0 ? banners : DEFAULT_HERO_BANNERS.items;
@@ -156,6 +150,25 @@ export function HeroBannerCarousel({
     }
   }, [api]);
 
+  // Авто-масштаб: кадр подстраивается под натуральную пропорцию постера
+  // активного слайда (высота = ширина ÷ пропорция) — постер виден целиком
+  // без обрезки, что в превью, что на витрине.
+  const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
+  const activeBanner = items[current] ?? items[0];
+  const activeRatio = activeBanner ? imageRatios[activeBanner.id] : undefined;
+  const fallbackRatio = Object.values(imageRatios)[0];
+  const frameRatio = Math.min(4, Math.max(1.2, activeRatio ?? fallbackRatio ?? 2));
+
+  const handlePosterLoad = (banner: HeroBanner) => (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const image = event.currentTarget;
+    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+      const ratio = image.naturalWidth / image.naturalHeight;
+      setImageRatios((prev) =>
+        prev[banner.id] === ratio ? prev : { ...prev, [banner.id]: ratio },
+      );
+    }
+  };
+
   // Автоматическая смена. В превью не останавливается при наведении — так
   // скорость и анимация видны сразу; на витрине пауза при наведении.
   useEffect(() => {
@@ -190,11 +203,8 @@ export function HeroBannerCarousel({
                 aria-label={`Баннер ${index + 1} из ${items.length}`}
               >
                 <div
-                  className={cn(
-                    "relative isolate overflow-hidden bg-gray-100 [container-type:inline-size]",
-                    frameClassName ??
-                      "h-[300px] rounded-xl sm:h-[400px] sm:rounded-2xl lg:h-[460px]",
-                  )}
+                  className="relative isolate overflow-hidden rounded-xl bg-gray-100 [container-type:inline-size] sm:rounded-2xl"
+                  style={{ aspectRatio: String(frameRatio) }}
                 >
                   {/* Баннер — постер кликабелен целиком и ведёт на цель
                       перехода баннера, а без цели — к каталогу (onShopNow);
@@ -215,6 +225,7 @@ export function HeroBannerCarousel({
                       fill
                       priority={index === 0}
                       unoptimized
+                      onLoad={handlePosterLoad(banner)}
                       sizes="(max-width: 768px) 100vw, 1200px"
                       className={cn("object-cover", posterAnimClass(style))}
                     />
@@ -232,7 +243,7 @@ export function HeroBannerCarousel({
                         )}
                       >
                         {banner.title.trim() && (
-                          <span className="block whitespace-pre-line text-[4.4cqw] font-extrabold uppercase leading-[1.04] tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
+                          <span className="block whitespace-pre-line text-[4.4cqw] font-bold uppercase leading-[1.04] tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.45)] [transform:scaleY(1.15)]">
                             {banner.title}
                           </span>
                         )}

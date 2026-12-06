@@ -826,7 +826,7 @@ function StoreBannersEditor({
                 <div
                   {...posterDropHandlers}
                   className={cn(
-                    "relative mt-1.5 aspect-[2/1] select-none overflow-hidden rounded-xl ring-1 transition-shadow",
+                    "relative mt-1.5 select-none overflow-hidden rounded-xl ring-1 transition-shadow",
                     dragActive ? "ring-2 ring-[#CC0000]" : "ring-gray-200",
                   )}
                   aria-label="Постер выбранного баннера — перетащите сюда файл, чтобы загрузить"
@@ -837,7 +837,7 @@ function StoreBannersEditor({
                     alt={`Постер баннера «${selected.title}»`}
                     draggable={false}
                     className={cn(
-                      "pointer-events-none size-full object-cover",
+                      "pointer-events-none block w-full",
                       posterUploading && "opacity-60",
                     )}
                   />
@@ -1223,11 +1223,6 @@ function StoreBannersEditor({
                   banners={banners}
                   interval={heroInterval}
                   preview
-                  frameClassName={
-                    previewDevice === "mobile"
-                      ? "aspect-[343/300] rounded-[1.25rem]"
-                      : "aspect-[1256/460] rounded-2xl"
-                  }
                   onShopNow={() =>
                     toast({
                       title: "Это превью",
