@@ -175,6 +175,7 @@ function Storefront() {
       routeProductId == null &&
       routeCategory == null &&
       routeCollection == null &&
+      routeLine == null &&
       pendingSection
     ) {
       const sectionId = pendingSection;
@@ -184,20 +185,27 @@ function Storefront() {
       }, 150);
       return () => clearTimeout(timer);
     }
-  }, [routeProductId, routeCategory, routeCollection, pendingSection, scrollTo]);
+  }, [routeProductId, routeCategory, routeCollection, routeLine, pendingSection, scrollTo]);
 
   // Перейти к секции каталога; если открыта карточка товара, страница категории
   // или коллекции — сначала вернуться на витрину
   const goCatalog = useCallback(
     (section: string) => {
-      if (routeProductId != null || routeCategory != null || routeCollection != null) {
+      // Линия бренда (?line=) тоже отдельная страница: без неё в условии
+      // клик по «Каталогу» на линии лишь скроллил текущую страницу.
+      if (
+        routeProductId != null ||
+        routeCategory != null ||
+        routeCollection != null ||
+        routeLine != null
+      ) {
         setPendingSection(section);
         router.push("/");
       } else {
         scrollTo(section);
       }
     },
-    [routeProductId, routeCategory, routeCollection, router, scrollTo],
+    [routeProductId, routeCategory, routeCollection, routeLine, router, scrollTo],
   );
 
   // Открыть карточку товара «на другой странице» в этом же окне
@@ -210,12 +218,17 @@ function Storefront() {
 
   // Вернуться на витрину (лого, хлебные крошки «Главная», «Товар не найден»)
   const goHome = useCallback(() => {
-    if (routeProductId != null || routeCategory != null || routeCollection != null) {
+    if (
+      routeProductId != null ||
+      routeCategory != null ||
+      routeCollection != null ||
+      routeLine != null
+    ) {
       router.push("/");
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [routeProductId, routeCategory, routeCollection, router]);
+  }, [routeProductId, routeCategory, routeCollection, routeLine, router]);
 
   // Клик по баннеру: переход на настроенную цель (товар/категория/коллекция),
   // без цели — к каталогу (старое поведение)
