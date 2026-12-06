@@ -157,7 +157,14 @@ export function HeroBannerCarousel({
       <Carousel
         key={items.length}
         setApi={setApi}
-        opts={{ align: "start", containScroll: "trimSnaps" }}
+        // loop: карусель бесконечна — после последнего баннера первый выезжает
+        // анимацией, а не появляется мгновенным переходом. containScroll
+        // совместим только с неразомкнутым списком (один баннер).
+        opts={
+          canRotate
+            ? { align: "start", loop: true }
+            : { align: "start", containScroll: "trimSnaps" }
+        }
         className={cn(preview && "select-none")}
         aria-label="Баннеры магазина"
         onMouseEnter={preview ? undefined : () => setHovered(true)}
