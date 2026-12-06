@@ -153,7 +153,12 @@ export function SpecDictionaryTab() {
     void loadUsage(field);
   }, [field, loadUsage]);
 
-  const items = options[field] ?? [];
+  // Содержимое поля справочника — по алфавиту (русская сортировка), а не
+  // по служебному порядку sort: так админ находит значение глазами.
+  const items = useMemo(
+    () => [...(options[field] ?? [])].sort((a, b) => a.value.localeCompare(b.value, "ru")),
+    [options, field],
+  );
 
   /** Значения поля-родителя (для зависимых полей) — без дублей. */
   const parentValues = useMemo(() => {
@@ -165,7 +170,7 @@ export function SpecDictionaryTab() {
       seen.add(item.value);
       values.push(item.value);
     }
-    return values;
+    return values.sort((a, b) => a.localeCompare(b, "ru"));
   }, [options, parentField]);
 
   /** Сколько алиасов ссылается на значение (null — словарь не загрузился). */
