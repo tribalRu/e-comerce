@@ -150,24 +150,6 @@ export function HeroBannerCarousel({
     }
   }, [api]);
 
-  // Авто-масштаб: кадр подстраивается под натуральную пропорцию постера
-  // активного слайда (высота = ширина ÷ пропорция) — постер виден целиком
-  // без обрезки, что в превью, что на витрине.
-  const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
-  const activeBanner = items[current] ?? items[0];
-  const activeRatio = activeBanner ? imageRatios[activeBanner.id] : undefined;
-  const fallbackRatio = Object.values(imageRatios)[0];
-  const frameRatio = Math.min(4, Math.max(1.2, activeRatio ?? fallbackRatio ?? 2));
-
-  const handlePosterLoad = (banner: HeroBanner) => (event: React.SyntheticEvent<HTMLImageElement>) => {
-    const image = event.currentTarget;
-    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-      const ratio = image.naturalWidth / image.naturalHeight;
-      setImageRatios((prev) =>
-        prev[banner.id] === ratio ? prev : { ...prev, [banner.id]: ratio },
-      );
-    }
-  };
 
   // Автоматическая смена. В превью не останавливается при наведении — так
   // скорость и анимация видны сразу; на витрине пауза при наведении.
@@ -203,8 +185,12 @@ export function HeroBannerCarousel({
                 aria-label={`Баннер ${index + 1} из ${items.length}`}
               >
                 <div
-                  className="relative isolate overflow-hidden rounded-xl bg-gray-100 [container-type:inline-size] sm:rounded-2xl"
-                  style={{ aspectRatio: String(frameRatio) }}
+                  className={cn(
+                    "relative isolate overflow-hidden bg-gray-100 [container-type:inline-size]",
+                    // Кадр фиксированной пропорции: десктоп 21:9 (кинематографический
+                    // hero), мобильный 16:9. Постеры готовим 21:9 — видны целиком.
+                    "aspect-[16/9] rounded-xl sm:aspect-[21/9] sm:rounded-2xl",
+                  )}
                 >
                   {/* Баннер — постер кликабелен целиком и ведёт на цель
                       перехода баннера, а без цели — к каталогу (onShopNow);
@@ -225,7 +211,6 @@ export function HeroBannerCarousel({
                       fill
                       priority={index === 0}
                       unoptimized
-                      onLoad={handlePosterLoad(banner)}
                       sizes="(max-width: 768px) 100vw, 1200px"
                       className={cn("object-cover", posterAnimClass(style))}
                     />
