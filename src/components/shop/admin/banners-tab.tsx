@@ -21,8 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
+  GripVertical,
   Check,
   ChevronDown,
   Clock,
@@ -42,6 +41,23 @@ import {
   Trash2,
   UploadCloud,
 } from "lucide-react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -327,6 +343,11 @@ function StoreBannersEditor({
   const selectedIndex = selected ? banners.findIndex((banner) => banner.id === selected.id) : -1;
   const posterUploading = posterUpload !== null;
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
   // Цель перехода выбранного баннера + варианты выпадающего списка для неё
   const selectedLink = selected ? normalizeBannerLink(selected.link) : null;
   const linkOptions =
@@ -441,15 +462,14 @@ function StoreBannersEditor({
     }
   };
 
-  const moveBanner = (id: string, direction: -1 | 1) => {
-    const at = banners.findIndex((banner) => banner.id === id);
-    const to = at + direction;
-    if (at < 0 || to < 0 || to >= banners.length) return;
+  // Перемещение баннеров drag & drop'ом — единый интерфейс с разделом «Бренды».
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
     setBanners((list) => {
-      const next = [...list];
-      const [item] = next.splice(at, 1);
-      next.splice(to, 0, item);
-      return next;
+      const from = list.findIndex((banner) => banner.id === active.id);
+      const to = list.findIndex((banner) => banner.id === over.id);
+      return from === -1 || to === -1 ? list : arrayMove(list, from, to);
     });
   };
 
@@ -717,96 +737,29 @@ function StoreBannersEditor({
               </Button>
             </div>
 
-            <ul className="thin-scrollbar mt-2 max-h-[300px] space-y-2 overflow-y-auto pr-1">
-              {banners.map((banner, index) => {
-                const active = banner.id === selected?.id;
-                return (
-                  <li key={banner.id}>
-                    <div
-                      className={cn(
-                        "flex items-center gap-2 rounded-lg border p-2 transition-all",
-                        active
-                          ? "border-[#CC0000] bg-[#FCE8E8]/40 ring-1 ring-[#CC0000]"
-                          : "border-gray-200 bg-white hover:border-gray-300",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => selectBanner(banner.id)}
-                        aria-pressed={active}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
-                      >
-                        <span className="relative h-11 w-[70px] shrink-0 overflow-hidden rounded-md bg-gray-100">
-                          {/* Локальные пути и blob — без оптимизации Next */}
-                          <img
-                            src={banner.image || DEFAULT_HERO_IMAGE}
-                            alt=""
-                            className="size-full object-cover"
-                            loading="lazy"
-                          />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-gray-900">
-                            {banner.title.trim() || "Без заголовка"}
-                          </span>
-                          <span className="mt-0.5 block text-[11px] text-gray-500">
-                            Баннер {index + 1}
-                            {index === 0 ? " · показывается первым" : ""}
-                            {linkRowNote(banner, { products, categories, collections })}
-                          </span>
-                        </span>
-                      </button>
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => moveBanner(banner.id, -1)}
-                          disabled={index === 0}
-                          aria-label={`Поднять баннер «${banner.title}»`}
-                          className="size-7 rounded-full text-gray-500 hover:bg-white hover:text-gray-900"
-                        >
-                          <ArrowUp className="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => moveBanner(banner.id, 1)}
-                          disabled={index === banners.length - 1}
-                          aria-label={`Опустить баннер «${banner.title}»`}
-                          className="size-7 rounded-full text-gray-500 hover:bg-white hover:text-gray-900"
-                        >
-                          <ArrowDown className="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => duplicateBanner(banner.id)}
-                          disabled={banners.length >= MAX_HERO_BANNERS}
-                          aria-label={`Дублировать баннер «${banner.title}»`}
-                          className="size-7 rounded-full text-gray-500 hover:bg-white hover:text-gray-900"
-                        >
-                          <Copy className="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => removeBanner(banner.id)}
-                          disabled={banners.length <= 1}
-                          aria-label={`Удалить баннер «${banner.title}»`}
-                          className="size-7 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000]"
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+              <SortableContext items={banners.map((banner) => banner.id)} strategy={verticalListSortingStrategy}>
+                <ul className="thin-scrollbar mt-2 max-h-[300px] space-y-2 overflow-y-auto pr-1">
+                  {banners.map((banner, index) => (
+                    <SortableBannerRow
+                      key={banner.id}
+                      banner={banner}
+                      index={index}
+                      active={banner.id === selected?.id}
+                      canDuplicate={banners.length < MAX_HERO_BANNERS}
+                      canRemove={banners.length > 1}
+                      onSelect={() => selectBanner(banner.id)}
+                      onDuplicate={() => duplicateBanner(banner.id)}
+                      onRemove={() => removeBanner(banner.id)}
+                      linkNote={linkRowNote(banner, { products, categories, collections })}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+            <p className="mt-2 text-xs text-gray-400">
+              Порядок меняется перетаскиванием ручки ⋮⋮; первый баннер показывается первым.
+            </p>
           </div>
 
           {selected && (
@@ -1360,4 +1313,107 @@ function linkRowNote(
     default:
       return "";
   }
+}
+
+/** Строка списка баннеров: drag-ручка, превью, выбор, дублирование, удаление */
+function SortableBannerRow({
+  banner,
+  index,
+  active,
+  canDuplicate,
+  canRemove,
+  onSelect,
+  onDuplicate,
+  onRemove,
+  linkNote,
+}: {
+  banner: HeroBanner;
+  index: number;
+  active: boolean;
+  canDuplicate: boolean;
+  canRemove: boolean;
+  onSelect: () => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+  linkNote: string;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: banner.id,
+  });
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "flex items-center gap-2 rounded-lg border p-2 transition-all",
+        active
+          ? "border-[#CC0000] bg-[#FCE8E8]/40 ring-1 ring-[#CC0000]"
+          : "border-gray-200 bg-white hover:border-gray-300",
+        isDragging && "relative z-10 bg-white shadow-lg",
+      )}
+    >
+      <button
+        type="button"
+        className="cursor-grab touch-none rounded-sm p-1 text-gray-400 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 active:cursor-grabbing"
+        aria-label={`Переместить баннер «${banner.title}»`}
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical className="size-5" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={active}
+        className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
+      >
+        <span className="relative h-11 w-[70px] shrink-0 overflow-hidden rounded-md bg-gray-100">
+          {/* Локальные пути и blob — без оптимизации Next */}
+          <img
+            src={banner.image || DEFAULT_HERO_IMAGE}
+            alt=""
+            className="size-full object-cover"
+            loading="lazy"
+          />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-gray-900">
+            {banner.title.trim() || "Без заголовка"}
+          </span>
+          <span className="mt-0.5 block text-[11px] text-gray-500">
+            Баннер {index + 1}
+            {index === 0 ? " · показывается первым" : ""}
+            {linkNote}
+          </span>
+        </span>
+      </button>
+
+      <div className="flex shrink-0 items-center gap-0.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onDuplicate}
+          disabled={!canDuplicate}
+          aria-label={`Дублировать баннер «${banner.title}»`}
+          className="size-7 rounded-full text-gray-500 hover:bg-white hover:text-gray-900"
+        >
+          <Copy className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onRemove}
+          disabled={!canRemove}
+          aria-label={`Удалить баннер «${banner.title}»`}
+          className="size-7 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000]"
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+    </li>
+  );
 }
