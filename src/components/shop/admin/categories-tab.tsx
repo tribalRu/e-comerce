@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Раздел «Категории» админ-панели:
 //   • список категорий каталога: порядок стрелками вверх/вниз (PUT /api/categories
@@ -11,10 +11,25 @@
 // После любого изменения родитель перечитывает категории и товары (в строках
 // товаров вложены названия категорий).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  GripVertical,
   Loader2,
   Pencil,
   Plus,
@@ -87,6 +102,11 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
   // Удаление и переупорядочивание
   const [deleting, setDeleting] = useState<CategoryWithCount | null>(null);
   const [reordering, setReordering] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   // При закрытии диалога сбрасываем флаг «slug правили вручную»
   useEffect(() => {
@@ -163,14 +183,8 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
 
   // ---------- Порядок (стрелки) ----------
 
-  const move = async (index: number, direction: -1 | 1) => {
-    if (!list || reordering) return;
-    const target = index + direction;
-    if (target < 0 || target >= list.length) return;
-
-    // Новая последовательность id — целиком одним запросом
-    const order = [...list.map((category) => category.id)];
-    [order[index], order[target]] = [order[target], order[index]];
+  const saveOrder = async (order: number[]) => {
+    if (reordering) return;
 
     setReordering(true);
     try {
@@ -194,6 +208,19 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
     } finally {
       setReordering(false);
     }
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const ids = list?.map((category) => category.id) ?? [];
+    const from = ids.indexOf(Number(active.id));
+    const to = ids.indexOf(Number(over.id));
+    if (from === -1 || to === -1) return;
+    const order = [...ids];
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved);
+    void saveOrder(order);
   };
 
   // ---------- Удаление ----------
@@ -265,30 +292,27 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
           </div>
         ) : (
           <>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext
+              items={(list ?? []).map((category) => String(category.id))}
+              strategy={verticalListSortingStrategy}
+            >
             <ul className="divide-y divide-gray-100">
               {list.map((category, index) => (
-                <li key={category.id} className="flex items-center gap-2 py-3 sm:gap-3">
+                <SortableRow key={category.id} id={category.id} disabled={reordering}>
+                {({ attributes, listeners }) => (
+                  <>
                   {/* Порядок: стрелки вверх/вниз */}
-                  <div className="flex flex-col">
-                    <button
-                      type="button"
-                      onClick={() => void move(index, -1)}
-                      disabled={index === 0 || reordering}
-                      aria-label={`Переместить «${category.name}» выше`}
-                      className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
-                    >
-                      <ChevronUp className="size-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void move(index, 1)}
-                      disabled={index === list.length - 1 || reordering}
-                      aria-label={`Переместить «${category.name}» ниже`}
-                      className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
-                    >
-                      <ChevronDown className="size-4" aria-hidden="true" />
-                    </button>
-                  </div>
+                                    {/* Перемещение: ручка drag & drop (как в «Брендах») */}
+                  <button
+                    type="button"
+                    className="cursor-grab touch-none rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 active:cursor-grabbing"
+                    aria-label={`Переместить категорию «${category.name}»`}
+                    {...attributes}
+                    {...listeners}
+                  >
+                    <GripVertical className="size-4" aria-hidden="true" />
+                  </button>
 
                   <span className="hidden w-8 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-300 sm:block">
                     {index + 1}
@@ -356,9 +380,14 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
                       <Trash2 className="size-4" aria-hidden="true" />
                     </Button>
                   </div>
-                </li>
+                
+                  </>
+                )}
+              </SortableRow>
               ))}
             </ul>
+            </SortableContext>
+          </DndContext>
 
             <p className="mt-3 text-xs text-gray-400" aria-live="polite">
               {list.length}{" "}
@@ -458,5 +487,38 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** Строка категории с drag & drop: ручка перемещения приходит из дочернего рендера. */
+function SortableRow({
+  id,
+  disabled,
+  children,
+}: {
+  id: number;
+  disabled: boolean;
+  children: (handle: {
+    attributes: ReturnType<typeof useSortable>["attributes"];
+    listeners: ReturnType<typeof useSortable>["listeners"];
+    isDragging: boolean;
+  }) => ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: String(id),
+    disabled,
+  });
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "flex items-center gap-2 py-3 sm:gap-3",
+        isDragging && "relative z-10 bg-white shadow-lg",
+      )}
+    >
+      {children({ attributes, listeners, isDragging })}
+    </li>
   );
 }
