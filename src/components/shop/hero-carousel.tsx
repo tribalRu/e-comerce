@@ -222,7 +222,7 @@ export function HeroBannerCarousel({
                       <span
                         key={`text-${banner.id}-${current === index}`}
                         className={cn(
-                          "pointer-events-none absolute inset-y-0 flex w-[46%] max-w-[560px] flex-col justify-center gap-[1.2cqw] px-[4cqw]",
+                          "pointer-events-none absolute inset-y-0 flex w-[58%] max-w-[760px] flex-col justify-center gap-[1.2cqw] px-[4cqw]",
                           textSideClass(style),
                           !reduceMotion && `hero-text-appear ${textInClass(style)}`,
                         )}
@@ -238,7 +238,13 @@ export function HeroBannerCarousel({
                           </span>
                         )}
                         {banner.ctaText.trim() && (
-                          <span className="mt-[1.4cqw] inline-flex w-fit items-center justify-center rounded-full bg-[#CC0000] px-[2.8cqw] py-[1.2cqw] text-[1.4cqw] font-bold text-white shadow-md transition-colors group-hover:bg-[#A80000]">
+                          <span
+                            className={cn(
+                              "mt-[1.4cqw] inline-flex w-fit items-center justify-center rounded-full bg-[#CC0000] px-[2.8cqw] py-[1.2cqw] text-[1.4cqw] font-bold text-white shadow-md transition-colors group-hover:bg-[#A80000]",
+                              // Кнопка прижата к той же стороне, что и текстовый блок.
+                              style.textAlign === "right" ? "self-end" : "self-start",
+                            )}
+                          >
                             {banner.ctaText}
                           </span>
                         )}
