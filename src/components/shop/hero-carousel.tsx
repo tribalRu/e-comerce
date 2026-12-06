@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import {
   Carousel,
   CarouselContent,
@@ -132,14 +132,6 @@ export function HeroBannerCarousel({
     return () => query.removeEventListener("change", sync);
   }, []);
 
-  const scrollPrev = useCallback(() => {
-    if (!api) return;
-    if (api.canScrollPrev()) {
-      api.scrollPrev();
-    } else {
-      api.scrollTo(items.length - 1, true);
-    }
-  }, [api, items.length]);
 
   const scrollNext = useCallback(() => {
     if (!api) return;
@@ -149,7 +141,6 @@ export function HeroBannerCarousel({
       api.scrollTo(0, true);
     }
   }, [api]);
-
 
   // Автоматическая смена. В превью не останавливается при наведении — так
   // скорость и анимация видны сразу; на витрине пауза при наведении.
@@ -220,11 +211,16 @@ export function HeroBannerCarousel({
                         смене активного слайда — анимация проигрывается заново */}
                     {(banner.title.trim() || banner.subtitle.trim() || banner.ctaText.trim()) && (
                       <span
-                        key={`text-${banner.id}-${current === index}`}
+                        key={`text-${banner.id}`}
                         className={cn(
                           "pointer-events-none absolute inset-y-0 flex w-[58%] max-w-[760px] flex-col justify-center gap-[1.2cqw] px-[4cqw]",
                           textSideClass(style),
-                          !reduceMotion && `hero-text-appear ${textInClass(style)}`,
+                          // Анимация входа — только у активного слайда: при смене
+                          // баннера старый текст «листается» влево вместе со слайдом,
+                          // новый выезжает со своей стороны с небольшой задержкой.
+                          current === index &&
+                            !reduceMotion &&
+                            `hero-text-appear ${textInClass(style)}`,
                         )}
                       >
                         {banner.title.trim() && (
@@ -257,27 +253,6 @@ export function HeroBannerCarousel({
           })}
         </CarouselContent>
 
-        {canRotate && (
-          <>
-            <button
-              type="button"
-              onClick={scrollPrev}
-              aria-label="Предыдущий баннер"
-              className="absolute left-2 top-1/2 z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-md transition-colors hover:bg-white sm:left-3"
-            >
-              <ChevronLeft className="size-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={scrollNext}
-              aria-label="Следующий баннер"
-              className="absolute right-2 top-1/2 z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-md transition-colors hover:bg-white sm:right-3"
-            >
-              <ChevronRight className="size-5" aria-hidden="true" />
-            </button>
-          </>
-        )}
-
         {preview && canRotate && (
           <button
             type="button"
@@ -293,27 +268,27 @@ export function HeroBannerCarousel({
             {playing ? "Пауза" : "Пуск"}
           </button>
         )}
+        {/* Индикатор слайдов — внизу самого баннера, поверх постера */}
+        {canRotate && (
+          <div className="absolute inset-x-0 bottom-3 z-10 flex items-center justify-center gap-1.5">
+            {items.map((banner, index) => (
+              <button
+                key={banner.id || index}
+                type="button"
+                onClick={() => api?.scrollTo(index)}
+                aria-label={`Показать баннер ${index + 1}`}
+                aria-current={current === index ? "true" : undefined}
+                className={cn(
+                  "h-2 rounded-full transition-all",
+                  current === index
+                    ? "w-5 bg-[#CC0000]"
+                    : "w-2 bg-white/70 hover:bg-white",
+                )}
+              />
+            ))}
+          </div>
+        )}
       </Carousel>
-
-      {canRotate && (
-        <div className="mt-3 flex items-center justify-center gap-1.5">
-          {items.map((banner, index) => (
-            <button
-              key={banner.id || index}
-              type="button"
-              onClick={() => api?.scrollTo(index)}
-              aria-label={`Показать баннер ${index + 1}`}
-              aria-current={current === index ? "true" : undefined}
-              className={cn(
-                "h-2 rounded-full transition-all",
-                current === index
-                  ? "w-5 bg-[#CC0000]"
-                  : "w-2 bg-gray-300 hover:bg-gray-400",
-              )}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
