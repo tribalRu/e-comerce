@@ -520,6 +520,8 @@ export interface OrderInfo {
   id: string;
   number: string;
   total: number;
+  /** Позиции с шиппером (готово к выводу в ЛК): выбран ли и надбавка за единицу */
+  items?: { productId: number; withShipper: boolean; shipperFee: number }[];
   itemsCount: number;
 }
 

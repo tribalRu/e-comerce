@@ -78,8 +78,11 @@ function StoreSettingsEditor({
 
   const saveShipperSurcharge = async () => {
     const value = Number(shipperSurcharge);
-    if (!Number.isInteger(value) || value < 0) {
-      toast({ title: "Некорректная надбавка", description: "Целое число ₽, не меньше 0" });
+    if (!Number.isInteger(value) || value < 0 || value > 100_000) {
+      toast({
+        title: "Некорректная надбавка",
+        description: "Целое число ₽ от 0 до 100 000",
+      });
       return;
     }
     setSavingShipper(true);
@@ -177,6 +180,7 @@ function StoreSettingsEditor({
           <Input
             type="number"
             min={0}
+            max={100_000}
             value={shipperSurcharge}
             onChange={(event) => setShipperSurcharge(event.target.value)}
             className="w-40"

@@ -235,9 +235,8 @@ export function CheckoutDialog({ cart, open, onOpenChange }: CheckoutDialogProps
                 </div>
                 {cart.items.some((item) => item.withShipper) ? (
                   <div className="mt-1 flex justify-between text-xs text-gray-500">
-                    <span>включая транспортные коробки</span>
+                    <span>из них транспортные коробки</span>
                     <span className="tabular-nums">
-                      +
                       {formatPrice(
                         (cart.shipperSurcharge ?? 0) *
                           cart.items.reduce(

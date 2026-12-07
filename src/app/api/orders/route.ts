@@ -2,7 +2,8 @@
 // Контракт (worklog.md): body { customerName, phone, email?, address,
 // delivery: "pickup"|"courier", payment: "card"|"cash", comment? }.
 // Создаёт Order (number = КМ-<6 случайных цифр>, total = subtotal, снапшот items
-// в OrderItem), очищает корзину, 201 { ok: true, order: { id, number, total, itemsCount } }.
+// в OrderItem), очищает корзину, 201 { ok: true, order: { id, number, total, itemsCount,
+// items: [{ productId, withShipper, shipperFee }] } }.
 // Перед созданием проверяются status = "published" и stock >= quantity у всех
 // товаров корзины; иначе 409 и корзина не очищается.
 

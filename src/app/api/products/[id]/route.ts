@@ -259,6 +259,7 @@ export async function PUT(
     let searchTerms: string | undefined;
     if (
       data.name !== undefined ||
+      data.sourceName !== undefined ||
       data.brand !== undefined ||
       data.brandOriginal !== undefined ||
       data.specs !== undefined
@@ -266,7 +267,7 @@ export async function PUT(
       const specsValue = normalizeProductSpecs(data.specs ?? existing.specs);
       searchTerms = buildSearchTerms({
         name: data.name ?? existing.name,
-        sourceName: existing.sourceName,
+        sourceName: data.sourceName ?? existing.sourceName,
         brand: data.brand ?? existing.brand,
         brandOriginal:
           data.brandOriginal !== undefined ? data.brandOriginal : existing.brandOriginal,

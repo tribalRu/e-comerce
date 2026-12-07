@@ -133,6 +133,22 @@ describe("PUT /api/products/[id] — оригиналы и шиппер", () => 
     expect(product?.lineOriginal).toBeNull();
   });
 
+  it("PUT только sourceName пересобирает searchTerms", async () => {
+    const { id, categoryId } = await createDraft();
+    const response = await putProduct(id, {
+      name: "Черновик шиппера",
+      categoryId,
+      sourceName: "Barbie Signature Doll",
+    });
+    expect(response.status).toBe(200);
+
+    const product = await db.product.findUnique({
+      where: { id },
+      select: { searchTerms: true },
+    });
+    expect(product?.searchTerms.toLowerCase()).toContain("barbie");
+  });
+
   it("shipperAvailable не boolean → 400", async () => {
     const { id } = await createDraft();
     const response = await putProduct(id, { name: "Черновик шиппера", shipperAvailable: "yes" });

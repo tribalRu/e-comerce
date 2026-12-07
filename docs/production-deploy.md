@@ -185,8 +185,13 @@ bunx prisma migrate deploy
 ```
 
 Проверка: в `_prisma_migrations` появилась запись
-`20261129162040_add_product_source` (для текущей версии — `shipper_and_originals`:
-поля шиппера и оригиналов учёта в Product/CartItem/OrderItem/SiteSettings). Каталоги БД должны быть доступны на
+`20261129162040_add_product_source` (для текущей версии — `20261207090212_shipper_and_originals`:
+поля шиппера и оригиналов учёта в Product/CartItem/OrderItem/SiteSettings).
+
+Порядок при деплое этой версии: сначала сайт (миграция + клиент + сборка), затем
+importer. Старый importer без новых полей совместим с сайтом; новый importer против
+старой strict-схемы drafts получил бы 400. Миграцию применять при остановленном сайте
+(SQLite: `database is locked`), `DATABASE_URL` берётся из `/etc/catalog/site.env`. Каталоги БД должны быть доступны на
 запись пользователю сервиса; SQLite работает в режиме WAL — файлы `*.db-wal`
 и `*.db-shm` лежат рядом с базой, резервируйте место.
 

@@ -1,6 +1,7 @@
 // /api/cart — GET (состояние), POST (добавить товар), DELETE (очистить).
 // Контракт (worklog.md): все ответы — состояние корзины
-// { cartId: string|null, items: [{ id, quantity, product }], count, subtotal }.
+// { cartId: string|null, items: [{ id, quantity, withShipper, product }],
+//   count, subtotal, shipperSurcharge } (см. _state.ts).
 // Витрина работает только с опубликованными товарами: неопубликованные позиции
 // не добавляются и не попадают в ответ (см. _state.ts).
 

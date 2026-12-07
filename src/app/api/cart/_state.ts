@@ -36,8 +36,11 @@ export async function writeCartCookie(cartId: string): Promise<void> {
 
 /**
  * Состояние корзины — форма ответа ВСЕХ cart-эндпоинтов:
- * { cartId: string|null, items: [{ id, quantity, product }], count, subtotal }
- * (items по createdAt asc; count = сумма количеств; subtotal = сумма price*quantity).
+ * { cartId: string|null, items: [{ id, quantity, withShipper, product }],
+ *   count, subtotal, shipperSurcharge }
+ * (items по createdAt asc; count = сумма количеств; withShipper действует только
+ * у товара с шиппером; subtotal = сумма (price + надбавка за шиппер)*quantity;
+ * shipperSurcharge = надбавка за единицу из настроек).
  * Неопубликованные товары в ответ не попадают и в суммы не входят; их строки
  * удаляются из корзины, чтобы позиция не застревала (её не видно в UI).
  */
