@@ -1,4 +1,4 @@
-// POST /api/orders — оформление заказа из текущей корзины.
+﻿// POST /api/orders — оформление заказа из текущей корзины.
 // Контракт (worklog.md): body { customerName, phone, email?, address,
 // delivery: "pickup"|"courier", payment: "card"|"cash", comment? }.
 // Создаёт Order (number = КМ-<6 случайных цифр>, total = subtotal, снапшот items
@@ -10,6 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isPublished } from "@/lib/product-filters";
 import { readCartId } from "../cart/_state";
+import { priceOrderItems } from "./_pricing";
 
 type OrderBody = {
   customerName?: unknown;
@@ -124,10 +125,16 @@ export async function POST(request: NextRequest) {
         : null;
 
     const count = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-    const subtotal = cartItems.reduce(
-      (sum, item) => sum + item.quantity * item.product.price,
-      0
+    // Надбавка за шиппер из настроек + расчёт позиций (цена серверная).
+    const shipperSettings = await db.siteSettings.findUnique({
+      where: { id: 1 },
+      select: { shipperSurcharge: true },
+    });
+    const pricing = priceOrderItems(
+      cartItems,
+      shipperSettings?.shipperSurcharge ?? 0,
     );
+    const subtotal = pricing.total;
     const number = `КМ-${Math.floor(100000 + Math.random() * 900000)}`;
 
     // Создание заказа со снапшотом позиций + очистка корзины — атомарно
@@ -145,12 +152,15 @@ export async function POST(request: NextRequest) {
           comment,
           total: subtotal,
           items: {
-            create: cartItems.map((item) => ({
+            create: cartItems.map((item, index) => ({
               productId: item.productId,
               name: item.product.name,
               price: item.product.price,
               image: item.product.image,
               quantity: item.quantity,
+              // Снапшот шиппера на момент заказа (нормализованный признак + надбавка)
+              withShipper: pricing.items[index]?.withShipper ?? false,
+              shipperFee: pricing.items[index]?.shipperFee ?? 0,
             })),
           },
         },
@@ -167,6 +177,12 @@ export async function POST(request: NextRequest) {
           number: order.number,
           total: order.total,
           itemsCount: count,
+          // Готово к выводу в ЛК: по каждой позиции выбран ли шиппер и надбавка
+          items: cartItems.map((item, index) => ({
+            productId: item.productId,
+            withShipper: pricing.items[index]?.withShipper ?? false,
+            shipperFee: pricing.items[index]?.shipperFee ?? 0,
+          })),
         },
       },
       { status: 201 }
