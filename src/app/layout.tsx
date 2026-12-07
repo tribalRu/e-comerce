@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Шрифты Geist/Geist Mono подключены локально в globals.css (@font-face из
+// public/fonts): next/font/google скачивал их с Google Fonts при сборке и
+// падал без сети на сервере.
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://zetashop.top"),
@@ -38,9 +31,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ru" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} bg-white text-gray-900 antialiased`}
-      >
+      <body className="bg-white text-gray-900 antialiased">
         {children}
         <Toaster />
       </body>
