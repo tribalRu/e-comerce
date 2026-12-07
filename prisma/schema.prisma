@@ -64,6 +64,11 @@ model Product {
   // brand — витринное имя (после перевода «Барби»), brandOriginal — как в
   // источнике («Barbie»); при создании черновика оба равны EN-значению.
   brandOriginal    String?
+  // Оригиналы для учёта (закупка/склад): EN-значения источника, витрина их не показывает
+  lineOriginal      String?
+  characterOriginal String?
+  // Шиппер: у позиции есть транспортная коробка (выбор «с шиппером» в заказе)
+  shipperAvailable  Boolean   @default(false)
   // Название и описание в том виде, в каком их вернул источник (EN):
   // фиксируются при создании черновика и не меняются при переводе/редактировании.
   sourceName       String?
@@ -148,6 +153,8 @@ model CartItem {
   cartId    String // значение cookie km_cart
   productId Int
   quantity  Int      @default(1)
+  // Кукла заказана в транспортной коробке (только если у товара shipperAvailable)
+  withShipper Boolean @default(false)
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
@@ -180,6 +187,9 @@ model OrderItem {
   price     Int
   image     String
   quantity  Int
+  // Снапшот шиппера: выбран ли и надбавка за единицу (₽) на момент заказа
+  withShipper Boolean @default(false)
+  shipperFee  Int     @default(0)
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product   Product @relation(fields: [productId], references: [id])
 
@@ -228,6 +238,8 @@ model SiteSettings {
   heroInterval       Int      @default(6)
   // Полоса брендов под меню: JSON [{ id, name, logo, link }] (см. types.ts BrandBarItem)
   brandBar           String   @default("[]")
+  // Надбавка за шиппер (транспортную коробку), ₽ за единицу
+  shipperSurcharge   Int      @default(0)
   updatedAt          DateTime @updatedAt
 }
 
