@@ -9,6 +9,8 @@
 
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import type { SiteFeatures, SiteSettings } from "../types";
@@ -68,6 +70,36 @@ function StoreSettingsEditor({
   const { toast } = useToast();
   const [features, setFeatures] = useState<SiteFeatures>(settings.features);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+  // Надбавка за транспортную коробку (шиппер), ₽ за единицу
+  const [shipperSurcharge, setShipperSurcharge] = useState(
+    String(settings.shipperSurcharge ?? 0),
+  );
+  const [savingShipper, setSavingShipper] = useState(false);
+
+  const saveShipperSurcharge = async () => {
+    const value = Number(shipperSurcharge);
+    if (!Number.isInteger(value) || value < 0) {
+      toast({ title: "Некорректная надбавка", description: "Целое число ₽, не меньше 0" });
+      return;
+    }
+    setSavingShipper(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shipperSurcharge: value }),
+      });
+      if (!res.ok) throw new Error("bad response");
+      const data = (await res.json()) as SiteSettings;
+      setShipperSurcharge(String(data.shipperSurcharge ?? 0));
+      toast({ title: "Сохранено", description: "Надбавка за шиппер обновлена" });
+      onSaved();
+    } catch {
+      toast({ title: "Не сохранилось", description: "Попробуйте ещё раз", variant: "destructive" });
+    } finally {
+      setSavingShipper(false);
+    }
+  };
 
   const toggleFeature = async (key: keyof SiteFeatures, value: boolean, title: string) => {
     const previous = features;
@@ -133,6 +165,33 @@ function StoreSettingsEditor({
           Корзина выключена: покупатели пока не могут добавлять товары и оформлять заказы
         </p>
       )}
+
+      {/* Шиппер: надбавка за транспортную коробку */}
+      <div className="mt-5 border-t border-gray-100 pt-4">
+        <p className="text-sm font-semibold text-gray-900">Шиппер (транспортная коробка)</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
+          Надбавка к цене позиции за единицу, ₽. Видна покупателю в корзине у товаров
+          с шиппером. Пока не подключены тарифы перевозчика, это фиксированная сумма.
+        </p>
+        <div className="mt-2 flex items-center gap-2">
+          <Input
+            type="number"
+            min={0}
+            value={shipperSurcharge}
+            onChange={(event) => setShipperSurcharge(event.target.value)}
+            className="w-40"
+            aria-label="Надбавка за шиппер, ₽"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={savingShipper}
+            onClick={() => void saveShipperSurcharge()}
+          >
+            {savingShipper ? "Сохраняем…" : "Сохранить"}
+          </Button>
+        </div>
+      </div>
     </section>
   );
 }

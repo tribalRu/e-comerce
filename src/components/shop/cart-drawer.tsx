@@ -95,6 +95,18 @@ export function CartDrawer({ cart, open, onOpenChange, onCheckout }: CartDrawerP
                       {item.product.name}
                     </p>
                     <p className="mt-0.5 text-xs text-gray-400">{formatPrice(item.product.price)} / шт.</p>
+                    {item.product.shipperAvailable ? (
+                      <label className="mt-1 flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
+                        <input
+                          type="checkbox"
+                          checked={item.withShipper ?? false}
+                          disabled={cart.busy}
+                          onChange={(event) => void cart.setShipper(item.id, event.target.checked)}
+                          className="size-3.5 accent-[#CC0000]"
+                        />
+                        В транспортной коробке (+{formatPrice(cart.shipperSurcharge ?? 0)}/шт.)
+                      </label>
+                    ) : null}
                     <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                       <QuantityStepper
                         size="sm"

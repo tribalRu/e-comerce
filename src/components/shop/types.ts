@@ -1,4 +1,4 @@
-// Общие типы магазина «КуклаМаркет» (форматы соответствуют API из worklog.md)
+﻿// Общие типы магазина «КуклаМаркет» (форматы соответствуют API из worklog.md)
 
 import type { ProductSourceInfo } from "@/lib/product-sources";
 
@@ -85,6 +85,11 @@ export interface Product {
   sourceName?: string | null;
   /** Описание источника (EN), зафиксировано при импорте */
   sourceDescription?: string | null;
+  /** EN-оригиналы для учёта (витрина не показывает): линейка, персонаж */
+  lineOriginal?: string | null;
+  characterOriginal?: string | null;
+  /** У позиции есть транспортная коробка (шиппер) */
+  shipperAvailable?: boolean;
 }
 
 // ---------- Импорт (вкладка «Импорт» и блок импорта в форме товара) ----------
@@ -131,6 +136,8 @@ export interface ImportItemDetails {
   translationProvider: string | null;
   /** Сколько значений характеристик помечено «[ПРОВЕРИТЬ]» */
   translationWarnings: number;
+  /** Оригинальное название из источника (EN) — для учёта */
+  originalName?: string;
 }
 
 /** Элемент импорта в деталях */
@@ -495,6 +502,8 @@ export function normalizeSourceCodes(value: unknown): SourceCodes {
 export interface CartItem {
   id: string;
   quantity: number;
+  /** Кукла заказана в транспортной коробке (только если товар её предлагает) */
+  withShipper?: boolean;
   product: Product;
 }
 
@@ -503,6 +512,8 @@ export interface CartState {
   items: CartItem[];
   count: number;
   subtotal: number;
+  /** Надбавка за шиппер, ₽ за единицу (из настроек сайта) */
+  shipperSurcharge?: number;
 }
 
 export interface OrderInfo {
@@ -685,6 +696,8 @@ export interface SiteSettings {
   banners: HeroBannersSettings;
   /** Полоса брендов под меню */
   brandBar: BrandBarSettings;
+  /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
+  shipperSurcharge?: number;
 }
 
 // Пока настройки не загрузились — считаем, что всё включено (текущее поведение)

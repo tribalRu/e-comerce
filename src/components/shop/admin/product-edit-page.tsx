@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Отдельная виртуальная страница админки (в том же окне, единый роут `/`):
 //   /?admin=1&edit=new  — создание товара
@@ -140,6 +140,12 @@ interface FormState {
   specs: SpecsForm;
   /** Коды площадок под плагин авторазнесения (только админка) */
   sourceCodes: SourceCodesForm;
+  /** Оригиналы учёта (EN) и признак транспортной коробки */
+  sourceName: string;
+  brandOriginal: string;
+  lineOriginal: string;
+  characterOriginal: string;
+  shipperAvailable: boolean;
 }
 
 /** Характеристики карточки в форме: числа — строками, три-стейты —
@@ -255,6 +261,11 @@ const EMPTY_FORM: FormState = {
   collectionIds: [],
   specs: EMPTY_SPECS_FORM,
   sourceCodes: EMPTY_SOURCE_CODES_FORM,
+  sourceName: "",
+  brandOriginal: "",
+  lineOriginal: "",
+  characterOriginal: "",
+  shipperAvailable: false,
 };
 
 /** Подпись статуса товара в блоке «Импорт» */
@@ -606,6 +617,11 @@ function ProductEditPageContent({
       description: data.description,
       badge: data.badge ?? "none",
       featured: data.featured,
+      sourceName: data.sourceName ?? "",
+      brandOriginal: data.brandOriginal ?? "",
+      lineOriginal: data.lineOriginal ?? "",
+      characterOriginal: data.characterOriginal ?? "",
+      shipperAvailable: data.shipperAvailable ?? false,
       collectionIds: (data.collections ?? []).map((collection) => collection.id),
       specs: {
         dollType: specs.dollType,
@@ -976,6 +992,12 @@ function ProductEditPageContent({
       collectionIds: form.collectionIds,
       specs: specsPayload,
       sourceCodes: sourceCodesPayload,
+      // Оригиналы учёта и шиппер: витрина их не показывает
+      sourceName: form.sourceName.trim(),
+      brandOriginal: form.brandOriginal.trim(),
+      lineOriginal: form.lineOriginal.trim(),
+      characterOriginal: form.characterOriginal.trim(),
+      shipperAvailable: form.shipperAvailable,
     };
 
     setSaving(true);
@@ -1614,6 +1636,70 @@ function ProductEditPageContent({
                   </Select>
                 </div>
               </div>
+
+              {/* Оригиналы учёта (EN) и шиппер: витрина эти данные не показывает */}
+              <div className="rounded-xl border border-dashed border-gray-200 p-3.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                  Оригинальные данные (учёт) — не показываются на сайте
+                </p>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="pe-source-name">Оригинальное название</Label>
+                    <Input
+                      id="pe-source-name"
+                      value={form.sourceName}
+                      onChange={(e) => set("sourceName", e.target.value)}
+                      maxLength={200}
+                      className="mt-1.5"
+                      placeholder="Barbie Signature Doll"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="pe-brand-original">Бренд (оригинал)</Label>
+                    <Input
+                      id="pe-brand-original"
+                      value={form.brandOriginal}
+                      onChange={(e) => set("brandOriginal", e.target.value)}
+                      maxLength={80}
+                      className="mt-1.5"
+                      placeholder="Barbie"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="pe-line-original">Линейка (оригинал)</Label>
+                    <Input
+                      id="pe-line-original"
+                      value={form.lineOriginal}
+                      onChange={(e) => set("lineOriginal", e.target.value)}
+                      maxLength={80}
+                      className="mt-1.5"
+                      placeholder="Signature"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="pe-character-original">Персонаж (оригинал)</Label>
+                    <Input
+                      id="pe-character-original"
+                      value={form.characterOriginal}
+                      onChange={(e) => set("characterOriginal", e.target.value)}
+                      maxLength={80}
+                      className="mt-1.5"
+                      placeholder="Barbie"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <Switch
+                    id="pe-shipper"
+                    checked={form.shipperAvailable}
+                    onCheckedChange={(value) => set("shipperAvailable", value)}
+                  />
+                  <Label htmlFor="pe-shipper" className="cursor-pointer">
+                    Шиппер (транспортная коробка) — покупатель сможет заказать с ней
+                  </Label>
+                </div>
+              </div>
+
               <div>
                 <Label htmlFor="pe-description">Описание *</Label>
                 <Textarea

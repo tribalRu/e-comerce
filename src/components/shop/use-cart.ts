@@ -70,6 +70,26 @@ export function useCart() {
     [applyResponse],
   );
 
+  // Включить/выключить транспортную коробку у позиции (только если товар её предлагает)
+  const setShipper = useCallback(
+    async (itemId: string, withShipper: boolean): Promise<boolean> => {
+      setBusy(true);
+      try {
+        const res = await fetch(`/api/cart/${itemId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ withShipper }),
+        });
+        return await applyResponse(res);
+      } catch {
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [applyResponse],
+  );
+
   const removeItem = useCallback(
     async (itemId: string): Promise<boolean> => {
       setBusy(true);
@@ -85,7 +105,7 @@ export function useCart() {
     [applyResponse],
   );
 
-  return { ...state, busy, refresh, addToCart, updateQty, removeItem };
+  return { ...state, busy, refresh, addToCart, updateQty, setShipper, removeItem };
 }
 
 export type CartApi = ReturnType<typeof useCart>;

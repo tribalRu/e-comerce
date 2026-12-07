@@ -233,6 +233,21 @@ export function CheckoutDialog({ cart, open, onOpenChange }: CheckoutDialogProps
                   <span className="text-gray-600">Товары ({cart.count})</span>
                   <span className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</span>
                 </div>
+                {cart.items.some((item) => item.withShipper) ? (
+                  <div className="mt-1 flex justify-between text-xs text-gray-500">
+                    <span>включая транспортные коробки</span>
+                    <span className="tabular-nums">
+                      +
+                      {formatPrice(
+                        (cart.shipperSurcharge ?? 0) *
+                          cart.items.reduce(
+                            (sum, item) => sum + (item.withShipper ? item.quantity : 0),
+                            0,
+                          ),
+                      )}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="mt-1.5 flex justify-between">
                   <span className="text-gray-600">Доставка</span>
                   <span className={cn("font-semibold", deliveryFee === 0 ? "text-emerald-600" : "text-gray-900")}>

@@ -52,18 +52,28 @@ describe("PUT /api/products/[id] — оригиналы и шиппер", () => 
       lineOriginal: "Signature",
       characterOriginal: "Barbie",
       shipperAvailable: true,
+      sourceName: "Barbie Signature Doll",
+      brandOriginal: "Barbie",
     });
     if (response.status !== 200) console.log("PUT error body:", JSON.stringify(response.body));
     expect(response.status).toBe(200);
 
     const product = await db.product.findUnique({
       where: { id },
-      select: { lineOriginal: true, characterOriginal: true, shipperAvailable: true },
+      select: {
+        lineOriginal: true,
+        characterOriginal: true,
+        shipperAvailable: true,
+        sourceName: true,
+        brandOriginal: true,
+      },
     });
     expect(product).toEqual({
       lineOriginal: "Signature",
       characterOriginal: "Barbie",
       shipperAvailable: true,
+      sourceName: "Barbie Signature Doll",
+      brandOriginal: "Barbie",
     });
   });
 

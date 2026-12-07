@@ -67,6 +67,7 @@ export type ProductInputData = {
   brand?: string;
   brandOriginal?: string | null;
   /** EN-оригиналы для учёта (витрина их не показывает) */
+  sourceName?: string | null;
   lineOriginal?: string | null;
   characterOriginal?: string | null;
   /** У позиции есть транспортная коробка (шиппер) */
@@ -161,6 +162,18 @@ export function parseProductInput(
       return { ok: false, error: "Бренд (оригинал) не длиннее 80 символов" };
     }
     data.brandOriginal = brandOriginal === "" ? null : brandOriginal;
+  }
+
+  // Оригинальное название из источника (EN) — учётное поле, правится вручную.
+  if (has("sourceName")) {
+    if (raw.sourceName !== null && typeof raw.sourceName !== "string") {
+      return { ok: false, error: "Оригинальное название должно быть строкой" };
+    }
+    const sourceName = typeof raw.sourceName === "string" ? raw.sourceName.trim() : "";
+    if (sourceName.length > 200) {
+      return { ok: false, error: "Оригинальное название не длиннее 200 символов" };
+    }
+    data.sourceName = sourceName === "" ? null : sourceName;
   }
 
   // Оригиналы учёта: EN-линейка и персонаж. Как brandOriginal: trim, пусто → null.

@@ -718,6 +718,11 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
                                       ) : null}
                                     </p>
                                   ) : null}
+                                  {element.details?.originalName ? (
+                                    <p className="mt-1 break-words text-[11px] text-gray-500">
+                                      Оригинальное название: {element.details.originalName}
+                                    </p>
+                                  ) : null}
                                   {element.error ? (
                                     <p className="mt-1 text-xs text-[#A80000]">{element.error}</p>
                                   ) : null}
