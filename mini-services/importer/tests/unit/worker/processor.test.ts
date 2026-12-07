@@ -1,4 +1,4 @@
-import type { Job } from "bullmq";
+﻿import type { Job } from "bullmq";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -63,6 +63,13 @@ vi.mock("../../../src/lib/extract-specs", () => ({
 
 vi.mock("../../../src/lib/translate", () => ({
   translateProduct: mocks.translateProduct,
+}));
+
+// Ретеншн чистит реальные каталоги/БД — в тесте процессора он не нужен,
+// у него свои тесты (retention.test.ts).
+vi.mock("../../../src/worker/retention", () => ({
+  pruneImports: vi.fn().mockResolvedValue(0),
+  pruneScraperLogs: vi.fn().mockResolvedValue(0),
 }));
 
 import { InvalidScrapedDataError, ScraperError } from "../../../src/lib/scrapers";
@@ -523,5 +530,28 @@ describe("worker/processor — обработка импорта", () => {
       data: { status: "failed", error: "поле name пустое" },
     });
     expect(result.failed).toBe(1);
+  });
+  it("оригиналы учёта: EN-линейка и персонаж уходят в черновик, originalName в details", async () => {
+    mocks.extractSpecs.mockResolvedValue({
+      specs: { productLine: "Signature", character: "Barbie" },
+      provider: "openai-compat",
+    });
+
+    await processImport(fakeJob());
+
+    expect(mocks.createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lineOriginal: "Signature",
+        characterOriginal: "Barbie",
+      }),
+    );
+
+    const lastItemUpdate = mocks.itemUpdate.mock.calls.at(-1)?.[0] as {
+      data: { details?: string };
+    };
+    const details = JSON.parse(lastItemUpdate.data.details ?? "{}") as {
+      originalName?: string;
+    };
+    expect(details.originalName).toBe("Barbie Dreamtop Doll");
   });
 });

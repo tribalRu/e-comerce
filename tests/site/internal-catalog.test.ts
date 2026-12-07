@@ -82,6 +82,47 @@ describe("drafts — POST /api/internal/catalog/drafts", () => {
     expect(product?.slug.endsWith(`-${urlHash}`)).toBe(true);
   });
 
+  it("оригиналы учёта: сохраняются при создании и не перезаписываются повтором", async () => {
+    const sourceUrl = `${fixtures.drafts.create.request.sourceUrl}-ORIG`;
+    const first = await callInternalRoute(DRAFTS_PATH, "POST", {
+      ...fixtures.drafts.create.request,
+      sourceUrl,
+      lineOriginal: "Signature",
+      characterOriginal: "Barbie",
+    });
+    expect(first.status).toBe(fixtures.drafts.create.createStatus);
+    const productId = (first.body as Record<string, unknown>)[
+      fieldsOf(fixtures.forms.draftCreateResponse)[0]
+    ] as number;
+
+    const created = await db.product.findUnique({
+      where: { id: productId },
+      select: { lineOriginal: true, characterOriginal: true },
+    });
+    expect(created).toEqual({ lineOriginal: "Signature", characterOriginal: "Barbie" });
+
+    // Повторный POST того же URL возвращает существующий товар без перезаписи
+    await callInternalRoute(DRAFTS_PATH, "POST", {
+      ...fixtures.drafts.create.request,
+      sourceUrl,
+      lineOriginal: "Other",
+      characterOriginal: "Other",
+    });
+    const after = await db.product.findUnique({
+      where: { id: productId },
+      select: { lineOriginal: true, characterOriginal: true },
+    });
+    expect(after).toEqual({ lineOriginal: "Signature", characterOriginal: "Barbie" });
+
+    // Refresh (strict-схема scrape-data) оригиналы не принимает → 400
+    const patch = await callInternalRoute(
+      `/api/internal/catalog/products/${productId}/scrape-data`,
+      "PATCH",
+      { lineOriginal: "X" },
+    );
+    expect(patch.status).toBe(400);
+  });
+
   it("идемпотентный повтор: статус из drafts.repeat.repeatStatus, existed из drafts.repeat.response", async () => {
     const sourceUrl = `${fixtures.drafts.create.request.sourceUrl}-IDEM`;
     const first = await callInternalRoute(DRAFTS_PATH, "POST", { ...fixtures.drafts.create.request, sourceUrl });
