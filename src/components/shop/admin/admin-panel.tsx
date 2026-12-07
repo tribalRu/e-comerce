@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Админ-панель Zetashop — виртуальные роуты на единственном URL `/`:
 //   /?admin=1            — панель: «Товары» (таблица: поиск, фильтр статуса,
@@ -668,7 +668,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
 
               {/* ============ Коллекции ============ */}
               <TabsContent value="collections" className="mt-5">
-                <CollectionsTab collections={collections} onChanged={handleCollectionsChanged} />
+                <CollectionsTab collections={collections} onChanged={handleCollectionsChanged} settings={settings} onSaved={loadSettings} />
               </TabsContent>
 
               {/* ============ Функционал ============ */}

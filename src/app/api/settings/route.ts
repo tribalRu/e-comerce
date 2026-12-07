@@ -49,7 +49,10 @@ import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
 import {
   MAX_BRAND_BAR_ITEMS,
+  MAX_COLLECTION_RIBBONS,
   normalizeBrandBar,
+  normalizeCollectionRibbons,
+  type CollectionRibbonItem,
   type BrandBarItem,
   type SiteSettings as StorefrontSettings,
 } from "@/components/shop/types";
@@ -251,6 +254,7 @@ type SettingsFields = {
   heroVisible?: number;
   heroInterval?: number;
   brandBar?: string;
+  collectionRibbons?: string;
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
 };
@@ -271,6 +275,7 @@ const SETTINGS_DEFAULTS = {
   heroVisible: 1,
   heroInterval: 6,
   brandBar: "[]",
+  collectionRibbons: "[]",
   shipperSurcharge: 0,
 } satisfies SettingsFields;
 
@@ -436,6 +441,18 @@ function parseStoredBrandBar(raw: unknown): BrandBarItem[] {
   }
 }
 
+// Разбор сохранённого JSON-массива лент коллекций (формализует прежние данные)
+function parseStoredCollectionRibbons(raw: unknown): CollectionRibbonItem[] {
+  if (typeof raw !== "string") return [];
+  try {
+    return normalizeCollectionRibbons({
+      collectionRibbons: { items: JSON.parse(raw) },
+    } as StorefrontSettings);
+  } catch {
+    return [];
+  }
+}
+
 /** Первый баннер из legacy-полей */
 function legacyBanner(settings: SiteSettings): HeroBanner {
   return {
@@ -494,6 +511,7 @@ function toSettingsResponse(settings: SiteSettings) {
     brandBar: {
       items: parseStoredBrandBar(settings.brandBar),
     },
+    collectionRibbons: { items: parseStoredCollectionRibbons(settings.collectionRibbons) },
     shipperSurcharge: settings.shipperSurcharge,
   };
 }
@@ -514,6 +532,7 @@ type SettingsRow = {
   heroVisible: number;
   heroInterval: number;
   brandBar: string;
+  collectionRibbons: string;
   shipperSurcharge: number;
   updatedAt: Date;
 };
@@ -534,6 +553,7 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     heroVisible: row.heroVisible,
     heroInterval: row.heroInterval,
     brandBar: row.brandBar,
+    collectionRibbons: row.collectionRibbons,
     shipperSurcharge: row.shipperSurcharge,
     updatedAt: row.updatedAt,
   };
@@ -551,7 +571,7 @@ async function readSettings(): Promise<SiteSettings | null> {
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
            heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-           heroBanners, heroVisible, heroInterval, brandBar, shipperSurcharge, updatedAt
+           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, shipperSurcharge, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -566,13 +586,13 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
        heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-       heroBanners, heroVisible, heroInterval, brandBar, shipperSurcharge, updatedAt)
+       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, shipperSurcharge, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
        ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
-       ${values.heroInterval}, ${values.brandBar}, ${values.shipperSurcharge}, ${updatedAt})`;
+       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.shipperSurcharge}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -624,6 +644,9 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.brandBar !== undefined) {
     push("brandBar", fields.brandBar);
+  }
+  if (fields.collectionRibbons !== undefined) {
+    push("collectionRibbons", fields.collectionRibbons);
   }
   if (fields.shipperSurcharge !== undefined) {
     push("shipperSurcharge", fields.shipperSurcharge);
@@ -1191,6 +1214,98 @@ export async function PUT(request: NextRequest) {
           };
           fields.heroBanners = JSON.stringify([first, ...stored.slice(1)]);
         }
+      }
+    }
+
+    // collectionRibbons: ленты коллекций на главной (порядок = порядок отображения)
+    if (raw.collectionRibbons !== undefined) {
+      if (
+        typeof raw.collectionRibbons !== "object" ||
+        raw.collectionRibbons === null ||
+        Array.isArray(raw.collectionRibbons)
+      ) {
+        return NextResponse.json(
+          { error: "Поле collectionRibbons должно быть объектом" },
+          { status: 400 }
+        );
+      }
+      const ribbons = raw.collectionRibbons as Record<string, unknown>;
+      const itemsInput = ribbons.items;
+
+      if (itemsInput !== undefined) {
+        if (!Array.isArray(itemsInput)) {
+          return NextResponse.json(
+            { error: "Поле collectionRibbons.items должно быть массивом" },
+            { status: 400 }
+          );
+        }
+        if (itemsInput.length > MAX_COLLECTION_RIBBONS) {
+          return NextResponse.json(
+            { error: `Не более ${MAX_COLLECTION_RIBBONS} лент коллекций` },
+            { status: 400 }
+          );
+        }
+
+        const parsedItems: CollectionRibbonItem[] = [];
+        const usedIds = new Set<string>();
+
+        for (const [index, item] of itemsInput.entries()) {
+          const prefix = `Лента №${index + 1}`;
+          if (typeof item !== "object" || item === null || Array.isArray(item)) {
+            return NextResponse.json(
+              { error: `${prefix} должна быть объектом` },
+              { status: 400 }
+            );
+          }
+          const record = item as Record<string, unknown>;
+
+          const slug = record.collectionSlug;
+          if (typeof slug !== "string" || !BANNER_LINK_SLUG_PATTERN.test(slug)) {
+            return NextResponse.json(
+              { error: `${prefix}: выберите коллекцию` },
+              { status: 400 }
+            );
+          }
+          const collection = await db.collection.findUnique({
+            where: { slug },
+            select: { id: true },
+          });
+          if (!collection) {
+            return NextResponse.json(
+              { error: `${prefix}: коллекция не найдена` },
+              { status: 400 }
+            );
+          }
+
+          const image = await parseHeroImage(record.image);
+          if (!image.ok) {
+            return NextResponse.json(
+              { error: `${prefix}: ${image.error}` },
+              { status: 400 }
+            );
+          }
+
+          const baseId =
+            typeof record.id === "string" && record.id.trim()
+              ? record.id.trim().slice(0, 64)
+              : `ribbon-${index + 1}-${randomUUID().slice(0, 8)}`;
+          let id = baseId;
+          let suffix = 2;
+          while (usedIds.has(id)) {
+            id = `${baseId.slice(0, 55)}-${suffix}`;
+            suffix += 1;
+          }
+          usedIds.add(id);
+
+          parsedItems.push({
+            id,
+            collectionSlug: slug,
+            image: image.value,
+            hidden: record.hidden === true,
+          });
+        }
+
+        fields.collectionRibbons = JSON.stringify(parsedItems);
       }
     }
 

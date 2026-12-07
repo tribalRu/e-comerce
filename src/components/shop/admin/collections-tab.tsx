@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Раздел «Коллекции» админ-панели — предустановленный фильтр витрины:
 //   • список коллекций (именованные серии/тематики кукол): порядок стрелками
@@ -53,7 +53,8 @@ import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { pluralize } from "../utils";
-import type { CollectionWithCount, Product } from "../types";
+import type { CollectionWithCount, Product, SiteSettings } from "../types";
+import { CollectionRibbonsEditor } from "./collection-ribbons-editor";
 
 /** Русско-латинская транслитерация для генерации адреса (как на сервере) */
 const TRANSLIT: Record<string, string> = {
@@ -81,9 +82,13 @@ interface CollectionsTabProps {
   collections: CollectionWithCount[] | null;
   /** перечитать коллекции и товары в панели */
   onChanged: () => void;
+  /** настройки сайта (ленты коллекций на главной) */
+  settings: SiteSettings | null;
+  /** перечитать настройки после сохранения лент */
+  onSaved: () => void;
 }
 
-export function CollectionsTab({ collections, onChanged }: CollectionsTabProps) {
+export function CollectionsTab({ collections, onChanged, settings, onSaved }: CollectionsTabProps) {
   const { toast } = useToast();
 
   // Диалог создания/редактирования
@@ -683,6 +688,8 @@ export function CollectionsTab({ collections, onChanged }: CollectionsTabProps) 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CollectionRibbonsEditor collections={collections} settings={settings} onSaved={onSaved} />
 
       {/* Подтверждение удаления коллекции */}
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>

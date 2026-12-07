@@ -698,6 +698,8 @@ export interface SiteSettings {
   banners: HeroBannersSettings;
   /** Полоса брендов под меню */
   brandBar: BrandBarSettings;
+  /** Ленты коллекций на главной (порядок = порядок отображения) */
+  collectionRibbons?: CollectionRibbonsSettings;
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
 }
@@ -824,6 +826,75 @@ export interface BrandBarSettings {
 
 export const MAX_BRAND_BAR_ITEMS = 16;
 export const DEFAULT_BRAND_BAR: BrandBarSettings = { items: [] };
+
+// ---------- Ленты коллекций на главной (GET/PUT /api/settings collectionRibbons) ----------
+
+/** Одна лента: картинка коллекции слева + товары коллекции справа */
+export interface CollectionRibbonItem {
+  /** Стабильный идентификатор для drag-and-drop */
+  id: string;
+  /** Коллекция, на страницу которой ведёт лента (slug уникален) */
+  collectionSlug: string;
+  /** Картинка ленты: /images/hero/<файл> (загружается как постер баннера) */
+  image: string;
+  /** Скрыта с главной (данные сохраняются) */
+  hidden: boolean;
+}
+
+export interface CollectionRibbonsSettings {
+  items: CollectionRibbonItem[];
+}
+
+export const MAX_COLLECTION_RIBBONS = 12;
+export const DEFAULT_COLLECTION_RIBBONS: CollectionRibbonsSettings = { items: [] };
+
+/** Куда ведёт лента: страница коллекции */
+export function collectionRibbonHref(item: CollectionRibbonItem): string {
+  return `/?collection=${item.collectionSlug}`;
+}
+
+/** Строгий разбор ответа сервера: битые ленты отбрасываются. */
+export function normalizeCollectionRibbons(
+  settings: SiteSettings | null | undefined,
+): CollectionRibbonItem[] {
+  const raw: unknown = settings?.collectionRibbons?.items;
+  if (!Array.isArray(raw)) return [];
+
+  const items: CollectionRibbonItem[] = [];
+  const usedIds = new Set<string>();
+
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+
+    const collectionSlug =
+      typeof record.collectionSlug === "string" && BANNER_LINK_SLUG_PATTERN.test(record.collectionSlug)
+        ? record.collectionSlug
+        : null;
+    const image =
+      typeof record.image === "string" && /^\/images\/hero\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(record.image)
+        ? record.image
+        : null;
+    if (collectionSlug === null || image === null) continue;
+
+    const baseId =
+      typeof record.id === "string" && record.id.trim()
+        ? record.id.trim().slice(0, 64)
+        : `ribbon-${collectionSlug}`;
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `${baseId.slice(0, 55)}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(id);
+
+    items.push({ id, collectionSlug, image, hidden: record.hidden === true });
+    if (items.length >= MAX_COLLECTION_RIBBONS) break;
+  }
+
+  return items;
+}
 
 /** Путь загруженного логотипа (свой public-каталог, без чужих хостов) */
 const BRAND_LOGO_PATTERN = /^\/images\/brands\/[A-Za-z0-9][A-Za-z0-9._-]*$/;

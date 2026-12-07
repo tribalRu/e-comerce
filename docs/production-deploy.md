@@ -185,8 +185,8 @@ bunx prisma migrate deploy
 ```
 
 Проверка: в `_prisma_migrations` появилась запись
-`20261129162040_add_product_source` (для текущей версии — `20261207090212_shipper_and_originals`:
-поля шиппера и оригиналов учёта в Product/CartItem/OrderItem/SiteSettings).
+`20261129162040_add_product_source` (для текущей версии — `20261207090212_shipper_and_originals`
+и `collection_ribbons`: поля шиппера/оригиналов учёта и ленты коллекций в SiteSettings).
 
 Порядок при деплое этой версии: сначала сайт (миграция + клиент + сборка), затем
 importer. Старый importer без новых полей совместим с сайтом; новый importer против

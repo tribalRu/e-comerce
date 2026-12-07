@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // КуклаМаркет — единый пользовательский роут `/` (ограничение песочницы):
 // без параметров — витрина (hero → категории → хиты → каталог → футер),
@@ -39,12 +39,13 @@ import { CheckoutDialog } from "@/components/shop/checkout-dialog";
 import { Footer } from "@/components/shop/footer";
 import { Header } from "@/components/shop/header";
 import { Hero } from "@/components/shop/hero";
+import { CollectionRibbon } from "@/components/shop/collection-ribbon";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
 import { useCart } from "@/components/shop/use-cart";
 import { SORT_OPTIONS, pluralize } from "@/components/shop/utils";
-import { brandBarHref, DEFAULT_SITE_FEATURES, normalizeBrandBar, normalizeHeroBanners } from "@/components/shop/types";
+import { brandBarHref, DEFAULT_SITE_FEATURES, normalizeBrandBar, normalizeCollectionRibbons, normalizeHeroBanners } from "@/components/shop/types";
 import type {
   BrandBarItem,
   CategoryWithCount,
@@ -403,6 +404,20 @@ function Storefront() {
               onBannerClick={handleBannerClick}
               content={heroBanners}
             />
+            {/* Ленты коллекций (настраиваются в админке → «Коллекции»): порядок = порядок массива */}
+            {normalizeCollectionRibbons(siteSettings)
+              .filter((ribbon) => !ribbon.hidden)
+              .map((ribbon) => (
+                <section key={ribbon.id} className="shop-container pt-6">
+                  <CollectionRibbon
+                    ribbon={ribbon}
+                    onOpenCollection={(slug) => router.push(`/?collection=${slug}`)}
+                    onOpenProduct={openProduct}
+                    onAddProduct={handleQuickAdd}
+                    canAdd={features.cart}
+                  />
+                </section>
+              ))}
 
             <CategoryTiles
               categories={categories}

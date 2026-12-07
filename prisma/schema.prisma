@@ -238,6 +238,9 @@ model SiteSettings {
   heroInterval       Int      @default(6)
   // Полоса брендов под меню: JSON [{ id, name, logo, link }] (см. types.ts BrandBarItem)
   brandBar           String   @default("[]")
+  // Ленты коллекций на главной: JSON [{ id, collectionId, image, hidden }]
+  // (порядок массива = порядок лент; image - /images/hero/<файл>)
+  collectionRibbons  String   @default("[]")
   // Надбавка за шиппер (транспортную коробку), ₽ за единицу
   shipperSurcharge   Int      @default(0)
   updatedAt          DateTime @updatedAt
