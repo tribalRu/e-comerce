@@ -31,7 +31,8 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const quantity = toIntOrNull((body as Record<string, unknown>).quantity);
+    const rawQuantity = (body as Record<string, unknown>).quantity;
+    const quantity = toIntOrNull(rawQuantity);
     const rawShipper = (body as Record<string, unknown>).withShipper;
     // withShipper опционален (старый клиент меняет только количество)
     if (rawShipper !== undefined && typeof rawShipper !== "boolean") {
@@ -40,7 +41,15 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    if (quantity === null && rawShipper === undefined) {
+    // Переданное, но невалидное количество — всегда 400, даже если рядом
+    // валидный withShipper: контракт не должен нарушаться молча.
+    if (rawQuantity !== undefined && quantity === null) {
+      return NextResponse.json(
+        { error: "Некорректное количество (ожидается целое число)" },
+        { status: 400 }
+      );
+    }
+    if (rawQuantity === undefined && rawShipper === undefined) {
       return NextResponse.json(
         { error: "Некорректное количество (ожидается целое число)" },
         { status: 400 }
@@ -59,6 +68,12 @@ export async function PATCH(
       );
     }
 
+    // Удаление позиции (quantity <= 0) важнее выбора шиппера: убирать нечего.
+    if (quantity !== null && quantity <= 0) {
+      await db.cartItem.delete({ where: { id: item.id } });
+      return NextResponse.json(await getCartState(cartId));
+    }
+
     if (rawShipper !== undefined) {
       const shipperError = validateWithShipper(rawShipper, item.product);
       if (shipperError) {
@@ -66,19 +81,15 @@ export async function PATCH(
       }
     }
 
-    if (quantity !== null && quantity <= 0) {
-      await db.cartItem.delete({ where: { id: item.id } });
-    } else {
-      await db.cartItem.update({
-        where: { id: item.id },
-        data: {
-          ...(quantity !== null
-            ? { quantity: Math.min(quantity, item.product.stock) }
-            : {}),
-          ...(rawShipper !== undefined ? { withShipper: rawShipper } : {}),
-        },
-      });
-    }
+    await db.cartItem.update({
+      where: { id: item.id },
+      data: {
+        ...(quantity !== null
+          ? { quantity: Math.min(quantity, item.product.stock) }
+          : {}),
+        ...(rawShipper !== undefined ? { withShipper: rawShipper } : {}),
+      },
+    });
 
     return NextResponse.json(await getCartState(cartId));
   } catch (error) {

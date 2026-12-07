@@ -134,6 +134,31 @@ describe("PATCH /api/cart/[itemId] — шиппер", () => {
     expect(response.body.subtotal).toBe(3000);
   });
 
+  it("невалидный quantity при withShipper → 400 (не молчаливое игнорирование)", async () => {
+    jar.set("km_cart", cartId);
+    const product = await createProduct({ price: 1000 });
+    const item = await db.cartItem.create({
+      data: { cartId, productId: product.id, quantity: 1 },
+    });
+
+    const response = await patchItem(item.id, { quantity: "abc", withShipper: true });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("quantity: 0 удаляет позицию даже у товара без шиппера", async () => {
+    jar.set("km_cart", cartId);
+    const product = await createProduct({ shipperAvailable: false });
+    const item = await db.cartItem.create({
+      data: { cartId, productId: product.id, quantity: 1 },
+    });
+
+    const response = await patchItem(item.id, { quantity: 0, withShipper: true });
+
+    expect(response.status).toBe(200);
+    expect(await db.cartItem.findUnique({ where: { id: item.id } })).toBeNull();
+  });
+
   it("withShipper=true для товара без шиппера → 400", async () => {
     jar.set("km_cart", cartId);
     const product = await createProduct({ shipperAvailable: false });
