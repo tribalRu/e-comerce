@@ -22,6 +22,8 @@ export const itemDetailsSchema = z.object({
   translationProvider: z.string().min(1).max(60).nullable(),
   /** Сколько значений характеристик помечено «[ПРОВЕРИТЬ]» */
   translationWarnings: z.number().int().min(0).max(50),
+  /** Оригинальное название из источника (EN) — для учёта, витрина не показывает */
+  originalName: z.string().min(1).max(200).optional(),
 });
 
 export type ItemDetails = z.infer<typeof itemDetailsSchema>;

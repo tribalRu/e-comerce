@@ -251,6 +251,8 @@ type SettingsFields = {
   heroVisible?: number;
   heroInterval?: number;
   brandBar?: string;
+  /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
+  shipperSurcharge?: number;
 };
 
 // Дефолты (совпадают с дефолтами полей в prisma/schema.prisma)
@@ -269,6 +271,7 @@ const SETTINGS_DEFAULTS = {
   heroVisible: 1,
   heroInterval: 6,
   brandBar: "[]",
+  shipperSurcharge: 0,
 } satisfies SettingsFields;
 
 /** Стандартный постер баннера */
@@ -491,6 +494,7 @@ function toSettingsResponse(settings: SiteSettings) {
     brandBar: {
       items: parseStoredBrandBar(settings.brandBar),
     },
+    shipperSurcharge: settings.shipperSurcharge,
   };
 }
 
@@ -510,6 +514,7 @@ type SettingsRow = {
   heroVisible: number;
   heroInterval: number;
   brandBar: string;
+  shipperSurcharge: number;
   updatedAt: Date;
 };
 
@@ -529,6 +534,7 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     heroVisible: row.heroVisible,
     heroInterval: row.heroInterval,
     brandBar: row.brandBar,
+    shipperSurcharge: row.shipperSurcharge,
     updatedAt: row.updatedAt,
   };
 }
@@ -545,7 +551,7 @@ async function readSettings(): Promise<SiteSettings | null> {
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
            heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-           heroBanners, heroVisible, heroInterval, brandBar, updatedAt
+           heroBanners, heroVisible, heroInterval, brandBar, shipperSurcharge, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -560,13 +566,13 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
        heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-       heroBanners, heroVisible, heroInterval, brandBar, updatedAt)
+       heroBanners, heroVisible, heroInterval, brandBar, shipperSurcharge, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
        ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
-       ${values.heroInterval}, ${values.brandBar}, ${updatedAt})`;
+       ${values.heroInterval}, ${values.brandBar}, ${values.shipperSurcharge}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -618,6 +624,9 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.brandBar !== undefined) {
     push("brandBar", fields.brandBar);
+  }
+  if (fields.shipperSurcharge !== undefined) {
+    push("shipperSurcharge", fields.shipperSurcharge);
   }
   push("updatedAt", new Date());
   await db.$executeRawUnsafe(
@@ -1185,7 +1194,23 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Upsert singleton-строки id=1 (create — с дефолтами + переданные значения)
+    // shipperSurcharge: надбавка за шиппер (транспортную коробку), ₽ за единицу
+    if (raw.shipperSurcharge !== undefined) {
+      if (
+        typeof raw.shipperSurcharge !== "number" ||
+        !Number.isInteger(raw.shipperSurcharge) ||
+        raw.shipperSurcharge < 0 ||
+        raw.shipperSurcharge > 100_000
+      ) {
+        return NextResponse.json(
+          { error: "Надбавка за шиппер должна быть целым числом от 0 до 100000" },
+          { status: 400 }
+        );
+      }
+      fields.shipperSurcharge = raw.shipperSurcharge;
+    }
+
+    // Upsert singleton-строки id=1 (create - с дефолтами + переданные значения)
     const settings =
       existing === null
         ? await createSettings(fields)

@@ -18,6 +18,7 @@ import {
   type NormalizedItem,
 } from "../lib/scrapers";
 import { extractSourceCodes, mergeSourceCodes } from "../lib/scrapers/source-codes";
+import { pickOriginalSpecs } from "../lib/original-specs";
 import { YOULOVEIT_SOURCE } from "../lib/scrapers/youloveit";
 import type { ItemDetails } from "../lib/item-details";
 import { SiteApiError, createDraft, lookup, updateScrapeData } from "../lib/siteApi";
@@ -179,6 +180,9 @@ async function processItem(
       originalCurrency: scraped.originalCurrency,
       specs: scraped.specs,
       sourceCodes,
+      // EN-оригиналы для учёта: из сырых характеристик до перевода.
+      // Refresh их не перезаписывает (инвариант: учётные данные правит админ).
+      ...pickOriginalSpecs(scraped.specs),
     });
 
     const status = draft.existed ? "skipped" : "created";
@@ -235,6 +239,7 @@ async function processItem(
           descriptionSource: item.source,
           translationProvider: translation.provider,
           translationWarnings: translation.warnings,
+          originalName: scraped.name,
         } satisfies ItemDetails),
       });
     }

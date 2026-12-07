@@ -63,6 +63,9 @@ const draftSchema = z
     specs: z.unknown().optional(),
     // Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC
     sourceCodes: z.unknown().optional(),
+    // EN-оригиналы для учёта (закупка/склад): витрина их не показывает
+    lineOriginal: z.string().trim().min(1).max(80).optional(),
+    characterOriginal: z.string().trim().min(1).max(80).optional(),
   })
   .strict();
 
@@ -147,6 +150,8 @@ async function findOrCreateDraft(
           name: data.name,
           brand: data.brand ?? "Zetashop",
           brandOriginal: data.brand ?? null,
+          lineOriginal: data.lineOriginal ?? null,
+          characterOriginal: data.characterOriginal ?? null,
           sourceName: data.name,
           sourceDescription: data.description ?? "",
           description: data.description ?? "",

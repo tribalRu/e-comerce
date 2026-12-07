@@ -40,6 +40,9 @@ export interface DraftInput {
   specs?: Record<string, unknown>;
   /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC */
   sourceCodes?: Record<string, unknown>;
+  /** EN-оригиналы для учёта: линейка и персонаж из источника */
+  lineOriginal?: string;
+  characterOriginal?: string;
 }
 
 export interface RegisterImageInput {
