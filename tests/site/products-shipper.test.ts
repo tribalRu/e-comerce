@@ -5,7 +5,8 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { createAdminSessionToken, ADMIN_COOKIE } from "@/lib/admin-auth";
 import { PUT } from "@/app/api/products/[id]/route";
-import { ensureImportedCategory, cleanupTestFiles } from "./helpers/db-helpers";
+import { POST as createProduct } from "@/app/api/products/route";
+import { ensureImportedCategory, createImageFile, cleanupTestFiles } from "./helpers/db-helpers";
 
 const ADMIN_HEADERS: Record<string, string> = {
   origin: "http://localhost:3000",
@@ -74,6 +75,49 @@ describe("PUT /api/products/[id] — оригиналы и шиппер", () => 
       shipperAvailable: true,
       sourceName: "Barbie Signature Doll",
       brandOriginal: "Barbie",
+    });
+  });
+
+  it("POST сохраняет оригиналы и шиппер при создании товара", async () => {
+    const { categoryId } = await createDraft();
+    const image = createImageFile("shipper-post.png");
+    const request = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { ...ADMIN_HEADERS, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Создаваемый товар",
+        categoryId,
+        description: "Описание товара",
+        price: 1000,
+        images: [{ url: image, isMain: true }],
+        sourceName: "Created Product EN",
+        brandOriginal: "Barbie",
+        lineOriginal: "Signature",
+        characterOriginal: "Barbie",
+        shipperAvailable: true,
+      }),
+    });
+    const response = await createProduct(request);
+    if (response.status !== 201) console.log("POST error body:", await response.clone().text());
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { id: number };
+
+    const product = await db.product.findUnique({
+      where: { id: body.id },
+      select: {
+        sourceName: true,
+        brandOriginal: true,
+        lineOriginal: true,
+        characterOriginal: true,
+        shipperAvailable: true,
+      },
+    });
+    expect(product).toEqual({
+      sourceName: "Created Product EN",
+      brandOriginal: "Barbie",
+      lineOriginal: "Signature",
+      characterOriginal: "Barbie",
+      shipperAvailable: true,
     });
   });
 

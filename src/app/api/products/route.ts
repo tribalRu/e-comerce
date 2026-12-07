@@ -215,6 +215,11 @@ export async function POST(request: NextRequest) {
         name: data.name ?? "",
         brand: data.brand ?? "Zetashop",
         brandOriginal: data.brandOriginal ?? null,
+        // Учётные EN-оригиналы и шиппер: витрина их не показывает
+        sourceName: data.sourceName ?? null,
+        lineOriginal: data.lineOriginal ?? null,
+        characterOriginal: data.characterOriginal ?? null,
+        shipperAvailable: data.shipperAvailable ?? false,
         description: data.description ?? "",
         price: data.price ?? 0,
         oldPrice: data.oldPrice ?? null,
@@ -231,6 +236,7 @@ export async function POST(request: NextRequest) {
         sourceCodes: data.sourceCodes ?? "",
         searchTerms: buildSearchTerms({
           name: data.name ?? "",
+          sourceName: data.sourceName ?? undefined,
           brand: data.brand ?? "Zetashop",
           brandOriginal: data.brandOriginal ?? null,
           character: specsValue.character,

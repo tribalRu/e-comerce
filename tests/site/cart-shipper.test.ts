@@ -1,8 +1,23 @@
 // Шиппер в корзине: нормализация выбора, надбавка в subtotal, валидация PATCH.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
+
+// cookie-банка корзины: PATCH читает cartId через next/headers
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      jar.has(name) ? { name, value: jar.get(name) } : undefined,
+    set: (name: string, value: string) => {
+      jar.set(name, value);
+    },
+  }),
+}));
+
 import { getCartState, validateWithShipper } from "@/app/api/cart/_state";
+import { PATCH } from "@/app/api/cart/[itemId]/route";
 
 let cartId: string;
 let categoryId: number;
@@ -91,6 +106,44 @@ describe("getCartState — шиппер", () => {
     const state = await getCartState(cartId);
 
     expect(state.subtotal).toBe(2000);
+  });
+});
+
+describe("PATCH /api/cart/[itemId] — шиппер", () => {
+  async function patchItem(itemId: string, body: Record<string, unknown>) {
+    const request = new NextRequest(`http://localhost:3000/api/cart/${itemId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const response = await PATCH(request, { params: Promise.resolve({ itemId }) });
+    return { status: response.status, body: (await response.json()) as any };
+  }
+
+  it("withShipper=true: 200, subtotal с надбавкой за единицу", async () => {
+    jar.set("km_cart", cartId);
+    const product = await createProduct({ price: 1000 });
+    const item = await db.cartItem.create({
+      data: { cartId, productId: product.id, quantity: 2 },
+    });
+
+    const response = await patchItem(item.id, { withShipper: true });
+
+    expect(response.status).toBe(200);
+    expect(response.body.items[0].withShipper).toBe(true);
+    expect(response.body.subtotal).toBe(3000);
+  });
+
+  it("withShipper=true для товара без шиппера → 400", async () => {
+    jar.set("km_cart", cartId);
+    const product = await createProduct({ shipperAvailable: false });
+    const item = await db.cartItem.create({
+      data: { cartId, productId: product.id, quantity: 1 },
+    });
+
+    const response = await patchItem(item.id, { withShipper: true });
+
+    expect(response.status).toBe(400);
   });
 });
 
