@@ -66,6 +66,11 @@ export type ProductInputData = {
   name?: string;
   brand?: string;
   brandOriginal?: string | null;
+  /** EN-оригиналы для учёта (витрина их не показывает) */
+  lineOriginal?: string | null;
+  characterOriginal?: string | null;
+  /** У позиции есть транспортная коробка (шиппер) */
+  shipperAvailable?: boolean;
   description?: string;
   price?: number;
   oldPrice?: number | null;
@@ -156,6 +161,28 @@ export function parseProductInput(
       return { ok: false, error: "Бренд (оригинал) не длиннее 80 символов" };
     }
     data.brandOriginal = brandOriginal === "" ? null : brandOriginal;
+  }
+
+  // Оригиналы учёта: EN-линейка и персонаж. Как brandOriginal: trim, пусто → null.
+  for (const key of ["lineOriginal", "characterOriginal"] as const) {
+    if (!has(key)) continue;
+    const value = raw[key];
+    if (value !== null && typeof value !== "string") {
+      return { ok: false, error: "Оригинал линейки/персонажа должен быть строкой" };
+    }
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    if (trimmed.length > 80) {
+      return { ok: false, error: "Оригинал линейки/персонажа не длиннее 80 символов" };
+    }
+    data[key] = trimmed === "" ? null : trimmed;
+  }
+
+  // Шиппер: признак есть только у товара, дальше его читают корзина и заказ.
+  if (has("shipperAvailable")) {
+    if (typeof raw.shipperAvailable !== "boolean") {
+      return { ok: false, error: "Признак шиппера должен быть true или false" };
+    }
+    data.shipperAvailable = raw.shipperAvailable;
   }
 
   // description: обязательно в POST; в черновике допустимо пустое (товар
