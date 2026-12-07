@@ -1,4 +1,4 @@
-// /api/cart/[itemId] — PATCH (изменить количество) и DELETE (удалить позицию).
+﻿// /api/cart/[itemId] — PATCH (изменить количество) и DELETE (удалить позицию).
 // Контракт (worklog.md): item должен принадлежать текущей корзине (иначе 404);
 // quantity <= 0 удаляет позицию; quantity ограничивается product.stock.
 // PATCH по позиции неопубликованного товара — 404 (позиция скрыта из корзины);
@@ -7,7 +7,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isPublished } from "@/lib/product-filters";
-import { getCartState, readCartId, toIntOrNull } from "../_state";
+import { getCartState, readCartId, toIntOrNull, validateWithShipper } from "../_state";
 
 // PATCH /api/cart/[itemId] — body { quantity: number }.
 export async function PATCH(
@@ -32,7 +32,15 @@ export async function PATCH(
       );
     }
     const quantity = toIntOrNull((body as Record<string, unknown>).quantity);
-    if (quantity === null) {
+    const rawShipper = (body as Record<string, unknown>).withShipper;
+    // withShipper опционален (старый клиент меняет только количество)
+    if (rawShipper !== undefined && typeof rawShipper !== "boolean") {
+      return NextResponse.json(
+        { error: "withShipper должен быть true или false" },
+        { status: 400 }
+      );
+    }
+    if (quantity === null && rawShipper === undefined) {
       return NextResponse.json(
         { error: "Некорректное количество (ожидается целое число)" },
         { status: 400 }
@@ -41,7 +49,7 @@ export async function PATCH(
 
     const item = await db.cartItem.findFirst({
       where: { id: itemId, cartId },
-      include: { product: { select: { stock: true, status: true } } },
+      include: { product: { select: { stock: true, status: true, shipperAvailable: true } } },
     });
     // Позиция неопубликованного товара скрыта из корзины — для витрины её нет
     if (!item || !isPublished(item.product)) {
@@ -51,12 +59,24 @@ export async function PATCH(
       );
     }
 
-    if (quantity <= 0) {
+    if (rawShipper !== undefined) {
+      const shipperError = validateWithShipper(rawShipper, item.product);
+      if (shipperError) {
+        return NextResponse.json({ error: shipperError }, { status: 400 });
+      }
+    }
+
+    if (quantity !== null && quantity <= 0) {
       await db.cartItem.delete({ where: { id: item.id } });
     } else {
       await db.cartItem.update({
         where: { id: item.id },
-        data: { quantity: Math.min(quantity, item.product.stock) },
+        data: {
+          ...(quantity !== null
+            ? { quantity: Math.min(quantity, item.product.stock) }
+            : {}),
+          ...(rawShipper !== undefined ? { withShipper: rawShipper } : {}),
+        },
       });
     }
 

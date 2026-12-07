@@ -43,8 +43,14 @@ export async function writeCartCookie(cartId: string): Promise<void> {
  */
 export async function getCartState(cartId: string | null) {
   if (!cartId) {
-    return { cartId: null, items: [], count: 0, subtotal: 0 };
+    return { cartId: null, items: [], count: 0, subtotal: 0, shipperSurcharge: 0 };
   }
+  // Надбавка за шиппер (₽ за единицу) — из настроек сайта; нет строки → 0.
+  const settings = await db.siteSettings.findUnique({
+    where: { id: 1 },
+    select: { shipperSurcharge: true },
+  });
+  const shipperSurcharge = settings?.shipperSurcharge ?? 0;
   const cartItems = await db.cartItem.findMany({
     where: { cartId },
     orderBy: { createdAt: "asc" },
@@ -62,14 +68,34 @@ export async function getCartState(cartId: string | null) {
   const items = availableItems.map((item) => ({
     id: item.id,
     quantity: item.quantity,
+    // Признак шиппера мог быть снят у товара после добавления в корзину:
+    // в ответе он действует только если товар по-прежнему предлагает шиппер.
+    withShipper: item.withShipper && item.product.shipperAvailable,
     product: item.product,
   }));
   const count = availableItems.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = availableItems.reduce(
-    (sum, item) => sum + item.quantity * item.product.price,
+  const subtotal = items.reduce(
+    (sum, item) =>
+      sum +
+      item.quantity *
+        (item.product.price + (item.withShipper ? shipperSurcharge : 0)),
     0
   );
-  return { cartId, items, count, subtotal };
+  return { cartId, items, count, subtotal, shipperSurcharge };
+}
+
+/**
+ * Проверка выбора шиппера в PATCH: включить можно только у товара с шиппером.
+ * Возвращает текст ошибки или null.
+ */
+export function validateWithShipper(
+  withShipper: boolean,
+  product: { shipperAvailable: boolean }
+): string | null {
+  if (withShipper && !product.shipperAvailable) {
+    return "У товара нет шиппера";
+  }
+  return null;
 }
 
 /** Целое число из JSON-поля (number или строка из цифр), иначе null. */
