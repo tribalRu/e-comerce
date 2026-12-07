@@ -1,4 +1,4 @@
-// PUT /api/categories/[id] — правка категории (CMS): { name?, slug?, sort? } —
+﻿// PUT /api/categories/[id] — правка категории (CMS): { name?, slug?, sort? } —
 // все поля опциональны. slug при передаче должен быть свободен (уникален, кроме
 // этой же категории). Ответ: 200 { id, slug, name, sort, count } | 400 | 404 | 500.
 // DELETE /api/categories/[id] — удаление категории. Запрещено при наличии
@@ -8,7 +8,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
-import { validateCategoryName, validateCategorySlug, validateCategorySort } from "../_shared";
+import {
+  validateCategoryImage,
+  validateCategoryName,
+  validateCategoryShowOnHome,
+  validateCategorySlug,
+  validateCategorySort,
+} from "../_shared";
 
 export async function PUT(
   request: NextRequest,
@@ -36,7 +42,13 @@ export async function PUT(
     }
     const raw = body as Record<string, unknown>;
 
-    const data: { name?: string; slug?: string; sort?: number } = {};
+    const data: {
+      name?: string;
+      slug?: string;
+      sort?: number;
+      image?: string;
+      showOnHome?: boolean;
+    } = {};
 
     if (raw.name !== undefined) {
       const nameResult = validateCategoryName(raw.name);
@@ -69,6 +81,22 @@ export async function PUT(
       data.sort = sortResult.sort;
     }
 
+    if (raw.image !== undefined) {
+      const imageResult = await validateCategoryImage(raw.image);
+      if (!imageResult.ok) {
+        return NextResponse.json({ error: imageResult.error }, { status: 400 });
+      }
+      data.image = imageResult.image;
+    }
+
+    if (raw.showOnHome !== undefined) {
+      const homeResult = validateCategoryShowOnHome(raw.showOnHome);
+      if (!homeResult.ok) {
+        return NextResponse.json({ error: homeResult.error }, { status: 400 });
+      }
+      data.showOnHome = homeResult.value;
+    }
+
     if (Object.keys(data).length === 0) {
       return NextResponse.json(
         { error: "Нет полей для обновления: передайте name, slug или sort" },
@@ -87,6 +115,8 @@ export async function PUT(
       slug: category.slug,
       name: category.name,
       sort: category.sort,
+      image: category.image,
+      showOnHome: category.showOnHome,
       count: category._count.products,
     });
   } catch (error) {

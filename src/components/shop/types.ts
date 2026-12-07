@@ -6,6 +6,10 @@ export interface CategoryInfo {
   id: number;
   slug: string;
   name: string;
+  /** Картинка плитки: /images/uploads/<файл> или "" (заглушка по slug) */
+  image?: string;
+  /** Показывать плитку на главной (в каталоге/фильтрах категория всегда доступна) */
+  showOnHome?: boolean;
 }
 
 export interface CategoryWithCount extends CategoryInfo {

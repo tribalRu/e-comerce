@@ -11,7 +11,7 @@
 // После любого изменения родитель перечитывает категории и товары (в строках
 // товаров вложены названия категорий).
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -30,11 +30,13 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   GripVertical,
+  ImagePlus,
   Loader2,
   Pencil,
   Plus,
   Tags,
   Trash2,
+  UploadCloud,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -58,10 +60,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { pluralize } from "../utils";
+import { categoryTileImage } from "../category-images";
 import type { CategoryWithCount } from "../types";
+import { LibraryModal, type LibraryImage } from "./library-modal";
 
 /** Русско-латинская транслитерация для генерации адреса (как на сервере) */
 const TRANSLIT: Record<string, string> = {
@@ -95,13 +100,27 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
   const { toast } = useToast();
 
   // Диалог создания/редактирования
-  const [dialog, setDialog] = useState<null | { id: number | null; name: string; slug: string }>(null);
+  const [dialog, setDialog] = useState<null | {
+    id: number | null;
+    name: string;
+    slug: string;
+    /** Картинка плитки: /images/uploads/<файл> или "" */
+    image: string;
+    /** Показывать плитку на главной */
+    showOnHome: boolean;
+  }>(null);
   const [slugTouched, setSlugTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Удаление и переупорядочивание
   const [deleting, setDeleting] = useState<CategoryWithCount | null>(null);
   const [reordering, setReordering] = useState(false);
+
+  // Библиотека картинок для плиток категорий + загрузка файла
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [library, setLibrary] = useState<LibraryImage[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -115,12 +134,67 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
 
   const list = categories ?? null;
 
+  const reloadLibrary = () => {
+    fetch("/api/images?meta=1")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { images: LibraryImage[] }) => setLibrary(data.images))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    reloadLibrary();
+  }, []);
+
+  /** Загрузка картинки с компьютера в библиотеку uploads/ */
+  const uploadCategoryImage = async (file: File) => {
+    setUploadingImage(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: form });
+      const data = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !data?.url) throw new Error(data?.error ?? "не удалось загрузить");
+      setDialog((prev) => (prev ? { ...prev, image: data.url as string } : prev));
+      reloadLibrary();
+    } catch (error) {
+      toast({
+        title: "Картинка не загрузилась",
+        description: error instanceof Error ? error.message : "Попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  /** Быстрый переключатель «на главной» прямо в строке списка */
+  const toggleHome = async (category: CategoryWithCount) => {
+    try {
+      const res = await fetch(`/api/categories/${category.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ showOnHome: category.showOnHome === false }),
+      });
+      if (!res.ok) throw new Error();
+      onChanged();
+    } catch {
+      toast({ title: "Не удалось переключить", description: "Попробуйте ещё раз", variant: "destructive" });
+    }
+  };
+
   // ---------- Создание / редактирование ----------
 
-  const openCreate = () => setDialog({ id: null, name: "", slug: "" });
+  const openCreate = () =>
+    setDialog({ id: null, name: "", slug: "", image: "", showOnHome: true });
 
   const openEdit = (category: CategoryWithCount) =>
-    setDialog({ id: category.id, name: category.name, slug: category.slug });
+    setDialog({
+      id: category.id,
+      name: category.name,
+      slug: category.slug,
+      image: category.image ?? "",
+      showOnHome: category.showOnHome ?? true,
+    });
 
   const setDialogName = (value: string) => {
     setDialog((prev) => {
@@ -153,11 +227,13 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
       const res = await fetch(isNew ? "/api/categories" : `/api/categories/${dialog.id}`, {
         method: isNew ? "POST" : "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          isNew
+        body: JSON.stringify({
+          ...(isNew
             ? { name, ...(slugTouched ? { slug } : {}) }
-            : { name, ...(slug !== dialog.slug || slugTouched ? { slug } : {}) },
-        ),
+            : { name, ...(slug !== dialog.slug || slugTouched ? { slug } : {}) }),
+          image: dialog.image,
+          showOnHome: dialog.showOnHome,
+        }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -318,6 +394,17 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
                     {index + 1}
                   </span>
 
+                  {/* Картинка плитки (пусто — заглушка по slug) */}
+                  <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={category.image || categoryTileImage(category.slug)}
+                      alt=""
+                      className="size-full object-cover"
+                      loading="lazy"
+                    />
+                  </span>
+
                   {/* Название + адрес */}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-gray-900">{category.name}</p>
@@ -335,6 +422,16 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
                     {category.count}{" "}
                     {pluralize(category.count, "товар", "товара", "товаров").toLowerCase()}
                   </span>
+
+                  {/* Показ плитки на главной (быстро, без диалога) */}
+                  <label className="flex shrink-0 items-center gap-1.5 text-[11px] text-gray-500">
+                    <Switch
+                      checked={category.showOnHome !== false}
+                      onCheckedChange={() => void toggleHome(category)}
+                      aria-label={`Показывать категорию «${category.name}» на главной`}
+                    />
+                    <span className="hidden sm:inline">на главной</span>
+                  </label>
 
                   {/* Действия */}
                   <div className="flex shrink-0 justify-end gap-1">
@@ -392,7 +489,7 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
             <p className="mt-3 text-xs text-gray-400" aria-live="polite">
               {list.length}{" "}
               {pluralize(list.length, "категория", "категории", "категорий").toLowerCase()} ·
-              стрелки меняют порядок на витрине · удалить можно только пустую
+              перетаскивание меняет порядок на витрине · удалить можно только пустую
             </p>
           </>
         )}
@@ -441,6 +538,82 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
                   {dialogSlugHint}
                 </p>
               </div>
+
+              <div>
+                <Label>Картинка плитки</Label>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <span className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={dialog.image || categoryTileImage(dialog.slug || "placeholder")}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full border-gray-300"
+                    onClick={() => setLibraryOpen(true)}
+                  >
+                    <ImagePlus className="size-3.5" aria-hidden="true" />
+                    Из библиотеки
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full border-gray-300"
+                    disabled={uploadingImage}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    {uploadingImage ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <UploadCloud className="size-3.5" aria-hidden="true" />
+                    )}
+                    Загрузить
+                  </Button>
+                  {dialog.image && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDialog((prev) => (prev ? { ...prev, image: "" } : prev))}
+                    >
+                      Убрать
+                    </Button>
+                  )}
+                </div>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadCategoryImage(file);
+                    event.target.value = "";
+                  }}
+                />
+                <p className="mt-1 text-xs text-gray-400">
+                  Пусто — на витрине стандартная картинка по slug.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="category-show-home"
+                  checked={dialog.showOnHome}
+                  onCheckedChange={(value) =>
+                    setDialog((prev) => (prev ? { ...prev, showOnHome: value } : prev))
+                  }
+                />
+                <Label htmlFor="category-show-home" className="cursor-pointer">
+                  Отобразить на главной
+                </Label>
+              </div>
             </div>
           )}
           <DialogFooter>
@@ -486,6 +659,19 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <LibraryModal
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        title="Картинка категории"
+        items={library}
+        addedUrls={new Set(dialog?.image ? [dialog.image] : [])}
+        onAdd={(url) => {
+          setDialog((prev) => (prev ? { ...prev, image: url } : prev));
+          setLibraryOpen(false);
+        }}
+        emptyAllText="Библиотека пуста — загрузите картинку с компьютера."
+      />
     </div>
   );
 }

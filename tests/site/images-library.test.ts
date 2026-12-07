@@ -208,6 +208,35 @@ describe("DELETE /api/images", () => {
     expect(body.skipped.every((item) => item.reason === "in_use")).toBe(true);
   });
 
+  it("картинка категории считается занятой и не удаляется", async () => {
+    writeFileSync(path.join(UPLOADS, "category-photo.webp"), "x");
+    const category = await db.category.create({
+      data: {
+        slug: `lib-cat-${Math.floor(Math.random() * 1e9)}`,
+        name: "Категория библиотеки",
+        image: "/images/uploads/category-photo.webp",
+      },
+    });
+
+    try {
+      const response = await deleteImages(
+        request("http://localhost:3000/api/images", "DELETE", {
+          names: ["uploads/category-photo.webp"],
+        }),
+      );
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        deleted: number;
+        skipped: { name: string; reason: string }[];
+      };
+      expect(body.deleted).toBe(0);
+      expect(body.skipped[0]).toEqual({ name: "uploads/category-photo.webp", reason: "in_use" });
+      expect(existsSync(path.join(UPLOADS, "category-photo.webp"))).toBe(true);
+    } finally {
+      await db.category.delete({ where: { id: category.id } });
+    }
+  });
+
   it("некорректное тело → 400", async () => {
     const response = await deleteImages(
       request("http://localhost:3000/api/images", "DELETE", { names: "nope" }),

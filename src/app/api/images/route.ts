@@ -148,6 +148,14 @@ async function collectUsage(): Promise<Map<string, string>> {
     }
   }
 
+  // Плитки категорий на главной тоже ссылаются на файлы библиотеки.
+  const categories = await db.category.findMany({
+    select: { name: true, image: true },
+  });
+  for (const category of categories) {
+    put(category.image, `Категория «${category.name}»`);
+  }
+
   const settings = await db.siteSettings.findUnique({
     where: { id: 1 },
     select: { heroImage: true, heroBanners: true },

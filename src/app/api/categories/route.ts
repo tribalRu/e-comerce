@@ -1,4 +1,4 @@
-// GET /api/categories — список категорий со счётчиком товаров.
+﻿// GET /api/categories — список категорий со счётчиком товаров.
 // Контракт (worklog.md): [{ id, slug, name, sort, count }] по sort asc.
 // Витрина: count — только published; админка передаёт includeDrafts=1 — все.
 //
@@ -22,7 +22,13 @@ import {
 } from "@/lib/product-filters";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { slugifyName } from "../products/_shared";
-import { validateCategoryName, validateCategorySlug, validateCategorySort } from "./_shared";
+import {
+  validateCategoryImage,
+  validateCategoryName,
+  validateCategoryShowOnHome,
+  validateCategorySlug,
+  validateCategorySort,
+} from "./_shared";
 
 // Служебная категория импортёра — на витрине не показывается (только в админке)
 const IMPORTED_CATEGORY_SLUG = "imported";
@@ -52,6 +58,8 @@ export async function GET(request: NextRequest) {
         slug: category.slug,
         name: category.name,
         sort: category.sort,
+        image: category.image,
+        showOnHome: category.showOnHome,
         count: category._count.products,
       }))
     );
@@ -131,8 +139,25 @@ export async function POST(request: NextRequest) {
       sort = (last?.sort ?? 0) + 1;
     }
 
+    let image = "";
+    if (raw.image !== undefined) {
+      const imageResult = await validateCategoryImage(raw.image);
+      if (!imageResult.ok) {
+        return NextResponse.json({ error: imageResult.error }, { status: 400 });
+      }
+      image = imageResult.image;
+    }
+    let showOnHome = true;
+    if (raw.showOnHome !== undefined) {
+      const homeResult = validateCategoryShowOnHome(raw.showOnHome);
+      if (!homeResult.ok) {
+        return NextResponse.json({ error: homeResult.error }, { status: 400 });
+      }
+      showOnHome = homeResult.value;
+    }
+
     const category = await db.category.create({
-      data: { name: nameResult.name, slug, sort },
+      data: { name: nameResult.name, slug, sort, image, showOnHome },
     });
 
     return NextResponse.json(
@@ -141,6 +166,8 @@ export async function POST(request: NextRequest) {
         slug: category.slug,
         name: category.name,
         sort: category.sort,
+        image: category.image,
+        showOnHome: category.showOnHome,
         count: 0,
       },
       { status: 201 }
@@ -225,6 +252,8 @@ export async function PUT(request: NextRequest) {
         slug: category.slug,
         name: category.name,
         sort: category.sort,
+        image: category.image,
+        showOnHome: category.showOnHome,
         count: category._count.products,
       }))
     );

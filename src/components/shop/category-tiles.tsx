@@ -34,7 +34,11 @@ export function CategoryTiles({ categories, activeCategory, onSelectCategory }: 
       </div>
 
       <div className="mt-5 flex snap-x gap-4 overflow-x-auto no-scrollbar pb-1 sm:gap-6">
-        {categories.map((category) => {
+        {categories
+          // Плитка на главной скрывается переключателем; в каталоге/фильтрах
+          // категория остаётся доступной всегда.
+          .filter((category) => category.showOnHome !== false)
+          .map((category) => {
           const active = activeCategory === category.slug;
           return (
             <a
@@ -52,7 +56,7 @@ export function CategoryTiles({ categories, activeCategory, onSelectCategory }: 
                 )}
               >
                 <Image
-                  src={categoryTileImage(category.slug)}
+                  src={category.image || categoryTileImage(category.slug)}
                   alt={category.name}
                   width={112}
                   height={112}

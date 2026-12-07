@@ -12,11 +12,15 @@ datasource db {
 }
 
 model Category {
-  id       Int       @id @default(autoincrement())
-  slug     String    @unique
-  name     String
-  sort     Int       @default(0)
-  products Product[]
+  id         Int       @id @default(autoincrement())
+  slug       String    @unique
+  name       String
+  sort       Int       @default(0)
+  // Картинка плитки: /images/uploads/<файл> (загрузка через CMS) или "" (заглушка)
+  image      String    @default("")
+  // Показывать плитку категории на главной (в каталоге и фильтрах остаётся всегда)
+  showOnHome Boolean   @default(true)
+  products   Product[]
 }
 
 model Product {
