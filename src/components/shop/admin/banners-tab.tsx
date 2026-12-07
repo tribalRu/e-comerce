@@ -103,6 +103,7 @@ import {
   HERO_INTERVAL_MIN,
   MAX_HERO_BANNERS,
   normalizeBannerLink,
+  rawBannerLinkType,
   normalizeHeroBanners,
 } from "../types";
 import { formatPrice, pluralize } from "../utils";
@@ -350,17 +351,19 @@ function StoreBannersEditor({
 
   // Цель перехода выбранного баннера + варианты выпадающего списка для неё
   const selectedLink = selected ? normalizeBannerLink(selected.link) : null;
+  // Сырой тип из редактора: «Товар» остаётся выбранным, пока не выбран сам товар
+  const selectedLinkType = selected ? rawBannerLinkType(selected.link) : null;
   const linkOptions =
-    selectedLink?.type === "product"
+    selectedLinkType === "product"
       ? productLinkOptions
-      : selectedLink?.type === "category"
+      : selectedLinkType === "category"
         ? categoryLinkOptions
-        : selectedLink?.type === "collection"
+        : selectedLinkType === "collection"
           ? collectionLinkOptions
           : ([] as LinkTargetOption[]);
   const linkValue =
-    selectedLink?.type === "product"
-      ? selectedLink.productId != null
+    selectedLinkType === "product"
+      ? selectedLink?.productId != null
         ? String(selectedLink.productId)
         : null
       : (selectedLink?.categorySlug ?? selectedLink?.collectionSlug ?? null);
@@ -390,7 +393,7 @@ function StoreBannersEditor({
   /** Цель перехода выбранного баннера (id товара как строка или слаг цели) */
   const patchLinkTarget = (value: string) => {
     if (!selected) return;
-    const type = normalizeBannerLink(selected.link).type;
+    const type = rawBannerLinkType(selected.link);
     if (type === "product") {
       patchSelected({ link: { type, productId: Number(value) } });
     } else if (type === "category") {
@@ -588,6 +591,15 @@ function StoreBannersEditor({
         return;
       }
       const link = normalizeBannerLink(banner.link);
+      // Тип выбран, но цель не заполнена: не сохраняем молча как «никуда».
+      if (rawBannerLinkType(banner.link) !== "none" && link.type === "none") {
+        setSelectedId(banner.id);
+        toast({
+          title: "Цель перехода не выбрана",
+          description: `Баннер №${index + 1}: выберите товар, категорию или коллекцию`,
+        });
+        return;
+      }
       if (link.type !== "none") {
         // Цель выбрана — она должна реально существовать (сервер тоже проверяет)
         const exists =
@@ -1048,7 +1060,7 @@ function StoreBannersEditor({
                 </div>
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {LINK_TYPE_OPTIONS.map((option) => {
-                    const current = selectedLink?.type === option.value;
+                    const current = selectedLinkType === option.value;
                     return (
                       <button
                         key={option.value}
@@ -1068,22 +1080,22 @@ function StoreBannersEditor({
                     );
                   })}
                 </div>
-                {selectedLink == null || selectedLink.type === "none" ? (
+                {selectedLinkType === null || selectedLinkType === "none" ? (
                   <p className="mt-2.5 text-[11px] leading-relaxed text-gray-500">
                     Весь постер кликабелен — на витрине клик ведёт к каталогу товаров.
                   </p>
                 ) : linkOptions.length === 0 ? (
                   <p className="mt-2.5 rounded-lg bg-white px-3 py-2 text-xs text-gray-500 ring-1 ring-gray-200">
-                    {selectedLink.type === "collection"
+                    {selectedLinkType === "collection"
                       ? "Коллекций пока нет — создайте их во вкладке «Коллекции»"
                       : "Пока нечего выбрать — добавьте объекты в магазине"}
                   </p>
                 ) : (
                   <div className="mt-2.5">
                     <Label>
-                      {selectedLink.type === "product"
+                      {selectedLinkType === "product"
                         ? "Конкретная кукла (товар)"
-                        : selectedLink.type === "category"
+                        : selectedLinkType === "category"
                           ? "Категория каталога"
                           : "Коллекция магазина"}
                     </Label>
@@ -1092,9 +1104,9 @@ function StoreBannersEditor({
                         value={linkValue}
                         items={linkOptions}
                         placeholder={
-                          selectedLink.type === "product"
+                          selectedLinkType === "product"
                             ? "Выберите товар"
-                            : selectedLink.type === "category"
+                            : selectedLinkType === "category"
                               ? "Выберите категорию"
                               : "Выберите коллекцию"
                         }

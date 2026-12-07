@@ -610,6 +610,19 @@ export const DEFAULT_BANNER_LINK: BannerLink = { type: "none" };
 /** Формат слага цели перехода — тот же, что у категорий/коллекций */
 const BANNER_LINK_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,59}$/;
 
+/**
+ * Тип ссылки как он выбран в редакторе, без «схлопывания» в none при ещё не
+ * заполненной цели: админ выбрал «Товар», но товар пока не выбран — пилюля
+ * должна остаться «Товар», а не возвращаться к «Никуда».
+ */
+export function rawBannerLinkType(value: unknown): BannerLinkType {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return "none";
+  const type = (value as Record<string, unknown>).type;
+  return typeof type === "string" && (BANNER_LINK_TYPES as readonly string[]).includes(type)
+    ? (type as BannerLinkType)
+    : "none";
+}
+
 /** Мягкая нормализация ссылки из хранилища: битые или неполные значения → дефолт */
 export function normalizeBannerLink(value: unknown): BannerLink {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
