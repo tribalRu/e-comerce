@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+﻿import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as addSource } from "@/app/api/products/[id]/sources/route";
@@ -1056,6 +1056,55 @@ describe("сбор источника", () => {
     const product = await db.product.findUnique({ where: { id: productId } });
     expect(product?.description).toBe("T");
     expect(product?.name).toBe("T-name");
+  });
+
+  it("линейка: дополнительные варианты - отдельные строки с URL-якорем, галерея - только первый", async () => {
+    const importer = await startFake();
+    const productId = await createDraftProduct({ name: "Черновик", description: "" });
+    const row = await db.productSource.create({
+      data: {
+        productId,
+        source: "youloveit",
+        url: "https://www.youloveit.com/dolls/x.html",
+        status: "pending",
+      },
+    });
+    const pageUrl = "https://www.youloveit.com/dolls/x.html";
+    const heMan = sourcePhoto("he-man");
+    const teela = sourcePhoto("teela");
+    importer.setCollectResult({
+      source: {
+        source: "youloveit",
+        url: pageUrl,
+        status: "ok",
+        name: "He-Man",
+        description: "Первый",
+        photos: [heMan],
+        variants: [
+          { source: "youloveit", url: pageUrl, status: "ok", name: "He-Man", description: "Первый", photos: [heMan] },
+          { source: "youloveit", url: pageUrl, status: "ok", name: "Teela", description: "Второй", photos: [teela] },
+        ],
+      },
+    });
+
+    const response = await assembleSource(
+      assembleRequest(String(productId), { sourceId: row.id }),
+      { params: Promise.resolve({ id: String(productId) }) },
+    );
+
+    expect(response.status).toBe(200);
+    const rows = await db.productSource.findMany({
+      where: { productId },
+      orderBy: { id: "asc" },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ id: row.id, name: "He-Man" });
+    expect(rows[1]).toMatchObject({ name: "Teela", status: "ok" });
+    expect(rows[1].url.startsWith(pageUrl + "#")).toBe(true);
+
+    // Галерея пополнилась только фото первого варианта
+    const gallery = await db.productImage.findMany({ where: { productId } });
+    expect(gallery).toHaveLength(1);
   });
 
   it("сбор не меняет цену, бренд, характеристики, статус и ссылку импорта", async () => {

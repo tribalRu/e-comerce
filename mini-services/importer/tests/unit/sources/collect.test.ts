@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Сбор одного источника по ссылке: текст + уже загруженные фото.
@@ -194,5 +194,27 @@ describe("collectSource", () => {
     expect(result.error).toContain("ASIN");
     expect(result.photos).toEqual([]);
     expect(getScraper).not.toHaveBeenCalled();
+  });
+  it("линейка YouLoveIt: по варианту на куклу, первый остаётся основным", async () => {
+    const YL_URL = "https://www.youloveit.com/dolls/x.html";
+    const base = { images: [], sourceUrl: YL_URL, source: "youloveit" };
+    getScraper.mockReturnValue({
+      fetch: vi.fn(),
+      fetchMany: vi
+        .fn()
+        .mockResolvedValue([{ ...base, name: "He-Man" }, { ...base, name: "Teela" }]),
+    });
+    processImages
+      .mockResolvedValueOnce({ files: [{ url: "https://files.example/he.webp", sha256: "a", sourceUrl: "https://img.example/he.jpg" }] })
+      .mockResolvedValueOnce({ files: [{ url: "https://files.example/te.webp", sha256: "b", sourceUrl: "https://img.example/te.jpg" }] });
+
+    const result = await collectSource(YL_URL, 1);
+
+    expect(result.name).toBe("He-Man");
+    expect(result.variants?.map((variant) => variant.name)).toEqual(["He-Man", "Teela"]);
+    expect(result.variants?.[1]?.photos).toEqual([
+      { url: "https://files.example/te.webp", sha256: "b", sourceUrl: "https://img.example/te.jpg" },
+    ]);
+    expect(processImages).toHaveBeenCalledTimes(2);
   });
 });

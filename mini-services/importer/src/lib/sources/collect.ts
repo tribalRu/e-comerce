@@ -30,6 +30,12 @@ export interface CollectedSource {
   /** Только сообщение ошибки — без стектрейса и секретов. */
   error?: string;
   photos: CollectedPhoto[];
+  /**
+   * Все варианты страницы (линейка/набор): по элементу на куклу, включая
+   * первый. Есть только когда вариантов больше одного; сам объект-носитель
+   * равен variants[0] (обратная совместимость контракта).
+   */
+  variants?: CollectedSource[];
 }
 
 /**
@@ -84,7 +90,36 @@ export async function collectSource(
     }
 
     const normalized = normalizeUrl(url, source);
-    const item = await getScraper(source).fetch(normalized);
+    const scraper = getScraper(source);
+
+    // Страница-линейка (YouLoveIt): адаптер умеет отдавать несколько товаров.
+    // Каждый вариант получает свои фото; первый остаётся основным.
+    if (typeof scraper.fetchMany === "function") {
+      const items = await scraper.fetchMany(normalized);
+      const variants: CollectedSource[] = [];
+      for (const item of items) {
+        const result = await processImages(item, productId, {
+          register: async () => ({ productId, created: 0, image: "" }),
+          trackSeen: false,
+        });
+        variants.push({
+          source,
+          url: normalized,
+          status: "ok",
+          name: item.name,
+          description: item.description ?? "",
+          photos: result.files,
+        });
+      }
+
+      const [first, ...rest] = variants;
+      if (!first) {
+        return { source, url: normalized, status: "error", error: "Источник не вернул товаров", photos: [] };
+      }
+      return rest.length > 0 ? { ...first, variants } : first;
+    }
+
+    const item = await scraper.fetch(normalized);
     const result = await processImages(item, productId, {
       // Файлы грузит importer, записи галереи заводит сайт.
       register: async () => ({ productId, created: 0, image: "" }),

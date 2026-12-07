@@ -20,6 +20,7 @@ import {
   readProxyJsonBody,
 } from "@/app/api/importer/_shared";
 import { isHttpUrl } from "@/app/api/internal/catalog/_shared";
+import { slugifyName } from "@/app/api/products/_shared";
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
@@ -58,15 +59,30 @@ const photoSchema = z.object({
 });
 
 /** Зеркало CollectedSource importer'а: сервисы не делят типы между пакетами. */
-const collectedSourceSchema = z.object({
-  source: z.string(),
-  url: z.string().optional(),
-  status: z.enum(["ok", "error"]),
-  name: z.string().optional(),
-  description: z.string().optional(),
-  error: z.string().optional(),
-  photos: z.array(z.unknown()).optional(),
-});
+interface CollectedSourceShape {
+  source: string;
+  url?: string;
+  status: "ok" | "error";
+  name?: string;
+  description?: string;
+  error?: string;
+  photos?: unknown[];
+  /** Все варианты страницы-линейки (включая первый) */
+  variants?: CollectedSourceShape[];
+}
+
+const collectedSourceSchema: z.ZodType<CollectedSourceShape> = z.lazy(() =>
+  z.object({
+    source: z.string(),
+    url: z.string().optional(),
+    status: z.enum(["ok", "error"]),
+    name: z.string().optional(),
+    description: z.string().optional(),
+    error: z.string().optional(),
+    photos: z.array(z.unknown()).optional(),
+    variants: z.array(collectedSourceSchema).optional(),
+  }),
+);
 
 export async function POST(
   request: NextRequest,
@@ -216,6 +232,43 @@ export async function POST(
         gallery: { added: merged.added, skipped: merged.skipped },
       };
     });
+
+    // Линейка: дополнительные варианты страницы сохраняются отдельными
+    // строками источника (URL + якорь), галерею ими не заливаем — иначе одно
+    // «Разнести» добавит все фото всех кукол. Админ переключается «Источник:».
+    // shortcut: якорь = slug куклы + позиция; смена порядка оставит старые
+    // строки до ручной чистки, при необходимости — upsert по одному slug.
+    const extraVariants = (collected.variants ?? []).slice(1);
+    for (const [index, variant] of extraVariants.entries()) {
+      if (variant.status !== "ok") continue;
+      const variantName = normalizeName(variant.name);
+      const variantDescription = normalizeDescription(variant.description);
+      const variantPhotos: ProductSourcePhoto[] = [];
+      for (const photo of variant.photos ?? []) {
+        const parsedPhoto = photoSchema.safeParse(photo);
+        if (parsedPhoto.success && isImportedImageUrl(parsedPhoto.data.url, parsedPhoto.data.sha256)) {
+          variantPhotos.push(parsedPhoto.data);
+        }
+      }
+
+      const anchor = `${slugifyName(variantName ?? "variant").slice(0, 40) || "variant"}-${index + 2}`;
+      const variantUrl = `${row.url}#${anchor}`.slice(0, 2048);
+      const variantData = {
+        status: "ok",
+        error: null,
+        name: variantName,
+        description: variantDescription,
+        photos: JSON.stringify(variantPhotos),
+        fetchedAt: new Date(),
+      };
+      await db.productSource.upsert({
+        where: {
+          productId_source_url: { productId, source: row.source, url: variantUrl },
+        },
+        create: { productId, source: row.source, url: variantUrl, ...variantData },
+        update: variantData,
+      });
+    }
 
     const applied = await applyBestVariant(productId, product);
 

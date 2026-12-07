@@ -57,6 +57,11 @@ export type NormalizedItem = z.infer<typeof normalizedItemSchema>;
 /** Адаптер одного источника: URL → нормализованные данные товара. */
 export interface ScraperAdapter {
   fetch(url: string): Promise<NormalizedItem>;
+  /**
+   * Страница описывает несколько товаров (линейка/набор): все варианты.
+   * Необязателен; реализует только YouLoveIt.
+   */
+  fetchMany?(url: string): Promise<NormalizedItem[]>;
 }
 
 /** Базовая ретраибельная ошибка скрапера. */
