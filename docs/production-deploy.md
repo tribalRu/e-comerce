@@ -185,7 +185,8 @@ bunx prisma migrate deploy
 ```
 
 Проверка: в `_prisma_migrations` появилась запись
-`20261129162040_add_product_source`. Каталоги БД должны быть доступны на
+`20261129162040_add_product_source` (для текущей версии — `shipper_and_originals`:
+поля шиппера и оригиналов учёта в Product/CartItem/OrderItem/SiteSettings). Каталоги БД должны быть доступны на
 запись пользователю сервиса; SQLite работает в режиме WAL — файлы `*.db-wal`
 и `*.db-shm` лежат рядом с базой, резервируйте место.
 
