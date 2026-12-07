@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+﻿import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "../env";
@@ -82,6 +82,30 @@ export class YouLoveItScraperAdapter implements ScraperAdapter {
   }
 
   async fetch(url: string): Promise<NormalizedItem> {
+    const { payload, sourceUrl } = await this.run(url);
+    return mapPayload(
+      payload,
+      sourceUrl,
+      this.options.includeCreditedPhotos ?? env.YOULOVEIT_INCLUDE_CREDITED_PHOTOS,
+      this.options.includeDescription ?? env.YOULOVEIT_INCLUDE_DESCRIPTION,
+    );
+  }
+
+  /** Все товары страницы (линейка/набор): по элементу на куклу. */
+  async fetchMany(url: string): Promise<NormalizedItem[]> {
+    const { payload, sourceUrl } = await this.run(url);
+    return mapPayloadItems(
+      payload,
+      sourceUrl,
+      this.options.includeCreditedPhotos ?? env.YOULOVEIT_INCLUDE_CREDITED_PHOTOS,
+      this.options.includeDescription ?? env.YOULOVEIT_INCLUDE_DESCRIPTION,
+    );
+  }
+
+  /** Запуск сайдкара и сохранение сырого ответа — общее для fetch и fetchMany. */
+  private async run(
+    url: string,
+  ): Promise<{ payload: YouLoveItPayload; sourceUrl: string }> {
     const sourceUrl = normalizeSourceUrl(url);
     const pythonPath = this.options.pythonPath ?? defaultYouLoveItPythonPath();
     const scriptPath = this.options.scriptPath ?? defaultYouLoveItScriptPath();
@@ -115,12 +139,7 @@ export class YouLoveItScraperAdapter implements ScraperAdapter {
       provider: { name: "YouLoveIt Python sidecar", endpoint: scriptPath },
     });
 
-    return mapPayload(
-      payload as unknown as YouLoveItPayload,
-      sourceUrl,
-      this.options.includeCreditedPhotos ?? env.YOULOVEIT_INCLUDE_CREDITED_PHOTOS,
-      this.options.includeDescription ?? env.YOULOVEIT_INCLUDE_DESCRIPTION,
-    );
+    return { payload: payload as unknown as YouLoveItPayload, sourceUrl };
   }
 }
 
@@ -484,6 +503,31 @@ function mapScriptError(value: unknown): Error {
   }
 }
 
+/**
+ * Все товары страницы (линейка/набор): один NormalizedItem на куклу, каждый
+ * со своими именем и фото; описание страницы общее. Для одиночной страницы
+ * это массив из одного элемента.
+ */
+export function mapPayloadItems(
+  payload: YouLoveItPayload,
+  url: string,
+  includeCreditedPhotos: boolean,
+  includeDescription: boolean,
+): NormalizedItem[] {
+  const items = Array.isArray(payload.items) ? payload.items : [];
+
+  if (items.length === 0) {
+    throw new InvalidScrapedDataError(
+      "YouLoveIt: страница не содержит ни одного товара",
+    );
+  }
+
+  return items.map((item, index) =>
+    mapItem(payload, item, index, url, includeCreditedPhotos, includeDescription),
+  );
+}
+
+/** Один товар страницы (первый) — контракт обычного импорта. */
 function mapPayload(
   payload: YouLoveItPayload,
   url: string,
@@ -494,7 +538,7 @@ function mapPayload(
 
   if (items.length === 0) {
     throw new InvalidScrapedDataError(
-      "YouLoveIt: скрипт не вернул ни одного товара",
+      "YouLoveIt: страница не содержит ни одного товара",
     );
   }
 
@@ -504,10 +548,22 @@ function mapPayload(
     );
   }
 
-  const item = items[0];
+  return mapItem(payload, items[0], 0, url, includeCreditedPhotos, includeDescription);
+}
+
+function mapItem(
+  payload: YouLoveItPayload,
+  item: YouLoveItItem,
+  index: number,
+  url: string,
+  includeCreditedPhotos: boolean,
+  includeDescription: boolean,
+): NormalizedItem {
   if (!isRecord(item) || typeof item.title !== "string" || !item.title.trim()) {
     throw new InvalidScrapedDataError(
-      "YouLoveIt: у товара отсутствует название",
+      index === 0
+        ? "YouLoveIt: у товара отсутствует название"
+        : `YouLoveIt: у товара №${index + 1} отсутствует название`,
     );
   }
 

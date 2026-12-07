@@ -1,4 +1,4 @@
-import fs from "node:fs";
+﻿import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -431,5 +431,42 @@ describe("default пути и checkYouLoveItRuntime", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+  it("fetchMany: линейка из двух кукол - два элемента со своими именами и фото", async () => {
+    const fake = fakeThatPrints(
+      JSON.stringify({
+        ok: true,
+        description: "Общее описание линейки",
+        items: [
+          { title: "He-Man", image_urls: ["https://img.example/he.jpg"], credited_image_urls: [] },
+          { title: "Teela", image_urls: ["https://img.example/te.jpg"], credited_image_urls: [] },
+        ],
+      }),
+    );
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+
+    const items = await adapter.fetchMany("https://www.youloveit.com/dolls/x.html");
+
+    expect(items.map((item) => item.name)).toEqual(["He-Man", "Teela"]);
+    expect(items[0]?.images.map((image) => image.url)).toEqual(["https://img.example/he.jpg"]);
+    expect(items[1]?.images.map((image) => image.url)).toEqual(["https://img.example/te.jpg"]);
+    expect(items[0]?.description).toBe("Общее описание линейки");
+    fake.cleanup();
+  });
+
+  it("fetchMany: обычная страница - один элемент", async () => {
+    const fake = fakeThatPrints(
+      JSON.stringify({
+        ok: true,
+        items: [{ title: "Кукла", image_urls: ["https://img.example/1.jpg"], credited_image_urls: [] }],
+      }),
+    );
+    const adapter = new YouLoveItScraperAdapter({ pythonPath: fake.pythonPath, scriptPath: fake.scriptPath });
+
+    const items = await adapter.fetchMany("https://www.youloveit.com/products/x");
+
+    expect(items).toHaveLength(1);
+    expect(items[0]?.name).toBe("Кукла");
+    fake.cleanup();
   });
 });
