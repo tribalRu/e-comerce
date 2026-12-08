@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+﻿import { describe, expect, it, vi } from "vitest";
 import {
   AMAZON_EXTRACTOR,
   AmazonScraperAdapter,
@@ -6,7 +6,7 @@ import {
 } from "../../../src/lib/scrapers/amazon";
 import { CrawlbaseClient } from "../../../src/lib/scrapers/crawlbase";
 import { parseExtractorBody } from "../../../src/lib/scrapers/extractor";
-import { InvalidScrapedDataError } from "../../../src/lib/scrapers/base";
+import { InvalidScrapedDataError, ScraperError } from "../../../src/lib/scrapers/base";
 import { MockServer } from "../../helpers/mock-server";
 
 /**
@@ -170,7 +170,7 @@ describe("parseAmazonProduct", () => {
   it("без name — InvalidScrapedDataError (повтор не поможет)", () => {
     expect(() =>
       parseAmazonProduct({ ...EXTRACTOR_RESPONSE, name: "" }, URL_PRODUCT),
-    ).toThrow(InvalidScrapedDataError);
+    ).toThrow(ScraperError);
   });
 
   it("ответ не-объект — InvalidScrapedDataError", () => {

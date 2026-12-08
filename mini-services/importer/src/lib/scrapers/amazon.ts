@@ -1,5 +1,6 @@
-import {
+﻿import {
   InvalidScrapedDataError,
+  ScraperError,
   type NormalizedItem,
   type ScraperAdapter,
 } from "./base";
@@ -76,15 +77,19 @@ export class AmazonScraperAdapter implements ScraperAdapter {
  * отсутствовать — это не ошибка (импорт продолжится, price на сайте останется 0).
  */
 export function parseAmazonProduct(data: unknown, url: string): NormalizedItem {
-  const body =
-    data && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>)
-      : {};
+  const isObject = data !== null && typeof data === "object" && !Array.isArray(data);
+  const body = isObject ? (data as Record<string, unknown>) : {};
 
   const name = bounded(cleanText(pickString(body, ["name", "title"])), 200);
 
   if (!name) {
-    throw new InvalidScrapedDataError(
+    // Не-объект: битый ответ экстрактора, повтор не поможет.
+    if (!isObject) {
+      throw new InvalidScrapedDataError("Amazon: неожиданный формат данных экстрактора");
+    }
+    // Повторяемая ошибка: Amazon иногда отвечает 301 на служебную /clp/-
+    // страницу с пустым товаром, а следующий вызов отдаёт нормальную карточку.
+    throw new ScraperError(
       "Amazon: экстрактор не вернул название товара (name)",
     );
   }
