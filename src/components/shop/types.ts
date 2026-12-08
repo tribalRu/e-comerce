@@ -723,6 +723,8 @@ export interface SiteSettings {
   brandBar: BrandBarSettings;
   /** Ленты коллекций на главной (порядок = порядок отображения) */
   collectionRibbons?: CollectionRibbonsSettings;
+  /** Шаблон главной: порядок настраиваемых блоков */
+  homeTemplate?: { items: HomeBlock[] };
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
 }
@@ -870,6 +872,93 @@ export interface CollectionRibbonsSettings {
 
 export const MAX_COLLECTION_RIBBONS = 12;
 export const DEFAULT_COLLECTION_RIBBONS: CollectionRibbonsSettings = { items: [] };
+
+// ---------- Шаблон главной (GET/PUT /api/settings homeTemplate) ----------
+
+/** Настраиваемые блоки главной; Меню/Логотипы/Баннер фиксированы вне шаблона. */
+export type HomeBlockType =
+  | "categories"
+  | "ribbon"
+  | "hits"
+  | "new"
+  | "sale"
+  | "clearance";
+
+export const HOME_BLOCK_TYPES: readonly HomeBlockType[] = [
+  "categories",
+  "ribbon",
+  "hits",
+  "new",
+  "sale",
+  "clearance",
+];
+
+export interface HomeBlock {
+  /** Стабильный идентификатор для drag-and-drop */
+  id: string;
+  type: HomeBlockType;
+  /** Для type = "ribbon": коллекция ленты (картинка и имя - во вкладке Коллекции) */
+  collectionSlug?: string;
+}
+
+export const MAX_HOME_BLOCKS = 30;
+
+/** Дефолт = прежний вид главной (пока админ не настроил шаблон). */
+export const DEFAULT_HOME_TEMPLATE: HomeBlock[] = [
+  { id: "default-categories", type: "categories" },
+  { id: "default-hits", type: "hits" },
+  { id: "default-new", type: "new" },
+  { id: "default-sale", type: "sale" },
+];
+
+/**
+ * Нормализация шаблона из ответа сервера: неизвестные типы и ленты без
+ * коллекции отбрасываются; пустой список означает «не настроено» → дефолт.
+ */
+export function normalizeHomeTemplate(
+  settings: SiteSettings | null | undefined,
+): HomeBlock[] {
+  const raw: unknown = settings?.homeTemplate?.items;
+  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_HOME_TEMPLATE;
+
+  const items: HomeBlock[] = [];
+  const usedIds = new Set<string>();
+  for (const entry of raw) {
+    if (items.length >= MAX_HOME_BLOCKS) break;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+
+    const type =
+      typeof record.type === "string" && (HOME_BLOCK_TYPES as readonly string[]).includes(record.type)
+        ? (record.type as HomeBlockType)
+        : null;
+    if (type === null) continue;
+
+    const collectionSlug =
+      type === "ribbon" &&
+      typeof record.collectionSlug === "string" &&
+      BANNER_LINK_SLUG_PATTERN.test(record.collectionSlug)
+        ? record.collectionSlug
+        : undefined;
+    if (type === "ribbon" && collectionSlug === undefined) continue;
+
+    const baseId =
+      typeof record.id === "string" && record.id.trim()
+        ? record.id.trim().slice(0, 64)
+        : `${type}-${items.length + 1}`;
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `${baseId.slice(0, 55)}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(id);
+
+    items.push({ id, type, ...(collectionSlug ? { collectionSlug } : {}) });
+  }
+
+  return items.length > 0 ? items : DEFAULT_HOME_TEMPLATE;
+}
 
 /** Куда ведёт лента: страница коллекции */
 export function collectionRibbonHref(item: CollectionRibbonItem): string {

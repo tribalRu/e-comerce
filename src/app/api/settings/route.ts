@@ -48,11 +48,15 @@ import path from "path";
 import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
 import {
+  HOME_BLOCK_TYPES,
   MAX_BRAND_BAR_ITEMS,
+  MAX_HOME_BLOCKS,
+  normalizeHomeTemplate,
   MAX_COLLECTION_RIBBONS,
   normalizeBrandBar,
   normalizeCollectionRibbons,
   type CollectionRibbonItem,
+  type HomeBlock,
   type BrandBarItem,
   type SiteSettings as StorefrontSettings,
 } from "@/components/shop/types";
@@ -455,6 +459,17 @@ function parseStoredCollectionRibbons(raw: unknown): CollectionRibbonItem[] {
   }
 }
 
+/** Разбор сохранённого шаблона главной (пустой/битый - дефолт). */
+function parseStoredHomeTemplate(raw: unknown): HomeBlock[] {
+  if (typeof raw !== "string") return normalizeHomeTemplate(null);
+  try {
+    return normalizeHomeTemplate({
+      homeTemplate: { items: JSON.parse(raw) },
+    } as StorefrontSettings);
+  } catch {
+    return normalizeHomeTemplate(null);
+  }
+}
 /** Первый баннер из legacy-полей */
 function legacyBanner(settings: SiteSettings): HeroBanner {
   return {
@@ -514,6 +529,7 @@ function toSettingsResponse(settings: SiteSettings) {
       items: parseStoredBrandBar(settings.brandBar),
     },
     collectionRibbons: { items: parseStoredCollectionRibbons(settings.collectionRibbons) },
+    homeTemplate: { items: parseStoredHomeTemplate(settings.homeTemplate) },
     shipperSurcharge: settings.shipperSurcharge,
   };
 }
@@ -1316,6 +1332,101 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    // homeTemplate: порядок блоков главной; ленты ссылаются на настроенные
+    // collectionRibbons (имя и картинка живут во вкладке «Коллекции»).
+    if (raw.homeTemplate !== undefined) {
+      if (
+        typeof raw.homeTemplate !== "object" ||
+        raw.homeTemplate === null ||
+        Array.isArray(raw.homeTemplate)
+      ) {
+        return NextResponse.json(
+          { error: "Поле homeTemplate должно быть объектом" },
+          { status: 400 }
+        );
+      }
+      const template = raw.homeTemplate as Record<string, unknown>;
+      const itemsInput = template.items;
+
+      if (itemsInput !== undefined) {
+        if (!Array.isArray(itemsInput)) {
+          return NextResponse.json(
+            { error: "Поле homeTemplate.items должно быть массивом" },
+            { status: 400 }
+          );
+        }
+        if (itemsInput.length > MAX_HOME_BLOCKS) {
+          return NextResponse.json(
+            { error: `Не более ${MAX_HOME_BLOCKS} блоков в шаблоне` },
+            { status: 400 }
+          );
+        }
+
+        const ribbonSlugs = new Set(
+          parseStoredCollectionRibbons(
+            fields.collectionRibbons ?? existing?.collectionRibbons ?? "[]"
+          ).map((ribbon) => ribbon.collectionSlug)
+        );
+        const parsedItems: HomeBlock[] = [];
+        const usedIds = new Set<string>();
+
+        for (const [index, item] of itemsInput.entries()) {
+          const prefix = `Блок №${index + 1}`;
+          if (typeof item !== "object" || item === null || Array.isArray(item)) {
+            return NextResponse.json(
+              { error: `${prefix} должен быть объектом` },
+              { status: 400 }
+            );
+          }
+          const record = item as Record<string, unknown>;
+          const type = record.type;
+          if (typeof type !== "string" || !(HOME_BLOCK_TYPES as readonly string[]).includes(type)) {
+            return NextResponse.json(
+              { error: `${prefix}: неизвестный тип блока` },
+              { status: 400 }
+            );
+          }
+
+          let collectionSlug: string | undefined;
+          if (type === "ribbon") {
+            const slug = record.collectionSlug;
+            if (typeof slug !== "string" || !BANNER_LINK_SLUG_PATTERN.test(slug)) {
+              return NextResponse.json(
+                { error: `${prefix}: выберите коллекцию ленты` },
+                { status: 400 }
+              );
+            }
+            if (!ribbonSlugs.has(slug)) {
+              return NextResponse.json(
+                { error: `${prefix}: лента этой коллекции не настроена в «Коллекциях»` },
+                { status: 400 }
+              );
+            }
+            collectionSlug = slug;
+          }
+
+          const baseId =
+            typeof record.id === "string" && record.id.trim()
+              ? record.id.trim().slice(0, 64)
+              : `${type}-${index + 1}-${randomUUID().slice(0, 8)}`;
+          let id = baseId;
+          let suffix = 2;
+          while (usedIds.has(id)) {
+            id = `${baseId.slice(0, 55)}-${suffix}`;
+            suffix += 1;
+          }
+          usedIds.add(id);
+
+          parsedItems.push({
+            id,
+            type: type as HomeBlock["type"],
+            ...(collectionSlug ? { collectionSlug } : {}),
+          });
+        }
+
+        fields.homeTemplate = JSON.stringify(parsedItems);
+      }
+    }
     // shipperSurcharge: надбавка за шиппер (транспортную коробку), ₽ за единицу
     if (raw.shipperSurcharge !== undefined) {
       if (
