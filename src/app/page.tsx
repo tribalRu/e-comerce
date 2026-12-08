@@ -354,6 +354,7 @@ function Storefront() {
             onOpenProduct={openProduct}
             onGoCategory={handleSelectCategory}
             onGoHome={goHome}
+            onGoLine={(line) => router.push(`/?line=${encodeURIComponent(line)}`)}
           />
         ) : routeCategory != null ? (
           <CategoryPage
