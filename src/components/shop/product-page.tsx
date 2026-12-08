@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Страница товара (виртуальная страница на роуте `/` с параметром ?product=<id>).
 // Сверху — как на референсе Target PDP: хлебные крошки → слева галерея с видами и
@@ -358,7 +358,8 @@ export function ProductPage({
     );
   }
 
-  const stockMax = product ? Math.max(product.stock, 1) : 1;
+  // «Под заказ» не ограничен остатком (можно заказать несколько единиц)
+  const stockMax = product ? (product.orderable ? 99 : Math.max(product.stock, 1)) : 1;
   const changeQuantity = (value: number) => setQuantity(clamp(value, 1, stockMax));
 
   return (
@@ -656,6 +657,11 @@ function ProductInfo({
             Нет в наличии
           </span>
         )}
+        {product.stock === 0 && product.orderable ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold leading-none text-amber-700">
+            Под заказ — можно оформить
+          </span>
+        ) : null}
       </div>
 
       {/* Блок покупки: цена → «осталось мало» → степпер + кнопка.
@@ -693,7 +699,7 @@ function ProductInfo({
             />
             <button
               type="button"
-              disabled={product.stock === 0}
+              disabled={product.stock === 0 && !product.orderable}
               onClick={() => onAdd(product, quantity)}
               className="h-11 min-w-[220px] flex-1 rounded-full bg-gray-900 text-sm font-bold text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
             >

@@ -148,6 +148,8 @@ interface FormState {
   lineOriginal: string;
   characterOriginal: string;
   shipperAvailable: boolean;
+  /** Можно заказать при отсутствии на складе */
+  orderable: boolean;
 }
 
 /** Характеристики карточки в форме: числа — строками, три-стейты —
@@ -268,6 +270,7 @@ const EMPTY_FORM: FormState = {
   lineOriginal: "",
   characterOriginal: "",
   shipperAvailable: false,
+  orderable: false,
 };
 
 /** Подпись статуса товара в блоке «Импорт» */
@@ -626,6 +629,7 @@ function ProductEditPageContent({
       lineOriginal: data.lineOriginal ?? "",
       characterOriginal: data.characterOriginal ?? "",
       shipperAvailable: data.shipperAvailable ?? false,
+      orderable: data.orderable ?? false,
       collectionIds: (data.collections ?? []).map((collection) => collection.id),
       specs: {
         dollType: specs.dollType,
@@ -1002,6 +1006,7 @@ function ProductEditPageContent({
       lineOriginal: form.lineOriginal.trim(),
       characterOriginal: form.characterOriginal.trim(),
       shipperAvailable: form.shipperAvailable,
+      orderable: form.orderable,
     };
 
     setSaving(true);
@@ -1746,6 +1751,16 @@ function ProductEditPageContent({
                   />
                   <Label htmlFor="pe-shipper" className="cursor-pointer">
                     Шиппер (транспортная коробка) — покупатель сможет заказать с ней
+                  </Label>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <Switch
+                    id="pe-orderable"
+                    checked={form.orderable}
+                    onCheckedChange={(value) => set("orderable", value)}
+                  />
+                  <Label htmlFor="pe-orderable" className="cursor-pointer">
+                    Под заказ — можно купить при отсутствии на складе
                   </Label>
                 </div>
               </div>

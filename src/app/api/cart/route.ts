@@ -1,4 +1,4 @@
-// /api/cart — GET (состояние), POST (добавить товар), DELETE (очистить).
+﻿// /api/cart — GET (состояние), POST (добавить товар), DELETE (очистить).
 // Контракт (worklog.md): все ответы — состояние корзины
 // { cartId: string|null, items: [{ id, quantity, withShipper, product }],
 //   count, subtotal, shipperSurcharge } (см. _state.ts).
@@ -8,6 +8,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { PUBLISHED } from "@/lib/product-filters";
+import { maxPurchasable } from "@/lib/purchase-limit";
 import { getCartState, readCartId, toIntOrNull, writeCartCookie } from "./_state";
 
 // GET /api/cart — состояние корзины; cookie НЕ создаёт.
@@ -71,14 +72,14 @@ export async function POST(request: NextRequest) {
     if (existing) {
       await db.cartItem.update({
         where: { id: existing.id },
-        data: { quantity: Math.min(existing.quantity + quantity, product.stock) },
+        data: { quantity: Math.min(existing.quantity + quantity, maxPurchasable(product)) },
       });
     } else {
       await db.cartItem.create({
         data: {
           cartId,
           productId,
-          quantity: Math.min(quantity, product.stock),
+          quantity: Math.min(quantity, maxPurchasable(product)),
         },
       });
     }

@@ -149,6 +149,17 @@ describe("PUT /api/products/[id] — оригиналы и шиппер", () => 
     expect(product?.searchTerms.toLowerCase()).toContain("barbie");
   });
 
+  it("orderable сохраняется и валидируется", async () => {
+    const { id, categoryId } = await createDraft();
+    const ok = await putProduct(id, { name: "Черновик шиппера", categoryId, orderable: true });
+    expect(ok.status).toBe(200);
+    const saved = await db.product.findUnique({ where: { id }, select: { orderable: true } });
+    expect(saved?.orderable).toBe(true);
+
+    const bad = await putProduct(id, { name: "Черновик шиппера", orderable: "yes" });
+    expect(bad.status).toBe(400);
+  });
+
   it("shipperAvailable не boolean → 400", async () => {
     const { id } = await createDraft();
     const response = await putProduct(id, { name: "Черновик шиппера", shipperAvailable: "yes" });

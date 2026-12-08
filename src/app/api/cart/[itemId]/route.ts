@@ -8,6 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isPublished } from "@/lib/product-filters";
 import { getCartState, readCartId, toIntOrNull, validateWithShipper } from "../_state";
+import { maxPurchasable } from "@/lib/purchase-limit";
 
 // PATCH /api/cart/[itemId] — body { quantity: number }.
 export async function PATCH(
@@ -58,7 +59,7 @@ export async function PATCH(
 
     const item = await db.cartItem.findFirst({
       where: { id: itemId, cartId },
-      include: { product: { select: { stock: true, status: true, shipperAvailable: true } } },
+      include: { product: { select: { stock: true, status: true, shipperAvailable: true, orderable: true } } },
     });
     // Позиция неопубликованного товара скрыта из корзины — для витрины её нет
     if (!item || !isPublished(item.product)) {
@@ -85,7 +86,7 @@ export async function PATCH(
       where: { id: item.id },
       data: {
         ...(quantity !== null
-          ? { quantity: Math.min(quantity, item.product.stock) }
+          ? { quantity: Math.min(quantity, maxPurchasable(item.product)) }
           : {}),
         ...(rawShipper !== undefined ? { withShipper: rawShipper } : {}),
       },

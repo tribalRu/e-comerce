@@ -1,4 +1,4 @@
-// Общая валидация полей товара для POST /api/products и PUT /api/products/[id].
+﻿// Общая валидация полей товара для POST /api/products и PUT /api/products/[id].
 // Не является route handler (файлы с префиксом "_" исключены из роутинга).
 
 import { stat } from "fs/promises";
@@ -72,6 +72,8 @@ export type ProductInputData = {
   characterOriginal?: string | null;
   /** У позиции есть транспортная коробка (шиппер) */
   shipperAvailable?: boolean;
+  /** Можно заказать при отсутствии на складе (заказ под поставку) */
+  orderable?: boolean;
   description?: string;
   price?: number;
   oldPrice?: number | null;
@@ -196,6 +198,14 @@ export function parseProductInput(
       return { ok: false, error: "Признак шиппера должен быть true или false" };
     }
     data.shipperAvailable = raw.shipperAvailable;
+  }
+
+  // Товар «под заказ»: остаток не ограничивает покупку.
+  if (has("orderable")) {
+    if (typeof raw.orderable !== "boolean") {
+      return { ok: false, error: "Признак «под заказ» должен быть true или false" };
+    }
+    data.orderable = raw.orderable;
   }
 
   // description: обязательно в POST; в черновике допустимо пустое (товар

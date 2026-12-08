@@ -73,6 +73,8 @@ model Product {
   characterOriginal String?
   // Шиппер: у позиции есть транспортная коробка (выбор «с шиппером» в заказе)
   shipperAvailable  Boolean   @default(false)
+  // Можно заказать даже при stock = 0 (заказ под поставку; остаток не ограничивает)
+  orderable         Boolean   @default(false)
   // Название и описание в том виде, в каком их вернул источник (EN):
   // фиксируются при создании черновика и не меняются при переводе/редактировании.
   sourceName       String?

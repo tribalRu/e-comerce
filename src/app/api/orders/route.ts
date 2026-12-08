@@ -11,6 +11,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isPublished } from "@/lib/product-filters";
 import { readCartId } from "../cart/_state";
+import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 
 type OrderBody = {
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     }
 
     const insufficient = cartItems.find(
-      (item) => item.quantity > item.product.stock
+      (item) => item.quantity > maxPurchasable(item.product)
     );
     if (insufficient) {
       const available = Math.max(0, insufficient.product.stock);

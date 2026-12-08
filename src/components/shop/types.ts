@@ -94,6 +94,8 @@ export interface Product {
   characterOriginal?: string | null;
   /** У позиции есть транспортная коробка (шиппер) */
   shipperAvailable?: boolean;
+  /** Можно заказать при отсутствии на складе (заказ под поставку) */
+  orderable?: boolean;
 }
 
 // ---------- Импорт (вкладка «Импорт» и блок импорта в форме товара) ----------

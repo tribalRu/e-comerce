@@ -120,6 +120,11 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           <Stars rating={product.rating} />
           <span className="text-xs text-gray-500">({product.reviewsCount})</span>
         </span>
+        {product.orderable && product.stock === 0 ? (
+          <span className="mt-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+            Под заказ
+          </span>
+        ) : null}
         {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
       </div>
     </article>
