@@ -122,18 +122,22 @@ function parseUrls(text: string): { urls: string[] } | { error: string } {
   const seen = new Set<string>();
 
   for (const line of lines) {
+    // Без схемы браузерный адрес всё равно понятен: www.amazon.com/... -
+    // подставляем https://, но сохраняем именно распознанный URL.
+    const candidate = /^https?:\/\//i.test(line) ? line : `https://${line}`;
     let parsed: URL;
     try {
-      parsed = new URL(line);
+      parsed = new URL(candidate);
     } catch {
       return { error: `Некорректная ссылка: ${line}` };
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return { error: `Поддерживаются только ссылки http/https: ${line}` };
     }
-    if (seen.has(line)) continue;
-    seen.add(line);
-    urls.push(line);
+    const normalized = candidate;
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    urls.push(normalized);
   }
 
   if (urls.length === 0) {
