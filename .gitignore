@@ -116,3 +116,6 @@ services/**/.venv/
 services/**/venv/
 services/**/__pycache__/
 services/**/.env
+# Артефакты локального прогона YouLoveIt-скрапера
+services/youloveit-scraper/youloveit_pics/
+services/youloveit-scraper/youloveit_data.json
