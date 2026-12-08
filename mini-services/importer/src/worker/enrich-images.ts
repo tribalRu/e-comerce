@@ -428,7 +428,7 @@ function imageUrls(images: NormalizedItem["images"]): string[] {
  * их не читает. Ошибка одного превью не отменяет остальных.
  */
 async function attachPreviews(
-  rows: { sourceUrl: string; previewPath: string | null }[],
+  rows: { itemId: number; sourceUrl: string; previewPath: string | null }[],
 ): Promise<void> {
   const storage = getStorage();
 
@@ -443,6 +443,12 @@ async function attachPreviews(
       const key = `candidates/${randomToken()}.webp`;
       await storage.uploadImage(await resizePreview(downloaded.buffer), key, "image/webp");
       row.previewPath = key;
+      // Строки уже созданы dedupeAndCreate с previewPath = null: без записи
+      // в БД путь живёт только в памяти, и превью в админке всегда пустые.
+      await db.imageCandidate.updateMany({
+        where: { itemId: row.itemId, sourceUrl: row.sourceUrl },
+        data: { previewPath: key },
+      });
     } catch (error) {
       logger.debug(
         {

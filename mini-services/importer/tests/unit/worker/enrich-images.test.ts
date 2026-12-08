@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Обогащение фото (этап 9) — `src/worker/enrich-images.ts`.
@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   searchYouLoveIt: vi.fn(),
   getScraper: vi.fn(),
   createMany: vi.fn(),
+  updateMany: vi.fn(),
+  downloadImage: vi.fn(),
+  uploadImage: vi.fn(),
 }));
 
 vi.mock("../../../src/lib/env", async (importOriginal) => {
@@ -51,7 +54,15 @@ vi.mock("../../../src/lib/scrapers", async (importOriginal) => {
 });
 
 vi.mock("../../../src/lib/db", () => ({
-  db: { imageCandidate: { createMany: mocks.createMany } },
+  db: { imageCandidate: { createMany: mocks.createMany, updateMany: mocks.updateMany } },
+}));
+
+vi.mock("../../../src/lib/images/downloader", () => ({
+  downloadImage: mocks.downloadImage,
+}));
+
+vi.mock("../../../src/lib/storage", () => ({
+  getStorage: () => ({ uploadImage: mocks.uploadImage }),
 }));
 
 import { enrichImages } from "../../../src/worker/enrich-images";
@@ -121,5 +132,36 @@ describe("enrichImages: фолбек mattel.com", () => {
       { url: "https://images.mattel.net/photo1.jpg" },
     ]);
     expect(result.autoSource).toBe("mattel");
+  });
+
+  it("превью кандидата сохраняется в previewPath строки БД", async () => {
+    mocks.search.mockResolvedValue([
+      {
+        url: "https://shop.mattel.com/products/barbie-deluxe-style-fashion-doll-jjn72",
+        title: "Barbie Deluxe Style Fashion Doll #12 in Pink Denim Crop Top",
+      },
+    ]);
+    const sharp = (await import("sharp")).default;
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: { r: 200, g: 0, b: 0 } },
+    })
+      .png()
+      .toBuffer();
+    mocks.downloadImage.mockResolvedValue({
+      buffer: png,
+      contentType: "image/png",
+      finalUrl: "https://images.mattel.net/photo1.jpg",
+    });
+    mocks.uploadImage.mockResolvedValue(undefined);
+    mocks.updateMany.mockResolvedValue({ count: 1 });
+
+    await enrichImages(params("amazon"));
+
+    expect(mocks.uploadImage).toHaveBeenCalled();
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { previewPath: expect.stringMatching(/^candidates\//) },
+      }),
+    );
   });
 });
