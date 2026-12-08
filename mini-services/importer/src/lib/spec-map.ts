@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Словарный маппинг EN-значений характеристик в RU-справочник (этап 9).
  *
  * Двухпроходная схема экономии LLM-вызовов:
@@ -227,17 +227,27 @@ export interface SpecMappingResult {
   /** field → исходное EN-значение (не сопоставлено; вход LLM) */
   unmatched: Record<string, string | string[]>;
   /** field → число/булево: перевода не требует */
-  passthrough: Record<string, number | boolean>;
+  passthrough: Record<string, number | boolean | Record<string, number>>;
 }
 
 export function mapSpecs(raw: Record<string, unknown>): SpecMappingResult {
   const mapped: Record<string, string | string[]> = {};
   const unmatched: Record<string, string | string[]> = {};
-  const passthrough: Record<string, number | boolean> = {};
+  const passthrough: Record<string, number | boolean | Record<string, number>> = {};
 
   for (const [field, rawValue] of Object.entries(raw)) {
     if (typeof rawValue === "number" || typeof rawValue === "boolean") {
       passthrough[field] = rawValue;
+      continue;
+    }
+
+    // Габариты - вложенный объект чисел: перевод не нужен, переносим как есть.
+    if (field === "dimensions" && typeof rawValue === "object" && rawValue !== null && !Array.isArray(rawValue)) {
+      const dimensions: Record<string, number> = {};
+      for (const [key, entry] of Object.entries(rawValue as Record<string, unknown>)) {
+        if (typeof entry === "number" && Number.isFinite(entry)) dimensions[key] = entry;
+      }
+      if (Object.keys(dimensions).length > 0) passthrough[field] = dimensions;
       continue;
     }
 

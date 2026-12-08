@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+﻿import { createHash } from "node:crypto";
 import { db } from "../db";
 import { env } from "../env";
 import { logger } from "../logger";
@@ -321,7 +321,7 @@ export function validateSpecsOutput(
   parsed: Record<string, unknown>,
   mapped: Record<string, string | string[]>,
   dictionary: SpecOptionRow[] | null,
-  passthrough: Record<string, number | boolean> = {},
+  passthrough: Record<string, number | boolean | Record<string, number>> = {},
 ): { specs: Record<string, unknown>; warnings: string[] } {
   const specs: Record<string, unknown> = {};
   const warnings: string[] = [];

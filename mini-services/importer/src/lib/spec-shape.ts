@@ -10,7 +10,7 @@
  */
 
 export interface SpecFieldMeta {
-  type: "string" | "list" | "number" | "bool";
+  type: "string" | "list" | "number" | "bool" | "dimensions";
   /** Максимум символов: для списка — на один элемент. */
   maxLength?: number;
   /** Максимум элементов списка. */
@@ -177,6 +177,29 @@ export const SPEC_FIELDS: Record<string, SpecFieldMeta> = {
     integer: true,
     hint: "год выпуска товара",
   },
+  // Габариты и вес: имперские единицы из источника, метрику считает сайт.
+  dimensions: {
+    type: "dimensions",
+    hint: "габариты упаковки: высота, ширина, глубина (дюймы/см)",
+  },
+  weightLb: {
+    type: "number",
+    min: 0,
+    max: 10_000,
+    hint: "вес, фунты",
+  },
+  weightOz: {
+    type: "number",
+    min: 0,
+    max: 10_000,
+    hint: "вес, унции",
+  },
+  weightKg: {
+    type: "number",
+    min: 0,
+    max: 10_000,
+    hint: "вес, килограммы",
+  },
 };
 
 /** Известное поле характеристик сайта. */
@@ -221,11 +244,31 @@ export function normalizeSpecs(raw: unknown): Record<string, unknown> {
       continue;
     }
 
+    if (meta.type === "dimensions") {
+      const dimensions = normalizeDimensions(value);
+      if (dimensions !== undefined) result[key] = dimensions;
+      continue;
+    }
+
     const bool = normalizeBool(value);
     if (bool !== undefined) result[key] = bool;
   }
 
   return result;
+}
+
+/** Вложенные габариты: только числовые неотрицательные значения известных полей. */
+function normalizeDimensions(value: unknown): Record<string, number> | undefined {
+  if (!isRecord(value)) return undefined;
+
+  const result: Record<string, number> = {};
+  for (const key of ["heightIn", "widthIn", "depthIn", "heightCm", "widthCm", "depthCm"]) {
+    const raw = value[key];
+    if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 10_000) continue;
+    result[key] = raw;
+  }
+
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 function normalizeString(value: unknown, maxLength?: number): string | undefined {

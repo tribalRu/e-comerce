@@ -63,4 +63,32 @@ describe("extractSpecsFromFeatures (Walmart)", () => {
   it("неизвестная подпись пропускается", () => {
     expect(extractSpecsFromFeatures(["Display LCD"])).toEqual({});
   });
+
+  it("Item Dimensions L x W x H → габариты в дюймах (L → глубина)", () => {
+    expect(
+      extractSpecsFromPairs([
+        { name: "Item Dimensions L x W x H", value: '3"L x 7"W x 12.6"H' },
+      ]),
+    ).toEqual({ dimensions: { depthIn: 3, widthIn: 7, heightIn: 12.6 } });
+  });
+
+  it("Item Dimensions в дюймах → габариты", () => {
+    expect(
+      extractSpecsFromPairs([{ name: "Item Dimensions", value: "3.25 x 8 x 13 inches" }]),
+    ).toEqual({ dimensions: { depthIn: 3.25, widthIn: 8, heightIn: 13 } });
+  });
+
+  it("Item Weight: унции и фунты раскладываются по единицам", () => {
+    expect(extractSpecsFromPairs([{ name: "Item Weight", value: "12.32 ounces" }])).toEqual({
+      weightOz: 12.32,
+    });
+    expect(extractSpecsFromPairs([{ name: "Item Weight", value: "1.2 pounds" }])).toEqual({
+      weightLb: 1.2,
+    });
+  });
+
+  it("размеры и вес не выдумываются из мусора", () => {
+    expect(extractSpecsFromPairs([{ name: "Item Dimensions", value: "не указано" }])).toEqual({});
+    expect(extractSpecsFromPairs([{ name: "Item Weight", value: "лёгкая" }])).toEqual({});
+  });
 });

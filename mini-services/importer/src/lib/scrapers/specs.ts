@@ -86,6 +86,14 @@ export function extractSpecsFromPairs(pairs: unknown): Record<string, unknown> {
     const value = pickValue(pair, ["value"]);
     if (typeof label !== "string" || value === undefined || value === null) continue;
 
+    // Габариты и вес: «3"L x 7"W x 12.6"H», «3.25 x 8 x 13 inches»,
+    // «12.32 ounces» — разбираются отдельно, до таблицы подписей.
+    const measurable = parseMeasurablePair(label, value);
+    if (measurable) {
+      Object.assign(raw, measurable);
+      continue;
+    }
+
     const field = FIELD_BY_LABEL.get(normalizeLabel(label));
     if (!field) continue;
 
@@ -96,6 +104,59 @@ export function extractSpecsFromPairs(pairs: unknown): Record<string, unknown> {
 }
 
 /** Walmart: строки, где подпись склеена со значением («Age groupAdult»). */
+/**
+ * Габариты и вес из пары источника. Порядок Amazon «L x W x H»:
+ * длина → глубина карточки, ширина → ширина, высота → высота.
+ * Метрику из имперских единиц считает сайт, поэтому при дюймах/фунтах
+ * заполняются только имперские поля.
+ */
+function parseMeasurablePair(
+  label: string,
+  value: unknown,
+): Record<string, unknown> | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const lowerLabel = label.trim().toLowerCase();
+
+  if (lowerLabel.includes("dimension")) {
+    const dimensions = parseDimensions(text);
+    return dimensions ? { dimensions } : null;
+  }
+
+  if (lowerLabel.includes("weight")) {
+    return parseWeight(text);
+  }
+
+  return null;
+}
+
+function parseDimensions(text: string): Record<string, number> | null {
+  const numbers = [...text.matchAll(/(\d+(?:[.,]\d+)?)/g)].map((match) =>
+    Number(match[1].replace(",", ".")),
+  );
+  if (numbers.length < 3 || numbers.some((value) => !Number.isFinite(value))) return null;
+
+  const [length, width, height] = numbers;
+  const isCm = /cm|сантиметр/i.test(text) && !/inch|"/i.test(text);
+
+  return isCm
+    ? { depthCm: length, widthCm: width, heightCm: height }
+    : { depthIn: length, widthIn: width, heightIn: height };
+}
+
+function parseWeight(text: string): Record<string, number> | null {
+  const match = /(\d+(?:[.,]\d+)?)\s*(ounces?|oz|pounds?|lbs?|kilograms?|kg)/i.exec(text);
+  if (!match) return null;
+
+  const value = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(value) || value < 0) return null;
+
+  const unit = match[2].toLowerCase();
+  if (unit.startsWith("oz") || unit.startsWith("ounce")) return { weightOz: value };
+  if (unit.startsWith("lb") || unit.startsWith("pound")) return { weightLb: value };
+  return { weightKg: value };
+}
+
 export function extractSpecsFromFeatures(features: unknown): Record<string, unknown> {
   if (!Array.isArray(features)) return {};
 
