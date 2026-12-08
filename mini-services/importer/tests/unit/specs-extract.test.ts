@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import {
   extractSpecsFromFeatures,
   extractSpecsFromPairs,
@@ -21,6 +21,12 @@ describe("extractSpecsFromPairs (Amazon)", () => {
 
   it("неизвестная подпись игнорируется", () => {
     expect(extractSpecsFromPairs([{ name: "ASIN", value: "B0CHX2XFLN" }])).toEqual({});
+  });
+
+  it("Subject Character → персонаж (Amazon)", () => {
+    expect(
+      extractSpecsFromPairs([{ name: "Subject Character", value: "Teela" }]),
+    ).toEqual({ character: "Teela" });
   });
 
   it("дата первого появления даёт год выпуска", () => {

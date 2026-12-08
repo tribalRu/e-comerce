@@ -43,6 +43,7 @@ const LABEL_RULES: LabelRule[] = [
   { label: "Doll name", field: "character" },
   { label: "Articulation", field: "articulation" },
   { label: "Character", field: "character" },
+  { label: "Subject Character", field: "character" },
   { label: "Collection", field: "productLine" },
   { label: "Release date", field: "releaseYear" },
   { label: "Release year", field: "releaseYear" },

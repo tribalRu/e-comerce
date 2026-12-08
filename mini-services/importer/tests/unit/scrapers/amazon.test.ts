@@ -378,4 +378,30 @@ describe("AmazonScraperAdapter", () => {
       await server.close();
     }
   });
+
+  it("код Mattel берётся из Model Number при Manufacturer Mattel", () => {
+    const item = parseAmazonProduct(
+      {
+        name: "Barbie Teela",
+        productInformation: [
+          { name: "Manufacturer", value: "Mattel" },
+          { name: "Model Number", value: "JKG65" },
+          { name: "UPC", value: "194735349357" },
+        ],
+      },
+      URL_PRODUCT,
+    );
+    expect(item.sourceCodes).toEqual({ mattel: "JKG65", upc: "194735349357" });
+  });
+
+  it("без Manufacturer Mattel код mattel не выдумывается", () => {
+    const item = parseAmazonProduct(
+      {
+        name: "Кукла",
+        productInformation: [{ name: "Model Number", value: "ABC123" }],
+      },
+      URL_PRODUCT,
+    );
+    expect(item.sourceCodes?.mattel).toBeUndefined();
+  });
 });
