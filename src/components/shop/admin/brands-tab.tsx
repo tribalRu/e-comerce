@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Раздел «Бренды» админ-панели — редактор полосы брендов под меню витрины.
 //   • бренд — значение справочника «Линейка» (SpecOption, field=productLine):
@@ -372,13 +372,15 @@ function SortableBrandRow({
     id: item.id,
   });
 
+  // Тип можно выбрать до цели: Select цели появляется сразу, а slug
+  // заполняется следующим выбором (иначе меню «не переключалось»).
   const patchLink = (type: BrandBarLinkType, slug?: string) => {
     if (type === "line") {
       onPatch({ link: { type: "line", line: item.name } });
-    } else if (type === "category" && slug) {
-      onPatch({ link: { type: "category", categorySlug: slug } });
-    } else if (type === "collection" && slug) {
-      onPatch({ link: { type: "collection", collectionSlug: slug } });
+    } else if (type === "category") {
+      onPatch({ link: { type: "category", categorySlug: slug ?? "" } });
+    } else {
+      onPatch({ link: { type: "collection", collectionSlug: slug ?? "" } });
     }
   };
 
@@ -428,8 +430,8 @@ function SortableBrandRow({
               : item.link.type === "line"
                 ? "Ведёт: фильтр по линейке"
                 : item.link.type === "category"
-                  ? `Ведёт: категория «${categories.find((c) => c.slug === item.link.categorySlug)?.name ?? item.link.categorySlug}»`
-                  : `Ведёт: коллекция «${collections.find((c) => c.slug === item.link.collectionSlug)?.name ?? item.link.collectionSlug}»`}
+                  ? `Ведёт: категория «${categories.find((c) => c.slug === item.link.categorySlug)?.name ?? item.link.categorySlug ?? "не выбрана"}»`
+                  : `Ведёт: коллекция «${collections.find((c) => c.slug === item.link.collectionSlug)?.name ?? item.link.collectionSlug ?? "не выбрана"}»`}
         </p>
       </div>
 
