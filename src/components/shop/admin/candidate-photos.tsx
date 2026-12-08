@@ -132,7 +132,13 @@ export function CandidatePhotos(props: {
     <Card>
       <CardHeader>
                 <CardTitle className="text-base">
-          {hasSourcePhotos ? "Фото из добавленных источников" : "Фото из YouLoveIt"}
+          {hasSourcePhotos
+            ? "Фото из добавленных источников"
+            : items?.[0]?.source === "mattel"
+              ? "Фото с Mattel (поиск по названию)"
+              : items?.[0]?.source === "youloveit"
+                ? "Фото из YouLoveIt (поиск по названию)"
+                : "Дополнительные фото"}
         </CardTitle>
         <CardDescription>
           {hasSourcePhotos
