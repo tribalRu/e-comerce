@@ -1,10 +1,12 @@
-"use client";
+﻿"use client";
 
 // Карточка товара в стиле Target: фото, бейдж, рейтинг, цена, кнопка «В корзину» при ховере
 
 import Image from "next/image";
 import { ShoppingCart } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { normalizeProductSpecs } from "./types";
 import { Stars } from "./stars";
 import { BADGE_LABELS, formatPrice } from "./utils";
 import type { Product } from "./types";
@@ -25,7 +27,11 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCardProps) {
+  const router = useRouter();
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
+  // Линейка бренда для кликабельной ссылки (пустая - показываем бренд)
+  // specs в списке приходит JSON-строкой - нормализуем перед чтением линейки
+  const lineName = normalizeProductSpecs(product.specs).productLine.trim();
   const badgeLabel = product.badge ? BADGE_LABELS[product.badge] : undefined;
 
   return (
@@ -70,18 +76,9 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => onOpen(product)}
-        className="mt-2.5 flex flex-1 flex-col items-start text-left"
-      >
-        <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">{product.brand}</span>
-        <span className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-gray-900">{product.name}</span>
-        <span className="mt-1.5 flex items-center gap-1.5">
-          <Stars rating={product.rating} />
-          <span className="text-xs text-gray-500">({product.reviewsCount})</span>
-        </span>
-        <span className="mt-2 flex flex-wrap items-baseline gap-x-2">
+      <div className="mt-2.5 flex flex-1 flex-col items-start">
+        {/* Цена первой (как на витрине Target), рядом скидка */}
+        <span className="flex flex-wrap items-baseline gap-x-2">
           <span
             className={cn("text-lg font-extrabold leading-none", product.oldPrice ? "text-[#CC0000]" : "text-gray-900")}
           >
@@ -90,11 +87,41 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           {product.oldPrice && (
             <>
               <span className="text-sm text-gray-400 line-through">{formatPrice(product.oldPrice)}</span>
-              <span className="text-xs font-bold text-[#CC0000]">−{discount}%</span>
+              <span className="text-xs font-bold text-[#CC0000]">-{discount}%</span>
             </>
           )}
         </span>
-      </button>
+        {/* TODO(акции): строка акции появится здесь, когда будет функционал скидок набора. */}
+
+        <button
+          type="button"
+          onClick={() => onOpen(product)}
+          className="mt-1 flex flex-col items-start text-left"
+        >
+          <span className="line-clamp-2 text-sm font-medium leading-snug text-gray-900">{product.name}</span>
+        </button>
+
+        {/* Линейка: кликабельная ссылка на страницу линии; без неё - бренд */}
+        {lineName ? (
+          <button
+            type="button"
+            onClick={() => router.push(`/?line=${encodeURIComponent(lineName)}`)}
+            className="mt-0.5 rounded-sm text-xs font-semibold uppercase tracking-wide text-gray-400 transition-colors hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
+          >
+            {lineName}
+          </button>
+        ) : (
+          <span className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-gray-400">
+            {product.brand}
+          </span>
+        )}
+
+        <span className="mt-1.5 flex items-center gap-1.5">
+          <Stars rating={product.rating} />
+          <span className="text-xs text-gray-500">({product.reviewsCount})</span>
+        </span>
+        {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
+      </div>
     </article>
   );
 }
