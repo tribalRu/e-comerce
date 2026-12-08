@@ -2751,6 +2751,15 @@ function ProductEditPageContent({
           {savedProduct !== null && savedProduct.sourceUrl !== null && savedProduct.sourceUrl !== undefined ? (
             <CandidatePhotos
               productId={savedProduct.id}
+              sources={savedProduct.sources ?? []}
+              existingUrls={new Set(images.map((image) => image.url).filter((url): url is string => url !== null))}
+              onAddPhoto={(url) =>
+                updateImages((prev) =>
+                  prev.some((image) => image.url === url)
+                    ? prev
+                    : [...prev, { key: uid(), url, preview: url, isMain: prev.length === 0 }],
+                )
+              }
               onChosen={() => void loadProduct().catch(() => {})}
             />
           ) : null}
