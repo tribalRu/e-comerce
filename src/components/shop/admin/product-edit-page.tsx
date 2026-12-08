@@ -121,6 +121,8 @@ interface ProductEditPageProps {
   onBack: () => void;
   /** Товар сохранён — перечитать список в панели */
   onSaved: () => void;
+  /** Open another product (e.g. created from a source variant) */
+  onOpenProduct?: (productId: number) => void;
 }
 
 interface FormState {
@@ -559,6 +561,7 @@ function ProductEditPageContent({
   collections,
   onBack,
   onSaved,
+  onOpenProduct,
 }: ProductEditPageProps) {
   const { toast } = useToast();
   const isNew = editId === "new";
@@ -600,6 +603,7 @@ function ProductEditPageContent({
     null,
   );
   const [removingSourceId, setRemovingSourceId] = useState<number | null>(null);
+  const [creatingProductFromId, setCreatingProductFromId] = useState<number | null>(null);
   const refreshAbortRef = useRef<AbortController | null>(null);
 
   // Применяет ответ API к форме и к сохранённому снимку товара (чек-лист,
@@ -1193,6 +1197,52 @@ function ProductEditPageContent({
   };
 
   // Убрать ссылку на источник (ссылку импорта удалить нельзя — сервер откажет).
+  // Черновик-товар из варианта источника (кукла линейки продаётся отдельно).
+  const handleCreateProductFromSource = async (source: ProductSourceInfo) => {
+    if (dirty || creatingProductFromId !== null) return;
+
+    setCreatingProductFromId(source.id);
+    try {
+      const response = await fetch(
+        `/api/products/${editId}/sources/${source.id}/create-product`,
+        { method: "POST" },
+      );
+      const body = (await response.json().catch(() => null)) as
+        | { productId?: number; existed?: boolean; error?: { message?: string } | string }
+        | null;
+      if (!response.ok || typeof body?.productId !== "number") {
+        const message =
+          typeof body?.error === "string" ? body.error : body?.error?.message;
+        toast({
+          title: "Не удалось создать товар",
+          description: message ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: body.existed ? "Товар уже существует" : "Черновик создан",
+        description: body.existed
+          ? "Открыт товар, созданный из этого источника ранее"
+          : "Открыт новый черновик с именем и фото варианта",
+      });
+      if (onOpenProduct) {
+        onOpenProduct(body.productId);
+      } else {
+        window.location.href = `/?admin=1&edit=${body.productId}`;
+      }
+    } catch {
+      toast({
+        title: "Не удалось создать товар",
+        description: "Сервер недоступен — попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setCreatingProductFromId(null);
+    }
+  };
+
   const handleRemoveSource = async (source: ProductSourceInfo) => {
     if (dirty || removingSourceId !== null) return;
 
@@ -1965,6 +2015,25 @@ function ProductEditPageContent({
                               <p className="mt-0.5 text-xs text-[#CC0000]">{source.error}</p>
                             ) : null}
                           </div>
+                          {source.source !== "translation" && source.name ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={dirty || collecting || creatingProductFromId !== null}
+                              onClick={() => void handleCreateProductFromSource(source)}
+                              title={
+                                dirty
+                                  ? "Сначала сохраните изменения"
+                                  : creatingProductFromId !== null
+                                    ? "Создаём товар…"
+                                    : "Черновик с именем и фото варианта"
+                              }
+                              className="shrink-0 rounded-full"
+                            >
+                              {creatingProductFromId === source.id ? "Создаём…" : "Создать товар"}
+                            </Button>
+                          ) : null}
                           {isSystemSourceRow(source, { sourceUrl }) ? null : (
                             <Button
                               type="button"
