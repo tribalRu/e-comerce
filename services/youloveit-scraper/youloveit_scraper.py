@@ -1,4 +1,4 @@
-"""Скрапер страниц YouLoveIt.
+﻿"""Скрапер страниц YouLoveIt.
 
 Два режима:
 
@@ -169,6 +169,24 @@ def parse_page(html: str, page_url: str) -> dict[str, Any]:
         for main_url in main_urls:
             block = _pick_section_block(events, blocks, main_url)
             image_urls, _ = _collect_photo_run(events, block.photo_start)
+            if not image_urls:
+                # Photos of a section can stand before its title or retailer
+                # links: take every image between the neighbouring blocks.
+                previous = max(
+                    (other.index for other in blocks if other.index < block.index),
+                    default=-1,
+                )
+                following = [other.index for other in blocks if other.index > block.index]
+                stop = min(following) if following else len(events)
+                image_urls = _unique(
+                    [
+                        url
+                        for event in events[previous + 1 : stop]
+                        if (url := _event_image_url(event))
+                    ]
+                )
+            # A section never repeats photos already taken by an earlier one.
+            image_urls = [url for url in image_urls if _image_key(url) not in used]
             used.update(_image_key(url) for url in image_urls)
 
             items.append(

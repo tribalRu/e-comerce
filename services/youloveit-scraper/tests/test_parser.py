@@ -1,4 +1,4 @@
-import gzip
+﻿import gzip
 import json
 import re
 import sys
@@ -631,3 +631,19 @@ def test_challenge_page_is_blocked() -> None:
     html = "<html><head><title>Just a moment...</title></head><body>checking</body></html>"
 
     assert scraper._looks_blocked(html) is True
+
+
+MOTU_FIXTURE = FIXTURES / "barbie-signature-motu-he-man-and-teela.html.gz"
+MOTU_URL = (
+    "https://www.youloveit.com/dolls/"
+    "5270-barbie-signature-masters-of-the-universe-he-man-and-teela-live-action-film-dolls.html"
+)
+
+
+def test_motu_lineup_each_item_has_photos() -> None:
+    data = parse_page(load_fixture(MOTU_FIXTURE), MOTU_URL)
+
+    assert len(data["items"]) == 2
+    assert [len(item["image_urls"]) for item in data["items"]] == [len(item["image_urls"]) or 0 for item in data["items"]]
+    assert all(item["image_urls"] for item in data["items"])
+
