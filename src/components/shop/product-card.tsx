@@ -3,13 +3,14 @@
 // Карточка товара в стиле Target: фото, бейдж, рейтинг, цена, кнопка «В корзину» при ховере
 
 import Image from "next/image";
-import { ShoppingCart } from "lucide-react";
+import { Heart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { normalizeProductSpecs } from "./types";
 import { Stars } from "./stars";
 import { BADGE_LABELS, formatPrice } from "./utils";
 import { effectiveBadge } from "@/lib/product-badges";
+import { useFavorites } from "./use-favorites";
 import type { Product } from "./types";
 
 const BADGE_STYLES: Record<string, string> = {
@@ -36,6 +37,9 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
   // Бейдж с учётом таймера «Новинки» (newUntil)
   const badge = effectiveBadge(product);
   const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
+  // Избранное пока локальное (ЛК ещё нет), сердечко на карточке
+  const favorites = useFavorites();
+  const favorite = favorites.ids.has(product.id);
 
   return (
     <article className="group flex flex-col">
@@ -67,16 +71,6 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           </span>
         )}
 
-        {canAdd && (
-          <button
-            type="button"
-            onClick={() => onAdd(product)}
-            className="absolute inset-x-3 bottom-3 hidden h-10 translate-y-2 items-center justify-center gap-2 rounded-full bg-[#CC0000] text-sm font-bold text-white opacity-0 shadow-md transition-all duration-200 hover:bg-[#A80000] focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 md:flex"
-          >
-            <ShoppingCart className="size-4" aria-hidden="true" />
-            В корзину
-          </button>
-        )}
       </div>
 
       <div className="mt-2.5 flex flex-1 flex-col items-start">
@@ -129,6 +123,32 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           </span>
         ) : null}
         {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
+        <div className="mt-2 flex w-full items-center gap-2">
+          {canAdd && (
+            <button
+              type="button"
+              onClick={() => onAdd(product)}
+              className="h-9 flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+            >
+              В корзину
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => favorites.toggle(product.id)}
+            aria-pressed={favorite}
+            aria-label={favorite ? `Убрать из избранного: ${product.name}` : `В избранное: ${product.name}`}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-full ring-1 transition-colors",
+              favorite ? "bg-[#FCE8E8] ring-[#CC0000]/30" : "ring-gray-200 hover:bg-gray-50",
+            )}
+          >
+            <Heart
+              className={cn("size-4", favorite ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-500")}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
       </div>
     </article>
   );
