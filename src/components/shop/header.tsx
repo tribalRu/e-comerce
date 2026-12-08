@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Шапка в стиле Target (референс — скриншот 2025-редизайна):
 // тонкая красная полоса сверху → белый бар: логотип, ссылки
@@ -44,6 +44,8 @@ interface HeaderProps {
   onSearchInputChange: (value: string) => void;
   onSubmitSearch: (query: string) => void;
   onGoDeals: () => void;
+  /** Переход на страницу каталога (?catalog=1) */
+  onGoCatalog: () => void;
   onGoHome: () => void;
 }
 
@@ -60,6 +62,7 @@ export function Header({
   onSearchInputChange,
   onSubmitSearch,
   onGoDeals,
+  onGoCatalog,
   onGoHome,
 }: HeaderProps) {
   const { toast } = useToast();
@@ -138,6 +141,10 @@ export function Header({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          <button type="button" onClick={onGoCatalog} className={navLinkClass}>
+            Каталог
+          </button>
 
           <button type="button" onClick={onGoDeals} className={navLinkClass}>
             Акции

@@ -92,6 +92,15 @@ function Storefront() {
       ? null
       : parseLineParam(searchParams.get("line"));
 
+  // Отдельная страница каталога (?catalog=1): все товары с фильтрами
+  const routeCatalog =
+    !isAdmin &&
+    routeProductId == null &&
+    routeCategory == null &&
+    routeCollection == null &&
+    routeLine == null &&
+    searchParams.get("catalog") === "1";
+
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
   const [categoriesReady, setCategoriesReady] = useState(false);
@@ -224,13 +233,14 @@ function Storefront() {
       routeProductId != null ||
       routeCategory != null ||
       routeCollection != null ||
-      routeLine != null
+      routeLine != null ||
+      routeCatalog
     ) {
       router.push("/");
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [routeProductId, routeCategory, routeCollection, routeLine, router]);
+  }, [routeProductId, routeCategory, routeCollection, routeLine, routeCatalog, router]);
 
   // Клик по баннеру: переход на настроенную цель (товар/категория/коллекция),
   // без цели — к каталогу (старое поведение)
@@ -341,6 +351,7 @@ function Storefront() {
         onSearchInputChange={setSearchInput}
         onSubmitSearch={handleSubmitSearch}
         onGoDeals={() => goCatalog("deals")}
+        onGoCatalog={() => router.push("/?catalog=1")}
         onGoHome={goHome}
       />
 
@@ -398,26 +409,7 @@ function Storefront() {
             onGoHome={goHome}
             onGoCatalog={() => goCatalog("catalog")}
           />
-        ) : (
-          <>
-            <Hero
-              onShopNow={() => scrollTo("catalog")}
-              onBannerClick={handleBannerClick}
-              content={heroBanners}
-            />
-            {/* Настраиваемые блоки главной по шаблону (админка → «Шаблон») */}
-            <HomeBlocks
-              template={normalizeHomeTemplate(siteSettings)}
-              categories={categories}
-              activeCategory={category}
-              onSelectCategory={handleSelectCategory}
-              ribbons={normalizeCollectionRibbons(siteSettings)}
-              onOpenCollection={(slug) => router.push(`/?collection=${slug}`)}
-              onOpenProduct={openProduct}
-              onAddProduct={handleQuickAdd}
-              canAdd={features.cart}
-            />
-
+        ) : routeCatalog ? (
             <section id="catalog" className="shop-container scroll-mt-32 pt-12" aria-label="Каталог товаров">
               <SectionHeader
                 title="Каталог кукол"
@@ -527,6 +519,26 @@ function Storefront() {
                 </div>
               )}
             </section>
+        ) : (
+          <>
+            <Hero
+              onShopNow={() => router.push("/?catalog=1")}
+              onBannerClick={handleBannerClick}
+              content={heroBanners}
+            />
+            {/* Настраиваемые блоки главной по шаблону (админка → «Шаблон») */}
+            <HomeBlocks
+              template={normalizeHomeTemplate(siteSettings)}
+              categories={categories}
+              activeCategory={category}
+              onSelectCategory={handleSelectCategory}
+              ribbons={normalizeCollectionRibbons(siteSettings)}
+              onOpenCollection={(slug) => router.push(`/?collection=${slug}`)}
+              onOpenProduct={openProduct}
+              onAddProduct={handleQuickAdd}
+              canAdd={features.cart}
+            />
+
           </>
         )}
       </main>
