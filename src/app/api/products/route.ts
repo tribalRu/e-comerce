@@ -57,6 +57,11 @@ export async function GET(request: NextRequest) {
     const newOnly = params.get("new") === "1";
     const saleOnly = params.get("sale") === "1";
     const clearanceOnly = params.get("clearance") === "1";
+    // Расширенные фильтры каталога: цена от/до, наличие, «под заказ»
+    const priceMin = Number.parseInt(params.get("priceMin") ?? "", 10);
+    const priceMax = Number.parseInt(params.get("priceMax") ?? "", 10);
+    const availableOnly = params.get("available") === "1";
+    const orderableOnly = params.get("orderable") === "1";
     // includeDrafts=1 действует только для авторизованного админа; иначе — published
     const isAdmin = isAdminRequest(request);
     const includeDrafts =
@@ -91,6 +96,18 @@ export async function GET(request: NextRequest) {
     }
     if (saleOnly) {
       where.oldPrice = { not: null };
+    }
+    if (Number.isFinite(priceMin) || Number.isFinite(priceMax)) {
+      where.price = {
+        ...(Number.isFinite(priceMin) ? { gte: Math.max(0, priceMin) } : {}),
+        ...(Number.isFinite(priceMax) ? { lte: Math.max(0, priceMax) } : {}),
+      };
+    }
+    if (availableOnly) {
+      where.stock = { gt: 0 };
+    }
+    if (orderableOnly) {
+      where.orderable = true;
     }
 
     const rows = await db.product.findMany({

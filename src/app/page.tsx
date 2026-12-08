@@ -111,6 +111,11 @@ function Storefront() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [sort, setSort] = useState("popular");
+  // Расширенные фильтры каталога
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [orderableOnly, setOrderableOnly] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [addedProduct, setAddedProduct] = useState<Product | null>(null);
@@ -159,6 +164,10 @@ function Storefront() {
       const params = new URLSearchParams({ sort });
       if (category !== "all") params.set("category", category);
       if (search) params.set("search", search);
+      if (priceMin.trim() !== "") params.set("priceMin", priceMin.trim());
+      if (priceMax.trim() !== "") params.set("priceMax", priceMax.trim());
+      if (availableOnly) params.set("available", "1");
+      if (orderableOnly) params.set("orderable", "1");
       fetch(`/api/products?${params.toString()}`, { signal: controller.signal })
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
         .then((data: Product[]) => {
@@ -174,7 +183,7 @@ function Storefront() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [category, search, sort, isAdmin]);
+  }, [category, search, sort, priceMin, priceMax, availableOnly, orderableOnly, isAdmin]);
 
   const scrollTo = useCallback((id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -455,9 +464,47 @@ function Storefront() {
                     ))}
                   </SelectContent>
                 </Select>
+                <div className="flex shrink-0 items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    value={priceMin}
+                    onChange={(event) => setPriceMin(event.target.value)}
+                    placeholder="Цена от"
+                    aria-label="Цена от"
+                    className="h-10 w-28 rounded-full border border-gray-200 bg-white px-3 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={priceMax}
+                    onChange={(event) => setPriceMax(event.target.value)}
+                    placeholder="до"
+                    aria-label="Цена до"
+                    className="h-10 w-24 rounded-full border border-gray-200 bg-white px-3 text-sm"
+                  />
+                </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-1.5 text-sm text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={availableOnly}
+                    onChange={(event) => setAvailableOnly(event.target.checked)}
+                    className="size-4 accent-[#CC0000]"
+                  />
+                  Только в наличии
+                </label>
+                <label className="flex cursor-pointer items-center gap-1.5 text-sm text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={orderableOnly}
+                    onChange={(event) => setOrderableOnly(event.target.checked)}
+                    className="size-4 accent-[#CC0000]"
+                  />
+                  Под заказ
+                </label>
                 {search && (
                   <button
                     type="button"
