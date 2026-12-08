@@ -127,6 +127,28 @@ export function parseAmazonProduct(data: unknown, url: string): NormalizedItem {
 
   // Характеристики из таблицы атрибутов источника (EN).
   const infoPairs = pickArray(body, ["productInformation"]);
+  // Урезанная страница (Amazon отдал служебную оболочку /clp/): нет ни
+  // таблицы атрибутов, ни бренда. Повтор обычно отдаёт полную карточку,
+  // поэтому это повторяемая ошибка, а не пустой товар.
+  const byLine = body.byLineInfo;
+  const byLineName =
+    typeof byLine === "object" && byLine !== null
+      ? (byLine as Record<string, unknown>).name
+      : undefined;
+  const hasImages =
+    pickArray(body, ["images", "highResolutionImages"]).length > 0 ||
+    Boolean(pickString(body, ["mainImage", "main_image"]));
+  if (
+    infoPairs.length === 0 &&
+    !brand &&
+    !bounded(cleanText(byLineName), 80) &&
+    !hasImages
+  ) {
+    throw new ScraperError(
+      "Amazon: страница без таблицы характеристик (productInformation)",
+    );
+  }
+
   const specs = extractSpecsFromPairs(infoPairs);
   if (Object.keys(specs).length > 0) item.specs = specs;
 

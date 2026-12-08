@@ -404,4 +404,8 @@ describe("AmazonScraperAdapter", () => {
     );
     expect(item.sourceCodes?.mattel).toBeUndefined();
   });
+
+  it("страница без таблицы атрибутов и бренда → ScraperError (повторяемо)", () => {
+    expect(() => parseAmazonProduct({ name: "Кукла" }, URL_PRODUCT)).toThrow(ScraperError);
+  });
 });

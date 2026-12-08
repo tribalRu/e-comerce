@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseSourceCodesInput, parseSpecsInput } from "@/app/api/products/_shared";
 import { normalizeProductSpecs } from "@/components/shop/types";
 import { db } from "@/lib/db";
+import { mergeJsonKeepingOld, mergeSpecsJson } from "@/lib/spec-merge";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
 import { buildSearchTerms } from "@/lib/translit";
 import { invalidRequest, parseJsonBody, parseProductId } from "../../../_shared";
@@ -121,8 +122,14 @@ export async function PATCH(
     if (input.originalCurrency !== undefined) data.originalCurrency = input.originalCurrency;
     if (input.lastScrapedAt !== undefined) data.lastScrapedAt = new Date(input.lastScrapedAt);
     if (input.translatedAt !== undefined) data.translatedAt = new Date(input.translatedAt);
-    if (input.specs !== undefined) data.specs = specsJson.json;
-    if (input.sourceCodes !== undefined) data.sourceCodes = sourceCodesJson.json;
+    if (input.specs !== undefined) {
+      // Refresh не ухудшает карточку: отсутствующие/пустые значения
+      // источника сохраняют прежние (lib/spec-merge).
+      data.specs = mergeSpecsJson(product.specs, specsJson.json);
+    }
+    if (input.sourceCodes !== undefined) {
+      data.sourceCodes = mergeJsonKeepingOld(product.sourceCodes, sourceCodesJson.json);
+    }
 
     // Поисковый индекс пересобирается, если изменилось хоть одно из полей,
     // из которых он строится (name/brand/specs → character, productLine)
