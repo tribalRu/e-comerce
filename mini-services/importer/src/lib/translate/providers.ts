@@ -222,7 +222,12 @@ function compatProvider(options: CompatProviderOptions): TranslationProvider {
       }
       return content;
     } finally {
-      await dispatcher?.close().catch(() => {});
+      // В Bun у Agent может не быть close — не маскируем им результат запроса.
+      try {
+        await dispatcher?.close?.();
+      } catch {
+        // Закрытие соединения не влияет на ответ.
+      }
     }
   }
 

@@ -224,9 +224,13 @@ export async function downloadImage(
       return { buffer, contentType, finalUrl: current.toString() };
     }
   } finally {
-    await ownAgent?.close().catch(() => {
+    // У Agent в некоторых рантаймах (Bun) нет close: соединение закроется само.
+    // Без ?.() исключение из finally затирало бы уже успешный результат.
+    try {
+      await ownAgent?.close?.();
+    } catch {
       // Сокеты всё равно закроются при завершении процесса.
-    });
+    }
   }
 }
 
