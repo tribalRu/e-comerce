@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+﻿import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -159,6 +159,9 @@ async function findOrCreateDraft(
           image: "",
           stock: 0,
           featured: false,
+          // Импортированная позиция - «Новинка» с таймером 30 дней
+          badge: "new",
+          newUntil: new Date(Date.now() + 30 * 86_400_000),
           specs: enriched.specs,
           sourceCodes: enriched.sourceCodes,
           categoryId: category.id,

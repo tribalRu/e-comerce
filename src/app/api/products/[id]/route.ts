@@ -1,4 +1,4 @@
-// GET /api/products/[id] — товар по числовому id.
+﻿// GET /api/products/[id] — товар по числовому id.
 // Витрина: только status = "published" (иначе 404). Админка передаёт
 // includeDrafts=1 и видит черновики импорта.
 // Контракт (worklog.md): Product с вложенными category и images (orderBy sortOrder,
@@ -158,6 +158,16 @@ export async function PUT(
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
     const data = parsed.data;
+
+    // Таймер «Новинки»: ручная установка бейджа new перезапускает 30 дней,
+    // снятие бейджа сбрасывает срок (истёкший таймер скрывает бейдж сам).
+    if (data.badge !== undefined) {
+      if (data.badge === "new") {
+        if (existing.badge !== "new") data.newUntil = new Date(Date.now() + 30 * 86_400_000);
+      } else {
+        data.newUntil = null;
+      }
+    }
 
     // Категория должна существовать
     if (data.categoryId !== undefined) {

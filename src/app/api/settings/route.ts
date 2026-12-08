@@ -255,6 +255,7 @@ type SettingsFields = {
   heroInterval?: number;
   brandBar?: string;
   collectionRibbons?: string;
+  homeTemplate?: string;
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
 };
@@ -276,6 +277,7 @@ const SETTINGS_DEFAULTS = {
   heroInterval: 6,
   brandBar: "[]",
   collectionRibbons: "[]",
+  homeTemplate: "[]",
   shipperSurcharge: 0,
 } satisfies SettingsFields;
 
@@ -533,6 +535,7 @@ type SettingsRow = {
   heroInterval: number;
   brandBar: string;
   collectionRibbons: string;
+  homeTemplate: string;
   shipperSurcharge: number;
   updatedAt: Date;
 };
@@ -554,6 +557,7 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     heroInterval: row.heroInterval,
     brandBar: row.brandBar,
     collectionRibbons: row.collectionRibbons,
+    homeTemplate: row.homeTemplate,
     shipperSurcharge: row.shipperSurcharge,
     updatedAt: row.updatedAt,
   };
@@ -571,7 +575,7 @@ async function readSettings(): Promise<SiteSettings | null> {
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
            heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, shipperSurcharge, updatedAt
+           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, shipperSurcharge, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -586,13 +590,13 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
        heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, shipperSurcharge, updatedAt)
+       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, shipperSurcharge, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
        ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
-       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.shipperSurcharge}, ${updatedAt})`;
+       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.homeTemplate}, ${values.shipperSurcharge}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -647,6 +651,9 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.collectionRibbons !== undefined) {
     push("collectionRibbons", fields.collectionRibbons);
+  }
+  if (fields.homeTemplate !== undefined) {
+    push("homeTemplate", fields.homeTemplate);
   }
   if (fields.shipperSurcharge !== undefined) {
     push("shipperSurcharge", fields.shipperSurcharge);

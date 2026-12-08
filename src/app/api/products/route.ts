@@ -1,4 +1,4 @@
-// GET /api/products — каталог с фильтрами.
+﻿// GET /api/products — каталог с фильтрами.
 // Контракт (worklog.md): JSON-массив товаров с вложенным category: { id, slug, name }
 // и collections: [{ id, slug, name }] (коллекции — предустановленный фильтр).
 // Параметры: category=<slug>, collection=<slug>, search=<q>,
@@ -224,7 +224,10 @@ export async function POST(request: NextRequest) {
         price: data.price ?? 0,
         oldPrice: data.oldPrice ?? null,
         image: data.image ?? "",
-        badge: data.badge ?? null,
+        // Новая позиция по умолчанию «Новинка»: таймер 30 дней с момента добавления.
+        badge: data.badge ?? "new",
+        newUntil:
+          (data.badge ?? "new") === "new" ? new Date(Date.now() + 30 * 86_400_000) : null,
         ageMin: data.ageMin ?? 3,
         stock: data.stock ?? 25,
         // Рейтинг и отзывы не задаются вручную из админки: у нового товара их

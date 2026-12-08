@@ -64,6 +64,7 @@ import { SectionHeader } from "./section-header";
 import { Stars } from "./stars";
 import { StickyBuyBar } from "./sticky-buy-bar";
 import { BADGE_LABELS, clamp, formatPrice, pluralize } from "./utils";
+import { effectiveBadge } from "@/lib/product-badges";
 import { SPEC_LABELS, normalizeProductSpecs } from "./types";
 import type { Product } from "./types";
 
@@ -604,7 +605,9 @@ function ProductInfo({
   onGoCategory: (slug: string) => void;
 }) {
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
-  const badgeLabel = product.badge ? BADGE_LABELS[product.badge] : undefined;
+  // Бейдж с учётом таймера «Новинки» (newUntil)
+  const badge = effectiveBadge(product);
+  const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
   const lowStock = product.stock > 0 && product.stock <= 12;
 
   return (
@@ -638,7 +641,7 @@ function ProductInfo({
           <span
             className={cn(
               "rounded-full px-3 py-1 text-xs font-bold leading-none shadow-sm",
-              BADGE_STYLES[product.badge as string],
+              BADGE_STYLES[badge as string],
             )}
           >
             {badgeLabel}

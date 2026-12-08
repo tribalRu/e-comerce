@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { normalizeProductSpecs } from "./types";
 import { Stars } from "./stars";
 import { BADGE_LABELS, formatPrice } from "./utils";
+import { effectiveBadge } from "@/lib/product-badges";
 import type { Product } from "./types";
 
 const BADGE_STYLES: Record<string, string> = {
@@ -32,7 +33,9 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
   // Линейка бренда для кликабельной ссылки (пустая - показываем бренд)
   // specs в списке приходит JSON-строкой - нормализуем перед чтением линейки
   const lineName = normalizeProductSpecs(product.specs).productLine.trim();
-  const badgeLabel = product.badge ? BADGE_LABELS[product.badge] : undefined;
+  // Бейдж с учётом таймера «Новинки» (newUntil)
+  const badge = effectiveBadge(product);
+  const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
 
   return (
     <article className="group flex flex-col">
@@ -57,7 +60,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           <span
             className={cn(
               "absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-bold leading-none shadow-sm",
-              BADGE_STYLES[product.badge as string],
+              BADGE_STYLES[badge as string],
             )}
           >
             {badgeLabel}

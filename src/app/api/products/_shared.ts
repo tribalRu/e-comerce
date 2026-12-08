@@ -74,6 +74,10 @@ export type ProductInputData = {
   shipperAvailable?: boolean;
   /** Можно заказать при отсутствии на складе (заказ под поставку) */
   orderable?: boolean;
+  /** Ликвидация: распродаётся до обнуления остатков */
+  clearance?: boolean;
+  /** Конец действия бейджа «Новинка» */
+  newUntil?: Date | null;
   description?: string;
   price?: number;
   oldPrice?: number | null;
@@ -206,6 +210,14 @@ export function parseProductInput(
       return { ok: false, error: "Признак «под заказ» должен быть true или false" };
     }
     data.orderable = raw.orderable;
+  }
+
+  // Ликвидация: отдельный признак, независим от распродажи и остатка.
+  if (has("clearance")) {
+    if (typeof raw.clearance !== "boolean") {
+      return { ok: false, error: "Признак ликвидации должен быть true или false" };
+    }
+    data.clearance = raw.clearance;
   }
 
   // description: обязательно в POST; в черновике допустимо пустое (товар
