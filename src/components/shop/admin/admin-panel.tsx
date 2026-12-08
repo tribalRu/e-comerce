@@ -61,6 +61,7 @@ import { BrandsTab } from "./brands-tab";
 import { StoreBannersTab } from "./banners-tab";
 import { CategoriesTab } from "./categories-tab";
 import { CollectionsTab } from "./collections-tab";
+import { TemplateTab } from "./template-tab";
 import { ProductEditPage } from "./product-edit-page";
 import { ImportsTab } from "./imports-tab";
 import { formatOriginalPrice } from "./import-status";
@@ -386,6 +387,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                 >
                   Функционал
                 </TabsTrigger>
+                <TabsTrigger
+                  value="template"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Шаблон
+                </TabsTrigger>
               </TabsList>
 
               {/* ============ Товары ============ */}
@@ -674,6 +681,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               {/* ============ Функционал ============ */}
               <TabsContent value="features" className="mt-5">
                 <StoreSettingsTab settings={settings} onSaved={loadSettings} />
+              </TabsContent>
+
+              {/* ============ Шаблон ============ */}
+              <TabsContent value="template" className="mt-5">
+                <TemplateTab settings={settings} onSaved={loadSettings} />
               </TabsContent>
             </Tabs>
           </>
