@@ -75,6 +75,11 @@ model Product {
   shipperAvailable  Boolean   @default(false)
   // Можно заказать даже при stock = 0 (заказ под поставку; остаток не ограничивает)
   orderable         Boolean   @default(false)
+  // «Новинка» с таймером: бейдж new действует до этого момента (30 дней,
+  // ручное включение бейджа сбрасывает срок; истёк - бейдж не показывается)
+  newUntil          DateTime?
+  // Ликвидация: товар распродаётся полностью до обнуления остатков
+  clearance         Boolean   @default(false)
   // Название и описание в том виде, в каком их вернул источник (EN):
   // фиксируются при создании черновика и не меняются при переводе/редактировании.
   sourceName       String?
@@ -249,6 +254,8 @@ model SiteSettings {
   collectionRibbons  String   @default("[]")
   // Надбавка за шиппер (транспортную коробку), ₽ за единицу
   shipperSurcharge   Int      @default(0)
+  // Шаблон главной: JSON [{ id, type, collectionSlug? }] (порядок = порядок блоков)
+  homeTemplate       String   @default("[]")
   updatedAt          DateTime @updatedAt
 }
 
