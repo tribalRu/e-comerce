@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // Страница товара (виртуальная страница на роуте `/` с параметром ?product=<id>).
 // Сверху — как на референсе Target PDP: хлебные крошки → слева галерея с видами и
@@ -212,7 +212,6 @@ interface ProductPageProps {
   onOpenProduct: (product: Product) => void;
   onGoCategory: (slug: string) => void;
   onGoHome: () => void;
-  onGoLine: (line: string) => void;
 }
 
 export function ProductPage({
@@ -223,7 +222,6 @@ export function ProductPage({
   onOpenProduct,
   onGoCategory,
   onGoHome,
-  onGoLine,
 }: ProductPageProps) {
   const [product, setProduct] = useState<Product | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "notfound">("loading");
@@ -390,7 +388,6 @@ export function ProductPage({
             buyBoxRef={buyBoxRef}
             onAdd={onAdd}
             onGoCategory={onGoCategory}
-            onGoLine={onGoLine}
           />
         </div>
       </div>
@@ -596,7 +593,6 @@ function ProductInfo({
   buyBoxRef,
   onAdd,
   onGoCategory,
-  onGoLine,
 }: {
   product: Product;
   cartEnabled: boolean;
@@ -605,53 +601,25 @@ function ProductInfo({
   buyBoxRef: React.RefObject<HTMLDivElement | null>;
   onAdd: (product: Product, quantity: number) => void;
   onGoCategory: (slug: string) => void;
-  onGoLine: (line: string) => void;
 }) {
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
   const badgeLabel = product.badge ? BADGE_LABELS[product.badge] : undefined;
   const lowStock = product.stock > 0 && product.stock <= 12;
-  // Линейка бренда для кликабельной ссылки (пустая - ссылки нет)
-  const lineName = product.specs?.productLine?.trim() ?? "";
 
   return (
     <div className="min-w-0">
-      {/* Цена первой, рядом скидка (если есть старая цена) */}
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span
-          className={cn(
-            "text-4xl font-extrabold tracking-tight",
-            product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
-          )}
-        >
-          {formatPrice(product.price)}
-        </span>
-        {product.oldPrice && (
-          <>
-            <span className="text-lg text-gray-400 line-through">
-              {formatPrice(product.oldPrice)}
-            </span>
-            <span className="rounded-full bg-[#FCE8E8] px-2 py-0.5 text-xs font-bold text-[#CC0000]">
-              -{discount}%
-            </span>
-          </>
-        )}
-      </div>
-      {/* TODO(акции): строка акции появится здесь, когда будет функционал скидок набора. */}
+      {/* Ссылка на категорию — как «Shop all …» на референсе */}
+      <button
+        type="button"
+        onClick={() => onGoCategory(product.category.slug)}
+        className="rounded-sm text-sm font-medium text-gray-500 underline decoration-gray-300 underline-offset-4 transition-colors hover:text-[#CC0000] hover:decoration-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
+      >
+        Все товары: {product.category.name}
+      </button>
 
-      <h1 className="mt-2 text-2xl font-extrabold leading-tight tracking-tight text-gray-900 sm:text-3xl">
+      <h1 className="mt-1.5 text-2xl font-extrabold leading-tight tracking-tight text-gray-900 sm:text-3xl">
         {product.name}
       </h1>
-
-      {/* Линейка: кликабельная ссылка на страницу линии бренда */}
-      {lineName ? (
-        <button
-          type="button"
-          onClick={() => onGoLine(lineName)}
-          className="mt-1 rounded-sm text-sm font-medium text-gray-500 underline decoration-gray-300 underline-offset-4 transition-colors hover:text-[#CC0000] hover:decoration-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
-        >
-          {lineName}
-        </button>
-      ) : null}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <Stars rating={product.rating} />
@@ -662,17 +630,6 @@ function ProductInfo({
         <span className="text-sm text-gray-500">
           {product.reviewsCount} {pluralize(product.reviewsCount, "отзыв", "отзыва", "отзывов")}
         </span>
-      </div>
-      {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
-
-      <div className="mt-2.5">
-        <button
-          type="button"
-          onClick={() => onGoCategory(product.category.slug)}
-          className="rounded-sm text-sm font-medium text-gray-500 underline decoration-gray-300 underline-offset-4 transition-colors hover:text-[#CC0000] hover:decoration-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
-        >
-          Все товары: {product.category.name}
-        </button>
       </div>
 
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
@@ -701,10 +658,29 @@ function ProductInfo({
         )}
       </div>
 
+      {/* Блок покупки: цена → «осталось мало» → степпер + кнопка.
+          Контейнер с ref — «маяк» для липкой панели: когда он уходит за шапку,
+          панель появляется, когда возвращается — исчезает. */}
       <div ref={buyBoxRef}>
+        <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span
+            className={cn(
+              "text-4xl font-extrabold tracking-tight",
+              product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
+            )}
+          >
+            {formatPrice(product.price)}
+          </span>
+          {product.oldPrice && (
+            <>
+              <span className="text-lg text-gray-400 line-through">{formatPrice(product.oldPrice)}</span>
+              <span className="rounded-full bg-[#FCE8E8] px-2 py-0.5 text-xs font-bold text-[#CC0000]">−{discount}%</span>
+            </>
+          )}
+        </div>
         {lowStock && (
           <p className="mt-2 text-sm font-semibold text-amber-600">
-            Осталось всего {product.stock} {pluralize(product.stock, "штука", "штуки", "штук")} - спешите!
+            Осталось всего {product.stock} {pluralize(product.stock, "штука", "штуки", "штук")} — успейте!
           </p>
         )}
 
