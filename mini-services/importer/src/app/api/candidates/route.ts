@@ -95,9 +95,16 @@ async function readPreview(
       const buffer = Buffer.from(await response.arrayBuffer());
       return toDataUrl(buffer);
     }
+    // Локальное хранилище: читаем из LOCAL_UPLOAD_DIR, а не из public/
+    // репозитория — в production файлы importer'а лежат в постоянном каталоге
+    // (/var/lib/catalog/public/images/uploads), и repo-путь всегда пуст.
     const { readFile } = await import("node:fs/promises");
+    const path = await import("node:path");
+    const { env } = await import("@/lib/env");
     const { resolveFromRepoRoot } = await import("@/lib/paths");
-    const buffer = await readFile(resolveFromRepoRoot(`public/images/uploads/${key}`));
+    const buffer = await readFile(
+      path.join(resolveFromRepoRoot(env.LOCAL_UPLOAD_DIR), key),
+    );
     return toDataUrl(buffer);
   } catch {
     return null;
