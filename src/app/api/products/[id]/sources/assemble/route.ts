@@ -223,7 +223,9 @@ export async function POST(
           error: null,
           name,
           description,
-          photos: JSON.stringify(merged.galleryPhotos),
+          // Собственные фото источника (не галерея): дубликаты галереи не
+          // должны обнулять материал ссылки — его показывает блок источников.
+          photos: JSON.stringify(photos),
           fetchedAt: new Date(),
         },
       });

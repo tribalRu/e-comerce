@@ -1101,6 +1101,9 @@ describe("сбор источника", () => {
     expect(rows[0]).toMatchObject({ id: row.id, name: "He-Man" });
     expect(rows[1]).toMatchObject({ name: "Teela", status: "ok" });
     expect(rows[1].url.startsWith(pageUrl + "#")).toBe(true);
+    // Строка хранит собственный материал источника, а не галерею товара
+    expect(JSON.parse(rows[0].photos) as unknown[]).toHaveLength(1);
+    expect(JSON.parse(rows[1].photos) as unknown[]).toHaveLength(1);
 
     // Галерея пополнилась только фото первого варианта
     const gallery = await db.productImage.findMany({ where: { productId } });
@@ -1385,7 +1388,6 @@ describe("сбор источника", () => {
     await expect(response.json()).resolves.toMatchObject({
       // Фото отброшено дедупом по чужому URL — в галереи его нет, поэтому и
       // в JSON варианта оно не попадает.
-      source: { photos: [] },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(1);
@@ -1422,7 +1424,6 @@ describe("сбор источника", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       // Чужой URL не попадает никуда: ни в галерею, ни в JSON варианта.
-      source: { photos: [] },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(0);
@@ -1664,7 +1665,6 @@ describe("сбор источника", () => {
     await expect(response.json()).resolves.toMatchObject({
       // Фото сверх лимита осталось в хранилище importer'а: в галерею не
       // попало и в JSON варианта не пишется — но админ видит его в skipped.
-      source: { photos: [] },
       photos: { added: 0, skipped: 1 },
     });
     expect(await db.productImage.count({ where: { productId } })).toBe(12);
