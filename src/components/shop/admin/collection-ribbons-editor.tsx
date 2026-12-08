@@ -8,24 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GripVertical, ImagePlus, Loader2, Plus, Save, Trash2 } from "lucide-react";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -63,16 +47,14 @@ export function CollectionRibbonsEditor({
   const [saving, setSaving] = useState(false);
   const [posters, setPosters] = useState<LibraryImage[]>([]);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /** Сортировка списка лент: по алфавиту или новые выше */
+  const [sortMode, setSortMode] = useState<"alpha" | "newest">("newest");
   /** Лента, для которой выбираем картинку */
   const [imageTargetId, setImageTargetId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<string | null>(null);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
 
   // Свежие настройки подтягиваются только пока есть несохранённые правки
   useEffect(() => {
@@ -111,9 +93,24 @@ export function CollectionRibbonsEditor({
       toast({ title: "Нет картинки", description: "Сначала загрузите постер баннера или выберите из библиотеки" });
       return;
     }
+    // Уникальное имя: по умолчанию имя коллекции, при совпадении - суффикс.
+    const takenNames = new Set(items.map((item) => item.name.toLowerCase()));
+    let name = free.name;
+    let suffix = 2;
+    while (takenNames.has(name.toLowerCase())) {
+      name = `${free.name} (${suffix})`;
+      suffix += 1;
+    }
     setItems((current) => [
       ...current,
-      { id: `ribbon-${Date.now().toString(36)}`, collectionSlug: free.slug, image: firstPoster, hidden: false },
+      {
+        id: `ribbon-${Date.now().toString(36)}`,
+        name,
+        createdAt: new Date().toISOString(),
+        collectionSlug: free.slug,
+        image: firstPoster,
+        hidden: false,
+      },
     ]);
     setDirty(true);
   };
@@ -123,16 +120,6 @@ export function CollectionRibbonsEditor({
     setDirty(true);
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    setItems((current) => {
-      const from = current.findIndex((item) => item.id === active.id);
-      const to = current.findIndex((item) => item.id === over.id);
-      return from === -1 || to === -1 ? current : arrayMove(current, from, to);
-    });
-    setDirty(true);
-  };
 
   const openFilePicker = (id: string) => {
     uploadTargetRef.current = id;
@@ -249,11 +236,28 @@ export function CollectionRibbonsEditor({
           Лент нет — добавьте коллекцию, и она появится на главной.
         </p>
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-            <ul className="mt-3 space-y-2">
-              {items.map((item, index) => (
-                <SortableRibbonRow
+        <>
+        <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+          <span>Сортировка:</span>
+          <select
+            value={sortMode}
+            onChange={(event) => setSortMode(event.target.value as "alpha" | "newest")}
+            aria-label="Сортировка лент"
+            className="rounded-md border border-gray-200 bg-white px-2 py-1"
+          >
+            <option value="newest">Новые выше</option>
+            <option value="alpha">По алфавиту</option>
+          </select>
+        </div>
+        <ul className="mt-3 space-y-2">
+              {[...items]
+                .sort((left, right) =>
+                  sortMode === "alpha"
+                    ? left.name.localeCompare(right.name, "ru")
+                    : right.createdAt.localeCompare(left.createdAt),
+                )
+                .map((item, index) => (
+                <RibbonRow
                   key={item.id}
                   item={item}
                   index={index}
@@ -274,8 +278,7 @@ export function CollectionRibbonsEditor({
                 />
               ))}
             </ul>
-          </SortableContext>
-        </DndContext>
+        </>
       )}
 
       <LibraryModal
@@ -304,7 +307,7 @@ export function CollectionRibbonsEditor({
 }
 
 /** Строка ленты: ручка порядка, картинка, коллекция, видимость, удаление */
-function SortableRibbonRow({
+function RibbonRow({
   item,
   index,
   collectionName,
@@ -327,30 +330,14 @@ function SortableRibbonRow({
   onUpload: () => void;
   onRemove: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: item.id,
-  });
 
   return (
     <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 p-2",
         item.hidden && "opacity-60",
-        isDragging && "relative z-10 bg-white shadow-lg",
       )}
     >
-      <button
-        type="button"
-        className="cursor-grab touch-none rounded-sm p-1 text-gray-400 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 active:cursor-grabbing"
-        aria-label={`Переместить ленту ${collectionName}`}
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="size-5" aria-hidden="true" />
-      </button>
-
       <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-gray-100">
         {item.image ? (
           <img src={item.image} alt="" className="size-full object-cover" draggable={false} />
@@ -358,6 +345,14 @@ function SortableRibbonRow({
           <span className="flex size-full items-center justify-center text-[10px] text-gray-400">нет фото</span>
         )}
       </span>
+
+      <Input
+        value={item.name}
+        onChange={(event) => onPatch({ name: event.target.value })}
+        maxLength={80}
+        aria-label="Имя ленты"
+        className="h-8 w-44 shrink-0"
+      />
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Select

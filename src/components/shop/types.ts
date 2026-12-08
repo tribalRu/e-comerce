@@ -856,8 +856,12 @@ export const DEFAULT_BRAND_BAR: BrandBarSettings = { items: [] };
 
 /** Одна лента: картинка коллекции слева + товары коллекции справа */
 export interface CollectionRibbonItem {
-  /** Стабильный идентификатор для drag-and-drop */
+  /** Стабильный идентификатор */
   id: string;
+  /** Отображаемое имя ленты (уникальное среди лент) */
+  name: string;
+  /** Когда лента добавлена (ISO) — для сортировки «новые выше» */
+  createdAt: string;
   /** Коллекция, на страницу которой ведёт лента (slug уникален) */
   collectionSlug: string;
   /** Картинка ленты: /images/hero/<файл> (загружается как постер баннера) */
@@ -1001,7 +1005,15 @@ export function normalizeCollectionRibbons(
     }
     usedIds.add(id);
 
-    items.push({ id, collectionSlug, image, hidden: record.hidden === true });
+    const name =
+      typeof record.name === "string" && record.name.trim()
+        ? record.name.trim().slice(0, 80)
+        : collectionSlug;
+    const createdAt =
+      typeof record.createdAt === "string" && !Number.isNaN(Date.parse(record.createdAt))
+        ? new Date(record.createdAt).toISOString()
+        : "";
+    items.push({ id, name, createdAt, collectionSlug, image, hidden: record.hidden === true });
     if (items.length >= MAX_COLLECTION_RIBBONS) break;
   }
 

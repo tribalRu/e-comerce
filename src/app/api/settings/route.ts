@@ -1271,6 +1271,7 @@ export async function PUT(request: NextRequest) {
 
         const parsedItems: CollectionRibbonItem[] = [];
         const usedIds = new Set<string>();
+        const usedNames = new Set<string>();
 
         for (const [index, item] of itemsInput.entries()) {
           const prefix = `Лента №${index + 1}`;
@@ -1320,8 +1321,27 @@ export async function PUT(request: NextRequest) {
           }
           usedIds.add(id);
 
+          const name =
+            typeof record.name === "string" && record.name.trim()
+              ? record.name.trim().slice(0, 80)
+              : slug;
+          if (usedNames.has(name.toLowerCase())) {
+            return NextResponse.json(
+              { error: `${prefix}: имя ленты должно быть уникальным` },
+              { status: 400 }
+            );
+          }
+          usedNames.add(name.toLowerCase());
+
+          const createdAt =
+            typeof record.createdAt === "string" && !Number.isNaN(Date.parse(record.createdAt))
+              ? new Date(record.createdAt).toISOString()
+              : new Date().toISOString();
+
           parsedItems.push({
             id,
+            name,
+            createdAt,
             collectionSlug: slug,
             image: image.value,
             hidden: record.hidden === true,
