@@ -32,6 +32,7 @@ import {
 } from "@/lib/product-filters";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { normalizeProductSpecs } from "@/components/shop/types";
+import { effectiveBadge } from "@/lib/product-badges";
 import { buildSearchTerms } from "@/lib/translit";
 import { imageFileExists, parseProductInput, slugifyName } from "./_shared";
 
@@ -52,6 +53,10 @@ export async function GET(request: NextRequest) {
     const search = (params.get("search") ?? "").trim().toLowerCase();
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
+    // Блоки шаблона главной: новинки (по таймеру), распродажа, ликвидация
+    const newOnly = params.get("new") === "1";
+    const saleOnly = params.get("sale") === "1";
+    const clearanceOnly = params.get("clearance") === "1";
     // includeDrafts=1 действует только для авторизованного админа; иначе — published
     const isAdmin = isAdminRequest(request);
     const includeDrafts =
@@ -81,6 +86,12 @@ export async function GET(request: NextRequest) {
     if (featured) {
       where.featured = true;
     }
+    if (clearanceOnly) {
+      where.clearance = true;
+    }
+    if (saleOnly) {
+      where.oldPrice = { not: null };
+    }
 
     const rows = await db.product.findMany({
       where,
@@ -96,6 +107,18 @@ export async function GET(request: NextRequest) {
       ...product,
       collections: product.collections.map((row) => row.collection),
     }));
+
+    if (newOnly) {
+      // Таймер новинки вычисляется в коде (badge new + newUntil)
+      products = products.filter((product) => effectiveBadge(product) === "new");
+    }
+    if (saleOnly) {
+      // Старая цена больше новой считается только здесь: SQL не сравнит колонки
+      products = products.filter((product) => (product.oldPrice ?? 0) > product.price);
+    }
+    if (clearanceOnly) {
+      products = products.filter((product) => product.clearance && product.stock > 0);
+    }
 
     if (search) {
       // searchTerms — автособираемый индекс (name/brand/character/line в RU и EN

@@ -39,13 +39,14 @@ import { CheckoutDialog } from "@/components/shop/checkout-dialog";
 import { Footer } from "@/components/shop/footer";
 import { Header } from "@/components/shop/header";
 import { Hero } from "@/components/shop/hero";
+import { HomeBlocks } from "@/components/shop/home-blocks";
 import { CollectionRibbon } from "@/components/shop/collection-ribbon";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
 import { useCart } from "@/components/shop/use-cart";
 import { SORT_OPTIONS, pluralize } from "@/components/shop/utils";
-import { brandBarHref, DEFAULT_SITE_FEATURES, normalizeBrandBar, normalizeCollectionRibbons, normalizeHeroBanners } from "@/components/shop/types";
+import { brandBarHref, DEFAULT_SITE_FEATURES, normalizeBrandBar, normalizeCollectionRibbons, normalizeHeroBanners, normalizeHomeTemplate } from "@/components/shop/types";
 import type {
   BrandBarItem,
   CategoryWithCount,
@@ -404,71 +405,18 @@ function Storefront() {
               onBannerClick={handleBannerClick}
               content={heroBanners}
             />
-            {/* Ленты коллекций (настраиваются в админке → «Коллекции»): порядок = порядок массива */}
-            {normalizeCollectionRibbons(siteSettings)
-              .filter((ribbon) => !ribbon.hidden)
-              .map((ribbon) => (
-                <section key={ribbon.id} className="shop-container pt-6">
-                  <CollectionRibbon
-                    ribbon={ribbon}
-                    onOpenCollection={(slug) => router.push(`/?collection=${slug}`)}
-                    onOpenProduct={openProduct}
-                    onAddProduct={handleQuickAdd}
-                    canAdd={features.cart}
-                  />
-                </section>
-              ))}
-
-            <CategoryTiles
+            {/* Настраиваемые блоки главной по шаблону (админка → «Шаблон») */}
+            <HomeBlocks
+              template={normalizeHomeTemplate(siteSettings)}
               categories={categories}
               activeCategory={category}
               onSelectCategory={handleSelectCategory}
+              ribbons={normalizeCollectionRibbons(siteSettings)}
+              onOpenCollection={(slug) => router.push(`/?collection=${slug}`)}
+              onOpenProduct={openProduct}
+              onAddProduct={handleQuickAdd}
+              canAdd={features.cart}
             />
-
-            <section id="deals" className="shop-container scroll-mt-32 pt-10" aria-label="Хиты продаж">
-              <SectionHeader
-                title="Хиты продаж"
-                subtitle="Любимцы покупателей — проверены тысячами маленьких хозяек"
-              />
-              <Carousel opts={{ align: "start", slidesToScroll: 2 }} className="mt-5">
-                <CarouselContent className="-ml-3 sm:-ml-4">
-                  {featured.length === 0
-                    ? Array.from({ length: 5 }, (_, index) => (
-                        <CarouselItem
-                          key={index}
-                          className="basis-1/2 pl-3 sm:basis-1/3 sm:pl-4 lg:basis-1/4 xl:basis-1/5"
-                        >
-                          <div className="space-y-2.5">
-                            <Skeleton className="aspect-square rounded-xl" />
-                            <Skeleton className="h-4 w-3/4" />
-                            <Skeleton className="h-5 w-1/2" />
-                          </div>
-                        </CarouselItem>
-                      ))
-                    : featured.map((product) => (
-                        <CarouselItem
-                          key={product.id}
-                          className="basis-1/2 pl-3 sm:basis-1/3 sm:pl-4 lg:basis-1/4 xl:basis-1/5"
-                        >
-                          <ProductCard
-                            product={product}
-                            onOpen={openProduct}
-                            onAdd={handleQuickAdd}
-                            canAdd={features.cart}
-                          />
-                        </CarouselItem>
-                      ))}
-                </CarouselContent>
-                <CarouselPrevious
-                  aria-label="Предыдущие товары"
-                  className="hidden shadow-md sm:flex sm:-left-6 lg:-left-8"
-                />
-                <CarouselNext
-                  aria-label="Следующие товары"
-                  className="hidden shadow-md sm:flex sm:-right-6 lg:-right-8"
-                />
-              </Carousel>
-            </section>
 
             <section id="catalog" className="shop-container scroll-mt-32 pt-12" aria-label="Каталог товаров">
               <SectionHeader
