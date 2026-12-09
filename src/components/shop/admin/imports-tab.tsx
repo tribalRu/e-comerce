@@ -154,6 +154,17 @@ function pluralItems(count: number): string {
   return `${count} ${pluralize(count, "элемент", "элемента", "элементов")}`;
 }
 
+/** Прогресс активного импорта: сколько элементов уже обработано. */
+function importProgress(item: ImportSummary): string {
+  if (item.status === "pending") return "в очереди…";
+  const counts = item.counts ?? {};
+  const done = ["created", "skipped", "updated", "failed"].reduce(
+    (sum, key) => sum + (counts[key] ?? 0),
+    0,
+  );
+  return item.totalItems > 0 ? `обработано ${done} из ${item.totalItems}` : "обрабатывается…";
+}
+
 export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps) {
   const { toast } = useToast();
   const [urlsText, setUrlsText] = useState("");
@@ -621,6 +632,15 @@ export function ImportsTab({ onOpenProduct, onImportsSettled }: ImportsTabProps)
                     >
                       {importStatusLabel(item.status)}
                     </span>
+                    {isImportActive(item.status) ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#CC0000]"
+                        aria-live="polite"
+                      >
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                        {importProgress(item)}
+                      </span>
+                    ) : null}
                     <span className="text-xs text-gray-500">{pluralItems(item.totalItems)}</span>
                     <span className="ml-auto text-xs text-gray-400">
                       {formatImportDate(item.createdAt)}
