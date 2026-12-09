@@ -82,6 +82,7 @@ import { BADGE_LABELS, pluralize } from "../utils";
 import { CandidatePhotos } from "./candidate-photos";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
 import type { LibraryImage } from "./library-modal";
+import { VisibleSpecFieldsProvider, useSpecFieldVisible } from "./spec-visibility";
 import {
   formatImportDate,
   formatOriginalPrice,
@@ -101,7 +102,8 @@ import {
   normalizeProductSpecs,
   normalizeSourceCodes,
 } from "../types";
-import type { CategoryWithCount, CollectionWithCount, ImportDetails, Product } from "../types";
+import { formFieldsForBrand } from "../types";
+import type { CategoryWithCount, CollectionWithCount, ImportDetails, Product, SiteSettings } from "../types";
 
 const BADGE_OPTIONS = [
   { value: "none", label: "Без метки" },
@@ -447,6 +449,9 @@ function SpecField({
   maxLength?: number;
   numeric?: boolean;
 }) {
+  // Поле скрыто шаблоном бренда (spec-visibility)
+  const visible = useSpecFieldVisible(id);
+  if (!visible) return null;
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
@@ -487,6 +492,9 @@ function SpecOptionField({
   onChange: (value: string) => void;
   parentValue?: string;
 }) {
+  // Поле скрыто шаблоном бренда (spec-visibility)
+  const visible = useSpecFieldVisible(id);
+  if (!visible) return null;
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
@@ -593,6 +601,8 @@ function ProductEditPageContent({
   const [autoStats, setAutoStats] = useState({ rating: 0, reviewsCount: 0 });
   const [images, setImages] = useState<ManagedImage[]>([]);
   const [library, setLibrary] = useState<LibraryImage[]>([]);
+  /** Настройки сайта: шаблоны формы товара по бренду */
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
   const [slug, setSlug] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -777,6 +787,21 @@ function ProductEditPageContent({
   useEffect(() => {
     reloadLibrary();
   }, [reloadLibrary]);
+
+  // Шаблоны формы: какие поля показывать для бренда товара
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/settings", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: SiteSettings) => setSiteSettings(data))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const visibleSpecFields = useMemo(
+    () => formFieldsForBrand(siteSettings, form.brand),
+    [siteSettings, form.brand],
+  );
 
   const set = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -1648,6 +1673,7 @@ function ProductEditPageContent({
 
   return (
     <div className="space-y-5">
+      <VisibleSpecFieldsProvider fields={visibleSpecFields}>
       {/* Шапка страницы */}
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -3131,6 +3157,7 @@ function ProductEditPageContent({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </VisibleSpecFieldsProvider>
     </div>
   );
 }

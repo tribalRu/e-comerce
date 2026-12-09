@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Раздел «Функционал» админ-панели: переключатели функционала витрины —
 // PUT /api/settings { features: { … } }, применяются мгновенно: на витрине
@@ -12,8 +12,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import type { SiteFeatures, SiteSettings } from "../types";
+import { normalizeProductFormTemplates, SPEC_LABELS } from "../types";
+import type { ProductFormTemplate, SiteFeatures, SiteSettings } from "../types";
 
 const FEATURE_ROWS: { key: keyof SiteFeatures; title: string; desc: string }[] = [
   {
@@ -75,6 +77,40 @@ function StoreSettingsEditor({
     String(settings.shipperSurcharge ?? 0),
   );
   const [savingShipper, setSavingShipper] = useState(false);
+
+  // Шаблоны формы товара: наборы полей и привязка к брендам
+  const [formTemplates, setFormTemplates] = useState<ProductFormTemplate[]>(
+    () => normalizeProductFormTemplates(settings).templates,
+  );
+  const [brandTemplates, setBrandTemplates] = useState<Record<string, string>>(
+    () => normalizeProductFormTemplates(settings).brandTemplates,
+  );
+  const [savingTemplates, setSavingTemplates] = useState(false);
+
+  const saveFormTemplates = async () => {
+    setSavingTemplates(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productFormTemplates: { templates: formTemplates, brandTemplates },
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(data?.error ?? "Не удалось сохранить");
+      toast({ title: "Шаблоны сохранены" });
+      onSaved();
+    } catch (error) {
+      toast({
+        title: "Не удалось сохранить шаблоны",
+        description: error instanceof Error ? error.message : "Попробуйте ещё раз",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingTemplates(false);
+    }
+  };
 
   const saveShipperSurcharge = async () => {
     const value = Number(shipperSurcharge);
@@ -195,6 +231,153 @@ function StoreSettingsEditor({
             {savingShipper ? "Сохраняем…" : "Сохранить"}
           </Button>
         </div>
+      </div>
+
+      {/* Шаблоны формы товара: какие поля показывать для бренда */}
+      <div className="mt-5 border-t border-gray-100 pt-4">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-gray-900">Шаблоны формы товара</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
+              Наборы полей для брендов: в карточке товара показываются только выбранные.
+              Без шаблона видны все поля.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto rounded-full border-gray-300"
+            onClick={() =>
+              setFormTemplates((current) => [
+                ...current,
+                {
+                  id: `template-${Date.now().toString(36)}`,
+                  name: "Новый шаблон",
+                  fields: [],
+                },
+              ])
+            }
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            Добавить шаблон
+          </Button>
+        </div>
+
+        {formTemplates.length === 0 ? (
+          <p className="mt-3 rounded-lg border border-dashed border-gray-300 px-4 py-5 text-center text-xs text-gray-500">
+            Шаблонов нет — форма товара показывает все поля.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {formTemplates.map((template) => {
+              const boundBrand =
+                Object.entries(brandTemplates).find(([, id]) => id === template.id)?.[0] ?? "";
+              return (
+                <li key={template.id} className="rounded-lg border border-gray-200 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={template.name}
+                      maxLength={60}
+                      aria-label="Название шаблона"
+                      className="h-8 w-56"
+                      onChange={(event) =>
+                        setFormTemplates((current) =>
+                          current.map((entry) =>
+                            entry.id === template.id
+                              ? { ...entry, name: event.target.value }
+                              : entry,
+                          ),
+                        )
+                      }
+                    />
+                    <Input
+                      value={boundBrand}
+                      placeholder="Бренд (например, Defa Lucy)"
+                      aria-label="Бренд для шаблона"
+                      className="h-8 w-56"
+                      maxLength={80}
+                      onChange={(event) => {
+                        const brand = event.target.value;
+                        setBrandTemplates((current) => {
+                          const next: Record<string, string> = {};
+                          for (const [key, id] of Object.entries(current)) {
+                            if (id !== template.id && key !== brand) next[key] = id;
+                          }
+                          if (brand.trim()) next[brand.trim()] = template.id;
+                          return next;
+                        });
+                      }}
+                    />
+                    <span className="text-xs text-gray-400">
+                      полей: {template.fields.length}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Удалить шаблон"
+                      className="ml-auto size-7 rounded-full text-[#CC0000] hover:bg-[#FCE8E8]"
+                      onClick={() => {
+                        setFormTemplates((current) =>
+                          current.filter((entry) => entry.id !== template.id),
+                        );
+                        setBrandTemplates((current) =>
+                          Object.fromEntries(
+                            Object.entries(current).filter(([, id]) => id !== template.id),
+                          ),
+                        );
+                      }}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+
+                  <div className="thin-scrollbar mt-2 grid max-h-48 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto rounded-md bg-[#FAFAFA] p-2 sm:grid-cols-3">
+                    {Object.entries(SPEC_LABELS).map(([field, label]) => (
+                      <label
+                        key={field}
+                        className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={template.fields.includes(field)}
+                          onChange={() =>
+                            setFormTemplates((current) =>
+                              current.map((entry) =>
+                                entry.id === template.id
+                                  ? {
+                                      ...entry,
+                                      fields: entry.fields.includes(field)
+                                        ? entry.fields.filter((item) => item !== field)
+                                        : [...entry.fields, field],
+                                    }
+                                  : entry,
+                              ),
+                            )
+                          }
+                          className="size-3.5 accent-[#CC0000]"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={savingTemplates}
+          className="mt-2 rounded-full"
+          onClick={() => void saveFormTemplates()}
+        >
+          {savingTemplates ? "Сохраняем…" : "Сохранить шаблоны"}
+        </Button>
       </div>
     </section>
   );
