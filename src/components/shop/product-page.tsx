@@ -514,7 +514,7 @@ function ProductGallery({ product }: { product: Product }) {
   return (
     <div>
       <div className="relative flex flex-col gap-3">
-      <div className="relative aspect-square max-h-[70vh] overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70 sm:ml-24">
+      <div className="relative aspect-square max-h-[70vh] overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70 sm:ml-28">
         <Image
           src={current.src}
           alt={`${product.name} — ${current.label.toLowerCase()}`}
@@ -552,7 +552,7 @@ function ProductGallery({ product }: { product: Product }) {
       </div>
 
       {/* Миниатюры: реальные фото товара или «крупные планы» одного фото */}
-      <div className="mt-3 flex gap-2.5 sm:absolute sm:inset-y-0 sm:left-0 sm:mt-0 sm:w-20 sm:flex-col" role="group" aria-label="Фото товара">
+      <div className="mt-3 flex gap-2.5 sm:absolute sm:inset-y-0 sm:left-0 sm:mt-0 sm:w-24 sm:flex-col" role="group" aria-label="Фото товара">
         {views.length > 4 ? (
           <button
             type="button"
@@ -572,8 +572,8 @@ function ProductGallery({ product }: { product: Product }) {
             aria-label={item.label}
             aria-pressed={index === view}
             className={cn(
-              "relative size-16 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000] sm:size-20",
-              index === view ? "ring-2 ring-[#CC0000] ring-inset" : "ring-1 ring-gray-200/70 hover:ring-gray-400",
+              "relative size-20 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000] sm:size-24",
+              index === view ? "" : "ring-1 ring-gray-200/70 hover:ring-gray-400",
             )}
           >
             <Image
@@ -584,6 +584,12 @@ function ProductGallery({ product }: { product: Product }) {
               unoptimized
               className={cn("object-contain", item.imageClass)}
             />
+            {index === view ? (
+              <span
+                className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-[#CC0000]"
+                aria-hidden="true"
+              />
+            ) : null}
           </button>
         ))}
         </div>
