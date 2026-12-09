@@ -12,6 +12,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { normalizeProductFormTemplates, SPEC_LABELS } from "../types";
@@ -86,6 +94,21 @@ function StoreSettingsEditor({
     () => normalizeProductFormTemplates(settings).brandTemplates,
   );
   const [savingTemplates, setSavingTemplates] = useState(false);
+  // Модалка выбора полей: какой шаблон редактируем и поиск по полям
+  const [fieldsTargetId, setFieldsTargetId] = useState<string | null>(null);
+  const [fieldsSearch, setFieldsSearch] = useState("");
+
+  const templateTarget = formTemplates.find((entry) => entry.id === fieldsTargetId) ?? null;
+  const filteredTemplateFields = Object.entries(SPEC_LABELS).filter(([, label]) =>
+    label.toLowerCase().includes(fieldsSearch.trim().toLowerCase()),
+  );
+  const patchTemplateFields = (templateId: string, update: (fields: string[]) => string[]) => {
+    setFormTemplates((current) =>
+      current.map((entry) =>
+        entry.id === templateId ? { ...entry, fields: update(entry.fields) } : entry,
+      ),
+    );
+  };
 
   const saveFormTemplates = async () => {
     setSavingTemplates(true);
@@ -333,34 +356,24 @@ function StoreSettingsEditor({
                     </Button>
                   </div>
 
-                  <div className="thin-scrollbar mt-2 grid max-h-48 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto rounded-md bg-[#FAFAFA] p-2 sm:grid-cols-3">
-                    {Object.entries(SPEC_LABELS).map(([field, label]) => (
-                      <label
-                        key={field}
-                        className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={template.fields.includes(field)}
-                          onChange={() =>
-                            setFormTemplates((current) =>
-                              current.map((entry) =>
-                                entry.id === template.id
-                                  ? {
-                                      ...entry,
-                                      fields: entry.fields.includes(field)
-                                        ? entry.fields.filter((item) => item !== field)
-                                        : [...entry.fields, field],
-                                    }
-                                  : entry,
-                              ),
-                            )
-                          }
-                          className="size-3.5 accent-[#CC0000]"
-                        />
-                        {label}
-                      </label>
-                    ))}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full border-gray-300"
+                      onClick={() => setFieldsTargetId(template.id)}
+                    >
+                      Выбрать поля ({template.fields.length})
+                    </Button>
+                    <span className="min-w-0 truncate text-xs text-gray-400">
+                      {template.fields.length === 0
+                        ? "Пока пусто — все поля скрыты"
+                        : template.fields
+                            .slice(0, 4)
+                            .map((field) => (SPEC_LABELS as Record<string, string>)[field] ?? field)
+                            .join(" · ") + (template.fields.length > 4 ? " …" : "")}
+                    </span>
                   </div>
                 </li>
               );
@@ -379,6 +392,108 @@ function StoreSettingsEditor({
           {savingTemplates ? "Сохраняем…" : "Сохранить шаблоны"}
         </Button>
       </div>
+
+      {/* Модалка выбора полей шаблона: крупный список с поиском */}
+      <Dialog
+        open={fieldsTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setFieldsTargetId(null);
+            setFieldsSearch("");
+          }
+        }}
+      >
+        <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Поля шаблона «{templateTarget?.name ?? ""}»</DialogTitle>
+            <DialogDescription>
+              Отметьте поля, которые будут видны в карточке товара этого бренда. Остальные
+              останутся в базе и поиске, но не покажутся при заполнении.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Input
+            value={fieldsSearch}
+            onChange={(event) => setFieldsSearch(event.target.value)}
+            placeholder="Найти поле…"
+            className="h-9"
+            aria-label="Поиск поля"
+          />
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 rounded-full"
+              onClick={() => {
+                if (!templateTarget) return;
+                const filtered = filteredTemplateFields.map(([field]) => field);
+                patchTemplateFields(templateTarget.id, (fields) => [
+                  ...new Set([...fields, ...filtered]),
+                ]);
+              }}
+            >
+              Выбрать все
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 rounded-full"
+              onClick={() => {
+                if (!templateTarget) return;
+                const filtered = new Set(filteredTemplateFields.map(([field]) => field));
+                patchTemplateFields(templateTarget.id, (fields) =>
+                  fields.filter((field) => !filtered.has(field)),
+                );
+              }}
+            >
+              Снять все
+            </Button>
+            <span className="ml-auto">отмечено: {templateTarget?.fields.length ?? 0}</span>
+          </div>
+
+          <div className="thin-scrollbar grid flex-1 grid-cols-1 gap-x-6 gap-y-1.5 overflow-y-auto py-1 sm:grid-cols-2">
+            {filteredTemplateFields.map(([field, label]) => (
+              <label
+                key={field}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                <input
+                  type="checkbox"
+                  checked={templateTarget?.fields.includes(field) ?? false}
+                  onChange={() => {
+                    if (!templateTarget) return;
+                    patchTemplateFields(templateTarget.id, (fields) =>
+                      fields.includes(field)
+                        ? fields.filter((item) => item !== field)
+                        : [...fields, field],
+                    );
+                  }}
+                  className="size-4 accent-[#CC0000]"
+                />
+                {label}
+              </label>
+            ))}
+            {filteredTemplateFields.length === 0 ? (
+              <p className="col-span-full py-6 text-center text-sm text-gray-400">
+                Ничего не найдено
+              </p>
+            ) : null}
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+              onClick={() => setFieldsTargetId(null)}
+            >
+              Готово
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
