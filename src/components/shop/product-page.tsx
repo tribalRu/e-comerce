@@ -504,7 +504,8 @@ function ProductGallery({ product }: { product: Product }) {
 
   return (
     <div>
-      <div className="relative aspect-square max-h-[70vh] overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="relative aspect-square max-h-[70vh] flex-1 overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70">
         <Image
           src={current.src}
           alt={`${product.name} — ${current.label.toLowerCase()}`}
@@ -542,7 +543,7 @@ function ProductGallery({ product }: { product: Product }) {
       </div>
 
       {/* Миниатюры: реальные фото товара или «крупные планы» одного фото */}
-      <div className="mt-3 flex gap-2.5" role="group" aria-label="Виды товара">
+      <div className="mt-3 flex gap-2.5 sm:order-first sm:mt-0 sm:max-h-[70vh] sm:w-20 sm:shrink-0 sm:flex-col sm:overflow-y-auto" role="group" aria-label="Виды товара">
         {views.map((item, index) => (
           <button
             key={item.id}
@@ -565,6 +566,8 @@ function ProductGallery({ product }: { product: Product }) {
             />
           </button>
         ))}
+      </div>
+
       </div>
 
       <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>
