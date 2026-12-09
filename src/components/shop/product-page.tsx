@@ -504,7 +504,7 @@ function ProductGallery({ product }: { product: Product }) {
 
   return (
     <div>
-      <div className="relative aspect-square overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70">
+      <div className="relative aspect-square max-h-[70vh] overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70">
         <Image
           src={current.src}
           alt={`${product.name} — ${current.label.toLowerCase()}`}
@@ -512,7 +512,7 @@ function ProductGallery({ product }: { product: Product }) {
           sizes="(min-width: 1024px) 45vw, 92vw"
           unoptimized
           priority
-          className={cn("object-cover transition-transform duration-300", current.imageClass)}
+          className={cn("object-contain transition-transform duration-300", current.imageClass)}
         />
 
         {/* Развернуть фото (как на референсе) */}
@@ -578,7 +578,7 @@ function ProductGallery({ product }: { product: Product }) {
               fill
               sizes="(min-width: 768px) 768px, 92vw"
               unoptimized
-              className={cn("object-cover", current.imageClass)}
+              className={cn("object-contain", current.imageClass)}
             />
           </div>
         </DialogContent>

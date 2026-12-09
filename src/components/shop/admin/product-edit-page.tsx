@@ -1073,14 +1073,23 @@ function ProductEditPageContent({
         body: JSON.stringify(payload),
       });
       if (res.ok) {
+        const saved = (await res.json().catch(() => null)) as { id?: number } | null;
         setDirty(false);
         setPublishChecks([]);
         toast({
-          title: isNew ? "Товар создан" : "Товар обновлён",
+          title: isNew ? "Товар создан" : "Товар сохранён",
           description: name,
         });
         onSaved();
-        onBack();
+        // Из редактора не выходим: после правки остаёмся (можно публиковать),
+        // после создания открываем сохранённый товар.
+        if (!isNew) {
+          await loadProduct();
+        } else if (typeof saved?.id === "number" && onOpenProduct) {
+          onOpenProduct(saved.id);
+        } else {
+          onBack();
+        }
       } else {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
         toast({
