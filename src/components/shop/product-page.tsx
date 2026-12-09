@@ -543,7 +543,7 @@ function ProductGallery({ product }: { product: Product }) {
       </div>
 
       {/* Миниатюры: реальные фото товара или «крупные планы» одного фото */}
-      <div className="mt-3 flex gap-2.5 sm:order-first sm:mt-0 sm:min-h-0 sm:flex-col sm:overflow-y-auto" role="group" aria-label="Виды товара">
+      <div className="thin-scrollbar mt-3 flex gap-2.5 sm:order-first sm:mt-0 sm:min-h-0 sm:max-h-[70vh] sm:flex-col sm:overflow-y-auto sm:pr-1" role="group" aria-label="Виды товара">
         {views.map((item, index) => (
           <button
             key={item.id}
@@ -553,7 +553,7 @@ function ProductGallery({ product }: { product: Product }) {
             aria-pressed={index === view}
             className={cn(
               "relative size-16 overflow-hidden rounded-lg bg-[#F7F7F7] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000] sm:size-20",
-              index === view ? "ring-2 ring-[#CC0000]" : "ring-1 ring-gray-200/70 hover:ring-gray-400",
+              index === view ? "ring-2 ring-[#CC0000] ring-inset" : "ring-1 ring-gray-200/70 hover:ring-gray-400",
             )}
           >
             <Image
