@@ -256,6 +256,8 @@ model SiteSettings {
   shipperSurcharge   Int      @default(0)
   // Шаблон главной: JSON [{ id, type, collectionSlug? }] (порядок = порядок блоков)
   homeTemplate       String   @default("[]")
+  // Шаблоны формы товара: JSON { templates: [{ id, name, fields }], brandTemplates: { бренд: id } }
+  productFormTemplates String @default("{}")
   updatedAt          DateTime @updatedAt
 }
 

@@ -49,6 +49,9 @@ import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@prisma/client";
 import {
   HOME_BLOCK_TYPES,
+  SPEC_LABELS,
+  MAX_PRODUCT_FORM_TEMPLATES,
+  normalizeProductFormTemplates,
   MAX_BRAND_BAR_ITEMS,
   MAX_HOME_BLOCKS,
   normalizeHomeTemplate,
@@ -57,6 +60,7 @@ import {
   normalizeCollectionRibbons,
   type CollectionRibbonItem,
   type HomeBlock,
+  type ProductFormTemplate,
   type BrandBarItem,
   type SiteSettings as StorefrontSettings,
 } from "@/components/shop/types";
@@ -260,6 +264,7 @@ type SettingsFields = {
   brandBar?: string;
   collectionRibbons?: string;
   homeTemplate?: string;
+  productFormTemplates?: string;
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
 };
@@ -282,6 +287,7 @@ const SETTINGS_DEFAULTS = {
   brandBar: "[]",
   collectionRibbons: "[]",
   homeTemplate: "[]",
+  productFormTemplates: "{}",
   shipperSurcharge: 0,
 } satisfies SettingsFields;
 
@@ -470,7 +476,18 @@ function parseStoredHomeTemplate(raw: unknown): HomeBlock[] {
     return normalizeHomeTemplate(null);
   }
 }
-/** Первый баннер из legacy-полей */
+
+/** Разбор сохранённых шаблонов формы товара (битый JSON - пустой набор). */
+function parseStoredProductFormTemplates(raw: unknown): ReturnType<typeof normalizeProductFormTemplates> {
+  if (typeof raw !== "string") return normalizeProductFormTemplates(null);
+  try {
+    return normalizeProductFormTemplates({
+      productFormTemplates: JSON.parse(raw),
+    } as StorefrontSettings);
+  } catch {
+    return normalizeProductFormTemplates(null);
+  }
+}/** Первый баннер из legacy-полей */
 function legacyBanner(settings: SiteSettings): HeroBanner {
   return {
     ...DEFAULT_BANNER_STYLE,
@@ -530,6 +547,7 @@ function toSettingsResponse(settings: SiteSettings) {
     },
     collectionRibbons: { items: parseStoredCollectionRibbons(settings.collectionRibbons) },
     homeTemplate: { items: parseStoredHomeTemplate(settings.homeTemplate) },
+    productFormTemplates: parseStoredProductFormTemplates(settings.productFormTemplates),
     shipperSurcharge: settings.shipperSurcharge,
   };
 }
@@ -552,6 +570,7 @@ type SettingsRow = {
   brandBar: string;
   collectionRibbons: string;
   homeTemplate: string;
+  productFormTemplates: string;
   shipperSurcharge: number;
   updatedAt: Date;
 };
@@ -574,6 +593,7 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     brandBar: row.brandBar,
     collectionRibbons: row.collectionRibbons,
     homeTemplate: row.homeTemplate,
+    productFormTemplates: row.productFormTemplates,
     shipperSurcharge: row.shipperSurcharge,
     updatedAt: row.updatedAt,
   };
@@ -591,7 +611,7 @@ async function readSettings(): Promise<SiteSettings | null> {
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
            heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, shipperSurcharge, updatedAt
+           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, productFormTemplates, shipperSurcharge, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -606,13 +626,13 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
        heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, shipperSurcharge, updatedAt)
+       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, productFormTemplates, shipperSurcharge, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
        ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
-       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.homeTemplate}, ${values.shipperSurcharge}, ${updatedAt})`;
+       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.homeTemplate}, ${values.productFormTemplates}, ${values.shipperSurcharge}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -670,6 +690,9 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.homeTemplate !== undefined) {
     push("homeTemplate", fields.homeTemplate);
+  }
+  if (fields.productFormTemplates !== undefined) {
+    push("productFormTemplates", fields.productFormTemplates);
   }
   if (fields.shipperSurcharge !== undefined) {
     push("shipperSurcharge", fields.shipperSurcharge);
@@ -1447,6 +1470,111 @@ export async function PUT(request: NextRequest) {
         fields.homeTemplate = JSON.stringify(parsedItems);
       }
     }
+    // productFormTemplates: наборы полей формы товара и привязка к брендам.
+    // Принимается весь объект целиком (редактор присылает оба ключа).
+    if (raw.productFormTemplates !== undefined) {
+      if (
+        typeof raw.productFormTemplates !== "object" ||
+        raw.productFormTemplates === null ||
+        Array.isArray(raw.productFormTemplates)
+      ) {
+        return NextResponse.json(
+          { error: "Поле productFormTemplates должно быть объектом" },
+          { status: 400 }
+        );
+      }
+      const source = raw.productFormTemplates as Record<string, unknown>;
+      if (
+        !Array.isArray(source.templates) ||
+        typeof source.brandTemplates !== "object" ||
+        source.brandTemplates === null ||
+        Array.isArray(source.brandTemplates)
+      ) {
+        return NextResponse.json(
+          { error: "Ожидается { templates: [...], brandTemplates: {...} }" },
+          { status: 400 }
+        );
+      }
+      if (source.templates.length > MAX_PRODUCT_FORM_TEMPLATES) {
+        return NextResponse.json(
+          { error: `Не более ${MAX_PRODUCT_FORM_TEMPLATES} шаблонов формы` },
+          { status: 400 }
+        );
+      }
+
+      const knownFields = new Set(Object.keys(SPEC_LABELS));
+      const parsedTemplates: ProductFormTemplate[] = [];
+      const usedIds = new Set<string>();
+
+      for (const [index, entry] of source.templates.entries()) {
+        const prefix = `Шаблон №${index + 1}`;
+        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+          return NextResponse.json(
+            { error: `${prefix} должен быть объектом` },
+            { status: 400 }
+          );
+        }
+        const record = entry as Record<string, unknown>;
+        const name = typeof record.name === "string" ? record.name.trim() : "";
+        if (name.length === 0 || name.length > 60) {
+          return NextResponse.json(
+            { error: `${prefix}: имя обязательно (до 60 символов)` },
+            { status: 400 }
+          );
+        }
+
+        const baseId =
+          typeof record.id === "string" && record.id.trim()
+            ? record.id.trim().slice(0, 64)
+            : `template-${index + 1}-${randomUUID().slice(0, 8)}`;
+        let id = baseId;
+        let suffix = 2;
+        while (usedIds.has(id)) {
+          id = `${baseId.slice(0, 55)}-${suffix}`;
+          suffix += 1;
+        }
+        usedIds.add(id);
+
+        if (!Array.isArray(record.fields)) {
+          return NextResponse.json(
+            { error: `${prefix}: fields должен быть массивом` },
+            { status: 400 }
+          );
+        }
+        const fieldsList: string[] = [];
+        for (const field of record.fields) {
+          if (typeof field !== "string" || !knownFields.has(field)) {
+            return NextResponse.json(
+              { error: `${prefix}: неизвестное поле формы` },
+              { status: 400 }
+            );
+          }
+          if (!fieldsList.includes(field)) fieldsList.push(field);
+        }
+
+        parsedTemplates.push({ id, name: name.slice(0, 60), fields: fieldsList });
+      }
+
+      const brandTemplates: Record<string, string> = {};
+      for (const [brand, templateId] of Object.entries(
+        source.brandTemplates as Record<string, unknown>
+      )) {
+        if (typeof templateId !== "string" || !usedIds.has(templateId)) {
+          return NextResponse.json(
+            { error: "Привязка бренда должна ссылаться на существующий шаблон" },
+            { status: 400 }
+          );
+        }
+        const key = brand.trim().slice(0, 80);
+        if (key) brandTemplates[key] = templateId;
+      }
+
+      fields.productFormTemplates = JSON.stringify({
+        templates: parsedTemplates,
+        brandTemplates,
+      });
+    }
+
     // shipperSurcharge: надбавка за шиппер (транспортную коробку), ₽ за единицу
     if (raw.shipperSurcharge !== undefined) {
       if (

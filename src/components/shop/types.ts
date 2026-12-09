@@ -758,6 +758,8 @@ export interface SiteSettings {
   collectionRibbons?: CollectionRibbonsSettings;
   /** Шаблон главной: порядок настраиваемых блоков */
   homeTemplate?: { items: HomeBlock[] };
+  /** Шаблоны формы товара: наборы полей и привязка к брендам */
+  productFormTemplates?: ProductFormTemplatesSettings;
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
 }
@@ -909,6 +911,102 @@ export interface CollectionRibbonsSettings {
 
 export const MAX_COLLECTION_RIBBONS = 12;
 export const DEFAULT_COLLECTION_RIBBONS: CollectionRibbonsSettings = { items: [] };
+
+// ---------- Шаблоны формы товара (GET/PUT /api/settings productFormTemplates) ----------
+
+/** Набор полей формы редактирования товара (ключи из SPEC_LABELS) */
+export interface ProductFormTemplate {
+  id: string;
+  name: string;
+  fields: string[];
+}
+
+export interface ProductFormTemplatesSettings {
+  templates: ProductFormTemplate[];
+  /** Бренд (точное имя товара) → id шаблона */
+  brandTemplates: Record<string, string>;
+}
+
+export const MAX_PRODUCT_FORM_TEMPLATES = 20;
+export const MAX_TEMPLATE_FIELDS = 80;
+
+export const DEFAULT_PRODUCT_FORM_TEMPLATES: ProductFormTemplatesSettings = {
+  templates: [],
+  brandTemplates: {},
+};
+
+/** Разбор настроек шаблонов формы: неизвестные поля/шаблоны отбрасываются. */
+export function normalizeProductFormTemplates(
+  settings: SiteSettings | null | undefined,
+): ProductFormTemplatesSettings {
+  const raw: unknown = settings?.productFormTemplates;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return DEFAULT_PRODUCT_FORM_TEMPLATES;
+  }
+  const record = raw as Record<string, unknown>;
+  const known = new Set(Object.keys(SPEC_LABELS));
+
+  const templates: ProductFormTemplate[] = [];
+  const usedIds = new Set<string>();
+  for (const entry of Array.isArray(record.templates) ? record.templates : []) {
+    if (templates.length >= MAX_PRODUCT_FORM_TEMPLATES) break;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const row = entry as Record<string, unknown>;
+    const name = typeof row.name === "string" ? row.name.trim().slice(0, 60) : "";
+    if (!name) continue;
+    const baseId =
+      typeof row.id === "string" && row.id.trim()
+        ? row.id.trim().slice(0, 64)
+        : `template-${templates.length + 1}`;
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `${baseId.slice(0, 55)}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(id);
+    const fields = [
+      ...new Set(
+        (Array.isArray(row.fields) ? row.fields : []).filter(
+          (field): field is string => typeof field === "string" && known.has(field),
+        ),
+      ),
+    ].slice(0, MAX_TEMPLATE_FIELDS);
+    templates.push({ id, name, fields });
+  }
+
+  const brandTemplates: Record<string, string> = {};
+  if (typeof record.brandTemplates === "object" && record.brandTemplates !== null) {
+    for (const [brand, templateId] of Object.entries(
+      record.brandTemplates as Record<string, unknown>,
+    )) {
+      if (typeof templateId !== "string" || !usedIds.has(templateId)) continue;
+      const key = brand.trim().slice(0, 80);
+      if (key) brandTemplates[key] = templateId;
+    }
+  }
+
+  return { templates, brandTemplates };
+}
+
+/**
+ * Видимые поля для бренда (без учёта регистра); null — показывать все поля
+ * (шаблонов нет или бренд не привязан).
+ */
+export function formFieldsForBrand(
+  settings: SiteSettings | null | undefined,
+  brand: string,
+): Set<string> | null {
+  const { templates, brandTemplates } = normalizeProductFormTemplates(settings);
+  if (templates.length === 0) return null;
+
+  const wanted = brand.trim().toLowerCase();
+  const templateId = Object.entries(brandTemplates).find(
+    ([key]) => key.trim().toLowerCase() === wanted,
+  )?.[1];
+  const template = templates.find((entry) => entry.id === templateId);
+  return template ? new Set(template.fields) : null;
+}
 
 // ---------- Шаблон главной (GET/PUT /api/settings homeTemplate) ----------
 
