@@ -562,7 +562,7 @@ function ProductGallery({ product }: { product: Product }) {
               fill
               sizes="80px"
               unoptimized
-              className={cn("object-cover", item.imageClass)}
+              className={cn("object-contain", item.imageClass)}
             />
           </button>
         ))}
