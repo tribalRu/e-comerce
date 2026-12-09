@@ -22,6 +22,8 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  ChevronDown,
+  ChevronUp,
   Heart,
   MapPin,
   Maximize2,
@@ -478,6 +480,13 @@ function ProductBreadcrumbs({
 function ProductGallery({ product }: { product: Product }) {
   const { toast } = useToast();
   const [zoomOpen, setZoomOpen] = useState(false);
+  // Прокрутка колонки миниатюр стрелками (как в примере дизайна)
+  const thumbsRef = useRef<HTMLDivElement>(null);
+  const scrollThumbs = (direction: -1 | 1) => {
+    const element = thumbsRef.current;
+    if (!element) return;
+    element.scrollBy({ top: direction * element.clientHeight * 0.8, behavior: "smooth" });
+  };
 
   // Фотографии товара из CMS (менеджер фотографий в админке): когда у товара
   // несколько реальных фото — галерея из них в порядке сортировки (стартовый
@@ -543,7 +552,18 @@ function ProductGallery({ product }: { product: Product }) {
       </div>
 
       {/* Миниатюры: реальные фото товара или «крупные планы» одного фото */}
-      <div className="thin-scrollbar mt-3 flex gap-2.5 sm:absolute sm:inset-y-0 sm:left-0 sm:mt-0 sm:w-20 sm:flex-col sm:overflow-y-auto" role="group" aria-label="Виды товара">
+      <div className="mt-3 flex gap-2.5 sm:absolute sm:inset-y-0 sm:left-0 sm:mt-0 sm:w-20 sm:flex-col" role="group" aria-label="Фото товара">
+        {views.length > 4 ? (
+          <button
+            type="button"
+            onClick={() => scrollThumbs(-1)}
+            aria-label="Прокрутить миниатюры вверх"
+            className="hidden shrink-0 items-center justify-center rounded-full py-1 text-gray-400 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 sm:flex"
+          >
+            <ChevronUp className="size-5" aria-hidden="true" />
+          </button>
+        ) : null}
+        <div ref={thumbsRef} className="thin-scrollbar flex min-h-0 flex-1 gap-2.5 overflow-x-auto sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto">
         {views.map((item, index) => (
           <button
             key={item.id}
@@ -566,6 +586,17 @@ function ProductGallery({ product }: { product: Product }) {
             />
           </button>
         ))}
+        </div>
+        {views.length > 4 ? (
+          <button
+            type="button"
+            onClick={() => scrollThumbs(1)}
+            aria-label="Прокрутить миниатюры вниз"
+            className="hidden shrink-0 items-center justify-center rounded-full py-1 text-gray-400 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 sm:flex"
+          >
+            <ChevronDown className="size-5" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       </div>
