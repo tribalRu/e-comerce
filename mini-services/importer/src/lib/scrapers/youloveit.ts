@@ -47,7 +47,7 @@ export interface YouLoveItRuntime {
   reason?: string;
 }
 
-interface ScriptRunInput {
+export interface ScriptRunInput {
   pythonPath: string;
   scriptPath: string;
   url: string;
@@ -278,7 +278,7 @@ function isFile(filePath: string): boolean {
 
 // --- Запуск сайдкара --------------------------------------------------------
 
-function runScript(input: ScriptRunInput): Promise<unknown> {
+export function runScript(input: ScriptRunInput): Promise<unknown> {
   return runScriptArgs({
     pythonPath: input.pythonPath,
     scriptPath: input.scriptPath,

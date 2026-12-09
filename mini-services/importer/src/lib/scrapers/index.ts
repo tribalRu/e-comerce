@@ -1,4 +1,4 @@
-import { env } from "../env";
+﻿import { env } from "../env";
 import { SOURCE_DOMAINS } from "../sources";
 import {
   UnsupportedSourceError,
@@ -10,6 +10,7 @@ import { StubScraperAdapter } from "./stub";
 import { TargetScraperAdapter } from "./target";
 import { WalmartScraperAdapter } from "./walmart";
 import { YouLoveItScraperAdapter } from "./youloveit";
+import { DefaLucyScraperAdapter } from "./defalucy";
 
 /**
  * Фабрика адаптеров источника.
@@ -74,6 +75,8 @@ function createRealAdapter(source: string): ScraperAdapter {
       return new MattelScraperAdapter();
     case "youloveit":
       return new YouLoveItScraperAdapter();
+    case "defalucy":
+      return new DefaLucyScraperAdapter();
     default:
       throw new UnsupportedSourceError(source);
   }

@@ -1,4 +1,4 @@
-import { UnsupportedSourceError, ValidationError } from "../api/errors";
+﻿import { UnsupportedSourceError, ValidationError } from "../api/errors";
 
 /**
  * Определение источника товара по домену URL и нормализация ссылки.
@@ -14,6 +14,7 @@ export const SOURCE_DOMAINS = {
   target: ["target.com"],
   mattel: ["mattel.com"],
   youloveit: ["youloveit.com"],
+  defalucy: ["defalucy.com"],
 } as const;
 
 export type SourceName = keyof typeof SOURCE_DOMAINS;
