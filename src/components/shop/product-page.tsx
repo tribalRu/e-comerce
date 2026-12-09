@@ -552,7 +552,7 @@ function ProductGallery({ product }: { product: Product }) {
             aria-label={item.label}
             aria-pressed={index === view}
             className={cn(
-              "relative size-16 overflow-hidden rounded-lg bg-[#F7F7F7] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000] sm:size-20",
+              "relative size-16 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000] sm:size-20",
               index === view ? "ring-2 ring-[#CC0000] ring-inset" : "ring-1 ring-gray-200/70 hover:ring-gray-400",
             )}
           >
