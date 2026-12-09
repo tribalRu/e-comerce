@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Настраиваемые блоки главной по шаблону (SiteSettings.homeTemplate).
 // Фиксированные Меню/Логотипы/Баннер сюда не входят: они живут в шапке и Hero.
@@ -161,7 +161,7 @@ function ProductBlock({
           className="thin-scrollbar flex snap-x gap-3 overflow-x-auto pb-1 sm:gap-4"
         >
           {products.map((product) => (
-            <div key={product.id} className="w-[160px] shrink-0 snap-start sm:w-[180px]">
+            <div key={product.id} className="w-[200px] shrink-0 snap-start sm:w-[220px]">
               <ProductCard
                 product={product}
                 onOpen={onOpenProduct}
