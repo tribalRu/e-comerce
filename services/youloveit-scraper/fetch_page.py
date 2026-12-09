@@ -14,11 +14,18 @@ from curl_cffi import requests
 
 
 def main() -> int:
-    if len(sys.argv) < 2:
+    # Общий запуск передаёт флаги перед URL: "--stdout-json -- <url>".
+    # Берём последний аргумент, не похожий на флаг.
+    url = ""
+    for argument in reversed(sys.argv[1:]):
+        if argument.startswith("-"):
+            continue
+        url = argument
+        break
+
+    if not url:
         print(json.dumps({"ok": False, "error": {"kind": "invalid", "message": "URL не передан"}}))
         return 0
-
-    url = sys.argv[1]
     try:
         response = requests.get(url, impersonate="chrome", timeout=40)
     except Exception as exc:  # сеть/таймаут - повторяемая ошибка
