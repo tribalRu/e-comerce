@@ -1,4 +1,4 @@
-// Справочники значений для характеристик товара.
+﻿// Справочники значений для характеристик товара.
 //
 // Один источник правды для клиента и сервера: ключи и лимиты полей, значения
 // по умолчанию и типы строк таблицы SpecOption. Значения хранятся отдельными
@@ -17,6 +17,12 @@ export const SPEC_OPTION_FIELD_KEYS = [
   "hairColor",
   "hairLength",
   "hairType",
+  "hairMaterial",
+  "eyelashes",
+  "sculpt",
+  "bodyType",
+  "fashion",
+  "accessories",
   "eyeColor",
   "skinTone",
   "ageGroups",
@@ -55,6 +61,12 @@ export const SPEC_OPTION_FIELDS: Record<SpecOptionField, SpecOptionFieldMeta> = 
   hairColor: { label: "Цвет волос", maxLength: 60 },
   hairLength: { label: "Длина волос", maxLength: 60 },
   hairType: { label: "Тип волос", maxLength: 60, parentField: "hairLength" },
+  hairMaterial: { label: "Материал волос", maxLength: 60 },
+  eyelashes: { label: "Ресницы", maxLength: 80 },
+  sculpt: { label: "Скульпт", maxLength: 80 },
+  bodyType: { label: "Тип тела", maxLength: 120 },
+  fashion: { label: "Аутфит", maxLength: 300 },
+  accessories: { label: "Аксессуары", maxLength: 300 },
   eyeColor: { label: "Цвет глаз", maxLength: 60 },
   skinTone: { label: "Тон кожи", maxLength: 60 },
   ageGroups: { label: "Возрастные группы", maxLength: 40, multi: true, maxItems: 6 },
@@ -185,6 +197,12 @@ const DEFAULT_VALUES: Record<SpecOptionField, readonly DefaultSpecOption[]> = {
     "Гарантия производителя 2 года",
     "Без гарантии",
   ],
+  hairMaterial: ["Saran", "Nylon", "Канэкалон", "Хлопок"],
+  eyelashes: ["Нарисованные", "Вклеенные", "Вросшие"],
+  sculpt: [],
+  bodyType: ["GlamFlex body Ver 01", "Made to Move", "Standard"],
+  fashion: [],
+  accessories: [],
 };
 
 /** Строки для первичного заполнения таблицы SpecOption */

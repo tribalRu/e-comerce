@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Форма характеристик товара — зеркало сайта (`parseSpecsInput`,
  * `src/app/api/products/_shared.ts`).
  *
@@ -199,6 +199,43 @@ export const SPEC_FIELDS: Record<string, SpecFieldMeta> = {
     min: 0,
     max: 10_000,
     hint: "вес, килограммы",
+  },
+  editionSize: {
+    type: "number",
+    min: 0,
+    max: 1_000_000,
+    integer: true,
+    hint: "тираж (ограниченный выпуск)",
+  },
+  hairMaterial: {
+    type: "string",
+    maxLength: 60,
+    hint: "материал волос (например, Saran, Nylon)",
+  },
+  eyelashes: {
+    type: "string",
+    maxLength: 80,
+    hint: "ресницы (вклеенные, вросшие, нарисованные)",
+  },
+  sculpt: {
+    type: "string",
+    maxLength: 80,
+    hint: "скульпт (код молда лица)",
+  },
+  bodyType: {
+    type: "string",
+    maxLength: 120,
+    hint: "тип тела (например, GlamFlex body Ver 01)",
+  },
+  fashion: {
+    type: "string",
+    maxLength: 300,
+    hint: "аутфит (одежда куклы)",
+  },
+  accessories: {
+    type: "string",
+    maxLength: 300,
+    hint: "аксессуары (обувь, сумка, украшения)",
   },
 };
 

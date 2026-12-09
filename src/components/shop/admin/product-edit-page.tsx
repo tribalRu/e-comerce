@@ -165,6 +165,13 @@ interface SpecsForm {
   hairColor: string;
   hairLength: string;
   hairType: string;
+  hairMaterial: string;
+  eyelashes: string;
+  sculpt: string;
+  bodyType: string;
+  fashion: string;
+  accessories: string;
+  editionSize: string;
   eyeColor: string;
   skinTone: string;
   ageMax: string;
@@ -206,6 +213,13 @@ const EMPTY_SPECS_FORM: SpecsForm = {
   hairColor: "",
   hairLength: "",
   hairType: "",
+  hairMaterial: "",
+  eyelashes: "",
+  sculpt: "",
+  bodyType: "",
+  fashion: "",
+  accessories: "",
+  editionSize: "",
   eyeColor: "",
   skinTone: "",
   ageMax: "",
@@ -644,6 +658,13 @@ function ProductEditPageContent({
         hairType: specs.hairType,
         eyeColor: specs.eyeColor,
         skinTone: specs.skinTone,
+        hairMaterial: specs.hairMaterial,
+        eyelashes: specs.eyelashes,
+        sculpt: specs.sculpt,
+        bodyType: specs.bodyType,
+        fashion: specs.fashion,
+        accessories: specs.accessories,
+        editionSize: numText(specs.editionSize),
         ageMax: numText(specs.ageMaxYears),
         ageGroups: specs.ageGroups.join(", "),
         chokingHazard: triValue(specs.chokingHazard),
@@ -937,6 +958,13 @@ function ProductEditPageContent({
     pushText("hairType", form.specs.hairType);
     pushText("eyeColor", form.specs.eyeColor);
     pushText("skinTone", form.specs.skinTone);
+    pushText("hairMaterial", form.specs.hairMaterial);
+    pushText("eyelashes", form.specs.eyelashes);
+    pushText("sculpt", form.specs.sculpt);
+    pushText("bodyType", form.specs.bodyType);
+    pushText("fashion", form.specs.fashion);
+    pushText("accessories", form.specs.accessories);
+    pushNumber("editionSize", form.specs.editionSize);
     pushNumber("ageMaxYears", form.specs.ageMax);
     pushList("ageGroups", form.specs.ageGroups, ",");
     pushTri("chokingHazard", form.specs.chokingHazard);
@@ -1445,6 +1473,13 @@ function ProductEditPageContent({
       specs.hairColor,
       specs.hairLength,
       specs.hairType,
+      specs.hairMaterial,
+      specs.eyelashes,
+      specs.sculpt,
+      specs.bodyType,
+      specs.fashion,
+      specs.accessories,
+      specs.editionSize,
       specs.eyeColor,
       specs.skinTone,
       specs.ageMaxYears,
@@ -2533,6 +2568,54 @@ function ProductEditPageContent({
                     field="skinTone"
                     value={form.specs.skinTone}
                     onChange={(value) => setSpec("skinTone", value)}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-hairmaterial"
+                    label={SPEC_LABELS.hairMaterial}
+                    field="hairMaterial"
+                    value={form.specs.hairMaterial}
+                    onChange={(value) => setSpec("hairMaterial", value)}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-eyelashes"
+                    label={SPEC_LABELS.eyelashes}
+                    field="eyelashes"
+                    value={form.specs.eyelashes}
+                    onChange={(value) => setSpec("eyelashes", value)}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-sculpt"
+                    label={SPEC_LABELS.sculpt}
+                    field="sculpt"
+                    value={form.specs.sculpt}
+                    onChange={(value) => setSpec("sculpt", value)}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-bodytype"
+                    label={SPEC_LABELS.bodyType}
+                    field="bodyType"
+                    value={form.specs.bodyType}
+                    onChange={(value) => setSpec("bodyType", value)}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-fashion"
+                    label={SPEC_LABELS.fashion}
+                    field="fashion"
+                    value={form.specs.fashion}
+                    onChange={(value) => setSpec("fashion", value)}
+                  />
+                  <SpecOptionField
+                    id="pe-spec-accessories"
+                    label={SPEC_LABELS.accessories}
+                    field="accessories"
+                    value={form.specs.accessories}
+                    onChange={(value) => setSpec("accessories", value)}
+                  />
+                  <SpecField
+                    id="pe-spec-editionsize"
+                    label={SPEC_LABELS.editionSize}
+                    value={form.specs.editionSize}
+                    onChange={(value) => setSpec("editionSize", value)}
                   />
                 </div>
               </div>

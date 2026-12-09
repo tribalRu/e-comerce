@@ -482,6 +482,12 @@ const SPECS_STRING_LIMITS: Record<string, number> = {
   hairColor: 60,
   hairLength: 60,
   hairType: 60,
+  hairMaterial: 60,
+  eyelashes: 80,
+  sculpt: 80,
+  bodyType: 120,
+  fashion: 300,
+  accessories: 300,
   eyeColor: 60,
   skinTone: 60,
   articulation: 120,
@@ -509,6 +515,7 @@ const SPECS_BOOL_FIELDS = ["chokingHazard", "batteriesRequired", "collectible"] 
 const SPECS_NUMBER_LIMITS: Record<string, [number, number, boolean]> = {
   ageMaxYears: [0, 21, true],
   pieces: [0, 100_000, true],
+  editionSize: [0, 1_000_000, true],
   releaseYear: [1900, 2100, true],
 };
 

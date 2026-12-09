@@ -216,8 +216,14 @@ export interface ProductSpecs {
   /** Длина волос (независимое поле: по нему фильтруется тип волос) */
   hairLength: string;
   hairType: string;
+  hairMaterial: string;
   eyeColor: string;
   skinTone: string;
+  eyelashes: string;
+  sculpt: string;
+  bodyType: string;
+  fashion: string;
+  accessories: string;
   /** Верхняя граница возраста, лет (к «Возраст от N» из product.ageMin) */
   ageMaxYears: number | null;
   /** Возрастные группы (несколько значений) */
@@ -226,6 +232,8 @@ export interface ProductSpecs {
   chokingHazard: boolean | null;
   /** Количество предметов в наборе */
   pieces: number | null;
+  /** Тираж (ограниченный выпуск) */
+  editionSize: number | null;
   /** Артикуляция (описание подвижности) */
   articulation: string;
   /** Требуются ли батарейки */
@@ -268,12 +276,19 @@ export const EMPTY_PRODUCT_SPECS: ProductSpecs = {
   hairColor: "",
   hairLength: "",
   hairType: "",
+  hairMaterial: "",
   eyeColor: "",
   skinTone: "",
+  eyelashes: "",
+  sculpt: "",
+  bodyType: "",
+  fashion: "",
+  accessories: "",
   ageMaxYears: null,
   ageGroups: [],
   chokingHazard: null,
   pieces: null,
+  editionSize: null,
   articulation: "",
   batteriesRequired: null,
   batteryType: "",
@@ -334,11 +349,18 @@ export const SPEC_LABELS = {
   hairColor: "Цвет волос",
   hairLength: "Длина волос",
   hairType: "Тип волос",
+  hairMaterial: "Материал волос",
   eyeColor: "Цвет глаз",
   skinTone: "Тон кожи",
+  eyelashes: "Ресницы",
+  sculpt: "Скульпт",
+  bodyType: "Тип тела",
+  fashion: "Аутфит",
+  accessories: "Аксессуары",
   ageGroups: "Возрастные группы",
   chokingHazard: "Мелкие детали",
   pieces: "Предметов в наборе",
+  editionSize: "Тираж",
   articulation: "Артикуляция",
   batteriesRequired: "Батарейки",
   batteryType: "Тип батареек",
@@ -452,12 +474,19 @@ export function normalizeProductSpecs(value: unknown): ProductSpecs {
     hairColor: specString(record.hairColor, 60),
     hairLength: specString(record.hairLength, 60),
     hairType: specString(record.hairType, 60),
+    hairMaterial: specString(record.hairMaterial, 60),
     eyeColor: specString(record.eyeColor, 60),
     skinTone: specString(record.skinTone, 60),
+    eyelashes: specString(record.eyelashes, 80),
+    sculpt: specString(record.sculpt, 80),
+    bodyType: specString(record.bodyType, 120),
+    fashion: specString(record.fashion, 300),
+    accessories: specString(record.accessories, 300),
     ageMaxYears: specNumber(record.ageMaxYears, 0, 21),
     ageGroups: specStringList(record.ageGroups, 6, 40),
     chokingHazard: specBool(record.chokingHazard),
     pieces: specNumber(record.pieces, 0, 100_000) !== null ? Math.round(record.pieces as number) : null,
+    editionSize: specNumber(record.editionSize, 0, 1_000_000) !== null ? Math.round(record.editionSize as number) : null,
     articulation: specString(record.articulation, 120),
     batteriesRequired: specBool(record.batteriesRequired),
     batteryType: specString(record.batteryType, 60),
