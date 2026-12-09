@@ -255,6 +255,7 @@ interface SourceCodesForm {
   walmart: string;
   mattel: string;
   upc: string;
+  sku: string;
 }
 
 const EMPTY_SOURCE_CODES_FORM: SourceCodesForm = {
@@ -263,6 +264,7 @@ const EMPTY_SOURCE_CODES_FORM: SourceCodesForm = {
   walmart: "",
   mattel: "",
   upc: "",
+  sku: "",
 };
 
 const EMPTY_FORM: FormState = {
@@ -1008,6 +1010,7 @@ function ProductEditPageContent({
       walmart: form.sourceCodes.walmart.trim(),
       mattel: form.sourceCodes.mattel.trim(),
       upc: form.sourceCodes.upc.trim(),
+      sku: form.sourceCodes.sku.trim(),
     };
 
     const payload = {
@@ -2877,6 +2880,14 @@ function ProductEditPageContent({
                   maxLength={14}
                 />
               </div>
+                <SpecField
+                  id="pe-code-sku"
+                  label="SKU производителя"
+                  value={form.sourceCodes.sku}
+                  onChange={(value) => setCode("sku", value)}
+                  placeholder="DL023A"
+                  maxLength={32}
+                />
 
               {/* Авторазнесение: пока заглушка «Функция в разработке» */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-gray-300 bg-[#F9F9F9] p-3.5">

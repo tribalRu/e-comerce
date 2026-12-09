@@ -327,6 +327,8 @@ export interface SourceCodes {
   mattel: string;
   /** Универсальный штрихкод UPC/EAN */
   upc: string;
+  /** SKU производителя (например, Defa Lucy DL023A) */
+  sku: string;
 }
 
 export const EMPTY_SOURCE_CODES: SourceCodes = {
@@ -335,6 +337,7 @@ export const EMPTY_SOURCE_CODES: SourceCodes = {
   walmart: "",
   mattel: "",
   upc: "",
+  sku: "",
 };
 
 /** Русские подписи характеристик для витрины и админки (единый словарь) */
@@ -535,6 +538,7 @@ export function normalizeSourceCodes(value: unknown): SourceCodes {
     walmart: specString(record.walmart, 32),
     mattel: specString(record.mattel, 32),
     upc: specString(record.upc, 14),
+    sku: specString(record.sku, 32),
   };
 }
 

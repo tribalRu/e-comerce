@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 import { ImporterError } from "../errors";
 
 /**
@@ -31,6 +31,8 @@ export const scrapedSourceCodesSchema = z
     walmart: z.string().trim().min(1).max(32).optional(),
     mattel: z.string().trim().min(1).max(32).optional(),
     upc: z.string().trim().min(8).max(14).optional(),
+    // SKU производителя (Defa Lucy и др.)
+    sku: z.string().trim().min(1).max(32).optional(),
   })
   .partial();
 
