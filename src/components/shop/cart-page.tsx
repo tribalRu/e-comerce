@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { ShoppingBag, Trash2, Truck } from "lucide-react";
+import { ShoppingBag, Truck, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
@@ -97,28 +97,37 @@ export function CartPage({
           ) : (
             <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
               {cart.items.map((item) => (
-                <li key={item.id} className="flex gap-4 p-4 sm:p-5">
-                  <div className="relative size-24 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60">
+                                <li key={item.id} className="flex gap-4 p-4 sm:p-5">
+                  {/* Фото целиком, как на странице товара - без обрезки */}
+                  <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60 sm:size-24">
                     <Image
                       src={item.product.image}
                       alt={item.product.name}
                       fill
                       sizes="96px"
                       unoptimized
-                      className="object-cover"
+                      className="object-contain"
                     />
                   </div>
 
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">
-                      {item.product.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-gray-400">
-                      {item.product.brand} · {formatPrice(item.product.price)} / шт.
-                    </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">
+                        {item.product.name}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void cart.removeItem(item.id)}
+                        disabled={cart.busy}
+                        aria-label={`Удалить: ${item.product.name}`}
+                        className="shrink-0 text-gray-400 transition-colors hover:text-[#CC0000] disabled:opacity-50"
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
 
                     {item.product.shipperAvailable ? (
-                      <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
+                      <label className="mt-1 flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
                         <input
                           type="checkbox"
                           checked={item.withShipper ?? false}
@@ -130,7 +139,8 @@ export function CartPage({
                       </label>
                     ) : null}
 
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
+                    {/* Количество и «Купить позже» - одной строкой, как в референсе */}
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       <QuantityStepper
                         size="sm"
                         value={item.quantity}
@@ -148,23 +158,11 @@ export function CartPage({
                       >
                         Купить позже
                       </button>
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-extrabold tabular-nums text-gray-900">
-                          {formatPrice(item.product.price * item.quantity)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void cart.removeItem(item.id)}
-                          disabled={cart.busy}
-                          aria-label={`Удалить: ${item.product.name}`}
-                          className="text-gray-400 transition-colors hover:text-[#CC0000] disabled:opacity-50"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 bg-[#FAFAFA] px-3 py-2 text-xs">
-                      <label className="flex cursor-pointer items-start gap-2">
+
+                    {/* Способ получения - рядом с ценой (на узком экране под ней) */}
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs sm:hidden">
+                      <label className="flex cursor-pointer items-start gap-1.5">
                         <input
                           type="radio"
                           name={`fulfillment-${item.id}`}
@@ -174,10 +172,10 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Доставка</span>
-                          <span className="text-gray-500">Курьером, по тарифам</span>
+                          <span className="text-gray-500">Курьером</span>
                         </span>
                       </label>
-                      <label className="flex cursor-pointer items-start gap-2">
+                      <label className="flex cursor-pointer items-start gap-1.5">
                         <input
                           type="radio"
                           name={`fulfillment-${item.id}`}
@@ -187,10 +185,57 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Самовывоз</span>
-                          <span className="text-gray-500">Бесплатно, из магазина</span>
+                          <span className="text-gray-500">Бесплатно</span>
                         </span>
                       </label>
                     </div>
+                  </div>
+
+                  {/* Средняя колонка референса: способы получения */}
+                  <div className="hidden w-44 shrink-0 flex-col gap-2 text-xs sm:flex">
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="radio"
+                        name={`fulfillment-${item.id}`}
+                        checked={fulfillment === "delivery"}
+                        onChange={() => setFulfillment("delivery")}
+                        className="mt-0.5 accent-[#CC0000]"
+                      />
+                      <span>
+                        <span className="block font-semibold text-gray-900">Доставка</span>
+                        <span className="text-gray-500">Курьером, по тарифам</span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="radio"
+                        name={`fulfillment-${item.id}`}
+                        checked={fulfillment === "pickup"}
+                        onChange={() => setFulfillment("pickup")}
+                        className="mt-0.5 accent-[#CC0000]"
+                      />
+                      <span>
+                        <span className="block font-semibold text-gray-900">Самовывоз</span>
+                        <span className="text-gray-500">Бесплатно, из магазина</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Правая колонка: цена и старая цена со скидкой */}
+                  <div className="flex w-24 shrink-0 flex-col items-end text-right sm:w-28">
+                    <span className="text-sm font-extrabold tabular-nums text-gray-900">
+                      {formatPrice(item.product.price * item.quantity)}
+                    </span>
+                    {item.product.oldPrice ? (
+                      <>
+                        <span className="text-xs text-gray-400 line-through">
+                          {formatPrice(item.product.oldPrice * item.quantity)}
+                        </span>
+                        <span className="text-xs font-bold text-[#CC0000]">
+                          -{Math.round((1 - item.product.price / item.product.oldPrice) * 100)}%
+                        </span>
+                      </>
+                    ) : null}
                   </div>
                 </li>
               ))}
