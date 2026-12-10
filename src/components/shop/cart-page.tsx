@@ -171,7 +171,9 @@ export function CartPage({
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-gray-600">Доставка</dt>
-                  <dd className="font-semibold text-gray-900">по тарифам при оформлении</dd>
+                  <dd className="font-semibold text-gray-900">
+                    {cart.subtotal >= FREE_DELIVERY_FROM ? "Бесплатно" : "по тарифам при оформлении"}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-extrabold text-gray-900">
                   <dt>Итого</dt>
