@@ -75,6 +75,7 @@ const FEATURE_FIELDS = {
   voiceSearch: "voiceSearchEnabled",
   account: "accountEnabled",
   cart: "cartEnabled",
+  deliveryProgress: "deliveryProgressEnabled",
 } as const;
 
 type FeatureKey = keyof typeof FEATURE_FIELDS;
@@ -253,6 +254,7 @@ type SettingsFields = {
   voiceSearchEnabled?: boolean;
   accountEnabled?: boolean;
   cartEnabled?: boolean;
+  deliveryProgressEnabled?: boolean;
   heroImage?: string;
   heroKicker?: string;
   heroTitle?: string;
@@ -275,6 +277,7 @@ const SETTINGS_DEFAULTS = {
   voiceSearchEnabled: true,
   accountEnabled: true,
   cartEnabled: true,
+  deliveryProgressEnabled: true,
   heroImage: "/images/hero-dolls.png",
   heroKicker: "Неделя кукол",
   heroTitle: "Мир кукол со скидками до 40%",
@@ -529,6 +532,7 @@ function toSettingsResponse(settings: SiteSettings) {
       voiceSearch: settings.voiceSearchEnabled,
       account: settings.accountEnabled,
       cart: settings.cartEnabled,
+      deliveryProgress: settings.deliveryProgressEnabled,
     },
     hero: {
       image: settings.heroImage,
@@ -559,6 +563,7 @@ type SettingsRow = {
   voiceSearchEnabled: number;
   accountEnabled: number;
   cartEnabled: number;
+  deliveryProgressEnabled: number;
   heroImage: string;
   heroKicker: string;
   heroTitle: string;
@@ -582,6 +587,7 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     voiceSearchEnabled: Boolean(row.voiceSearchEnabled),
     accountEnabled: Boolean(row.accountEnabled),
     cartEnabled: Boolean(row.cartEnabled),
+    deliveryProgressEnabled: Boolean(row.deliveryProgressEnabled),
     heroImage: row.heroImage,
     heroKicker: row.heroKicker,
     heroTitle: row.heroTitle,
@@ -657,6 +663,9 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.cartEnabled !== undefined) {
     push("cartEnabled", fields.cartEnabled ? 1 : 0);
+  if (fields.deliveryProgressEnabled !== undefined) {
+    push("deliveryProgressEnabled", fields.deliveryProgressEnabled ? 1 : 0);
+  }
   }
   if (fields.heroImage !== undefined) {
     push("heroImage", fields.heroImage);

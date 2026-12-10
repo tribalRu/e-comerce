@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Корзина: выезжающая панель с количеством, прогрессом бесплатной доставки и итогом
 
@@ -21,9 +21,16 @@ interface CartDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCheckout: () => void;
+  deliveryProgressEnabled?: boolean;
 }
 
-export function CartDrawer({ cart, open, onOpenChange, onCheckout }: CartDrawerProps) {
+export function CartDrawer({
+  cart,
+  open,
+  onOpenChange,
+  onCheckout,
+  deliveryProgressEnabled = true,
+}: CartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
 
   return (
@@ -56,6 +63,7 @@ export function CartDrawer({ cart, open, onOpenChange, onCheckout }: CartDrawerP
           </div>
         ) : (
           <>
+            {deliveryProgressEnabled ? (
             <div className="border-b border-gray-100 bg-[#FDF4F4] px-4 py-3 sm:px-5">
               {left > 0 ? (
                 <>
@@ -76,6 +84,7 @@ export function CartDrawer({ cart, open, onOpenChange, onCheckout }: CartDrawerP
                 </p>
               )}
             </div>
+            ) : null}
 
             <ul className="thin-scrollbar flex-1 divide-y divide-gray-100 overflow-y-auto px-4 py-4 sm:px-5">
               {cart.items.map((item) => (

@@ -608,6 +608,7 @@ function Storefront() {
         cart={cart}
         open={cartOpen}
         onOpenChange={setCartOpen}
+        deliveryProgressEnabled={features.deliveryProgress}
         onCheckout={() => {
           setCartOpen(false);
           setCheckoutOpen(true);

@@ -237,6 +237,8 @@ model SiteSettings {
   voiceSearchEnabled Boolean  @default(true)
   accountEnabled     Boolean  @default(true)
   cartEnabled        Boolean  @default(true)
+  // Прогресс до бесплатной доставки в корзине (фича на будущее, отключаемая)
+  deliveryProgressEnabled Boolean @default(true)
   heroImage          String   @default("/images/hero-dolls.png")
   heroKicker         String   @default("Неделя кукол")
   heroTitle          String   @default("Мир кукол со скидками до 40%")

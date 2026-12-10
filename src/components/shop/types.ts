@@ -576,6 +576,8 @@ export interface SiteFeatures {
   voiceSearch: boolean;
   account: boolean;
   cart: boolean;
+  /** Прогресс до бесплатной доставки в корзине (отключается в админке) */
+  deliveryProgress: boolean;
 }
 
 /** Вертикальное положение текстового блока на постере */
@@ -770,6 +772,7 @@ export const DEFAULT_SITE_FEATURES: SiteFeatures = {
   voiceSearch: true,
   account: true,
   cart: true,
+  deliveryProgress: true,
 };
 
 export const DEFAULT_HERO_CONTENT: HeroContent = {
