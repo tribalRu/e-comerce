@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Полная страница корзины (?cart=1): список позиций и липкий итог.
 // Шторка корзины остаётся быстрым просмотром; здесь - рабочий экран:
@@ -157,13 +157,28 @@ export function CartPage({
             >
               Оформить заказ
             </button>
-            <button
-              type="button"
-              onClick={onContinue}
-              className="mt-2 h-10 w-full rounded-full text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100"
-            >
-              Продолжить покупки
-            </button>
+
+            {/* Разбивка заказа (как Order summary у Amazon/Target) */}
+            <div className="mt-4 overflow-hidden rounded-lg border border-gray-200">
+              <div className="flex items-center justify-between bg-[#FAFAFA] px-3 py-2 text-sm font-bold text-gray-900">
+                <span>Сводка заказа</span>
+                <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
+              </div>
+              <dl className="space-y-1.5 px-3 py-2.5 text-[13px]">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-600">Товары ({cart.count})</dt>
+                  <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-600">Доставка</dt>
+                  <dd className="font-semibold text-gray-900">по тарифам при оформлении</dd>
+                </div>
+                <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-extrabold text-gray-900">
+                  <dt>Итого</dt>
+                  <dd className="tabular-nums">{formatPrice(cart.subtotal)}</dd>
+                </div>
+              </dl>
+            </div>
           </div>
         </aside>
       </div>

@@ -215,8 +215,8 @@ interface ProductPageProps {
   onOpenProduct: (product: Product) => void;
   onGoCategory: (slug: string) => void;
   onGoHome: () => void;
-  /** Сколько этой позиции уже в корзине (показываем на кнопке покупки) */
-  cartQuantity: number;
+  /** Кнопка «В корзину/Оформить»: добавить и перейти в корзину */
+  onBuyNow: (product: Product, quantity: number) => void;
 }
 
 export function ProductPage({
@@ -227,7 +227,7 @@ export function ProductPage({
   onOpenProduct,
   onGoCategory,
   onGoHome,
-  cartQuantity,
+  onBuyNow,
 }: ProductPageProps) {
   const [product, setProduct] = useState<Product | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "notfound">("loading");
@@ -395,7 +395,7 @@ export function ProductPage({
             buyBoxRef={buyBoxRef}
             onAdd={onAdd}
             onGoCategory={onGoCategory}
-            cartQuantity={cartQuantity}
+            onBuyNow={onBuyNow}
           />
         </div>
       </div>
@@ -639,7 +639,7 @@ function ProductInfo({
   buyBoxRef,
   onAdd,
   onGoCategory,
-  cartQuantity,
+  onBuyNow,
 }: {
   product: Product;
   cartEnabled: boolean;
@@ -648,7 +648,7 @@ function ProductInfo({
   buyBoxRef: React.RefObject<HTMLDivElement | null>;
   onAdd: (product: Product, quantity: number) => void;
   onGoCategory: (slug: string) => void;
-  cartQuantity: number;
+  onBuyNow: (product: Product, quantity: number) => void;
 }) {
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
   // Способ получения на странице (окончательный выбор - при оформлении)
@@ -780,10 +780,10 @@ function ProductInfo({
             <button
               type="button"
               disabled={product.stock === 0 && !product.orderable}
-              onClick={() => onAdd(product, quantity)}
+              onClick={() => onBuyNow(product, quantity)}
               className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
             >
-              {cartQuantity > 0 ? `В корзине: ${cartQuantity}` : "Добавить в корзину"}
+              В корзину/Оформить
             </button>
           </div>
         ) : (

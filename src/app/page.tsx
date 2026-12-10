@@ -366,7 +366,7 @@ function Storefront() {
         brands={normalizeBrandBar(siteSettings)}
         onSelectBrand={handleSelectBrand}
         cartCount={cart.count}
-        onOpenCart={() => setCartOpen(true)}
+        onOpenCart={() => router.push("/?cart=1")}
         searchInput={searchInput}
         onSearchInputChange={setSearchInput}
         onSubmitSearch={handleSubmitSearch}
@@ -381,8 +381,19 @@ function Storefront() {
             key={routeProductId}
             productId={routeProductId}
             cartEnabled={features.cart}
-            cartQuantity={cart.items.find((item) => item.product.id === routeProductId)?.quantity ?? 0}
             onAdd={(product, quantity) => void handleAdd(product, quantity)}
+            onBuyNow={async (product, quantity) => {
+              const ok = await cart.addToCart(product.id, quantity);
+              if (ok) {
+                router.push("/?cart=1");
+              } else {
+                toast({
+                  title: "Не получилось",
+                  description: "Товар не добавлен — попробуйте ещё раз",
+                  variant: "destructive",
+                });
+              }
+            }}
             onQuickAdd={handleQuickAdd}
             onOpenProduct={openProduct}
             onGoCategory={handleSelectCategory}
