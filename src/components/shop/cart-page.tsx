@@ -37,8 +37,17 @@ export function CartPage({
 
   // Списки покупателя («Избранное», «Купить позже»): пока локальные,
   // после появления ЛК переедут в аккаунт (см. product-lists).
-  // Способ получения (пока общий на корзину; окончательно - при оформлении)
-  const [fulfillment, setFulfillment] = useState<"delivery" | "pickup">(initialFulfillment ?? "delivery");
+  // Способ получения - у каждой позиции (как в крупных магазинах):
+  // разные способы образуют отдельные группы с собственным оформлением.
+  const [deliveries, setDeliveries] = useState<Record<string, "delivery" | "pickup">>({});
+  const methodOf = (itemId: string): "delivery" | "pickup" =>
+    deliveries[itemId] ?? initialFulfillment ?? "delivery";
+  const groups = (["pickup", "delivery"] as const)
+    .map((method) => ({
+      method,
+      items: cart.items.filter((item) => methodOf(item.id) === method),
+    }))
+    .filter((group) => group.items.length > 0);
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
 
@@ -95,8 +104,15 @@ export function CartPage({
               </button>
             </div>
           ) : (
-            <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
-              {cart.items.map((item) => (
+            <>
+                                      {groups.map((group) => (
+                <div key={group.method} className="rounded-xl border border-gray-200 bg-white">
+                  <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 text-sm font-bold text-gray-900">
+                    <Truck className="size-4 text-[#CC0000]" aria-hidden="true" />
+                    {group.method === "pickup" ? "Самовывоз" : "Доставка"}
+                  </div>
+                  <ul className="divide-y divide-gray-100">
+              {group.items.map((item) => (
                                 <li key={item.id} className="flex gap-4 p-4 sm:p-5">
                   {/* Фото целиком, как на странице товара - без обрезки */}
                   <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60 sm:size-24">
@@ -154,7 +170,7 @@ export function CartPage({
                         type="button"
                         onClick={() => void saveForLater(item.product.id, item.id)}
                         disabled={cart.busy}
-                        className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:opacity-50"
+                        className="h-8 rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:opacity-50"
                       >
                         Купить позже
                       </button>
@@ -166,8 +182,8 @@ export function CartPage({
                         <input
                           type="radio"
                           name={`fulfillment-${item.id}`}
-                          checked={fulfillment === "delivery"}
-                          onChange={() => setFulfillment("delivery")}
+                          checked={methodOf(item.id) === "delivery"}
+                          onChange={() => setDeliveries((prev) => ({ ...prev, [item.id]: "delivery" }))}
                           className="mt-0.5 accent-[#CC0000]"
                         />
                         <span>
@@ -179,8 +195,8 @@ export function CartPage({
                         <input
                           type="radio"
                           name={`fulfillment-${item.id}`}
-                          checked={fulfillment === "pickup"}
-                          onChange={() => setFulfillment("pickup")}
+                          checked={methodOf(item.id) === "pickup"}
+                          onChange={() => setDeliveries((prev) => ({ ...prev, [item.id]: "pickup" }))}
                           className="mt-0.5 accent-[#CC0000]"
                         />
                         <span>
@@ -197,8 +213,8 @@ export function CartPage({
                       <input
                         type="radio"
                         name={`fulfillment-${item.id}`}
-                        checked={fulfillment === "delivery"}
-                        onChange={() => setFulfillment("delivery")}
+                        checked={methodOf(item.id) === "delivery"}
+                        onChange={() => setDeliveries((prev) => ({ ...prev, [item.id]: "delivery" }))}
                         className="mt-0.5 accent-[#CC0000]"
                       />
                       <span>
@@ -210,8 +226,8 @@ export function CartPage({
                       <input
                         type="radio"
                         name={`fulfillment-${item.id}`}
-                        checked={fulfillment === "pickup"}
-                        onChange={() => setFulfillment("pickup")}
+                        checked={methodOf(item.id) === "pickup"}
+                        onChange={() => setDeliveries((prev) => ({ ...prev, [item.id]: "pickup" }))}
                         className="mt-0.5 accent-[#CC0000]"
                       />
                       <span>
@@ -239,7 +255,27 @@ export function CartPage({
                   </div>
                 </li>
               ))}
-            </ul>
+                              </ul>
+                  {/* «Подвал» - только когда способы получения разные: у группы своё оформление */}
+                  {groups.length > 1 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-3">
+                      <p className="text-xs text-gray-500">
+                        {group.items.length}{" "}
+                        {pluralize(group.items.length, "товар", "товара", "товаров")} ·{" "}
+                        {group.method === "pickup" ? "Самовывоз" : "Доставка"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onCheckout(group.method)}
+                        className="h-8 rounded-full bg-[#CC0000] px-4 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                      >
+                        Оформить {group.method === "pickup" ? "самовывоз" : "доставку"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </>
           )}
         </section>
 
@@ -272,7 +308,7 @@ export function CartPage({
 
             <button
               type="button"
-              onClick={() => onCheckout(fulfillment)}
+              onClick={() => onCheckout(groups[0]?.method ?? "delivery")}
               disabled={cart.items.length === 0}
               className="mt-4 h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:cursor-not-allowed disabled:opacity-50"
             >
