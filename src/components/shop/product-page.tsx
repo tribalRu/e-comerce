@@ -857,16 +857,15 @@ function HighlightsBlock({ product }: { product: Product }) {
 }
 
 function SpecsBlock({ product }: { product: Product }) {
-  // Характеристики из CMS (усреднённый набор по PDP Target/Walmart/Amazon).
-  // Витрина показывает только метрические единицы — имперские (in/lb/oz) и
-  // коды площадок (specs не содержит их, sourceCodes здесь вообще не читается)
+  // Характеристики из CMS (порядок задаём группами, как в карточке Amazon):
+  // слева раскрытая панель деталей, справа - свёрнутые панели по темам.
   const specs = normalizeProductSpecs(product.specs);
 
-  // Числа с дробной частью — в русском формате («20,3»)
+  // Числа с пробелом между разрядами - в русском формате (<20,3>)
   const fmt = (value: number) => value.toLocaleString("ru-RU");
 
-  // Возраст: «от 3 до 12 лет» (ageMaxYears из specs дополняет product.ageMin);
-  // без верхней границы — как раньше: «от 3 лет»
+  // Возраст: <от 3 до 12 лет> (ageMaxYears без ageMin считается product.ageMin);
+  // для одного значения - просто <от 3 лет>
   const ageMinPart = `от ${product.ageMin}`;
   const ageMax = specs.ageMaxYears;
   const ageText =
@@ -874,7 +873,7 @@ function SpecsBlock({ product }: { product: Product }) {
       ? `${ageMinPart} до ${ageMax} ${pluralize(ageMax, "года", "лет", "лет")}`
       : `${ageMinPart} ${pluralize(product.ageMin, "года", "лет", "лет")}`;
 
-  // Габариты в сантиметрах: «61 × 20,3 × 15,2 см» — только заполненные оси
+  // Габариты в сантиметрах: <61 × 20,3 × 15,2 см> - только заполненные оси
   const dimensionCm = [
     specs.dimensions.heightCm,
     specs.dimensions.widthCm,
@@ -886,66 +885,143 @@ function SpecsBlock({ product }: { product: Product }) {
   // Да/нет для tri-state булевых характеристик
   const yesNo = (value: boolean | null) => (value == null ? "" : value ? "Да" : "Нет");
 
-  const pairs: Array<[string, string]> = [
-    ["Бренд", product.brand],
-    ["Категория", product.category.name],
-  ];
-  // Заполняемые характеристики из CMS: пустые значения не показываем
-  const addPair = (label: string, value: string | null | undefined) => {
-    if (value) pairs.push([label, value]);
-  };
-  addPair(SPEC_LABELS.dollType, specs.dollType);
-  addPair(SPEC_LABELS.productLine, specs.productLine);
-  addPair(SPEC_LABELS.character, specs.character);
-  addPair(SPEC_LABELS.characterGroup, specs.characterGroup);
-  addPair(SPEC_LABELS.license, specs.license);
-  addPair(SPEC_LABELS.theme, specs.theme.length > 0 ? specs.theme.join(", ") : "");
-  addPair(SPEC_LABELS.material, specs.material);
-  addPair(SPEC_LABELS.hairColor, specs.hairColor);
-  addPair(SPEC_LABELS.hairLength, specs.hairLength);
-  addPair(SPEC_LABELS.hairType, specs.hairType);
-  addPair(SPEC_LABELS.eyeColor, specs.eyeColor);
-  addPair(SPEC_LABELS.skinTone, specs.skinTone);
-  addPair(SPEC_LABELS.activity, specs.activity);
-  addPair(SPEC_LABELS.ageGroups, specs.ageGroups.length > 0 ? specs.ageGroups.join(", ") : "");
-  addPair(
-    SPEC_LABELS.pieces,
-    specs.pieces != null
-      ? `${fmt(specs.pieces)} ${pluralize(specs.pieces, "предмет", "предмета", "предметов")}`
-      : "",
-  );
-  addPair(SPEC_LABELS.articulation, specs.articulation);
-  addPair(SPEC_LABELS.batteriesRequired, yesNo(specs.batteriesRequired));
-  addPair(SPEC_LABELS.batteryType, specs.batteryType);
-  addPair(SPEC_LABELS.chokingHazard, yesNo(specs.chokingHazard));
-  addPair(SPEC_LABELS.collectible, yesNo(specs.collectible));
-  // Новые поля (этап 9): год выпуска, страна производства, серия
-  if (specs.releaseYear !== null) {
-    addPair(SPEC_LABELS.releaseYear, String(specs.releaseYear));
-  }
-  addPair(SPEC_LABELS.countryOfOrigin, specs.countryOfOrigin);
-  addPair(SPEC_LABELS.series, specs.series);
-  addPair(SPEC_LABELS.packaging, specs.packaging);
-  addPair(SPEC_LABELS.occasion, specs.occasion.length > 0 ? specs.occasion.join(", ") : "");
-  addPair("Габариты (В × Ш × Г)", dimensionsText);
-  addPair("Вес", specs.weightKg != null ? `${fmt(specs.weightKg)} кг` : "");
-  addPair(SPEC_LABELS.warranty, specs.warranty);
-  pairs.push(["Рекомендуемый возраст", ageText]);
-  pairs.push([
-    "Наличие на складе",
-    `${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}`,
-  ]);
-  pairs.push(["Артикул", product.slug]);
+  /** Пары группы без пустых значений (пустые поля не показываются). */
+  const rows = (
+    entries: Array<[string, string | null | undefined]>,
+  ): [string, string][] =>
+    entries.filter((entry): entry is [string, string] => Boolean(entry[1] && entry[1].trim()));
+
+  const groups: { id: string; title: string; rows: [string, string][] }[] = [
+    {
+      id: "details",
+      title: "Детали товара",
+      rows: rows([
+        ["Бренд", product.brand],
+        ["Категория", product.category.name],
+        [SPEC_LABELS.productLine, specs.productLine],
+        [SPEC_LABELS.license, specs.license],
+        [SPEC_LABELS.character, specs.character],
+        [SPEC_LABELS.characterGroup, specs.characterGroup],
+        [SPEC_LABELS.series, specs.series],
+        [SPEC_LABELS.dollType, specs.dollType],
+        [SPEC_LABELS.theme, specs.theme.join(", ")],
+        [SPEC_LABELS.releaseYear, specs.releaseYear !== null ? String(specs.releaseYear) : ""],
+        [SPEC_LABELS.countryOfOrigin, specs.countryOfOrigin],
+        ["Рекомендуемый возраст", ageText],
+      ]),
+    },
+    {
+      id: "look",
+      title: "Внешность и материалы",
+      rows: rows([
+        [SPEC_LABELS.material, specs.material],
+        [SPEC_LABELS.hairColor, specs.hairColor],
+        [SPEC_LABELS.hairMaterial, specs.hairMaterial],
+        [SPEC_LABELS.hairLength, specs.hairLength],
+        [SPEC_LABELS.hairType, specs.hairType],
+        [SPEC_LABELS.eyeColor, specs.eyeColor],
+        [SPEC_LABELS.eyelashes, specs.eyelashes],
+        [SPEC_LABELS.skinTone, specs.skinTone],
+        [SPEC_LABELS.sculpt, specs.sculpt],
+        [SPEC_LABELS.bodyType, specs.bodyType],
+        [SPEC_LABELS.articulation, specs.articulation],
+        [SPEC_LABELS.fashion, specs.fashion],
+        [SPEC_LABELS.accessories, specs.accessories],
+      ]),
+    },
+    {
+      id: "measurements",
+      title: "Габариты и вес",
+      rows: rows([
+        ["Габариты (Д × Ш × В)", dimensionsText],
+        ["Вес", specs.weightKg != null ? `${fmt(specs.weightKg)} кг` : ""],
+      ]),
+    },
+    {
+      id: "included",
+      title: "Комплектация и безопасность",
+      rows: rows([
+        [
+          SPEC_LABELS.pieces,
+          specs.pieces != null
+            ? `${fmt(specs.pieces)} ${pluralize(specs.pieces, "предмет", "предмета", "предметов")}`
+            : "",
+        ],
+        [SPEC_LABELS.editionSize, specs.editionSize != null ? fmt(specs.editionSize) : ""],
+        [SPEC_LABELS.ageGroups, specs.ageGroups.join(", ")],
+        [SPEC_LABELS.batteriesRequired, yesNo(specs.batteriesRequired)],
+        [SPEC_LABELS.batteryType, specs.batteryType],
+        [SPEC_LABELS.chokingHazard, yesNo(specs.chokingHazard)],
+        [SPEC_LABELS.collectible, yesNo(specs.collectible)],
+        [SPEC_LABELS.packaging, specs.packaging],
+        [SPEC_LABELS.warranty, specs.warranty],
+      ]),
+    },
+    {
+      id: "sale",
+      title: "Наличие и прочее",
+      rows: rows([
+        [
+          "Наличие на складе",
+          `${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}`,
+        ],
+        ["Артикул", product.slug],
+        [SPEC_LABELS.activity, specs.activity],
+        [SPEC_LABELS.occasion, specs.occasion.join(", ")],
+      ]),
+    },
+  ].filter((group) => group.rows.length > 0);
+
+  const [main, ...rest] = groups;
+  if (!main) return null;
 
   return (
-    <dl className="grid gap-x-12 sm:grid-cols-2">
-      {pairs.map(([term, value]) => (
-        <div key={term} className="flex gap-6 border-b border-gray-100 py-3">
-          <dt className="w-40 shrink-0 text-gray-500">{term}</dt>
-          <dd className="min-w-0 font-semibold text-gray-900">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-2">
+      <SpecPanel group={main} open />
+      <div className="space-y-2">
+        {rest.map((group) => (
+          <SpecPanel key={group.id} group={group} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Панель характеристик в стиле Amazon: заголовок-аккордеон + полосатые строки. */
+function SpecPanel({
+  group,
+  open = false,
+}: {
+  group: { id: string; title: string; rows: [string, string][] };
+  open?: boolean;
+}) {
+  return (
+    <details
+      open={open}
+      className="group/panel overflow-hidden rounded-sm border border-gray-200"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between bg-[#F7F8F8] px-3 py-2.5 text-sm font-bold text-gray-900 transition-colors hover:bg-gray-100 [&::-webkit-details-marker]:hidden">
+        {group.title}
+        <ChevronDown
+          className="size-4 shrink-0 text-gray-500 transition-transform group-open/panel:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <dl>
+        {group.rows.map(([term, value], index) => (
+          <div
+            key={term}
+            className={cn(
+              "grid grid-cols-[minmax(110px,38%)_1fr] gap-3 border-b border-gray-200/70 px-3 py-1.5 text-[13px] last:border-b-0",
+              index % 2 === 1 && "bg-[#F7F8F8]",
+            )}
+          >
+            <dt className="text-gray-600">{term}</dt>
+            <dd className="min-w-0 break-words font-medium text-gray-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 
