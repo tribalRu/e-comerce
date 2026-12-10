@@ -744,7 +744,7 @@ function ProductInfo({
               type="button"
               disabled={product.stock === 0 && !product.orderable}
               onClick={() => onAdd(product, quantity)}
-              className="h-11 min-w-[220px] flex-1 rounded-full bg-gray-900 text-sm font-bold text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
+              className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
             >
               Добавить в корзину · {formatPrice(product.price * quantity)}
             </button>
