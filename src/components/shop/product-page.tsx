@@ -738,7 +738,7 @@ function ProductInfo({
             >
               <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
                 <Icon className="size-4 text-[#CC0000]" aria-hidden="true" />
-                {method === "pickup" ? "Самовывоз" : "Доставка"}
+                {method === "pickup" ? "Бесплатно" : "По тарифам ТК"}
               </span>
               <span className="mt-0.5 block text-xs text-gray-500">
                 {method === "pickup" ? "Бесплатно, из магазина" : "Курьером, бесплатно от 3 000 ₽"}
