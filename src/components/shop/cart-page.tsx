@@ -7,12 +7,15 @@
 // Промокоды, «отложить на потом», подарочное сообщение и «недавно смотрели»
 // сюда не входят: для них нужны отдельные системы (см. решение заказчика).
 
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { ShoppingBag, Trash2, Truck } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import type { CartApi } from "./use-cart";
+import { useProductLists } from "./product-lists";
+import type { Product } from "./types";
 
 export function CartPage({
   cart,
@@ -27,6 +30,37 @@ export function CartPage({
   onContinue: () => void;
 }) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
+
+  // Списки покупателя («Избранное», «Купить позже»): пока локальные,
+  // после появления ЛК переедут в аккаунт (см. product-lists).
+  const lists = useProductLists();
+  const [allProducts, setAllProducts] = useState<Product[] | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/products?limit=500", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: Product[] | { products?: Product[] }) =>
+        setAllProducts(Array.isArray(data) ? data : (data.products ?? [])),
+      )
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const laterProducts = useMemo(
+    () => (allProducts ?? []).filter((product) => lists.laterIds.has(product.id)),
+    [allProducts, lists.laterIds],
+  );
+  const favoriteProducts = useMemo(
+    () => (allProducts ?? []).filter((product) => lists.favoriteIds.has(product.id)),
+    [allProducts, lists.favoriteIds],
+  );
+
+  /** Из корзины в «Купить позже»: сначала запоминаем, потом убираем позицию. */
+  const saveForLater = async (productId: number, itemId: string) => {
+    if (!lists.laterIds.has(productId)) lists.toggle("later", productId);
+    await cart.removeItem(itemId);
+  };
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
@@ -100,6 +134,14 @@ export function CartPage({
                         onChange={(value) => void cart.updateQty(item.id, value)}
                         label={`Количество: ${item.product.name}`}
                       />
+                      <button
+                        type="button"
+                        onClick={() => void saveForLater(item.product.id, item.id)}
+                        disabled={cart.busy}
+                        className="text-xs font-semibold text-gray-500 underline-offset-2 transition-colors hover:text-[#CC0000] hover:underline disabled:opacity-50"
+                      >
+                        Купить позже
+                      </button>
                       <div className="flex items-center gap-3">
                         <span className="text-sm font-extrabold tabular-nums text-gray-900">
                           {formatPrice(item.product.price * item.quantity)}
@@ -184,6 +226,82 @@ export function CartPage({
           </div>
         </aside>
       </div>
+
+      <ListSection
+        title="Купить позже"
+        products={laterProducts}
+        onAdd={(product) => void cart.addToCart(product.id)}
+        onRemove={(productId) => lists.remove("later", productId)}
+      />
+      <ListSection
+        title="Избранное"
+        products={favoriteProducts}
+        onAdd={(product) => void cart.addToCart(product.id)}
+        onRemove={(productId) => lists.remove("favorite", productId)}
+      />
     </div>
+  );
+}
+
+/** Секция списка покупателя: карточки товаров с «В корзину» и удалением. */
+function ListSection({
+  title,
+  products,
+  onAdd,
+  onRemove,
+}: {
+  title: string;
+  products: Product[];
+  onAdd: (product: Product) => void;
+  onRemove: (productId: number) => void;
+}) {
+  if (products.length === 0) return null;
+
+  return (
+    <section className="mt-8" aria-label={title}>
+      <h2 className="text-lg font-extrabold text-gray-900">
+        {title} ({products.length})
+      </h2>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {products.map((product) => (
+          <li key={product.id} className="flex gap-3 rounded-xl border border-gray-200 bg-white p-3">
+            <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60">
+              <Image
+                src={product.image}
+                alt={product.name}
+                fill
+                sizes="80px"
+                unoptimized
+                className="object-cover"
+              />
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">
+                {product.name}
+              </p>
+              <p className="mt-0.5 text-sm font-extrabold text-gray-900">
+                {formatPrice(product.price)}
+              </p>
+              <div className="mt-auto flex items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => onAdd(product)}
+                  className="rounded-full bg-[#CC0000] px-3 py-1 text-xs font-bold text-white transition-colors hover:bg-[#A80000]"
+                >
+                  В корзину
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemove(product.id)}
+                  className="text-xs font-semibold text-gray-500 transition-colors hover:text-[#CC0000]"
+                >
+                  Удалить
+                </button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
