@@ -239,7 +239,7 @@ export function CartPage({
                   </div>
 
                   {/* Правая колонка: цена и старая цена со скидкой */}
-                  <div className="flex w-24 shrink-0 flex-col items-end text-right sm:w-28">
+                  <div className="flex w-24 shrink-0 flex-col items-end pr-7 text-right sm:w-28">
                     <span className="text-sm font-extrabold tabular-nums text-gray-900">
                       {formatPrice(item.product.price * item.quantity)}
                     </span>
