@@ -603,6 +603,7 @@ function Storefront() {
             cart={cart}
             open
             page
+            freeDeliveryEnabled={features.deliveryProgress}
             onOpenChange={(open) => {
               if (!open) router.push("/?cart=1");
             }}

@@ -30,6 +30,8 @@ interface CheckoutDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Режим страницы: та же форма без модальной обёртки */
   page?: boolean;
+  /** Бесплатная доставка от порога (флаг из админки); false - всегда по тарифу */
+  freeDeliveryEnabled?: boolean;
 }
 
 interface FormState {
@@ -43,7 +45,13 @@ interface FormState {
 const EMPTY_FORM: FormState = { name: "", phone: "", email: "", address: "", comment: "" };
 const DELIVERY_FEE = 299;
 
-export function CheckoutDialog({ cart, open, onOpenChange, page = false }: CheckoutDialogProps) {
+export function CheckoutDialog({
+  cart,
+  open,
+  onOpenChange,
+  page = false,
+  freeDeliveryEnabled = true,
+}: CheckoutDialogProps) {
   const { toast } = useToast();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [delivery, setDelivery] = useState<Delivery>("courier");
@@ -59,7 +67,12 @@ export function CheckoutDialog({ cart, open, onOpenChange, page = false }: Check
     }
   }, [open]);
 
-  const deliveryFee = delivery === "courier" && cart.subtotal < FREE_DELIVERY_FROM ? DELIVERY_FEE : 0;
+  // Бесплатная доставка от порога действует только при включённой фиче
+  // (админка → «Прогресс до бесплатной доставки»); выключена - всегда тариф.
+  const deliveryFee =
+    delivery === "courier" && (!freeDeliveryEnabled || cart.subtotal < FREE_DELIVERY_FROM)
+      ? DELIVERY_FEE
+      : 0;
   const total = cart.subtotal + deliveryFee;
 
   const set =

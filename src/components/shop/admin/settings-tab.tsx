@@ -33,8 +33,8 @@ const FEATURE_ROWS: { key: keyof SiteFeatures; title: string; desc: string }[] =
   },
   {
     key: "deliveryProgress",
-    title: "Прогресс до бесплатной доставки",
-    desc: "Полоса «до бесплатной доставки» в корзине и шторке корзины",
+    title: "Бесплатная доставка",
+    desc: "Бесплатная доставка курьером от порога и полоса прогресса в корзине; выключено — доставка всегда по тарифу",
   },
   {
     key: "aiAssistant",
