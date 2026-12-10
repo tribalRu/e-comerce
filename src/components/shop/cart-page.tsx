@@ -33,6 +33,8 @@ export function CartPage({
 
   // Списки покупателя («Избранное», «Купить позже»): пока локальные,
   // после появления ЛК переедут в аккаунт (см. product-lists).
+  // Способ получения (пока общий на корзину; окончательно - при оформлении)
+  const [fulfillment, setFulfillment] = useState<"delivery" | "pickup">("delivery");
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
 
@@ -124,7 +126,7 @@ export function CartPage({
                       </label>
                     ) : null}
 
-                    <div className="mt-auto flex items-center justify-between gap-3 pt-3">
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
                       <QuantityStepper
                         size="sm"
                         value={item.quantity}
@@ -138,7 +140,7 @@ export function CartPage({
                         type="button"
                         onClick={() => void saveForLater(item.product.id, item.id)}
                         disabled={cart.busy}
-                        className="text-xs font-semibold text-gray-500 underline-offset-2 transition-colors hover:text-[#CC0000] hover:underline disabled:opacity-50"
+                        className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:opacity-50"
                       >
                         Купить позже
                       </button>
@@ -156,6 +158,34 @@ export function CartPage({
                           <Trash2 className="size-4" />
                         </button>
                       </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 bg-[#FAFAFA] px-3 py-2 text-xs">
+                      <label className="flex cursor-pointer items-start gap-2">
+                        <input
+                          type="radio"
+                          name={`fulfillment-${item.id}`}
+                          checked={fulfillment === "delivery"}
+                          onChange={() => setFulfillment("delivery")}
+                          className="mt-0.5 accent-[#CC0000]"
+                        />
+                        <span>
+                          <span className="block font-semibold text-gray-900">Доставка</span>
+                          <span className="text-gray-500">Курьером, по тарифам</span>
+                        </span>
+                      </label>
+                      <label className="flex cursor-pointer items-start gap-2">
+                        <input
+                          type="radio"
+                          name={`fulfillment-${item.id}`}
+                          checked={fulfillment === "pickup"}
+                          onChange={() => setFulfillment("pickup")}
+                          className="mt-0.5 accent-[#CC0000]"
+                        />
+                        <span>
+                          <span className="block font-semibold text-gray-900">Самовывоз</span>
+                          <span className="text-gray-500">Бесплатно, из магазина</span>
+                        </span>
+                      </label>
                     </div>
                   </div>
                 </li>
