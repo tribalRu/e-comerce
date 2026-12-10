@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Оформление заказа: форма с валидацией + экран успеха с номером заказа
 
@@ -28,6 +28,8 @@ interface CheckoutDialogProps {
   cart: CartApi;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Режим страницы: та же форма без модальной обёртки */
+  page?: boolean;
 }
 
 interface FormState {
@@ -41,7 +43,7 @@ interface FormState {
 const EMPTY_FORM: FormState = { name: "", phone: "", email: "", address: "", comment: "" };
 const DELIVERY_FEE = 299;
 
-export function CheckoutDialog({ cart, open, onOpenChange }: CheckoutDialogProps) {
+export function CheckoutDialog({ cart, open, onOpenChange, page = false }: CheckoutDialogProps) {
   const { toast } = useToast();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [delivery, setDelivery] = useState<Delivery>("courier");
@@ -119,9 +121,8 @@ export function CheckoutDialog({ cart, open, onOpenChange }: CheckoutDialogProps
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
-      <DialogContent className="thin-scrollbar max-h-[92vh] max-w-lg overflow-y-auto sm:rounded-2xl">
+  const content = (
+    <>
         {order ? (
           <SuccessView order={order} onClose={() => onOpenChange(false)} />
         ) : (
@@ -273,6 +274,30 @@ export function CheckoutDialog({ cart, open, onOpenChange }: CheckoutDialogProps
             </div>
           </form>
         )}
+    </>
+  );
+
+  // Страница оформления (?checkout=1): та же форма, но без узкой модалки.
+  if (page) {
+    return (
+      <div className="shop-container max-w-3xl pb-10 pt-6 sm:pt-8">
+        <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+          Оформление заказа
+        </h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Заполните данные — мы перезвоним для подтверждения
+        </p>
+        <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
+          {content}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
+      <DialogContent className="thin-scrollbar max-h-[92vh] max-w-lg overflow-y-auto sm:rounded-2xl">
+        {content}
       </DialogContent>
     </Dialog>
   );

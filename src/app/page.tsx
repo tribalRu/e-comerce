@@ -112,6 +112,16 @@ function Storefront() {
     !routeCatalog &&
     searchParams.get("cart") === "1";
 
+  // Страница оформления заказа (?checkout=1): форма вместо узкой модалки
+  const routeCheckout =
+    !isAdmin &&
+    routeProductId == null &&
+    routeCategory == null &&
+    routeCollection == null &&
+    routeLine == null &&
+    !routeCatalog &&
+    searchParams.get("checkout") === "1";
+
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
   const [categoriesReady, setCategoriesReady] = useState(false);
@@ -128,7 +138,6 @@ function Storefront() {
   const [availableOnly, setAvailableOnly] = useState(false);
   const [orderableOnly, setOrderableOnly] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [addedProduct, setAddedProduct] = useState<Product | null>(null);
   const [addedQuantity, setAddedQuantity] = useState(1);
   const [addedOpen, setAddedOpen] = useState(false);
@@ -589,11 +598,20 @@ function Storefront() {
                 </div>
               )}
             </section>
+        ) : routeCheckout ? (
+          <CheckoutDialog
+            cart={cart}
+            open
+            page
+            onOpenChange={(open) => {
+              if (!open) router.push("/?cart=1");
+            }}
+          />
         ) : routeCart ? (
           <CartPage
             cart={cart}
             deliveryProgressEnabled={features.deliveryProgress}
-            onCheckout={() => setCheckoutOpen(true)}
+            onCheckout={() => router.push("/?checkout=1")}
             onContinue={() => router.push("/?catalog=1")}
           />
         ) : (
@@ -644,10 +662,9 @@ function Storefront() {
         }}
         onCheckout={() => {
           setCartOpen(false);
-          setCheckoutOpen(true);
+          router.push("/?cart=1");
         }}
       />
-      <CheckoutDialog cart={cart} open={checkoutOpen} onOpenChange={setCheckoutOpen} />
     </div>
   );
 }
