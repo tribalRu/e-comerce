@@ -32,6 +32,8 @@ interface CheckoutDialogProps {
   page?: boolean;
   /** Бесплатная доставка от порога (флаг из админки); false - всегда по тарифу */
   freeDeliveryEnabled?: boolean;
+  /** Способ получения, выбранный в корзине или на странице товара */
+  initialDelivery?: "courier" | "pickup";
 }
 
 interface FormState {
@@ -51,10 +53,11 @@ export function CheckoutDialog({
   onOpenChange,
   page = false,
   freeDeliveryEnabled = true,
+  initialDelivery,
 }: CheckoutDialogProps) {
   const { toast } = useToast();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [delivery, setDelivery] = useState<Delivery>("courier");
+  const [delivery, setDelivery] = useState<Delivery>(initialDelivery ?? "courier");
   const [payment, setPayment] = useState<Payment>("card");
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [submitting, setSubmitting] = useState(false);

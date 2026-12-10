@@ -22,11 +22,15 @@ export function CartPage({
   deliveryProgressEnabled,
   onCheckout,
   onContinue,
+  initialFulfillment,
 }: {
   cart: CartApi;
   /** Полоса до бесплатной доставки (флаг из админки) */
   deliveryProgressEnabled: boolean;
-  onCheckout: () => void;
+  /** Переход к оформлению с выбранным способом получения */
+  onCheckout: (fulfillment: "delivery" | "pickup") => void;
+  /** Способ получения, выбранный на странице товара */
+  initialFulfillment?: "delivery" | "pickup";
   onContinue: () => void;
 }) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
@@ -34,7 +38,7 @@ export function CartPage({
   // Списки покупателя («Избранное», «Купить позже»): пока локальные,
   // после появления ЛК переедут в аккаунт (см. product-lists).
   // Способ получения (пока общий на корзину; окончательно - при оформлении)
-  const [fulfillment, setFulfillment] = useState<"delivery" | "pickup">("delivery");
+  const [fulfillment, setFulfillment] = useState<"delivery" | "pickup">(initialFulfillment ?? "delivery");
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
 
@@ -223,7 +227,7 @@ export function CartPage({
 
             <button
               type="button"
-              onClick={onCheckout}
+              onClick={() => onCheckout(fulfillment)}
               disabled={cart.items.length === 0}
               className="mt-4 h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:cursor-not-allowed disabled:opacity-50"
             >

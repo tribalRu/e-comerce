@@ -216,7 +216,7 @@ interface ProductPageProps {
   onGoCategory: (slug: string) => void;
   onGoHome: () => void;
   /** Кнопка «В корзину/Оформить»: добавить и перейти в корзину */
-  onBuyNow: (product: Product, quantity: number) => void;
+  onBuyNow: (product: Product, quantity: number, delivery: "pickup" | "courier") => void;
 }
 
 export function ProductPage({
@@ -648,7 +648,7 @@ function ProductInfo({
   buyBoxRef: React.RefObject<HTMLDivElement | null>;
   onAdd: (product: Product, quantity: number) => void;
   onGoCategory: (slug: string) => void;
-  onBuyNow: (product: Product, quantity: number) => void;
+  onBuyNow: (product: Product, quantity: number, delivery: "pickup" | "courier") => void;
 }) {
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
   // Способ получения на странице (окончательный выбор - при оформлении)
@@ -780,7 +780,7 @@ function ProductInfo({
             <button
               type="button"
               disabled={product.stock === 0 && !product.orderable}
-              onClick={() => onBuyNow(product, quantity)}
+              onClick={() => onBuyNow(product, quantity, deliveryMethod)}
               className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
             >
               В корзину/Оформить

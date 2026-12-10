@@ -391,10 +391,10 @@ function Storefront() {
             productId={routeProductId}
             cartEnabled={features.cart}
             onAdd={(product, quantity) => void handleAdd(product, quantity)}
-            onBuyNow={async (product, quantity) => {
+            onBuyNow={async (product, quantity, delivery) => {
               const ok = await cart.addToCart(product.id, quantity);
               if (ok) {
-                router.push("/?cart=1");
+                router.push(`/?cart=1&delivery=${delivery === "pickup" ? "pickup" : "courier"}`);
               } else {
                 toast({
                   title: "Не получилось",
@@ -604,6 +604,7 @@ function Storefront() {
             open
             page
             freeDeliveryEnabled={features.deliveryProgress}
+            initialDelivery={searchParams.get("delivery") === "pickup" ? "pickup" : "courier"}
             onOpenChange={(open) => {
               if (!open) router.push("/?cart=1");
             }}
@@ -612,7 +613,10 @@ function Storefront() {
           <CartPage
             cart={cart}
             deliveryProgressEnabled={features.deliveryProgress}
-            onCheckout={() => router.push("/?checkout=1")}
+            initialFulfillment={searchParams.get("delivery") === "pickup" ? "pickup" : "delivery"}
+            onCheckout={(fulfillment) =>
+              router.push(`/?checkout=1&delivery=${fulfillment === "pickup" ? "pickup" : "courier"}`)
+            }
             onContinue={() => router.push("/?catalog=1")}
           />
         ) : (
