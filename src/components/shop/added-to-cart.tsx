@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Боковая выезжающая панель «Добавлено в корзину» в стиле Target:
 // появляется справа при добавлении товара — чек-иконка, добавленный товар,
@@ -137,9 +137,9 @@ export function AddedToCartDrawer({
           <button
             type="button"
             onClick={onViewCart}
-            className="h-12 w-full rounded-full bg-gray-900 text-sm font-bold text-white transition-colors hover:bg-black"
+            className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
           >
-            Посмотреть корзину и оформить
+            В корзину
           </button>
           <button
             type="button"

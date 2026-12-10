@@ -370,6 +370,7 @@ function Storefront() {
             key={routeProductId}
             productId={routeProductId}
             cartEnabled={features.cart}
+            cartQuantity={cart.items.find((item) => item.product.id === routeProductId)?.quantity ?? 0}
             onAdd={(product, quantity) => void handleAdd(product, quantity)}
             onQuickAdd={handleQuickAdd}
             onOpenProduct={openProduct}

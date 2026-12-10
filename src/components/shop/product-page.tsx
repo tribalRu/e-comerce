@@ -215,6 +215,8 @@ interface ProductPageProps {
   onOpenProduct: (product: Product) => void;
   onGoCategory: (slug: string) => void;
   onGoHome: () => void;
+  /** Сколько этой позиции уже в корзине (показываем на кнопке покупки) */
+  cartQuantity: number;
 }
 
 export function ProductPage({
@@ -225,6 +227,7 @@ export function ProductPage({
   onOpenProduct,
   onGoCategory,
   onGoHome,
+  cartQuantity,
 }: ProductPageProps) {
   const [product, setProduct] = useState<Product | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "notfound">("loading");
@@ -392,6 +395,7 @@ export function ProductPage({
             buyBoxRef={buyBoxRef}
             onAdd={onAdd}
             onGoCategory={onGoCategory}
+            cartQuantity={cartQuantity}
           />
         </div>
       </div>
@@ -635,6 +639,7 @@ function ProductInfo({
   buyBoxRef,
   onAdd,
   onGoCategory,
+  cartQuantity,
 }: {
   product: Product;
   cartEnabled: boolean;
@@ -643,8 +648,11 @@ function ProductInfo({
   buyBoxRef: React.RefObject<HTMLDivElement | null>;
   onAdd: (product: Product, quantity: number) => void;
   onGoCategory: (slug: string) => void;
+  cartQuantity: number;
 }) {
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
+  // Способ получения на странице (окончательный выбор - при оформлении)
+  const [deliveryMethod, setDeliveryMethod] = useState<"pickup" | "courier">("pickup");
   // Бейдж с учётом таймера «Новинки» (newUntil)
   const badge = effectiveBadge(product);
   const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
@@ -710,6 +718,35 @@ function ProductInfo({
       {/* Блок покупки: цена → «осталось мало» → степпер + кнопка.
           Контейнер с ref — «маяк» для липкой панели: когда он уходит за шапку,
           панель появляется, когда возвращается — исчезает. */}
+      {/* Способ получения: два варианта, как у оригинала (Самовывоз/Доставка) */}
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {(["pickup", "courier"] as const).map((method) => {
+          const active = deliveryMethod === method;
+          const Icon = method === "pickup" ? MapPin : Truck;
+          return (
+            <button
+              key={method}
+              type="button"
+              onClick={() => setDeliveryMethod(method)}
+              aria-pressed={active}
+              className={cn(
+                "rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
+                active
+                  ? "border-[#CC0000] bg-white ring-1 ring-[#CC0000]"
+                  : "border-gray-200 bg-[#F7F7F7] hover:border-gray-300",
+              )}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+                <Icon className="size-4 text-[#CC0000]" aria-hidden="true" />
+                {method === "pickup" ? "Самовывоз" : "Доставка"}
+              </span>
+              <span className="mt-0.5 block text-xs text-gray-500">
+                {method === "pickup" ? "Бесплатно, из магазина" : "Курьером, бесплатно от 3 000 ₽"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
       <div ref={buyBoxRef}>
         <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span
@@ -746,7 +783,7 @@ function ProductInfo({
               onClick={() => onAdd(product, quantity)}
               className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
             >
-              Добавить в корзину · {formatPrice(product.price * quantity)}
+              {cartQuantity > 0 ? `В корзине: ${cartQuantity}` : "Добавить в корзину"}
             </button>
           </div>
         ) : (
