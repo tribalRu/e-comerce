@@ -113,7 +113,16 @@ export function CartPage({
                   </div>
                   <ul className="divide-y divide-gray-100">
               {group.items.map((item) => (
-                                <li key={item.id} className="flex gap-4 p-4 sm:p-5">
+                                <li key={item.id} className="relative flex gap-4 p-4 sm:p-5">
+                  <button
+                    type="button"
+                    onClick={() => void cart.removeItem(item.id)}
+                    disabled={cart.busy}
+                    aria-label={`Удалить: ${item.product.name}`}
+                    className="absolute right-2 top-2 rounded-full p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-[#CC0000] disabled:opacity-50"
+                  >
+                    <X className="size-5" aria-hidden="true" />
+                  </button>
                   {/* Фото целиком, как на странице товара - без обрезки */}
                   <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60 sm:size-24">
                     <Image
@@ -131,15 +140,7 @@ export function CartPage({
                       <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">
                         {item.product.name}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => void cart.removeItem(item.id)}
-                        disabled={cart.busy}
-                        aria-label={`Удалить: ${item.product.name}`}
-                        className="shrink-0 text-gray-400 transition-colors hover:text-[#CC0000] disabled:opacity-50"
-                      >
-                        <X className="size-4" aria-hidden="true" />
-                      </button>
+                      
                     </div>
 
                     {item.product.shipperAvailable ? (
