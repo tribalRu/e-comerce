@@ -22,6 +22,8 @@ interface CartDrawerProps {
   onOpenChange: (open: boolean) => void;
   onCheckout: () => void;
   deliveryProgressEnabled?: boolean;
+  /** Переход на полную страницу корзины (?cart=1) */
+  onOpenCartPage?: () => void;
 }
 
 export function CartDrawer({
@@ -30,6 +32,7 @@ export function CartDrawer({
   onOpenChange,
   onCheckout,
   deliveryProgressEnabled = true,
+  onOpenCartPage,
 }: CartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
 
@@ -173,6 +176,15 @@ export function CartDrawer({
               >
                 Продолжить покупки
               </button>
+              {onOpenCartPage ? (
+                <button
+                  type="button"
+                  onClick={onOpenCartPage}
+                  className="h-10 w-full rounded-full text-sm font-semibold text-[#CC0000] transition-colors hover:bg-[#FCE8E8]"
+                >
+                  Перейти в корзину
+                </button>
+              ) : null}
             </div>
           </>
         )}

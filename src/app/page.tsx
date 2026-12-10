@@ -41,6 +41,7 @@ import { Header } from "@/components/shop/header";
 import { Hero } from "@/components/shop/hero";
 import { HomeBlocks } from "@/components/shop/home-blocks";
 import { CollectionRibbon } from "@/components/shop/collection-ribbon";
+import { CartPage } from "@/components/shop/cart-page";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
@@ -100,6 +101,16 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     searchParams.get("catalog") === "1";
+
+  // Полная страница корзины (?cart=1)
+  const routeCart =
+    !isAdmin &&
+    routeProductId == null &&
+    routeCategory == null &&
+    routeCollection == null &&
+    routeLine == null &&
+    !routeCatalog &&
+    searchParams.get("cart") === "1";
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
@@ -567,6 +578,13 @@ function Storefront() {
                 </div>
               )}
             </section>
+        ) : routeCart ? (
+          <CartPage
+            cart={cart}
+            deliveryProgressEnabled={features.deliveryProgress}
+            onCheckout={() => setCheckoutOpen(true)}
+            onContinue={() => router.push("/?catalog=1")}
+          />
         ) : (
           <>
             <Hero
@@ -609,6 +627,10 @@ function Storefront() {
         open={cartOpen}
         onOpenChange={setCartOpen}
         deliveryProgressEnabled={features.deliveryProgress}
+        onOpenCartPage={() => {
+          setCartOpen(false);
+          router.push("/?cart=1");
+        }}
         onCheckout={() => {
           setCartOpen(false);
           setCheckoutOpen(true);
