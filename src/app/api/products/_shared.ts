@@ -708,7 +708,7 @@ export function parseSourceCodesInput(value: unknown): SourceCodesJsonResult {
   const raw = value as Record<string, unknown>;
   const codes: Record<string, string> = {};
 
-  for (const key of ["amazon", "target", "walmart", "mattel"]) {
+  for (const key of ["amazon", "target", "walmart", "mattel", "sku"]) {
     const item = raw[key];
     if (item === undefined || item === null) continue;
     if (typeof item !== "string") {
