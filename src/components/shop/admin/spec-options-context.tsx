@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Загрузка и изменение справочников характеристик (GET/POST/PUT/DELETE
 // /api/spec-options). Один провайдер на страницу редактирования товара:
@@ -75,7 +75,10 @@ export function SpecOptionsProvider({ children }: { children: ReactNode }) {
 
   const optionsFor = useCallback(
     (field: SpecOptionField, parentValue?: string) => {
-      const items = options[field] ?? [];
+      // Списки в форме - по алфавиту (не по времени добавления).
+      const items = [...(options[field] ?? [])].sort((left, right) =>
+        left.value.localeCompare(right.value, "ru"),
+      );
       // Для зависимого поля показываем варианты выбранного родителя и общие
       if (!parentValue) return items;
       return items.filter(
