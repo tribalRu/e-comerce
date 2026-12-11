@@ -42,7 +42,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
   const favorite = favorites.ids.has(product.id);
 
   return (
-    <article className="group flex w-full max-w-[220px] flex-col">
+    <article className="group flex h-full w-full max-w-[220px] flex-col">
       <div className="relative aspect-square overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70 transition-shadow group-hover:shadow-md">
         <button
           type="button"
@@ -56,7 +56,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
             unoptimized
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            className="object-contain transition-transform duration-300 group-hover:scale-[1.04]"
           />
         </button>
 
@@ -123,7 +123,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           </span>
         ) : null}
         {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
-        <div className="mt-2 flex w-full items-center gap-2">
+        <div className="mt-auto flex w-full items-center gap-2 pt-2">
           {canAdd && (
             <button
               type="button"
