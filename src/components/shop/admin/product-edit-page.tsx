@@ -25,7 +25,9 @@ import {
   RefreshCw,
   Save,
   Send,
+  Pencil,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -3189,8 +3191,10 @@ function SpecMultiOptionField({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const { optionsFor, addOption } = useSpecOptions();
+  const { optionsFor, addOption, updateOption, deleteOption } = useSpecOptions();
   const [newValue, setNewValue] = useState("");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingValue, setEditingValue] = useState("");
   const selected = value
     .split(",")
     .map((part) => part.trim())
@@ -3212,6 +3216,22 @@ function SpecMultiOptionField({
     if (!selected.includes(candidate)) onChange([...selected, candidate].join(", "));
   };
 
+  // Переименование значения справочника (общее для всех товаров)
+  const saveEdit = async (optionId: number) => {
+    const next = editingValue.trim();
+    if (!next) return;
+    const ok = await updateOption(optionId, next);
+    if (ok) setEditingId(null);
+  };
+
+  // Удаление значения: убираем его и из выбора товара
+  const removeOption = async (optionId: number, optionValue: string) => {
+    const ok = await deleteOption(optionId);
+    if (!ok) return;
+    setEditingId((current) => (current === optionId ? null : current));
+    onChange(selected.filter((item) => item !== optionValue).join(", "));
+  };
+
 
   return (
     <div>
@@ -3231,18 +3251,64 @@ function SpecMultiOptionField({
             <p className="py-1 text-xs text-gray-400">Нет значений в справочнике</p>
           ) : (
             options.map((option) => (
-              <label
+              <div
                 key={option.id}
-                className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-gray-50"
+                className="flex items-center gap-1 rounded px-1 py-1 text-sm hover:bg-gray-50"
               >
-                <input
-                  type="checkbox"
-                  checked={selected.includes(option.value)}
-                  onChange={() => toggle(option.value)}
-                  className="size-4 accent-[#CC0000]"
-                />
-                {option.value}
-              </label>
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(option.value)}
+                    onChange={() => toggle(option.value)}
+                    className="size-4 shrink-0 accent-[#CC0000]"
+                  />
+                  {editingId === option.id ? (
+                    <Input
+                      value={editingValue}
+                      onChange={(event) => setEditingValue(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void saveEdit(option.id);
+                        if (event.key === "Escape") setEditingId(null);
+                      }}
+                      className="h-7"
+                      autoFocus
+                    />
+                  ) : (
+                    <span className="truncate">{option.value}</span>
+                  )}
+                </label>
+                {editingId === option.id ? (
+                  <button
+                    type="button"
+                    onClick={() => void saveEdit(option.id)}
+                    className="rounded px-2 py-1 text-xs font-bold text-[#CC0000] hover:bg-[#FCE8E8]"
+                  >
+                    Сохранить
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={`Переименовать: ${option.value}`}
+                      onClick={() => {
+                        setEditingId(option.id);
+                        setEditingValue(option.value);
+                      }}
+                      className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                    >
+                      <Pencil className="size-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Удалить: ${option.value}`}
+                      onClick={() => void removeOption(option.id, option.value)}
+                      className="rounded p-1 text-gray-400 transition-colors hover:bg-[#FCE8E8] hover:text-[#CC0000]"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
             ))
           )}
                   <div className="mt-2 flex items-center gap-2 border-t border-gray-100 pt-2">
