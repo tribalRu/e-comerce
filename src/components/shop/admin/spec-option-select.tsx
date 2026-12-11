@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Выпадающий список значений характеристики с общим справочником.
 //
@@ -439,9 +439,9 @@ export function SpecOptionSelect({
                     ) : (
                       <div
                         key={item.id}
-                        className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-100/10"
+                        className="flex items-center gap-2 rounded-md px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-100/10"
                       >
-                        <span className="min-w-0 flex-1 truncate text-sm">{item.value}</span>
+                        <span className="min-w-0 flex-1 truncate text-base">{item.value}</span>
                         <Button
                           type="button"
                           size="icon"
@@ -449,7 +449,7 @@ export function SpecOptionSelect({
                           aria-label={`Изменить «${item.value}»`}
                           onClick={() => startEdit(item)}
                         >
-                          <Pencil className="size-3.5" />
+                          <Pencil className="size-5" />
                         </Button>
                         <Button
                           type="button"
@@ -458,7 +458,7 @@ export function SpecOptionSelect({
                           aria-label={`Удалить «${item.value}»`}
                           onClick={() => setDeleteTarget(item)}
                         >
-                          <Trash2 className="size-3.5" />
+                          <Trash2 className="size-5" />
                         </Button>
                       </div>
                     )
