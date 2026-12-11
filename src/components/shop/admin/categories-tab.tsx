@@ -400,7 +400,7 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
                     <img
                       src={category.image || categoryTileImage(category.slug)}
                       alt=""
-                      className="size-full object-cover"
+                      className="size-full object-contain"
                       loading="lazy"
                     />
                   </span>
@@ -547,7 +547,7 @@ export function CategoriesTab({ categories, onChanged }: CategoriesTabProps) {
                     <img
                       src={dialog.image || categoryTileImage(dialog.slug || "placeholder")}
                       alt=""
-                      className="size-full object-cover"
+                      className="size-full object-contain"
                     />
                   </span>
                   <Button

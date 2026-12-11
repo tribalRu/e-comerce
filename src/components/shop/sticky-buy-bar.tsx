@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Липкая панель покупки (как на референсе Target PDP): появляется под шапкой,
 // когда блок с ценой, количеством и кнопкой «Добавить в корзину» уходит вверх
@@ -56,7 +56,7 @@ export function StickyBuyBar({
             fill
             sizes="48px"
             unoptimized
-            className="object-cover"
+            className="object-contain"
           />
         </div>
 

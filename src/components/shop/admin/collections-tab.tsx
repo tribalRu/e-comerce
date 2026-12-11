@@ -628,7 +628,7 @@ export function CollectionsTab({ collections, onChanged, settings, onSaved }: Co
                           fill
                           sizes="44px"
                           unoptimized
-                          className="object-cover"
+                          className="object-contain"
                         />
                       </span>
                       <span className="min-w-0 flex-1">

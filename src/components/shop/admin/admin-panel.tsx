@@ -506,7 +506,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                                           fill
                                           sizes="48px"
                                           unoptimized
-                                          className="object-cover"
+                                          className="object-contain"
                                         />
                                       ) : (
                                         <ImageOff

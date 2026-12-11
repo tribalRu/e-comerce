@@ -67,7 +67,7 @@ export function AddedToCartDrawer({
                 fill
                 sizes="96px"
                 unoptimized
-                className="object-cover"
+                className="object-contain"
               />
             </div>
             <div className="flex min-w-0 flex-1 flex-col">

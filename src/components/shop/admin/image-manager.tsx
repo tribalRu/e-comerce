@@ -522,7 +522,7 @@ function SortableTile({
         src={image.preview}
         alt=""
         draggable={false}
-        className={cn("pointer-events-none size-full object-cover", image.url === null && "opacity-60")}
+        className={cn("pointer-events-none size-full object-contain", image.url === null && "opacity-60")}
       />
 
       {/* Оверлей загрузки */}

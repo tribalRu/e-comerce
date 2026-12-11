@@ -388,7 +388,7 @@ function ListSection({
                 fill
                 sizes="80px"
                 unoptimized
-                className="object-cover"
+                className="object-contain"
               />
             </div>
             <div className="flex min-w-0 flex-1 flex-col">

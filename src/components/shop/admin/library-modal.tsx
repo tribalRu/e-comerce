@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Общая модалка библиотеки фото (используется в карточке товара и в баннерах).
 // Фильтры «Все / Свободные» со счётчиками, сортировка «новые сверху»,
@@ -166,7 +166,7 @@ export function LibraryModal({
                         : "cursor-pointer ring-gray-200 hover:ring-gray-400 active:scale-95",
                     )}
                   >
-                    <img src={image.url} alt="" className="size-full object-cover" loading="lazy" />
+                    <img src={image.url} alt="" className="size-full object-contain" loading="lazy" />
                     {added && (
                       <span className="absolute inset-0 flex items-center justify-center bg-white/60">
                         <Check className="size-5 text-emerald-600" aria-hidden="true" />
