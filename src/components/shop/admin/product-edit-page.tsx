@@ -83,6 +83,7 @@ import { CandidatePhotos } from "./candidate-photos";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
 import type { LibraryImage } from "./library-modal";
 import { VisibleSpecFieldsProvider, useSpecFieldVisible } from "./spec-visibility";
+import { useSpecOptions } from "./spec-options-context";
 import {
   formatImportDate,
   formatOriginalPrice,
@@ -2642,7 +2643,7 @@ function ProductEditPageContent({
                     value={form.specs.fashion}
                     onChange={(value) => setSpec("fashion", value)}
                   />
-                  <SpecOptionField
+                  <SpecMultiOptionField
                     id="pe-spec-accessories"
                     label={SPEC_LABELS.accessories}
                     field="accessories"
@@ -3167,6 +3168,75 @@ function ProductEditPageContent({
         </AlertDialogContent>
       </AlertDialog>
       </VisibleSpecFieldsProvider>
+    </div>
+  );
+}
+
+/**
+ * Мультивыбор значений справочника (например, «Аксессуары»): чекбоксы в
+ * раскрывающемся блоке, выбранные хранятся через запятую в строковом поле.
+ */
+function SpecMultiOptionField({
+  id,
+  label,
+  field,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  field: SpecOptionFieldKey;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { optionsFor } = useSpecOptions();
+  const selected = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const options = optionsFor(field);
+
+  const toggle = (optionValue: string) => {
+    const next = selected.includes(optionValue)
+      ? selected.filter((item) => item !== optionValue)
+      : [...selected, optionValue];
+    onChange(next.join(", "));
+  };
+
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <details
+        id={id}
+        className="group/multi mt-1.5 rounded-md border border-gray-300 bg-white px-3 py-2"
+      >
+        <summary className="cursor-pointer list-none text-sm text-gray-900 [&::-webkit-details-marker]:hidden">
+          {selected.length > 0 ? selected.join(", ") : "Выберите аксессуары"}
+          <span className="float-right text-gray-400 transition-transform group-open/multi:rotate-180">
+            ▾
+          </span>
+        </summary>
+        <div className="thin-scrollbar mt-2 max-h-56 space-y-0.5 overflow-y-auto">
+          {options.length === 0 ? (
+            <p className="py-1 text-xs text-gray-400">Нет значений в справочнике</p>
+          ) : (
+            options.map((option) => (
+              <label
+                key={option.id}
+                className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-gray-50"
+              >
+                <input
+                  type="checkbox"
+                  checked={selected.includes(option.value)}
+                  onChange={() => toggle(option.value)}
+                  className="size-4 accent-[#CC0000]"
+                />
+                {option.value}
+              </label>
+            ))
+          )}
+        </div>
+      </details>
     </div>
   );
 }
