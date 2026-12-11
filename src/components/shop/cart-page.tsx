@@ -282,7 +282,7 @@ export function CartPage({
 
         <aside className="lg:sticky lg:top-24" aria-label="Итог заказа">
           <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <p className="text-base font-extrabold text-gray-900">
+            <p className="text-center text-base font-extrabold text-gray-900">
               Итого: {formatPrice(cart.subtotal)}
             </p>
 
