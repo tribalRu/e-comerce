@@ -364,6 +364,8 @@ export function parseProductInput(
       images[0].isMain = true;
     }
     data.images = images;
+    // Денормализация для плитки: URL доп фото (как image у главного).
+    data.hoverImage = images.find((image) => image.isHover)?.url ?? "";
   }
 
   // image: обязательно в POST, если не передан images (тогда image игнорируется

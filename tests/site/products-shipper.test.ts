@@ -149,6 +149,34 @@ describe("PUT /api/products/[id] — оригиналы и шиппер", () => 
     expect(product?.searchTerms.toLowerCase()).toContain("barbie");
   });
 
+  it("images[].isHover сохраняется в ProductImage и Product.hoverImage", async () => {
+    const { id, categoryId } = await createDraft();
+    const main = createImageFile("hover-main.png");
+    const hover = createImageFile("hover-extra.png");
+    const response = await putProduct(id, {
+      name: "Черновик шиппера",
+      categoryId,
+      images: [
+        { url: main, isMain: true },
+        { url: hover, isHover: true },
+      ],
+    });
+    expect(response.status).toBe(200);
+
+    const product = await db.product.findUnique({
+      where: { id },
+      select: { hoverImage: true },
+    });
+    expect(product?.hoverImage).toBe(hover);
+
+    const rows = await db.productImage.findMany({
+      where: { productId: id },
+      orderBy: { sortOrder: "asc" },
+      select: { isHover: true },
+    });
+    expect(rows.map((row) => row.isHover)).toEqual([false, true]);
+  });
+
   it("SKU производителя сохраняется в кодах", async () => {
     const { id, categoryId } = await createDraft();
     const response = await putProduct(id, {
