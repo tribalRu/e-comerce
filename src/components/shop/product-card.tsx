@@ -95,7 +95,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           onClick={() => onOpen(product)}
           className="mt-1 flex flex-col items-start text-left"
         >
-          <span className="line-clamp-2 text-sm font-medium leading-snug text-gray-900">{product.name}</span>
+          <span className="line-clamp-2 text-sm font-medium leading-snug text-gray-900 transition-colors hover:text-[#CC0000]">{product.name}</span>
         </button>
 
         {/* Линейка: кликабельная ссылка на страницу линии; без неё - бренд */}
