@@ -3084,67 +3084,10 @@ function ProductEditPageContent({
           </Card>
 
           {/* Кнопки сайдбара — только десктоп (на мобильных липкая нижняя панель) */}
-          <div className="hidden flex-col gap-2.5 rounded-xl border border-gray-200 bg-white p-4 lg:flex">
-            <Button
-              type="button"
-              disabled={saving || collecting}
-              onClick={() => void handleSave()}
-              className="w-full rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  Сохраняем…
-                </>
-              ) : (
-                <>
-                  <Save className="size-4" aria-hidden="true" />
-                  {isNew ? "Создать товар" : "Сохранить изменения"}
-                </>
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={requestBack}
-              className="w-full rounded-full"
-            >
-              Отмена
-            </Button>
-          </div>
         </aside>
       </div>
 
       {/* Мобильная липкая панель сохранения */}
-      <div className="sticky bottom-0 -mx-4 z-30 mt-6 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5 lg:hidden">
-        <div className="flex gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={requestBack}
-            className="flex-1 rounded-full"
-          >
-            Отмена
-          </Button>
-          <Button
-            type="button"
-            disabled={saving || collecting}
-            onClick={() => void handleSave()}
-            className="flex-[2] rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Сохраняем…
-              </>
-            ) : isNew ? (
-              "Создать товар"
-            ) : (
-              "Сохранить"
-            )}
-          </Button>
-        </div>
-      </div>
 
       {/* Модалка «Функция в разработке» (кнопка «Авторазнесение») */}
       <Dialog open={devDialogOpen} onOpenChange={setDevDialogOpen}>
