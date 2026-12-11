@@ -3189,7 +3189,8 @@ function SpecMultiOptionField({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const { optionsFor } = useSpecOptions();
+  const { optionsFor, addOption } = useSpecOptions();
+  const [newValue, setNewValue] = useState("");
   const selected = value
     .split(",")
     .map((part) => part.trim())
@@ -3202,6 +3203,15 @@ function SpecMultiOptionField({
       : [...selected, optionValue];
     onChange(next.join(", "));
   };
+  const addValue = async () => {
+    const candidate = newValue.trim();
+    if (!candidate) return;
+    const ok = await addOption(field, candidate);
+    if (!ok) return;
+    setNewValue("");
+    if (!selected.includes(candidate)) onChange([...selected, candidate].join(", "));
+  };
+
 
   return (
     <div>
@@ -3235,7 +3245,24 @@ function SpecMultiOptionField({
               </label>
             ))
           )}
-        </div>
+                  <div className="mt-2 flex items-center gap-2 border-t border-gray-100 pt-2">
+            <Input
+              value={newValue}
+              onChange={(event) => setNewValue(event.target.value)}
+              placeholder="Новое значение"
+              className="h-8"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void addValue()}
+              className="h-8 shrink-0 rounded-full"
+            >
+              Добавить
+            </Button>
+          </div>
+</div>
       </details>
     </div>
   );
