@@ -1,6 +1,15 @@
 ﻿@import "tailwindcss";
 @import "tw-animate-css";
 
+/* Кликабельные элементы - курсор-ладонь (Tailwind v4 не ставит его сам) */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
 /* cyrillic-ext */
 @font-face {
   font-family: "Geist";
