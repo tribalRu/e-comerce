@@ -451,7 +451,7 @@ function Storefront() {
             onGoCatalog={() => goCatalog("catalog")}
           />
         ) : routeCatalog ? (
-            <section id="catalog" className="shop-container scroll-mt-32 pt-12" aria-label="Каталог товаров">
+            <section id="catalog" className="shop-container scroll-mt-32 pb-10 pt-12" aria-label="Каталог товаров">
               <SectionHeader
                 title="Каталог кукол"
                 subtitle={
