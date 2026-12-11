@@ -155,6 +155,8 @@ interface FormState {
   shipperAvailable: boolean;
   /** Можно заказать при отсутствии на складе */
   orderable: boolean;
+  /** Ликвидация: распродаётся до обнуления остатков */
+  clearance: boolean;
 }
 
 /** Характеристики карточки в форме: числа — строками, три-стейты —
@@ -292,6 +294,7 @@ const EMPTY_FORM: FormState = {
   characterOriginal: "",
   shipperAvailable: false,
   orderable: false,
+  clearance: false,
 };
 
 /** Подпись статуса товара в блоке «Импорт» */
@@ -659,6 +662,7 @@ function ProductEditPageContent({
       characterOriginal: data.characterOriginal ?? "",
       shipperAvailable: data.shipperAvailable ?? false,
       orderable: data.orderable ?? false,
+      clearance: data.clearance ?? false,
       collectionIds: (data.collections ?? []).map((collection) => collection.id),
       specs: {
         dollType: specs.dollType,
@@ -1066,6 +1070,7 @@ function ProductEditPageContent({
       characterOriginal: form.characterOriginal.trim(),
       shipperAvailable: form.shipperAvailable,
       orderable: form.orderable,
+      clearance: form.clearance,
     };
 
     setSaving(true);
@@ -1839,6 +1844,16 @@ function ProductEditPageContent({
                     Под заказ — можно купить при отсутствии на складе
                   </Label>
                 </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <Switch
+                    id="pe-clearance"
+                    checked={form.clearance}
+                    onCheckedChange={(value) => set("clearance", value)}
+                  />
+                  <Label htmlFor="pe-clearance" className="cursor-pointer">
+                    Ликвидация — распродаётся до обнуления остатков
+                  </Label>
+                </div>
               </div>
 
               <div>
@@ -2379,6 +2394,13 @@ function ProductEditPageContent({
                     </SelectContent>
                   </Select>
                 </div>
+                  {form.badge === "new" ? (
+                    <p className="mt-1 text-xs text-gray-400">
+                      {savedProduct?.newUntil
+                        ? `Новинка действует до ${formatImportDate(savedProduct.newUntil)}`
+                        : "Таймер 30 дней запустится при сохранении"}
+                    </p>
+                  ) : null}
                 <div className="sm:col-span-2">
                   <Label>Рейтинг и отзывы</Label>
                   <div

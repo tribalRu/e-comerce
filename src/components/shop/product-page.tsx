@@ -698,6 +698,11 @@ function ProductInfo({
         <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold leading-none text-gray-700">
           Возраст {product.ageMin}+
         </span>
+        {product.clearance ? (
+          <span className="rounded-full bg-gray-900 px-3 py-1 text-xs font-semibold leading-none text-white">
+            Ликвидация
+          </span>
+        ) : null}
         {product.stock > 0 ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold leading-none text-emerald-700">
             <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />

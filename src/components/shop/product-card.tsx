@@ -122,6 +122,11 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
             Под заказ
           </span>
         ) : null}
+        {product.clearance ? (
+          <span className="mt-1 rounded-full bg-gray-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+            Ликвидация
+          </span>
+        ) : null}
         {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
         <div className="mt-auto flex w-full items-center gap-2 pt-2">
           {canAdd && (
