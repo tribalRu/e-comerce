@@ -1,4 +1,4 @@
-import { Agent } from "undici";
+﻿import { Agent } from "undici";
 import { env } from "../env";
 import { ProviderNotConfiguredError, ScraperError } from "../scrapers/base";
 
@@ -246,10 +246,24 @@ function compatProvider(options: CompatProviderOptions): TranslationProvider {
 
       const models = settings.models.length > 0 ? settings.models : ["default"];
       const failures: string[] = [];
-      for (const model of models) {
+      for (const [modelIndex, model] of models.entries()) {
+        // Остаток бюджета делим между оставшимися моделями: медленная модель
+        // не должна съесть всё время цепочки до её таймаута.
+        const remaining =
+          completeOptions?.deadline !== undefined
+            ? completeOptions.deadline - Date.now()
+            : undefined;
+        const modelsLeft = models.length - modelIndex;
+        const share =
+          remaining !== undefined
+            ? Math.max(1, Math.ceil(remaining / modelsLeft))
+            : undefined;
         const timeoutMs = attemptTimeout(
           completeOptions?.deadline,
-          options.attemptLimit?.() ?? env.TRANSLATE_TIMEOUT_MS,
+          Math.min(
+            options.attemptLimit?.() ?? env.TRANSLATE_TIMEOUT_MS,
+            share ?? Number.POSITIVE_INFINITY,
+          ),
         );
         if (timeoutMs === null) {
           throw new ScraperError(`${name}: бюджет времени исчерпан`);
