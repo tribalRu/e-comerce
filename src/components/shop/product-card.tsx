@@ -56,8 +56,23 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
             unoptimized
-            className="object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+            className={cn(
+            "object-contain transition-transform duration-300",
+            // Нет доп фото - лёгкий зум при наведении; есть - покажем второе фото
+            !product.hoverImage && "group-hover:scale-[1.04]",
+          )}
           />
+          {product.hoverImage ? (
+            <Image
+              src={product.hoverImage}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+              unoptimized
+              aria-hidden="true"
+              className="pointer-events-none object-contain opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+            />
+          ) : null}
         </button>
 
         {badgeLabel && (

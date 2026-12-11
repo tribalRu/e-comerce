@@ -719,6 +719,7 @@ function ProductEditPageContent({
         url: image.url,
         preview: image.url,
         isMain: image.isMain,
+        isHover: image.isHover ?? false,
       })),
     );
     setSlug(data.slug);
@@ -1058,7 +1059,7 @@ function ProductEditPageContent({
       description,
       badge: form.badge === "none" ? null : form.badge,
       featured: form.featured,
-      images: images.map((image) => ({ url: image.url as string, isMain: image.isMain })),
+      images: images.map((image) => ({ url: image.url as string, isMain: image.isMain, isHover: image.isHover ?? false })),
       // Полный набор коллекций (m:n); PUT заменяет его целиком
       collectionIds: form.collectionIds,
       specs: specsPayload,
@@ -2995,7 +2996,7 @@ function ProductEditPageContent({
                 updateImages((prev) =>
                   prev.some((image) => image.url === url)
                     ? prev
-                    : [...prev, { key: uid(), url, preview: url, isMain: prev.length === 0 }],
+                    : [...prev, { key: uid(), url, preview: url, isMain: prev.length === 0, isHover: false }],
                 )
               }
               onChosen={() => void loadProduct().catch(() => {})}

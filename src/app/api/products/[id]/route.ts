@@ -39,7 +39,7 @@ import { imageFileExists, parseProductInput } from "../_shared";
 // коллекции (m:n; разворачиваются в плоский список ниже)
 const PRODUCT_INCLUDE = {
   category: { select: { id: true, slug: true, name: true } },
-  images: { orderBy: { sortOrder: "asc" }, select: { url: true, isMain: true } },
+  images: { orderBy: { sortOrder: "asc" }, select: { url: true, isMain: true, isHover: true } },
   collections: { select: { collection: { select: { id: true, slug: true, name: true } } } },
 } as const;
 
@@ -204,6 +204,7 @@ export async function PUT(
           url: string;
           sortOrder: number;
           isMain: boolean;
+          isHover: boolean;
           sha256: string | null;
           sourceUrl: string | null;
         }[]
@@ -233,6 +234,7 @@ export async function PUT(
         url: image.url,
         sortOrder: index,
         isMain: image.isMain,
+        isHover: image.isHover,
         sha256: sourceByUrl.get(image.url)?.sha256 ?? null,
         sourceUrl: sourceByUrl.get(image.url)?.sourceUrl ?? null,
       }));
@@ -242,6 +244,7 @@ export async function PUT(
           url: data.image,
           sortOrder: 0,
           isMain: true,
+          isHover: false,
           sha256: null,
           sourceUrl: null,
         },

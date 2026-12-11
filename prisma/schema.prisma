@@ -31,6 +31,8 @@ model Product {
   price        Int // цена в рублях
   oldPrice     Int? // старая цена (для акций)
   image        String // главное фото (денормализовано из images; показывается на карточке)
+  // Доп фото для наведения (денормализовано из images.isHover; пусто - нет)
+  hoverImage   String   @default("")
   rating       Float               @default(4.5)
   reviewsCount Int                 @default(0)
   badge        String? // hit | new | sale | deal
@@ -131,6 +133,8 @@ model ProductImage {
   sha256    String?
   sortOrder Int     @default(0)
   isMain    Boolean @default(false)
+  // Доп фото: показывается при наведении на карточку (одно на товар)
+  isHover   Boolean @default(false)
 
   @@index([productId, sortOrder])
   @@index([sha256])

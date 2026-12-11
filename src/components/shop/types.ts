@@ -34,6 +34,8 @@ export interface CollectionWithCount extends CollectionInfo {
 export interface ProductImageInfo {
   url: string;
   isMain: boolean;
+  /** Доп фото: показывается при наведении на плитку */
+  isHover?: boolean;
 }
 
 export interface Product {
@@ -96,6 +98,8 @@ export interface Product {
   shipperAvailable?: boolean;
   /** Можно заказать при отсутствии на складе (заказ под поставку) */
   orderable?: boolean;
+  /** Доп фото для наведения (денормализовано из images.isHover) */
+  hoverImage?: string;
   /** Конец действия бейджа «Новинка» (ISO); истёк - бейдж не показывается */
   newUntil?: string | null;
   /** Ликвидация: распродаётся до обнуления остатков */

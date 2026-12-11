@@ -89,7 +89,9 @@ export type ProductInputData = {
   reviewsCount?: number;
   featured?: boolean;
   categoryId?: number;
-  images?: { url: string; isMain: boolean }[];
+  images?: { url: string; isMain: boolean; isHover: boolean }[];
+  /** Доп фото для наведения (денормализовано из images.isHover) */
+  hoverImage?: string;
   /** Коллекции товара (m:n). Полный набор, без дублей; существование id
    *  проверяет роут. PUT заменяет набор целиком, POST создаёт связи сразу */
   collectionIds?: number[];
@@ -316,9 +318,10 @@ export function parseProductInput(
     if (raw.images.length > 12) {
       return { ok: false, error: "Не больше 12 фотографий" };
     }
-    const images: { url: string; isMain: boolean }[] = [];
+    const images: { url: string; isMain: boolean; isHover: boolean }[] = [];
     const seenUrls = new Set<string>();
     let mainCount = 0;
+    let hoverCount = 0;
     for (const item of raw.images) {
       if (typeof item !== "object" || item === null || Array.isArray(item)) {
         return { ok: false, error: "Некорректный список фотографий" };
@@ -341,7 +344,17 @@ export function parseProductInput(
       if (isMain) {
         mainCount += 1;
       }
-      images.push({ url: entry.url, isMain });
+      let isHover = false;
+      if (entry.isHover !== undefined) {
+        if (typeof entry.isHover !== "boolean") {
+          return { ok: false, error: "Некорректный флаг доп фото" };
+        }
+        isHover = entry.isHover;
+      }
+      if (isHover) {
+        hoverCount += 1;
+      }
+      images.push({ url: entry.url, isMain, isHover });
     }
     if (mainCount > 1) {
       return { ok: false, error: "Главная фотография может быть только одна" };

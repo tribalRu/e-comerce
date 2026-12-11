@@ -81,6 +81,8 @@ export interface ManagedImage {
   /** Превью: blob: во время загрузки или путь на сервере */
   preview: string;
   isMain: boolean;
+  /** Доп фото: показывается при наведении (одно на товар) */
+  isHover: boolean;
 }
 
 /** Уникальный ключ без зависимости от crypto.randomUUID (не secure context) */
@@ -211,6 +213,7 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
       url: null,
       preview: URL.createObjectURL(file),
       isMain: false,
+      isHover: false,
     }));
     setImages((prev) => {
       const next = [...prev, ...entries];
@@ -277,6 +280,13 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
     setImages((prev) => prev.map((image) => ({ ...image, isMain: image.key === key })));
   };
 
+  // Доп фото для наведения - ровно одно: выбор снимает флаг у остальных.
+  const makeHover = (key: string) => {
+    setImages((prev) =>
+      prev.map((image) => ({ ...image, isHover: image.key === key ? !image.isHover : false })),
+    );
+  };
+
   const removeImage = (key: string) => {
     setImages((prev) => {
       const target = prev.find((image) => image.key === key);
@@ -299,7 +309,7 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
       return;
     }
     setImages((prev) => {
-      const next = [...prev, { key: uid(), url, preview: url, isMain: false }];
+      const next = [...prev, { key: uid(), url, preview: url, isMain: false, isHover: false }];
       if (next.length === 1) next[0].isMain = true;
       return next;
     });
@@ -417,6 +427,7 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
                     image={image}
                     index={index}
                     onMakeMain={makeMain}
+                onMakeHover={makeHover}
                     onRemove={removeImage}
                   />
                 ))}
@@ -493,11 +504,13 @@ function SortableTile({
   image,
   index,
   onMakeMain,
+  onMakeHover,
   onRemove,
 }: {
   image: ManagedImage;
   index: number;
   onMakeMain: (key: string) => void;
+  onMakeHover: (key: string) => void;
   onRemove: (key: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -570,6 +583,22 @@ function SortableTile({
           Главная?
         </button>
       )}
+      {/* Доп фото для наведения (одно на товар) */}
+      <button
+        type="button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => onMakeHover(image.key)}
+        aria-label={`Доп фото для наведения - фото ${index + 1}`}
+        aria-pressed={image.isHover}
+        className={cn(
+          "absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold leading-none shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
+          image.isHover
+            ? "bg-gray-900 text-white"
+            : "bg-white/95 text-gray-600 hover:bg-white hover:text-[#CC0000]",
+        )}
+      >
+        Наведение
+      </button>
     </li>
   );
 }
