@@ -66,7 +66,7 @@ export const SPEC_OPTION_FIELDS: Record<SpecOptionField, SpecOptionFieldMeta> = 
   sculpt: { label: "Скульпт", maxLength: 80 },
   bodyType: { label: "Тип тела", maxLength: 120 },
   fashion: { label: "Аутфит", maxLength: 300 },
-  accessories: { label: "Аксессуары", maxLength: 300 },
+  accessories: { label: "Аксессуары", maxLength: 300, multi: true, maxItems: 12 },
   eyeColor: { label: "Цвет глаз", maxLength: 60 },
   skinTone: { label: "Тон кожи", maxLength: 60 },
   ageGroups: { label: "Возрастные группы", maxLength: 40, multi: true, maxItems: 6 },

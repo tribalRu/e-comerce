@@ -85,7 +85,7 @@ import { CandidatePhotos } from "./candidate-photos";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
 import type { LibraryImage } from "./library-modal";
 import { VisibleSpecFieldsProvider, useSpecFieldVisible } from "./spec-visibility";
-import { useSpecOptions } from "./spec-options-context";
+import { SPEC_OPTION_FIELDS } from "@/lib/spec-options";
 import {
   formatImportDate,
   formatOriginalPrice,
@@ -507,8 +507,17 @@ function SpecOptionField({
       <SpecOptionSelect
         id={id}
         field={field}
-        values={value ? [value] : []}
-        onChange={(values) => onChange(values[0] ?? "")}
+        // Мульти-поля (meta.multi) хранятся строкой через запятую
+      values={
+        SPEC_OPTION_FIELDS[field].multi
+          ? value.split(",").map((part) => part.trim()).filter(Boolean)
+          : value
+            ? [value]
+            : []
+      }
+        onChange={(values) =>
+        onChange(SPEC_OPTION_FIELDS[field].multi ? values.join(", ") : (values[0] ?? ""))
+      }
         parentValue={parentValue}
       />
     </div>
@@ -2698,7 +2707,7 @@ function ProductEditPageContent({
                     value={form.specs.fashion}
                     onChange={(value) => setSpec("fashion", value)}
                   />
-                  <SpecMultiOptionField
+                  <SpecOptionField
                     id="pe-spec-accessories"
                     label={SPEC_LABELS.accessories}
                     field="accessories"
@@ -3174,158 +3183,3 @@ function ProductEditPageContent({
  * Мультивыбор значений справочника (например, «Аксессуары»): чекбоксы в
  * раскрывающемся блоке, выбранные хранятся через запятую в строковом поле.
  */
-function SpecMultiOptionField({
-  id,
-  label,
-  field,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  field: SpecOptionFieldKey;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const { optionsFor, addOption, updateOption, deleteOption } = useSpecOptions();
-  const [newValue, setNewValue] = useState("");
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editingValue, setEditingValue] = useState("");
-  const selected = value
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const options = optionsFor(field);
-
-  const toggle = (optionValue: string) => {
-    const next = selected.includes(optionValue)
-      ? selected.filter((item) => item !== optionValue)
-      : [...selected, optionValue];
-    onChange(next.join(", "));
-  };
-  const addValue = async () => {
-    const candidate = newValue.trim();
-    if (!candidate) return;
-    const ok = await addOption(field, candidate);
-    if (!ok) return;
-    setNewValue("");
-    if (!selected.includes(candidate)) onChange([...selected, candidate].join(", "));
-  };
-
-  // Переименование значения справочника (общее для всех товаров)
-  const saveEdit = async (optionId: number) => {
-    const next = editingValue.trim();
-    if (!next) return;
-    const ok = await updateOption(optionId, next);
-    if (ok) setEditingId(null);
-  };
-
-  // Удаление значения: убираем его и из выбора товара
-  const removeOption = async (optionId: number, optionValue: string) => {
-    const ok = await deleteOption(optionId);
-    if (!ok) return;
-    setEditingId((current) => (current === optionId ? null : current));
-    onChange(selected.filter((item) => item !== optionValue).join(", "));
-  };
-
-
-  return (
-    <div>
-      <Label htmlFor={id}>{label}</Label>
-      <details
-        id={id}
-        className="group/multi mt-1.5 rounded-md border border-gray-300 bg-white px-3 py-2"
-      >
-        <summary className="cursor-pointer list-none text-sm text-gray-900 [&::-webkit-details-marker]:hidden">
-          {selected.length > 0 ? selected.join(", ") : "Выберите аксессуары"}
-          <span className="float-right text-gray-400 transition-transform group-open/multi:rotate-180">
-            ▾
-          </span>
-        </summary>
-        <div className="thin-scrollbar mt-2 max-h-56 space-y-0.5 overflow-y-auto">
-          {options.length === 0 ? (
-            <p className="py-1 text-xs text-gray-400">Нет значений в справочнике</p>
-          ) : (
-            options.map((option) => (
-              <div
-                key={option.id}
-                className="flex items-center gap-1 rounded px-1 py-1 text-sm hover:bg-gray-50"
-              >
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(option.value)}
-                    onChange={() => toggle(option.value)}
-                    className="size-4 shrink-0 accent-[#CC0000]"
-                  />
-                  {editingId === option.id ? (
-                    <Input
-                      value={editingValue}
-                      onChange={(event) => setEditingValue(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") void saveEdit(option.id);
-                        if (event.key === "Escape") setEditingId(null);
-                      }}
-                      className="h-7"
-                      autoFocus
-                    />
-                  ) : (
-                    <span className="truncate">{option.value}</span>
-                  )}
-                </label>
-                {editingId === option.id ? (
-                  <button
-                    type="button"
-                    onClick={() => void saveEdit(option.id)}
-                    className="rounded px-2 py-1 text-xs font-bold text-[#CC0000] hover:bg-[#FCE8E8]"
-                  >
-                    Сохранить
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={`Переименовать: ${option.value}`}
-                      onClick={() => {
-                        setEditingId(option.id);
-                        setEditingValue(option.value);
-                      }}
-                      className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
-                    >
-                      <Pencil className="size-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Удалить: ${option.value}`}
-                      onClick={() => void removeOption(option.id, option.value)}
-                      className="rounded p-1 text-gray-400 transition-colors hover:bg-[#FCE8E8] hover:text-[#CC0000]"
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-              </div>
-            ))
-          )}
-                  <div className="mt-2 flex items-center gap-2 border-t border-gray-100 pt-2">
-            <Input
-              value={newValue}
-              onChange={(event) => setNewValue(event.target.value)}
-              placeholder="Новое значение"
-              className="h-8"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void addValue()}
-              className="h-8 shrink-0 rounded-full"
-            >
-              Добавить
-            </Button>
-          </div>
-</div>
-      </details>
-    </div>
-  );
-}
