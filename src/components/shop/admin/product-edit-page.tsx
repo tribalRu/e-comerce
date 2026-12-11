@@ -1693,7 +1693,8 @@ function ProductEditPageContent({
     <div className="space-y-5">
       <VisibleSpecFieldsProvider fields={visibleSpecFields}>
       {/* Шапка страницы */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Шапка редактора: закреплена при прокрутке; сохранить/отменить справа */}
+      <div className="sticky top-[76px] z-30 -mx-4 flex flex-wrap items-center gap-3 border-b border-gray-200/70 bg-[#F5F5F5]/95 px-4 py-2.5 backdrop-blur dark:bg-neutral-950/95 sm:-mx-5 sm:px-5">
         <Button
           type="button"
           variant="outline"
@@ -1709,11 +1710,40 @@ function ProductEditPageContent({
           </h1>
           <p className="mt-0.5 text-sm text-gray-500">
             {isNew
-              ? "Заполните карточку — товар сразу появится на витрине"
+              ? "Заполните данные - товар сразу появится на витрине"
               : slug
                 ? `ID ${editId} · /${slug}`
                 : `ID ${editId}`}
           </p>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={requestBack}
+            disabled={saving}
+            className="rounded-full"
+          >
+            Отменить
+          </Button>
+          <Button
+            type="button"
+            disabled={saving || collecting}
+            onClick={() => void handleSave()}
+            className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Сохраняем…
+              </>
+            ) : (
+              <>
+                <Save className="size-4" aria-hidden="true" />
+                {isNew ? "Создать товар" : "Сохранить изменения"}
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
