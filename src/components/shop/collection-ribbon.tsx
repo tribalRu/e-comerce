@@ -81,7 +81,7 @@ export function CollectionRibbon({
             </p>
           ) : (
             products.map((product) => (
-              <div key={product.id} className="w-[200px] shrink-0 snap-start sm:w-[220px]">
+              <div key={product.id} className="w-[220px] shrink-0 snap-start sm:w-[242px]">
                 <ProductCard
                   product={product}
                   onOpen={onOpenProduct}

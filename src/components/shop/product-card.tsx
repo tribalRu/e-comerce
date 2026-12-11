@@ -42,7 +42,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
   const favorite = favorites.ids.has(product.id);
 
   return (
-    <article className="group flex h-full w-full max-w-[220px] flex-col">
+    <article className="group flex h-full w-full max-w-[242px] flex-col">
       <div className="relative aspect-square overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 ring-gray-200/70 transition-shadow group-hover:shadow-md">
         <button
           type="button"

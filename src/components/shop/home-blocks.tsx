@@ -161,7 +161,7 @@ function ProductBlock({
           className="thin-scrollbar flex snap-x gap-3 overflow-x-auto pb-1 sm:gap-4"
         >
           {products.map((product) => (
-            <div key={product.id} className="w-[200px] shrink-0 snap-start sm:w-[220px]">
+            <div key={product.id} className="w-[220px] shrink-0 snap-start sm:w-[242px]">
               <ProductCard
                 product={product}
                 onOpen={onOpenProduct}
