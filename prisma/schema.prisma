@@ -53,6 +53,7 @@ model Product {
   collections  ProductCollection[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
+  listEntries  ProductListEntry[]
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @default(now()) @updatedAt
 
@@ -224,6 +225,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   addresses     Address[]
+  listEntries   ProductListEntry[]
 
   @@unique([email])
   @@map("user")
@@ -290,6 +292,21 @@ model Address {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// Списки покупателя (избранное, «купить позже»): после входа хранятся в аккаунте,
+// у гостя - в localStorage браузера и переносятся сюда при входе.
+model ProductListEntry {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // favorite | later
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, productId])
+  @@index([kind])
 }
 
 // Справочник значений для выпадающих списков характеристик товара.

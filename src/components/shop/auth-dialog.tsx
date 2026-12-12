@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Вход и регистрация покупателя: одна модалка, две вкладки.
 // Авторизация - Better Auth (auth-client); после успеха родитель обновляет
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { syncListsToAccount } from "./product-lists";
 import { cn } from "@/lib/utils";
 
 export function AuthDialog({
@@ -55,6 +56,8 @@ export function AuthDialog({
       }
 
       setPassword("");
+      // Локальные избранное/«купить позже» переносим в аккаунт (фоном)
+      void syncListsToAccount();
       onOpenChange(false);
       onSuccess?.();
     } catch {

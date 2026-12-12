@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Списки покупателя «Избранное» и «Купить позже» без сервера: пока нет ЛК,
 // они живут в localStorage. Схема записи заранее повторяет будущую таблицу
@@ -172,5 +172,17 @@ export function useProductLists() {
  * и очистит localStorage (сервер объединит по productId).
  */
 export async function syncListsToAccount(): Promise<void> {
-  // TODO(ЛК): POST /api/lists/sync { entries } → очистить локальное хранилище.
+  const entries = getSnapshot();
+  if (entries.length === 0) return;
+  try {
+    const response = await fetch("/api/lists/sync", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ entries }),
+    });
+    // Сервер объединил по productId - локальную копию убираем.
+    if (response.ok) write([]);
+  } catch {
+    // Сеть недоступна: списки останутся локальными и перенесутся позже.
+  }
 }
