@@ -1,4 +1,4 @@
-// Серверная часть справочников характеристик: досев значений по умолчанию.
+﻿// Серверная часть справочников характеристик: досев значений по умолчанию.
 //
 // Вынесено из роута, чтобы пользоваться и админским GET /api/spec-options,
 // и внутренним GET /api/internal/catalog/spec-options (importer).
@@ -20,8 +20,10 @@ export async function ensureSpecOptionDefaults(): Promise<void> {
   const existing = await db.specOption.findMany({
     select: { field: true, value: true },
   });
-  const seen = new Set(existing.map((option) => optionKey(option.field, option.value)));
-  const missing = rows.filter((row) => !seen.has(optionKey(row.field, row.value)));
+  // Дефолты засеиваются только в ПОЛНОСТЬЮ пустое поле: иначе удалённое
+  // админом значение («Saran») возвращалось при каждом чтении справочника.
+  const fieldsWithRows = new Set(existing.map((option) => option.field));
+  const missing = rows.filter((row) => !fieldsWithRows.has(row.field));
   if (missing.length === 0) return;
 
   try {
