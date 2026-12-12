@@ -1,4 +1,4 @@
-// Адреса доставки покупателя в личном кабинете.
+﻿// Адреса доставки покупателя в личном кабинете.
 //
 // GET    /api/account/addresses         - список адресов (нужна сессия);
 // POST   /api/account/addresses         - { label?, text } добавить;
@@ -13,10 +13,20 @@ import { isSameOrigin } from "@/lib/admin-auth";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const addressSchema = z.object({
-  label: z.string().trim().max(40).optional(),
-  text: z.string().trim().min(5).max(300),
-});
+const CARRIERS = ["post", "yandex", "ozon"] as const;
+
+const addressSchema = z
+  .object({
+    label: z.string().trim().max(40).optional(),
+    // Адрес именно для доставки: адрес доставки или ПВЗ/отделение
+    text: z.string().trim().min(5).max(300),
+    method: z.enum(["pickup", "carrier"]).default("pickup"),
+    carrier: z.enum(CARRIERS).optional(),
+  })
+  .refine((value) => value.method !== "carrier" || value.carrier !== undefined, {
+    message: "Выберите транспортную компанию",
+    path: ["carrier"],
+  });
 
 async function currentUserId(request: Request): Promise<string | null> {
   const session = await auth.api.getSession({ headers: request.headers });
@@ -30,7 +40,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const addresses = await db.address.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, label: true, text: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, createdAt: true },
   });
   return NextResponse.json({ addresses }, { headers: { "cache-control": "no-store" } });
 }
@@ -48,8 +58,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const address = await db.address.create({
-    data: { userId, label: parsed.data.label ?? "", text: parsed.data.text },
-    select: { id: true, label: true, text: true, createdAt: true },
+    data: {
+      userId,
+      label: parsed.data.label ?? "",
+      text: parsed.data.text,
+      method: parsed.data.method,
+      // Перевозчик хранится только для доставки ТК
+      carrier: parsed.data.method === "carrier" ? (parsed.data.carrier ?? "") : "",
+    },
+    select: { id: true, label: true, text: true, method: true, carrier: true, createdAt: true },
   });
   return NextResponse.json({ address }, { status: 201 });
 }

@@ -40,8 +40,18 @@ interface AccountAddress {
   id: number;
   label: string;
   text: string;
+  /** pickup - самовывоз; carrier - транспортная компания */
+  method: string;
+  /** post | yandex | ozon при method=carrier */
+  carrier: string;
   createdAt: string;
 }
+
+const CARRIER_LABELS: Record<string, string> = {
+  post: "Почта России",
+  yandex: "Яндекс Доставка",
+  ozon: "OZON Доставка",
+};
 
 export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const { data: session, isPending } = authClient.useSession();
@@ -51,6 +61,9 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const [orders, setOrders] = useState<AccountOrder[] | null>(null);
   const [addresses, setAddresses] = useState<AccountAddress[] | null>(null);
   const [addressLabel, setAddressLabel] = useState("");
+  // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
+  const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
+  const [addressCarrier, setAddressCarrier] = useState<"post" | "yandex" | "ozon" | "">("");
   const [addressText, setAddressText] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -92,7 +105,14 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       const response = await fetch("/api/account/addresses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: addressLabel.trim(), text: addressText.trim() }),
+        body: JSON.stringify({
+          label: addressLabel.trim(),
+          text: addressText.trim(),
+          method: addressMethod,
+          ...(addressMethod === "carrier" && addressCarrier
+            ? { carrier: addressCarrier }
+            : {}),
+        }),
       });
       const data = (await response.json().catch(() => null)) as
         | { error?: string; address?: AccountAddress }
@@ -104,6 +124,8 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       setAddresses((current) => [data.address as AccountAddress, ...(current ?? [])]);
       setAddressLabel("");
       setAddressText("");
+      setAddressMethod("pickup");
+      setAddressCarrier("");
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -398,6 +420,11 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                     {address.label ? (
                       <span className="block text-xs font-bold text-gray-900">{address.label}</span>
                     ) : null}
+                    <span className="block text-xs text-gray-500">
+                      {address.method === "carrier"
+                        ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
+                        : "Самовывоз"}
+                    </span>
                     <span className="block text-gray-600">{address.text}</span>
                   </span>
                   <button
@@ -425,13 +452,55 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                 className="mt-1"
               />
             </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="address-method"
+                  checked={addressMethod === "pickup"}
+                  onChange={() => setAddressMethod("pickup")}
+                  className="size-4 accent-[#CC0000]"
+                />
+                Самовывоз
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="address-method"
+                  checked={addressMethod === "carrier"}
+                  onChange={() => setAddressMethod("carrier")}
+                  className="size-4 accent-[#CC0000]"
+                />
+                Транспортная компания
+              </label>
+            </div>
+            {addressMethod === "carrier" ? (
+              <div>
+                <Label htmlFor="address-carrier">Перевозчик</Label>
+                <select
+                  id="address-carrier"
+                  value={addressCarrier}
+                  onChange={(event) =>
+                    setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "")
+                  }
+                  className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm"
+                >
+                  <option value="">Выберите транспортную компанию</option>
+                  <option value="post">Почта России</option>
+                  <option value="yandex">Яндекс Доставка</option>
+                  <option value="ozon">OZON Доставка</option>
+                </select>
+              </div>
+            ) : null}
             <div>
-              <Label htmlFor="address-text">Адрес</Label>
+              <Label htmlFor="address-text">
+                {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
+              </Label>
               <Input
                 id="address-text"
                 value={addressText}
                 onChange={(event) => setAddressText(event.target.value)}
-                placeholder="Город, улица, дом, квартира"
+                placeholder={addressMethod === "carrier" ? "Город, адрес ПВЗ или отделения" : "Город, улица, дом, квартира"}
                 maxLength={300}
                 minLength={5}
                 required

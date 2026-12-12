@@ -292,6 +292,10 @@ model Address {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   label     String   @default("")
+  // Способ получения: pickup - самовывоз; carrier - транспортная компания
+  method    String   @default("pickup")
+  // Перевозчик при method=carrier: post | yandex | ozon (пусто - не выбран)
+  carrier   String   @default("")
   text      String
   createdAt DateTime @default(now())
 
