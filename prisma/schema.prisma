@@ -211,6 +211,43 @@ model OrderItem {
   @@index([orderId])
 }
 
+// Покупатель сайта: вход по email+пароль; сессии хранят только хэш токена.
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String    @default("")
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+  sessions     Session[]
+  addresses    Address[]
+}
+
+// Сессия входа: id = sha256(токена) hex; сам токен живёт только в
+// httpOnly-cookie, поэтому утечка БД не даёт войти.
+model Session {
+  id        String   @id
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Адрес доставки покупателя (личный кабинет).
+model Address {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String   @default("")
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
 // Справочник значений для выпадающих списков характеристик товара.
 // field — ключ характеристики (hairColor, material…); parentField/parentValue
 // задают зависимость (например, тип волос зависит от длины волос).
