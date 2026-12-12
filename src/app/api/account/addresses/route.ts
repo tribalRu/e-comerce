@@ -22,6 +22,8 @@ const addressSchema = z
     text: z.string().trim().min(5).max(300),
     method: z.enum(["pickup", "carrier"]).default("pickup"),
     carrier: z.enum(CARRIERS).optional(),
+    // id ПВЗ/отделения из виджета перевозчика
+    pointId: z.string().trim().max(64).optional(),
   })
   .refine((value) => value.method !== "carrier" || value.carrier !== undefined, {
     message: "Выберите транспортную компанию",
@@ -40,7 +42,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const addresses = await db.address.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, label: true, text: true, method: true, carrier: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, createdAt: true },
   });
   return NextResponse.json({ addresses }, { headers: { "cache-control": "no-store" } });
 }
@@ -65,8 +67,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       method: parsed.data.method,
       // Перевозчик хранится только для доставки ТК
       carrier: parsed.data.method === "carrier" ? (parsed.data.carrier ?? "") : "",
+      pointId: parsed.data.method === "carrier" ? (parsed.data.pointId ?? "") : "",
     },
-    select: { id: true, label: true, text: true, method: true, carrier: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, createdAt: true },
   });
   return NextResponse.json({ address }, { status: 201 });
 }

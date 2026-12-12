@@ -296,6 +296,8 @@ model Address {
   method    String   @default("pickup")
   // Перевозчик при method=carrier: post | yandex | ozon (пусто - не выбран)
   carrier   String   @default("")
+  // id выбранного ПВЗ/отделения (виджет ТК), пусто - не выбран
+  pointId   String   @default("")
   text      String
   createdAt DateTime @default(now())
 

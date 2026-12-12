@@ -45,6 +45,8 @@ interface AccountAddress {
   method: string;
   /** post | yandex | ozon при method=carrier */
   carrier: string;
+  /** id ПВЗ/отделения из виджета перевозчика */
+  pointId: string;
   createdAt: string;
 }
 
@@ -65,6 +67,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
   const [addressCarrier, setAddressCarrier] = useState<"post" | "yandex" | "ozon" | "">("");
+  const [addressPointId, setAddressPointId] = useState("");
   const [addressText, setAddressText] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -113,6 +116,9 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           ...(addressMethod === "carrier" && addressCarrier
             ? { carrier: addressCarrier }
             : {}),
+          ...(addressMethod === "carrier" && addressPointId
+            ? { pointId: addressPointId }
+            : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -127,6 +133,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       setAddressText("");
       setAddressMethod("pickup");
       setAddressCarrier("");
+      setAddressPointId("");
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -497,6 +504,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
               <YandexPvzWidget
                 onSelect={(point) => {
                   if (point.address) setAddressText(point.address);
+                  setAddressPointId(point.id);
                 }}
               />
             ) : null}
