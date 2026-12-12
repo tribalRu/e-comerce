@@ -211,35 +211,79 @@ model OrderItem {
   @@index([orderId])
 }
 
-// Покупатель сайта: вход по email+пароль; сессии хранят только хэш токена.
+// Покупатель сайта (Better Auth): вход по email+пароль, сессии и аккаунты.
+// Схему генерирует CLI Better Auth; поля менять синхронно с библиотекой.
 model User {
-  id           Int       @id @default(autoincrement())
-  email        String    @unique
-  name         String    @default("")
-  passwordHash String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @default(now()) @updatedAt
-  sessions     Session[]
-  addresses    Address[]
+  id            String    @id
+  name          String
+  email         String
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  addresses     Address[]
+
+  @@unique([email])
+  @@map("user")
 }
 
-// Сессия входа: id = sha256(токена) hex; сам токен живёт только в
-// httpOnly-cookie, поэтому утечка БД не даёт войти.
+// Сессия входа Better Auth (токен в БД, сами куки - httpOnly)
 model Session {
   id        String   @id
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
+  token     String
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([token])
   @@index([userId])
-  @@index([expiresAt])
+  @@map("session")
 }
 
-// Адрес доставки покупателя (личный кабинет).
+// Аккаунт провайдера (email/password сейчас, OAuth/OIDC позже)
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+// Одноразовые токены (сброс пароля, подтверждение email)
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// Адрес доставки покупателя (личный кабинет)
 model Address {
   id        Int      @id @default(autoincrement())
-  userId    Int
+  userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   label     String   @default("")
   text      String

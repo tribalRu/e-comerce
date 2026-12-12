@@ -1,0 +1,27 @@
+// Спайк Better Auth: регистрация, вход и отказ по неверному паролю
+// работают через библиотеку (без самописного ядра).
+
+import { describe, expect, it } from "vitest";
+import { auth } from "@/lib/auth";
+import { db } from "@/lib/db";
+
+describe("Better Auth", () => {
+  it("регистрирует, входит и отклоняет неверный пароль", async () => {
+    const email = `spike-${Date.now()}@example.com`;
+    const password = "spike-password-123";
+
+    const signUp = await auth.api.signUpEmail({
+      body: { email, password, name: "Спайк" },
+    });
+    expect(signUp.user.email).toBe(email);
+
+    const signIn = await auth.api.signInEmail({ body: { email, password } });
+    expect(signIn.token).toBeTruthy();
+
+    await expect(
+      auth.api.signInEmail({ body: { email, password: "wrong-password-1" } }),
+    ).rejects.toThrow();
+
+    await db.user.deleteMany({ where: { email } });
+  });
+});

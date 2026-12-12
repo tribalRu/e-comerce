@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+﻿import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,6 +26,9 @@ process.env.DATABASE_URL = `file:${dbPath}`;
 process.env.ADMIN_PASSWORD = "test-admin-password";
 process.env.ADMIN_SESSION_SECRET = "test-admin-session-secret-1234567890";
 process.env.INTERNAL_API_SECRET = "site-internal-secret-1234567890abcdef";
+// Better Auth: подпись кук/токенов и базовый адрес для тестов
+process.env.BETTER_AUTH_SECRET = "test-better-auth-secret-1234567890abcdef";
+process.env.BETTER_AUTH_URL = "http://localhost:3000";
 // Фейковый importer в тестах сайта — HTTP-сервер на 127.0.0.1 (тест-кейсы);
 // порт закрыт — тест «503: importer недоступен» меняет его позже.
 process.env.IMPORTER_URL = "http://127.0.0.1:41999";
