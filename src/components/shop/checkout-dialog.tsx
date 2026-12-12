@@ -60,6 +60,25 @@ export function CheckoutDialog({
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   // Введённые в аккаунте имя/email подставляются, если поля не заполнены
   const { data: session } = authClient.useSession();
+  // id ПВЗ выбранного сохранённого адреса - уходит в заказ
+  const [pointId, setPointId] = useState("");
+  // При открытии подставляем первый сохранённый адрес (если поле ещё пустое)
+  useEffect(() => {
+    if (!open || !session) return;
+    const controller = new AbortController();
+    fetch("/api/account/addresses", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { addresses: { text: string; pointId: string }[] }) => {
+        const first = data.addresses?.[0];
+        if (!first) return;
+        setForm((current) =>
+          current.address.trim() ? current : { ...current, address: first.text },
+        );
+        if (first.pointId) setPointId(first.pointId);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open, session]);
   const [delivery, setDelivery] = useState<Delivery>(initialDelivery ?? "courier");
   const [payment, setPayment] = useState<Payment>("card");
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
@@ -110,6 +129,7 @@ export function CheckoutDialog({
           customerName: form.name.trim() || session?.user.name?.trim() || "",
           phone: form.phone.trim(),
           email: form.email.trim() || session?.user.email || undefined,
+          pointId: pointId || undefined,
           address: form.address.trim() || undefined,
           delivery,
           payment,
