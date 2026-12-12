@@ -138,10 +138,12 @@ export function CartPage({
 
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start justify-between gap-3">
-                      <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">
-                        {item.product.name}
-                      </p>
-                      
+                    <a
+                      href={`/?product=${item.product.id}`}
+                      className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900 transition-colors hover:text-[#CC0000]"
+                    >
+                      {item.product.name}
+                    </a>
                     </div>
 
                     {item.product.shipperAvailable ? (
@@ -190,7 +192,7 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Доставка</span>
-                          <span className="text-gray-500">Курьером</span>
+                          <span className="text-gray-500">По тарифам ТК</span>
                         </span>
                       </label>
                       <label className="flex cursor-pointer items-start gap-1.5">
@@ -221,7 +223,7 @@ export function CartPage({
                       />
                       <span>
                         <span className="block font-semibold text-gray-900">Доставка</span>
-                        <span className="text-gray-500">Курьером, по тарифам</span>
+                        <span className="text-gray-500">По тарифам ТК</span>
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-start gap-2">
