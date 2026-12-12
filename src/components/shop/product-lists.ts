@@ -22,7 +22,8 @@
 // API потом: GET/PUT/DELETE /api/lists?kind=..., POST /api/lists/sync
 // (объединение локальных записей с серверными по productId при входе).
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { authClient } from "@/lib/auth-client";
 
 export type ProductListKind = "favorite" | "later";
 
@@ -144,26 +145,126 @@ function idsOf(entries: ProductListEntry[], kind: ProductListKind): Set<number> 
 }
 
 export function useProductLists() {
-  const entries = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id ?? null;
+
+  // Гость: локальное хранилище браузера
+  const localEntries = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
+  // Вошедший: списки из аккаунта (кеш привязан к userId, чтобы не мигать чужими)
+  const [remote, setRemote] = useState<{ userId: string; items: ProductListEntry[] } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    loadRemoteLists(userId, controller.signal)
+      .then(setRemote)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [userId]);
+
+  const entries = userId
+    ? remote?.userId === userId
+      ? remote.items
+      : []
+    : localEntries;
+
+  const toggleEntry = useCallback(
+    async (kind: ProductListKind, productId: number) => {
+      if (!userId) {
+        toggle(kind, productId);
+        return;
+      }
+      const current = remote?.userId === userId ? remote.items : [];
+      const exists = current.some(
+        (entry) => entry.kind === kind && entry.productId === productId,
+      );
+      const optimistic = exists
+        ? current.filter((entry) => !(entry.kind === kind && entry.productId === productId))
+        : [...current, { kind, productId, addedAt: new Date().toISOString() }];
+      setRemote({ userId, items: optimistic });
+      try {
+        const response = await fetch("/api/lists", {
+          method: exists ? "DELETE" : "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind, productId }),
+        });
+        if (!response.ok) throw new Error("lists");
+      } catch {
+        // Откат оптимистичного изменения
+        setRemote({ userId, items: current });
+      }
+    },
+    [remote, userId],
+  );
+
+  const removeEntry = useCallback(
+    async (kind: ProductListKind, productId: number) => {
+      if (!userId) {
+        remove(kind, productId);
+        return;
+      }
+      const current = remote?.userId === userId ? remote.items : [];
+      setRemote({
+        userId,
+        items: current.filter(
+          (entry) => !(entry.kind === kind && entry.productId === productId),
+        ),
+      });
+      await fetch("/api/lists", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, productId }),
+      }).catch(() => {});
+    },
+    [remote, userId],
+  );
+
+  const moveEntry = useCallback(
+    (from: ProductListKind, to: ProductListKind, productId: number) => {
+      if (!userId) {
+        move(from, to, productId);
+        return;
+      }
+      void toggleEntry(from, productId).then(() => toggleEntry(to, productId));
+    },
+    [toggleEntry, userId],
+  );
 
   const favoriteIds = useMemo(() => idsOf(entries, "favorite"), [entries]);
   const laterIds = useMemo(() => idsOf(entries, "later"), [entries]);
 
-  const toggleEntry = useCallback(
-    (kind: ProductListKind, productId: number) => toggle(kind, productId),
-    [],
-  );
-  const removeEntry = useCallback(
-    (kind: ProductListKind, productId: number) => remove(kind, productId),
-    [],
-  );
-  const moveEntry = useCallback(
-    (from: ProductListKind, to: ProductListKind, productId: number) =>
-      move(from, to, productId),
-    [],
-  );
+  return {
+    entries,
+    favoriteIds,
+    laterIds,
+    toggle: toggleEntry,
+    remove: removeEntry,
+    move: moveEntry,
+  };
+}
 
-  return { entries, favoriteIds, laterIds, toggle: toggleEntry, remove: removeEntry, move: moveEntry };
+/** Списки пользователя с сервера (addedAt = createdAt записи). */
+async function loadRemoteLists(
+  userId: string,
+  signal?: AbortSignal,
+): Promise<{ userId: string; items: ProductListEntry[] }> {
+  const response = await fetch("/api/lists", { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("lists");
+
+  const data = (await response.json()) as {
+    items: { kind: ProductListKind; productId: number; createdAt: string }[];
+  };
+  return {
+    userId,
+    items: data.items.map((entry) => ({
+      kind: entry.kind,
+      productId: entry.productId,
+      addedAt: entry.createdAt,
+    })),
+  };
 }
 
 /**
