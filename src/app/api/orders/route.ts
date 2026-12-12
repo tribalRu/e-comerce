@@ -20,6 +20,7 @@ type OrderBody = {
   phone?: unknown;
   email?: unknown;
   address?: unknown;
+  pointId?: unknown;
   delivery?: unknown;
   payment?: unknown;
   comment?: unknown;
@@ -109,6 +110,12 @@ export async function POST(request: NextRequest) {
     }
     const payment = data.payment;
 
+    // id ПВЗ/отделения выбранной ТК (из виджета в кабинете) - служебный
+    const pointId =
+      typeof data.pointId === "string" && data.pointId.trim() !== ""
+        ? data.pointId.trim().slice(0, 64)
+        : null;
+
     const address =
       typeof data.address === "string" ? data.address.trim() : "";
     if (delivery === "courier" && address.length < 5) {
@@ -155,6 +162,7 @@ export async function POST(request: NextRequest) {
           phone,
           email,
           address: address.length > 0 ? address : null,
+          pointId,
           delivery,
           payment,
           comment,
