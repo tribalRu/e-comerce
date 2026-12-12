@@ -182,12 +182,17 @@ export function SpecOptionSelect({
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
-    const ok = await deleteOption(deleteTarget.id);
+    const target = deleteTarget;
+    const ok = await deleteOption(target.id);
     setDeleteTarget(null);
     if (ok) {
+      toast({
+        title: "Значение удалено",
+        description: `«${target.value}» убрано из справочника`,
+      });
       // Удалённое значение больше не должно оставаться в форме
-      if (chosen.has(deleteTarget.value)) {
-        onChange(values.filter((value) => value !== deleteTarget.value));
+      if (chosen.has(target.value)) {
+        onChange(values.filter((value) => value !== target.value));
       }
     }
   };
