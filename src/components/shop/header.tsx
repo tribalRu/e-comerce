@@ -15,7 +15,10 @@ import {
   ShoppingCart,
   Sparkles,
 } from "lucide-react";
+import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { AuthDialog } from "./auth-dialog";
+import { authClient } from "@/lib/auth-client";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +50,8 @@ interface HeaderProps {
   /** Переход на страницу каталога (?catalog=1) */
   onGoCatalog: () => void;
   onGoHome: () => void;
+  /** Переход в личный кабинет (?account=1) */
+  onGoAccount: () => void;
 }
 
 export function Header({
@@ -64,7 +69,11 @@ export function Header({
   onGoDeals,
   onGoCatalog,
   onGoHome,
+  onGoAccount,
 }: HeaderProps) {
+  // Сессия покупателя (Better Auth): гость видит модалку входа
+  const { data: session } = authClient.useSession();
+  const [authOpen, setAuthOpen] = useState(false);
   const { toast } = useToast();
   const totalProducts = categories.reduce((sum, item) => sum + item.count, 0);
   // Скрытые бренды остаются в настройках, но на полосе не показываются
@@ -222,12 +231,14 @@ export function Header({
         {features.account && (
           <button
             type="button"
-            onClick={() => comingSoon("Личный кабинет")}
+            onClick={() => (session ? onGoAccount() : setAuthOpen(true))}
             className="hidden items-center gap-1.5 rounded-full px-1.5 py-1.5 text-[13px] font-semibold text-[#333] transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 lg:flex"
-            aria-label="Аккаунт — вход в личный кабинет"
+            aria-label={session ? "Аккаунт - личный кабинет" : "Аккаунт - войти или зарегистрироваться"}
           >
             <CircleUserRound className="size-6" aria-hidden="true" />
-            <span className="hidden xl:inline">Привет, гость</span>
+            <span className="hidden xl:inline">
+              {session ? `Привет, ${session.user.name || "покупатель"}` : "Привет, гость"}
+            </span>
           </button>
         )}
 
@@ -284,6 +295,7 @@ export function Header({
           </nav>
         </div>
       )}
+      <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
     </header>
   );
 }

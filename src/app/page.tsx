@@ -42,6 +42,7 @@ import { Hero } from "@/components/shop/hero";
 import { HomeBlocks } from "@/components/shop/home-blocks";
 import { CollectionRibbon } from "@/components/shop/collection-ribbon";
 import { CartPage } from "@/components/shop/cart-page";
+import { AccountPage } from "@/components/shop/account-page";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
@@ -121,6 +122,16 @@ function Storefront() {
     routeLine == null &&
     !routeCatalog &&
     searchParams.get("checkout") === "1";
+
+  // Личный кабинет покупателя (?account=1)
+  const routeAccount =
+    !isAdmin &&
+    routeProductId == null &&
+    routeCategory == null &&
+    routeCollection == null &&
+    routeLine == null &&
+    !routeCatalog &&
+    searchParams.get("account") === "1";
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
@@ -382,6 +393,7 @@ function Storefront() {
         onGoDeals={() => goCatalog("deals")}
         onGoCatalog={() => router.push("/?catalog=1")}
         onGoHome={goHome}
+        onGoAccount={() => router.push("/?account=1")}
       />
 
       <main className="flex-1">
@@ -598,6 +610,8 @@ function Storefront() {
                 </div>
               )}
             </section>
+        ) : routeAccount ? (
+          <AccountPage onContinue={() => router.push("/")} />
         ) : routeCheckout ? (
           <CheckoutDialog
             cart={cart}
