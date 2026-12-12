@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Личный кабинет покупателя (?account=1).
 //
@@ -24,6 +24,7 @@ import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "./utils";
 import { useProductLists } from "./product-lists";
 import { AuthDialog } from "./auth-dialog";
+import { weakPasswordReason } from "@/lib/password-strength";
 
 interface AccountOrder {
   id: string;
@@ -53,6 +54,15 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const [addressText, setAddressText] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
+
+  // Профиль: имя, пароль, отзыв сессий
+  const [profileName, setProfileName] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [repeatPassword, setRepeatPassword] = useState("");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   const loadAddresses = useCallback(() => {
     fetch("/api/account/addresses", { cache: "no-store" })
@@ -112,6 +122,78 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
     }
   };
 
+  const saveName = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProfileMessage(null);
+    setProfileError(null);
+    const name = profileName.trim();
+    if (!name) {
+      setProfileError("Введите имя");
+      return;
+    }
+    setProfileBusy(true);
+    try {
+      const result = await authClient.updateUser({ name });
+      if (result.error) {
+        setProfileError(result.error.message ?? "Не удалось сохранить имя");
+        return;
+      }
+      setProfileMessage("Имя сохранено");
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const changePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProfileMessage(null);
+    setProfileError(null);
+    const reason = weakPasswordReason(newPassword);
+    if (reason) {
+      setProfileError(reason);
+      return;
+    }
+    if (newPassword !== repeatPassword) {
+      setProfileError("Пароли не совпадают");
+      return;
+    }
+    setProfileBusy(true);
+    try {
+      // Смена пароля завершает сессии на других устройствах
+      const result = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+      if (result.error) {
+        setProfileError(result.error.message ?? "Не удалось сменить пароль");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setRepeatPassword("");
+      setProfileMessage("Пароль изменён, другие сеансы завершены");
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const revokeOtherSessions = async () => {
+    setProfileBusy(true);
+    setProfileMessage(null);
+    setProfileError(null);
+    try {
+      const result = await authClient.revokeOtherSessions();
+      if (result.error) {
+        setProfileError(result.error.message ?? "Не удалось завершить сеансы");
+        return;
+      }
+      setProfileMessage("Остальные сеансы завершены");
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
   const signOut = async () => {
     await authClient.signOut();
     onContinue();
@@ -167,16 +249,83 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       </p>
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
-        {/* Профиль */}
+        {/* Профиль: имя, пароль, выход на всех устройствах */}
         <section className={card} aria-label="Профиль">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <UserRound className="size-4 text-[#CC0000]" aria-hidden="true" />
             Профиль
           </h2>
-          <p className="mt-2 text-sm text-gray-600">{session.user.name || "Имя не задано"}</p>
-          <p className="text-sm text-gray-600">{session.user.email}</p>
-        </section>
+          <p className="mt-1 text-xs text-gray-400">{session.user.email}</p>
 
+          <form onSubmit={(event) => void saveName(event)} className="mt-3 flex gap-2">
+            <Input
+              value={profileName}
+              onChange={(event) => setProfileName(event.target.value)}
+              placeholder="Имя"
+              maxLength={80}
+              aria-label="Имя"
+              className="h-9"
+            />
+            <Button type="submit" variant="outline" size="sm" disabled={profileBusy} className="h-9 shrink-0 rounded-full">
+              Сохранить имя
+            </Button>
+          </form>
+
+          <form onSubmit={(event) => void changePassword(event)} className="mt-3 space-y-2">
+            <Input
+              type="password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              placeholder="Текущий пароль"
+              autoComplete="current-password"
+              aria-label="Текущий пароль"
+              className="h-9"
+            />
+            <Input
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              placeholder="Новый пароль (от 10 символов)"
+              autoComplete="new-password"
+              aria-label="Новый пароль"
+              className="h-9"
+            />
+            <Input
+              type="password"
+              value={repeatPassword}
+              onChange={(event) => setRepeatPassword(event.target.value)}
+              placeholder="Повторите новый пароль"
+              autoComplete="new-password"
+              aria-label="Повторите новый пароль"
+              className="h-9"
+            />
+            <Button type="submit" variant="outline" size="sm" disabled={profileBusy} className="rounded-full">
+              Сменить пароль
+            </Button>
+          </form>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={profileBusy}
+            onClick={() => void revokeOtherSessions()}
+            className="mt-2 rounded-full text-xs text-gray-500 hover:text-[#CC0000]"
+          >
+            Выйти на всех других устройствах
+          </Button>
+
+          {profileMessage ? (
+            <p role="status" className="mt-2 text-xs font-semibold text-emerald-700">
+              {profileMessage}
+            </p>
+          ) : null}
+          {profileError ? (
+            <p role="alert" className="mt-2 text-xs font-semibold text-[#A80000]">
+              {profileError}
+            </p>
+          ) : null}
+        </section>
         {/* Списки */}
         <section className={card} aria-label="Мои списки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
