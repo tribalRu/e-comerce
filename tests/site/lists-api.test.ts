@@ -1,4 +1,4 @@
-// Списки в аккаунте: 401 без входа и работа с сессией Better Auth.
+﻿// Списки в аккаунте: 401 без входа и работа с сессией Better Auth.
 
 import { afterAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
@@ -14,9 +14,9 @@ let productId = 0;
 async function sessionCookie(): Promise<string> {
   const email = `lists-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
   createdEmails.push(email);
-  await auth.api.signUpEmail({ body: { email, password: "lists-password-123", name: "Списки" } });
+  await auth.api.signUpEmail({ body: { email, password: "Lists-Doll-2026", name: "Списки" } });
   const result = await auth.api.signInEmail({
-    body: { email, password: "lists-password-123" },
+    body: { email, password: "Lists-Doll-2026" },
     returnHeaders: true,
   });
   const cookie = result.headers.get("set-cookie")?.split(";")[0] ?? "";
