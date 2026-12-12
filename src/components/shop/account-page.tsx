@@ -2,31 +2,122 @@
 
 // Личный кабинет покупателя (?account=1).
 //
-// Этап 1: сессия Better Auth, профиль, списки (избранное/«купить позже» ещё
-// локальные - перенос в аккаунт синхронизацией), выход. Заказы и адреса -
-// заглушки-секции, их API появится следующим этапом.
+// Сессия Better Auth, профиль, история заказов (привязанных при оформлении),
+// адреса доставки (CRUD), списки (избранное/«купить позже» — пока локальные,
+// серверный перенос через /api/lists/sync) и выход.
 
-import { useMemo, useState } from "react";
-import { Heart, LogOut, PackageSearch, ShoppingBag, UserRound } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Heart,
+  LogOut,
+  MapPin,
+  PackageSearch,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { formatPrice } from "./utils";
 import { useProductLists } from "./product-lists";
 import { AuthDialog } from "./auth-dialog";
+
+interface AccountOrder {
+  id: string;
+  number: string;
+  total: number;
+  status: string;
+  delivery: string;
+  createdAt: string;
+  items: { name: string; quantity: number }[];
+}
+
+interface AccountAddress {
+  id: number;
+  label: string;
+  text: string;
+  createdAt: string;
+}
 
 export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const { data: session, isPending } = authClient.useSession();
   const lists = useProductLists();
   const [authOpen, setAuthOpen] = useState(false);
 
-  const favoritesCount = lists.favoriteIds.size;
-  const laterCount = lists.laterIds.size;
+  const [orders, setOrders] = useState<AccountOrder[] | null>(null);
+  const [addresses, setAddresses] = useState<AccountAddress[] | null>(null);
+  const [addressLabel, setAddressLabel] = useState("");
+  const [addressText, setAddressText] = useState("");
+  const [addressBusy, setAddressBusy] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
+
+  const loadAddresses = useCallback(() => {
+    fetch("/api/account/addresses", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { addresses: AccountAddress[] }) => setAddresses(data.addresses))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+
+    fetch("/api/account/orders", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { orders: AccountOrder[] }) => setOrders(data.orders))
+      .catch(() => {});
+    loadAddresses();
+
+    return () => controller.abort();
+  }, [session, loadAddresses]);
+
+  const addAddress = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAddressError(null);
+    setAddressBusy(true);
+    try {
+      const response = await fetch("/api/account/addresses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: addressLabel.trim(), text: addressText.trim() }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { error?: string; address?: AccountAddress }
+        | null;
+      if (!response.ok || !data?.address) {
+        setAddressError(data?.error ?? "Не удалось сохранить адрес");
+        return;
+      }
+      setAddresses((current) => [data.address as AccountAddress, ...(current ?? [])]);
+      setAddressLabel("");
+      setAddressText("");
+    } catch {
+      setAddressError("Сервер недоступен — попробуйте ещё раз");
+    } finally {
+      setAddressBusy(false);
+    }
+  };
+
+  const removeAddress = async (id: number) => {
+    const response = await fetch("/api/account/addresses", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => null);
+    if (response?.ok) {
+      setAddresses((current) => (current ?? []).filter((address) => address.id !== id));
+    }
+  };
 
   const signOut = async () => {
     await authClient.signOut();
     onContinue();
   };
 
-  const createdAt = useMemo(() => {
+  const memberSince = useMemo(() => {
     const value = session?.user?.createdAt;
     if (!value) return null;
     const date = new Date(value);
@@ -48,7 +139,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           <UserRound className="size-12 text-gray-300" aria-hidden="true" />
           <p className="text-lg font-bold text-gray-900">Войдите в аккаунт</p>
           <p className="max-w-sm text-sm text-gray-500">
-            В аккаунте сохраняются заказы, избранное и списки покупок.
+            В аккаунте сохраняются заказы, адреса, избранное и списки покупок.
           </p>
           <Button
             type="button"
@@ -72,10 +163,10 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       </h1>
       <p className="mt-1 text-sm text-gray-500">
         {session.user.email}
-        {createdAt ? ` · аккаунт с ${createdAt}` : ""}
+        {memberSince ? ` · аккаунт с ${memberSince}` : ""}
       </p>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
         {/* Профиль */}
         <section className={card} aria-label="Профиль">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -86,17 +177,6 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           <p className="text-sm text-gray-600">{session.user.email}</p>
         </section>
 
-        {/* Заказы */}
-        <section className={card} aria-label="Заказы">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
-            <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Заказы
-          </h2>
-          <p className="mt-2 text-sm text-gray-500">
-            История заказов появится здесь — сейчас заказы уходят по телефону и email.
-          </p>
-        </section>
-
         {/* Списки */}
         <section className={card} aria-label="Мои списки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -104,23 +184,127 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
             Мои списки
           </h2>
           <p className="mt-2 flex items-center justify-between text-sm text-gray-600">
-            Избранное <span className="font-bold text-gray-900">{favoritesCount}</span>
+            Избранное <span className="font-bold text-gray-900">{lists.favoriteIds.size}</span>
           </p>
           <p className="flex items-center justify-between text-sm text-gray-600">
-            Купить позже <span className="font-bold text-gray-900">{laterCount}</span>
+            Купить позже <span className="font-bold text-gray-900">{lists.laterIds.size}</span>
           </p>
           <p className="mt-2 text-xs text-gray-400">
-            Списки пока хранятся в этом браузере и перенесутся в аккаунт автоматически.
+            Списки из этого браузера переносятся в аккаунт автоматически при входе.
           </p>
+        </section>
+
+        {/* Заказы */}
+        <section className={card} aria-label="Заказы">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
+            Мои заказы
+          </h2>
+          {orders === null ? (
+            <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
+          ) : orders.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">Заказов пока нет.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-gray-100">
+              {orders.map((order) => (
+                <li key={order.id} className="py-2.5 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-bold text-gray-900">№ {order.number}</span>
+                    <span className="font-extrabold tabular-nums text-gray-900">
+                      {formatPrice(order.total)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    {new Date(order.createdAt).toLocaleDateString("ru-RU")} ·{" "}
+                    {order.delivery === "pickup" ? "самовывоз" : "доставка"} · {order.status}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">
+                    {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         {/* Адреса */}
         <section className={card} aria-label="Адреса доставки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
-            <PackageSearch className="size-4 text-[#CC0000]" aria-hidden="true" />
+            <MapPin className="size-4 text-[#CC0000]" aria-hidden="true" />
             Адреса доставки
           </h2>
-          <p className="mt-2 text-sm text-gray-500">Сохранённых адресов пока нет.</p>
+
+          {addresses === null ? (
+            <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
+          ) : addresses.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">Сохранённых адресов пока нет.</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {addresses.map((address) => (
+                <li
+                  key={address.id}
+                  className="flex items-start justify-between gap-2 rounded-lg bg-[#FAFAFA] px-3 py-2 text-sm"
+                >
+                  <span className="min-w-0">
+                    {address.label ? (
+                      <span className="block text-xs font-bold text-gray-900">{address.label}</span>
+                    ) : null}
+                    <span className="block text-gray-600">{address.text}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void removeAddress(address.id)}
+                    aria-label="Удалить адрес"
+                    className="shrink-0 text-gray-400 transition-colors hover:text-[#CC0000]"
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <form onSubmit={(event) => void addAddress(event)} className="mt-3 space-y-2">
+            <div>
+              <Label htmlFor="address-label">Название (необязательно)</Label>
+              <Input
+                id="address-label"
+                value={addressLabel}
+                onChange={(event) => setAddressLabel(event.target.value)}
+                placeholder="Дом"
+                maxLength={40}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="address-text">Адрес</Label>
+              <Input
+                id="address-text"
+                value={addressText}
+                onChange={(event) => setAddressText(event.target.value)}
+                placeholder="Город, улица, дом, квартира"
+                maxLength={300}
+                minLength={5}
+                required
+                className="mt-1"
+              />
+            </div>
+            {addressError ? (
+              <p role="alert" className="text-xs text-[#A80000]">
+                {addressError}
+              </p>
+            ) : null}
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              disabled={addressBusy}
+              className="rounded-full"
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              Добавить адрес
+            </Button>
+          </form>
         </section>
       </div>
 

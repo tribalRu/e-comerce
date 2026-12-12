@@ -11,6 +11,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isPublished } from "@/lib/product-filters";
 import { readCartId } from "../cart/_state";
+import { auth } from "@/lib/auth";
 import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 
@@ -126,6 +127,10 @@ export async function POST(request: NextRequest) {
         ? data.comment.trim()
         : null;
 
+    // Заказ привязывается к покупателю, если он вошёл (гость - без userId).
+    const session = await auth.api.getSession({ headers: request.headers });
+    const userId = session?.user.id ?? null;
+
     const count = cartItems.reduce((sum, item) => sum + item.quantity, 0);
     // Надбавка за шиппер из настроек + расчёт позиций (цена серверная).
     const shipperSettings = await db.siteSettings.findUnique({
@@ -145,6 +150,7 @@ export async function POST(request: NextRequest) {
         data: {
           number,
           cartId,
+          userId,
           customerName,
           phone,
           email,

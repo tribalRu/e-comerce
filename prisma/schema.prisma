@@ -180,6 +180,9 @@ model CartItem {
 
 model Order {
   id           String      @id @default(cuid())
+  // Покупатель, оформивший заказ (null - гость без входа)
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   number       String      @unique // КМ-123456
   cartId       String
   customerName String
@@ -226,6 +229,7 @@ model User {
   accounts      Account[]
   addresses     Address[]
   listEntries   ProductListEntry[]
+  orders        Order[]
 
   @@unique([email])
   @@map("user")
