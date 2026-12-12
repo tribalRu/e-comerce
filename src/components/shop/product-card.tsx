@@ -103,6 +103,10 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
             </>
           )}
         </span>
+        {/* Метка распродажи: старая цена больше текущей */}
+        {product.oldPrice && product.oldPrice > product.price ? (
+          <span className="mt-0.5 text-xs font-semibold text-[#CC0000]">Распродажа</span>
+        ) : null}
         {/* TODO(акции): строка акции появится здесь, когда будет функционал скидок набора. */}
 
         <button
