@@ -17,6 +17,11 @@ import { db } from "@/lib/db";
 
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "sqlite" }),
+  session: {
+    // 30 дней, активность продлевает сессию: вход не на каждое посещение
+    expiresIn: 60 * 60 * 24 * 30,
+    updateAge: 60 * 60 * 24,
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 10,
