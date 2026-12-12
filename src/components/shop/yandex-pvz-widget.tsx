@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Виджет выбора ПВЗ/терминала Яндекс Доставки.
 //
@@ -42,7 +42,9 @@ export function YandexPvzWidget({
 }) {
   // Колбэк в ref: пересоздание виджета из-за нового inline-обработчика не нужно
   const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
 
   useEffect(() => {
     let cancelled = false;
