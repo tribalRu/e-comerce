@@ -25,6 +25,7 @@ import { formatPrice } from "./utils";
 import { useProductLists } from "./product-lists";
 import { AuthDialog } from "./auth-dialog";
 import { YandexPvzWidget } from "./yandex-pvz-widget";
+import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { weakPasswordReason } from "@/lib/password-strength";
 
 interface AccountOrder {
@@ -68,6 +69,8 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
   const [addressCarrier, setAddressCarrier] = useState<"post" | "yandex" | "ozon" | "">("");
   const [addressPointId, setAddressPointId] = useState("");
+  // Стоимость доставки, рассчитанная виджетом Почты (копейки)
+  const [addressDeliveryCost, setAddressDeliveryCost] = useState(0);
   const [addressText, setAddressText] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -134,6 +137,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       setAddressMethod("pickup");
       setAddressCarrier("");
       setAddressPointId("");
+      setAddressDeliveryCost(0);
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -508,6 +512,16 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                 }}
               />
             ) : null}
+            {addressMethod === "carrier" && addressCarrier === "post" ? (
+              <PochtaPvzWidget
+                widgetId={64270}
+                onSelect={(point) => {
+                  if (point.address) setAddressText(point.address);
+                  if (point.id) setAddressPointId(point.id);
+                  setAddressDeliveryCost(point.deliveryKopecks);
+                }}
+              />
+            ) : null}
             <div>
               <Label htmlFor="address-text">
                 {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
@@ -523,6 +537,11 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                 className="mt-1"
               />
             </div>
+              {addressDeliveryCost > 0 ? (
+                <p className="mt-1 text-xs font-semibold text-gray-600">
+                  Стоимость доставки по тарифу: {formatPrice(Math.round(addressDeliveryCost / 100))}
+                </p>
+              ) : null}
             {addressError ? (
               <p role="alert" className="text-xs text-[#A80000]">
                 {addressError}
