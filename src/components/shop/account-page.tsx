@@ -24,6 +24,7 @@ import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "./utils";
 import { useProductLists } from "./product-lists";
 import { AuthDialog } from "./auth-dialog";
+import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { weakPasswordReason } from "@/lib/password-strength";
 
 interface AccountOrder {
@@ -491,6 +492,13 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                   <option value="ozon">OZON Доставка</option>
                 </select>
               </div>
+            ) : null}
+            {addressMethod === "carrier" && addressCarrier === "yandex" ? (
+              <YandexPvzWidget
+                onSelect={(point) => {
+                  if (point.address) setAddressText(point.address);
+                }}
+              />
             ) : null}
             <div>
               <Label htmlFor="address-text">
