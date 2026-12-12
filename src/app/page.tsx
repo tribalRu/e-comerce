@@ -43,6 +43,7 @@ import { HomeBlocks } from "@/components/shop/home-blocks";
 import { CollectionRibbon } from "@/components/shop/collection-ribbon";
 import { CartPage } from "@/components/shop/cart-page";
 import { AccountPage } from "@/components/shop/account-page";
+import { ResetPasswordCard } from "@/components/shop/reset-password-card";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
@@ -124,6 +125,9 @@ function Storefront() {
     searchParams.get("checkout") === "1";
 
   // Личный кабинет покупателя (?account=1)
+  // Ссылка из письма: ?reset=1&token=...
+  const resetToken = searchParams.get("reset") === "1" ? searchParams.get("token") : null;
+
   const routeAccount =
     !isAdmin &&
     routeProductId == null &&
@@ -397,7 +401,9 @@ function Storefront() {
       />
 
       <main className="flex-1">
-        {routeProductId != null ? (
+        {resetToken ? (
+          <ResetPasswordCard token={resetToken} onDone={() => router.push("/?account=1")} />
+        ) : routeProductId != null ? (
           <ProductPage
             key={routeProductId}
             productId={routeProductId}

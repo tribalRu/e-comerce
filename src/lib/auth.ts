@@ -13,6 +13,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { weakPasswordReason } from "@/lib/password-strength";
+import { resetPasswordEmail, sendEmail, verifyEmail } from "@/lib/email";
 import { db } from "@/lib/db";
 
 export const auth = betterAuth({
@@ -26,6 +27,20 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 10,
     maxPasswordLength: 200,
+    // Ссылка сброса живёт час и отправляется Resend
+    resetPasswordTokenExpiresIn: 60 * 60,
+    sendResetPassword: async ({ user, url }) => {
+      const mail = resetPasswordEmail(user.name ?? "", url);
+      await sendEmail({ to: user.email, ...mail });
+    },
+  },
+  // Подтверждение email: письмо отправляется, но вход не блокируется
+  // (requireEmailVerification не включаем - магазин не должен закрываться).
+  emailVerification: {
+    sendVerificationEmail: async ({ user, url }) => {
+      const mail = verifyEmail(user.name ?? "", url);
+      await sendEmail({ to: user.email, ...mail });
+    },
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {

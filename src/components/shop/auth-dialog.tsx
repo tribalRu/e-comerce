@@ -30,17 +30,38 @@ export function AuthDialog({
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "reset">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setNotice(null);
+    if (mode === "reset") {
+      setBusy(true);
+      try {
+        const result = await authClient.requestPasswordReset({
+          email: email.trim(),
+          redirectTo: `${window.location.origin}/?reset=1`,
+        });
+        if (result.error) {
+          setError(result.error.message ?? "Не удалось отправить письмо");
+          return;
+        }
+        setNotice("Письмо со ссылкой отправлено — проверьте почту");
+      } catch {
+        setError("Сервер недоступен — попробуйте ещё раз");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (mode === "register") {
       // Сервер проверяет то же правило (Better Auth hook), здесь - быстрая подсказка
       const reason = weakPasswordReason(password);
@@ -97,6 +118,7 @@ export function AuthDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {mode !== "reset" ? (
         <div className="flex gap-1 rounded-full bg-gray-100 p-1">
           <button type="button" className={tabClass(mode === "login")} onClick={() => setMode("login")}>
             Вход
@@ -109,6 +131,15 @@ export function AuthDialog({
             Регистрация
           </button>
         </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMode("login")}
+            className="text-xs font-semibold text-[#CC0000] hover:underline"
+          >
+            ← Назад ко входу
+          </button>
+        )}
 
         <form onSubmit={submit} className="space-y-3">
           {mode === "register" ? (
@@ -138,6 +169,7 @@ export function AuthDialog({
               required
             />
           </div>
+          {mode !== "reset" ? (
           <div>
             <Label htmlFor="auth-password">Пароль</Label>
             <div className="relative mt-1.5">
@@ -178,10 +210,29 @@ export function AuthDialog({
               </div>
             ) : null}
           </div>
+          ) : null}
+          {mode === "login" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMode("reset");
+                setError(null);
+                setNotice(null);
+              }}
+              className="self-start text-xs font-semibold text-[#CC0000] hover:underline"
+            >
+              Забыли пароль?
+            </button>
+          ) : null}
 
           {error ? (
             <p role="alert" className="rounded-lg bg-[#FCE8E8] px-3 py-2 text-sm text-[#A80000]">
               {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              {notice}
             </p>
           ) : null}
 
@@ -191,7 +242,7 @@ export function AuthDialog({
             className="h-11 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white hover:bg-[#A80000]"
           >
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {mode === "login" ? "Войти" : "Зарегистрироваться"}
+            {mode === "login" ? "Войти" : mode === "reset" ? "Отправить ссылку" : "Зарегистрироваться"}
           </Button>
         </form>
       </DialogContent>
