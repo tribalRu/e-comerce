@@ -15,6 +15,8 @@ async function sessionCookie(): Promise<string> {
   const email = `lists-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
   createdEmails.push(email);
   await auth.api.signUpEmail({ body: { email, password: "Lists-Doll-2026", name: "Списки" } });
+  // requireEmailVerification: в тестах подтверждаем почту напрямую в БД
+  await db.user.update({ where: { email }, data: { emailVerified: true } });
   const result = await auth.api.signInEmail({
     body: { email, password: "Lists-Doll-2026" },
     returnHeaders: true,

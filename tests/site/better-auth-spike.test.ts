@@ -14,6 +14,8 @@ describe("Better Auth", () => {
       body: { email, password, name: "Спайк" },
     });
     expect(signUp.user.email).toBe(email);
+    // requireEmailVerification: в тестах подтверждаем почту напрямую в БД
+    await db.user.update({ where: { email }, data: { emailVerified: true } });
 
     const signIn = await auth.api.signInEmail({ body: { email, password } });
     expect(signIn.token).toBeTruthy();

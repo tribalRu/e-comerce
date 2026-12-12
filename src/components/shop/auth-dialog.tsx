@@ -80,13 +80,21 @@ export function AuthDialog({
       if (result.error) {
         setError(
           mode === "login"
-            ? "Неверный email или пароль"
+            ? result.error.code === "EMAIL_NOT_VERIFIED" || /verif/i.test(result.error.message ?? "")
+              ? "Подтвердите email по ссылке из письма"
+              : "Неверный email или пароль"
             : (result.error.message ?? "Не удалось создать аккаунт"),
         );
         return;
       }
 
       setPassword("");
+      if (mode === "register") {
+        // Письмо-подтверждение уже отправлено: аккаунт активируется по ссылке.
+        setNotice("Аккаунт создан. Проверьте почту и подтвердите его по ссылке из письма.");
+        setMode("login");
+        return;
+      }
       // Локальные избранное/«купить позже» переносим в аккаунт (фоном)
       void syncListsToAccount();
       onOpenChange(false);

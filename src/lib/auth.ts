@@ -25,6 +25,8 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
+    // Аккаунт активен только после подтверждения почты (письмо - Resend).
+    requireEmailVerification: true,
     minPasswordLength: 10,
     maxPasswordLength: 200,
     // Ссылка сброса живёт час и отправляется Resend
