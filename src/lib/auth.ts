@@ -1,4 +1,4 @@
-// Better Auth: проверенная библиотека для флоу авторизации (сессии, CSRF,
+﻿// Better Auth: проверенная библиотека для флоу авторизации (сессии, CSRF,
 // лимиты, сброс пароля, позже 2FA/OAuth/OIDC). Свой слой-обёртка вместо
 // самописного ядра: безопасность поддерживается сообществом.
 //
@@ -11,6 +11,8 @@
 
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { weakPasswordReason } from "@/lib/password-strength";
 import { db } from "@/lib/db";
 
 export const auth = betterAuth({
@@ -19,6 +21,18 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 10,
     maxPasswordLength: 200,
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Слабые пароли отсекаются и на сервере, а не только в форме.
+      if (ctx.path !== "/sign-up/email") return;
+      const password = (ctx.body as { password?: unknown } | undefined)?.password;
+      if (typeof password !== "string") return;
+      const reason = weakPasswordReason(password);
+      if (reason) {
+        throw new APIError("BAD_REQUEST", { message: reason });
+      }
+    }),
   },
   // Секрет и публичный адрес берутся из BETTER_AUTH_SECRET/BETTER_AUTH_URL;
   // Secure-cookie Better Auth выставляет сам, исходя из протокола baseURL.

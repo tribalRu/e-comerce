@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { syncListsToAccount } from "./product-lists";
+import { generatePassword, weakPasswordReason } from "@/lib/password-strength";
 import { cn } from "@/lib/utils";
 
 export function AuthDialog({
@@ -35,10 +36,19 @@ export function AuthDialog({
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    if (mode === "register") {
+      // Сервер проверяет то же правило (Better Auth hook), здесь - быстрая подсказка
+      const reason = weakPasswordReason(password);
+      if (reason) {
+        setError(reason);
+        return;
+      }
+    }
     setBusy(true);
     try {
       const result =
@@ -130,17 +140,43 @@ export function AuthDialog({
           </div>
           <div>
             <Label htmlFor="auth-password">Пароль</Label>
-            <Input
-              id="auth-password"
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={mode === "register" ? "Не меньше 10 символов" : "••••••••••"}
-              minLength={mode === "register" ? 10 : undefined}
-              className="mt-1.5"
-              required
-            />
+            <div className="relative mt-1.5">
+              <Input
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={mode === "register" ? "Не меньше 10 символов" : "••••••••••"}
+                minLength={mode === "register" ? 10 : undefined}
+                className="pr-16"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-500 hover:text-gray-800"
+                aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
+              >
+                {showPassword ? "скрыть" : "показать"}
+              </button>
+            </div>
+            {mode === "register" ? (
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPassword(generatePassword());
+                    setShowPassword(true);
+                    setError(null);
+                  }}
+                  className="text-xs font-semibold text-[#CC0000] hover:underline"
+                >
+                  Сгенерировать надёжный пароль
+                </button>
+                <span className="text-xs text-gray-400">буквы + цифры, от 10 символов</span>
+              </div>
+            ) : null}
           </div>
 
           {error ? (
