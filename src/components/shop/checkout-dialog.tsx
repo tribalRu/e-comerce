@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FREE_DELIVERY_FROM, formatPrice } from "./utils";
+import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
 import type { OrderInfo } from "./types";
 
@@ -57,6 +58,8 @@ export function CheckoutDialog({
 }: CheckoutDialogProps) {
   const { toast } = useToast();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  // Введённые в аккаунте имя/email подставляются, если поля не заполнены
+  const { data: session } = authClient.useSession();
   const [delivery, setDelivery] = useState<Delivery>(initialDelivery ?? "courier");
   const [payment, setPayment] = useState<Payment>("card");
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
@@ -104,9 +107,9 @@ export function CheckoutDialog({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName: form.name.trim(),
+          customerName: form.name.trim() || session?.user.name?.trim() || "",
           phone: form.phone.trim(),
-          email: form.email.trim() || undefined,
+          email: form.email.trim() || session?.user.email || undefined,
           address: form.address.trim() || undefined,
           delivery,
           payment,
