@@ -49,6 +49,20 @@ export function CartPage({
       items: cart.items.filter((item) => methodOf(item.id) === method),
     }))
     .filter((group) => group.items.length > 0);
+
+  // Срок доставки из сохранённого адреса покупателя (виджет ТК записал его)
+  const [deliveryInfo, setDeliveryInfo] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/account/addresses", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { addresses: { deliveryInfo: string }[] }) => {
+        const first = data.addresses?.[0];
+        if (first?.deliveryInfo) setDeliveryInfo(first.deliveryInfo);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
 
@@ -111,6 +125,9 @@ export function CartPage({
                   <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 text-sm font-bold text-gray-900">
                     <Truck className="size-4 text-[#CC0000]" aria-hidden="true" />
                     {group.method === "pickup" ? "Самовывоз" : "Доставка"}
+                  {group.method === "delivery" && deliveryInfo ? (
+                    <span className="text-xs font-normal text-gray-500">· {deliveryInfo}</span>
+                  ) : null}
                   </div>
                   <ul className="divide-y divide-gray-100">
               {group.items.map((item) => (
@@ -267,6 +284,9 @@ export function CartPage({
                         {group.items.length}{" "}
                         {pluralize(group.items.length, "товар", "товара", "товаров")} ·{" "}
                         {group.method === "pickup" ? "Самовывоз" : "Доставка"}
+                  {group.method === "delivery" && deliveryInfo ? (
+                    <span className="text-xs font-normal text-gray-500">· {deliveryInfo}</span>
+                  ) : null}
                       </p>
                       <button
                         type="button"
