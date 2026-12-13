@@ -491,7 +491,6 @@ export function AccountPage({
         {/* Списки */}
 {view === "overview" ? (
           <>
-        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои списки</h2>
         <section className={card} aria-label="Продолжить покупки и избранное">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <Heart className="size-4 text-[#CC0000]" aria-hidden="true" />
