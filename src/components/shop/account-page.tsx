@@ -14,6 +14,7 @@ import {
   PackageSearch,
   Plus,
   ShoppingBag,
+  Star,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -23,6 +24,9 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "./utils";
 import { useProductLists } from "./product-lists";
+import { useRecentlyViewed } from "./recently-viewed";
+import type { Product } from "./types";
+import Image from "next/image";
 import { AuthDialog } from "./auth-dialog";
 import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
@@ -77,6 +81,9 @@ export function AccountPage({
   const [authOpen, setAuthOpen] = useState(false);
 
   const [orders, setOrders] = useState<AccountOrder[] | null>(null);
+  // Недавно просмотренные: «Продолжить покупки» в обзоре
+  const recentlyViewed = useRecentlyViewed();
+  const [recentProducts, setRecentProducts] = useState<Product[]>([]);
   const [addresses, setAddresses] = useState<AccountAddress[] | null>(null);
   const [addressLabel, setAddressLabel] = useState("");
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
@@ -118,6 +125,25 @@ export function AccountPage({
 
     return () => controller.abort();
   }, [session, loadAddresses]);
+
+  // Подтягиваем карточки просмотренных товаров (id приходят из localStorage)
+  useEffect(() => {
+    if (recentlyViewed.length === 0) return;
+    const controller = new AbortController();
+    fetch("/api/products?limit=500", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: Product[] | { products?: Product[] }) => {
+        const all = Array.isArray(data) ? data : (data.products ?? []);
+        const byId = new Map(all.map((product) => [product.id, product]));
+        setRecentProducts(
+          recentlyViewed
+            .map((id) => byId.get(id))
+            .filter((product): product is Product => Boolean(product)),
+        );
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [recentlyViewed]);
 
   const addAddress = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -330,23 +356,31 @@ export function AccountPage({
           >
             <UserRound className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-gray-900">Настройки профиля</span>
-              <span className="block text-xs text-gray-500">Имя, пароль, сеансы</span>
+              <span className="block text-sm font-bold text-gray-900">Настройки</span>
+              <span className="block text-xs text-gray-500">Профиль, пароль, адреса</span>
             </span>
             <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigate?.("settings")}
-            className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
-          >
-            <MapPin className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+
+          {/* Оценки ещё не реализованы - заглушка, как в референсе */}
+          <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
+            <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-gray-900">Адреса доставки</span>
-              <span className="block text-xs text-gray-500">Самовывоз и транспортные компании</span>
+              <span className="block text-sm font-bold text-gray-900">Оценить</span>
+              <span className="block text-xs text-gray-500">Отзывы и оценки покупок</span>
             </span>
-            <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
-          </button>
+            <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
+          </div>
+
+          {/* Предпочтения ещё не реализованы - заглушка */}
+          <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
+            <Heart className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-gray-900">Предпочтения</span>
+              <span className="block text-xs text-gray-500">Уведомления и интересы</span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
+          </div>
         </div>
       </>
       ) : (
@@ -458,20 +492,44 @@ export function AccountPage({
 {view === "overview" ? (
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои списки</h2>
-        <section className={card} aria-label="Мои списки">
+        <section className={card} aria-label="Продолжить покупки и избранное">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <Heart className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Мои списки
+            Продолжить покупки
           </h2>
-          <p className="mt-2 flex items-center justify-between text-sm text-gray-600">
-            Избранное <span className="font-bold text-gray-900">{lists.favoriteIds.size}</span>
-          </p>
-          <p className="flex items-center justify-between text-sm text-gray-600">
-            Купить позже <span className="font-bold text-gray-900">{lists.laterIds.size}</span>
-          </p>
-          <p className="mt-2 text-xs text-gray-400">
-            Списки из этого браузера переносятся в аккаунт автоматически при входе.
-          </p>
+          {recentProducts.length === 0 ? (
+            <p className="mt-2 text-xs text-gray-400">
+              Здесь появятся товары, которые вы недавно смотрели.
+            </p>
+          ) : (
+            <ul className="thin-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
+              {recentProducts.map((product) => (
+                <li key={product.id} className="w-24 shrink-0">
+                  <a href={`/?product=${product.id}`} className="group block">
+                    <span className="relative block aspect-square overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60">
+                      <Image
+                        src={product.image}
+                        alt={product.name}
+                        fill
+                        sizes="96px"
+                        unoptimized
+                        className="object-contain"
+                      />
+                    </span>
+                    <span className="mt-1 line-clamp-2 block text-[11px] leading-tight text-gray-600 group-hover:text-[#CC0000]">
+                      {product.name}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <a
+            href="/?favorites=1"
+            className="mt-3 inline-flex text-sm font-semibold text-gray-800 underline underline-offset-2 hover:text-[#CC0000]"
+          >
+            Перейти в «Избранное»
+          </a>
         </section>
           </>
 ) : null}
