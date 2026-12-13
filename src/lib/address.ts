@@ -1,11 +1,14 @@
-// Разбор адреса ПВЗ из виджетов доставки: «полный адрес» -> город + остаток.
-// Нужен, чтобы при выборе точки на карте город попадал в своё поле формы,
-// а не целиком в «Адрес, строка 1».
+// Разбор адреса ПВЗ из виджетов доставки на части формы:
+// область/район, город, улица с домом и прочее.
+//
+// Нужен, чтобы при выборе точки на карте адрес раскладывался по полям,
+// а не целиком попадал в «Адрес, строка 1».
 
 const STREET_PART =
   /^(ул\.|улица|пр-т|пр\.|проспект|пер\.|переулок|ш\.|шоссе|наб\.|набережная|пл\.|площадь|б-р|бульвар|мкр\.?|микрорайон|д\.|дом|стр\.|строение|корп\.|корпус|кв\.|квартира)/i;
 
-const DISTRICT_PART = /(район|р-н)/i;
+// Область, край, республика, автономный округ и район - не улица
+const REGION_PART = /(область|обл\.|край|республика|респ\.|автономный округ|район|р-н)/i;
 
 function stripCityPrefix(value: string): string {
   return value
@@ -13,53 +16,60 @@ function stripCityPrefix(value: string): string {
     .trim();
 }
 
+export interface ParsedAddress {
+  /** Область, край, республика, район */
+  region: string;
+  /** Город/населённый пункт */
+  city: string;
+  /** Улица, дом, квартира, индекс */
+  address: string;
+  /** Остальное, что не попало в поля выше */
+  extra: string;
+}
+
 /**
  * «Россия, Ростовская область, Донецк, улица Казакова, 72» ->
- * { city: "Донецк", address: "улица Казакова, 72" }.
- * Если город не удаётся выделить, city пустой, address - исходная строка.
+ * { region: "Ростовская область", city: "Донецк", address: "улица Казакова, 72", extra: "" }.
  */
-export function splitCityAddress(full: string): { city: string; address: string } {
+export function splitCityAddress(full: string): ParsedAddress {
   const clean = full.replace(/^Россия[\s,]*/i, "").replace(/\s+/g, " ").trim();
   const parts = clean
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
 
-  // Город идёт после области/края/республики, пропуская район
-  const regionIndex = parts.findIndex((part) =>
-    /(область|обл\.|край|республика|респ\.|автономный округ)/i.test(part),
-  );
-  if (regionIndex >= 0) {
-    const nextIndex = parts.findIndex(
-      (part, index) => index > regionIndex && !DISTRICT_PART.test(part),
-    );
-    if (nextIndex > regionIndex) {
-      if (STREET_PART.test(parts[nextIndex])) {
-        return { city: "", address: parts.slice(nextIndex).join(", ") };
-      }
-      return {
-        city: stripCityPrefix(parts[nextIndex]),
-        address: parts.slice(nextIndex + 1).join(", "),
-      };
-    }
-  }
+  const regionParts = parts.filter((part) => REGION_PART.test(part));
+  const rest = parts.filter((part) => !REGION_PART.test(part));
 
-  // Иначе город стоит перед улицей
-  const streetIndex = parts.findIndex((part) => STREET_PART.test(part));
+  const parsed: ParsedAddress = {
+    region: regionParts.join(", "),
+    city: "",
+    address: "",
+    extra: "",
+  };
+
+  const streetIndex = rest.findIndex((part) => STREET_PART.test(part));
   if (streetIndex > 0) {
-    return {
-      city: stripCityPrefix(parts[streetIndex - 1]),
-      address: parts.slice(streetIndex).join(", "),
-    };
-  }
-  if (parts.length > 1) {
-    return { city: stripCityPrefix(parts[0]), address: parts.slice(1).join(", ") };
+    parsed.city = stripCityPrefix(rest[streetIndex - 1]);
+    parsed.address = rest.slice(streetIndex).join(", ");
+    parsed.extra = rest.slice(0, streetIndex - 1).join(", ");
+  } else if (streetIndex === 0) {
+    parsed.address = rest.join(", ");
+  } else if (rest.length > 0) {
+    parsed.city = stripCityPrefix(rest[0]);
+    parsed.address = rest.slice(1).join(", ");
   }
 
   // Без запятых: «Донецк улица Казакова 72»
-  const match = clean.match(
-    /^(.+?)\s+((?:ул\.|улица|пр\.|проспект|пер\.|переулок|ш\.|шоссе|наб\.|набережная|пл\.|площадь|б-р|бульвар|мкр\.?)\s.*)$/i,
-  );
-  if (match) return { city: stripCityPrefix(match[1]), address: match[2] };
-  return { city: "", address: clean };
+  if (!parsed.address) {
+    const match = clean.match(
+      /^(.+?)\s+((?:ул\.|улица|пр\.|проспект|пер\.|переулок|ш\.|шоссе|наб\.|набережная|пл\.|площадь|б-р|бульвар|мкр\.?)\s.*)$/i,
+    );
+    if (match) {
+      parsed.city = stripCityPrefix(match[1]);
+      parsed.address = match[2];
+    }
+  }
+  if (!parsed.address && !parsed.city && !parsed.region) parsed.address = clean;
+  return parsed;
 }

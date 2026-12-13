@@ -299,9 +299,10 @@ export function AccountPage({
   const [addressPatronymic, setAddressPatronymic] = useState("");
   const [addressPhone, setAddressPhone] = useState("");
   const [addressPostalCode, setAddressPostalCode] = useState("");
-  // Адрес: строка 1 (её заполняет карта), строка 2 и город
+  // Адрес: строка 1 (её заполняет карта), строка 2, область и город
   const [addressLine2, setAddressLine2] = useState("");
   const [addressCity, setAddressCity] = useState("");
+  const [addressRegion, setAddressRegion] = useState("");
   // Адрес, который подтверждают к удалению (случайный клик не должен удалять)
   const [addressToDelete, setAddressToDelete] = useState<AccountAddress | null>(null);
   // Карта ПВЗ раскрывается кнопкой «Выбрать на карте»
@@ -395,6 +396,7 @@ export function AccountPage({
     setAddressPostalCode(address?.postalCode ?? "");
     setAddressLine2("");
     setAddressCity("");
+    setAddressRegion("");
     setAddressMapOpen(false);
   };
 
@@ -457,7 +459,7 @@ export function AccountPage({
         body: JSON.stringify({
           ...(addressEditing ? { id: addressEditing.id } : {}),
           label: addressLabel.trim(),
-          text: [addressCity.trim(), addressText.trim(), addressLine2.trim()]
+          text: [addressRegion.trim(), addressCity.trim(), addressText.trim(), addressLine2.trim()]
             .filter(Boolean)
             .join(", "),
           method: addressMethod,
@@ -1466,7 +1468,12 @@ export function AccountPage({
             />
           </AddressField>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <p className="-mt-2 text-xs text-gray-500">
+            В строке 1 — только улица, дом и квартира. Область, район и прочее
+            указывайте в поле «Область» или в строке 2.
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-3">
             <AddressField label="Индекс" htmlFor="address-postal" required={isPost}>
               <Input
                 id="address-postal"
@@ -1476,6 +1483,15 @@ export function AccountPage({
                 placeholder="123456"
                 maxLength={6}
                 required={isPost}
+                className="h-11"
+              />
+            </AddressField>
+            <AddressField label="Область" htmlFor="address-region">
+              <Input
+                id="address-region"
+                value={addressRegion}
+                onChange={(event) => setAddressRegion(event.target.value)}
+                maxLength={120}
                 className="h-11"
               />
             </AddressField>
@@ -1578,8 +1594,10 @@ export function AccountPage({
               <YandexPvzWidget
                 onSelect={(point) => {
                   const parsed = splitCityAddress(point.address);
+                  setAddressRegion(parsed.region);
                   setAddressCity(parsed.city);
                   setAddressText(parsed.address || point.address);
+                  setAddressLine2(parsed.extra);
                   setAddressPointId(point.id);
                   setAddressMapOpen(false);
                 }}
@@ -1590,8 +1608,10 @@ export function AccountPage({
                 widgetId={64270}
                 onSelect={(point) => {
                   const parsed = splitCityAddress(point.address);
+                  setAddressRegion(parsed.region);
                   setAddressCity(parsed.city);
                   setAddressText(parsed.address || point.address);
+                  setAddressLine2(parsed.extra);
                   if (point.id) setAddressPointId(point.id);
                   if (point.index) setAddressPostalCode(point.index);
                   setAddressDeliveryInfo(point.deliveryInfo);
@@ -1602,8 +1622,10 @@ export function AccountPage({
             {addressCarrier === "ozon" ? (
               <OzonPvzMap
                 onSelect={(point) => {
+                  setAddressRegion(point.region);
                   setAddressCity(point.city);
                   setAddressText(point.address);
+                  setAddressLine2("");
                   setAddressMapOpen(false);
                 }}
               />

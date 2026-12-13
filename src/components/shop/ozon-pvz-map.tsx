@@ -23,16 +23,11 @@ interface OzonPoint {
 }
 
 export interface OzonSelectedPoint {
-  /** Полный адрес для поля формы: регион, город, адрес пункта */
+  /** Адрес пункта без региона и города */
   address: string;
   city: string;
+  region: string;
   technicalName: string;
-}
-
-/** Регион и адрес точки: город уходит в отдельное поле формы. */
-function fullAddress(point: OzonPoint): string {
-  const parts = [point.region, point.address].filter(Boolean);
-  return [...new Set(parts)].join(", ");
 }
 
 /** Балун Яндекса принимает HTML - данные из файла экранируем. */
@@ -249,8 +244,9 @@ export function OzonPvzMap({
         marker.bindPopup(popup);
         marker.on("click", () =>
           onSelectRef.current({
-            address: fullAddress(point),
+            address: point.address,
             city: point.city,
+            region: point.region,
             technicalName: point.technicalName,
           }),
         );
@@ -294,8 +290,9 @@ export function OzonPvzMap({
       );
       placemark.events.add("click", () =>
         onSelectRef.current({
-          address: fullAddress(point),
+          address: point.address,
           city: point.city,
+          region: point.region,
           technicalName: point.technicalName,
         }),
       );
