@@ -62,19 +62,35 @@ export function CheckoutDialog({
   const { data: session } = authClient.useSession();
   // id ПВЗ выбранного сохранённого адреса - уходит в заказ
   const [pointId, setPointId] = useState("");
+  const [deliveryInfo, setDeliveryInfo] = useState("");
+  // Сохранённые адреса покупателя: любой можно выбрать в оформлении
+  interface SavedAddress {
+    id: number;
+    label: string;
+    text: string;
+    pointId: string;
+    deliveryInfo: string;
+    isDefault: boolean;
+  }
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   // При открытии подставляем первый сохранённый адрес (если поле ещё пустое)
   useEffect(() => {
     if (!open || !session) return;
     const controller = new AbortController();
     fetch("/api/account/addresses", { signal: controller.signal, cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { addresses: { text: string; pointId: string }[] }) => {
-        const first = data.addresses?.[0];
-        if (!first) return;
+      .then((data: { addresses: SavedAddress[] }) => {
+        const list = data.addresses ?? [];
+        setSavedAddresses(list);
+        const preferred = list.find((address) => address.isDefault) ?? list[0];
+        if (!preferred) return;
+        setSelectedAddressId(preferred.id);
         setForm((current) =>
-          current.address.trim() ? current : { ...current, address: first.text },
+          current.address.trim() ? current : { ...current, address: preferred.text },
         );
-        if (first.pointId) setPointId(first.pointId);
+        if (preferred.pointId) setPointId(preferred.pointId);
+        if (preferred.deliveryInfo) setDeliveryInfo(preferred.deliveryInfo);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -226,6 +242,32 @@ export function CheckoutDialog({
                 </div>
               </fieldset>
 
+              {savedAddresses.length > 0 && (
+                <Field label="Сохранённый адрес">
+                  <select
+                    value={selectedAddressId !== null ? String(selectedAddressId) : ""}
+                    onChange={(event) => {
+                      const address = savedAddresses.find(
+                        (item) => item.id === Number(event.target.value),
+                      );
+                      if (!address) return;
+                      setSelectedAddressId(address.id);
+                      setForm((current) => ({ ...current, address: address.text }));
+                      setPointId(address.pointId);
+                      setDeliveryInfo(address.deliveryInfo);
+                    }}
+                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
+                  >
+                    <option value="">Выберите адрес</option>
+                    {savedAddresses.map((address) => (
+                      <option key={address.id} value={String(address.id)}>
+                        {(address.label ? `${address.label}: ` : "") + address.text}
+                        {address.isDefault ? " (основной)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               {delivery === "courier" && (
                 <Field label="Адрес доставки" required error={errors.address}>
                   <Textarea
@@ -293,6 +335,9 @@ export function CheckoutDialog({
                     {deliveryFee === 0 ? "Бесплатно" : formatPrice(deliveryFee)}
                   </span>
                 </div>
+                {deliveryInfo ? (
+                  <p className="mt-0.5 text-xs text-gray-500">{deliveryInfo}</p>
+                ) : null}
                 <div className="mt-2.5 flex justify-between border-t border-gray-200 pt-2.5 text-base font-extrabold text-gray-900">
                   <span>Итого</span>
                   <span className="tabular-nums">{formatPrice(total)}</span>

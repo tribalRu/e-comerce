@@ -26,6 +26,8 @@ const addressSchema = z
     pointId: z.string().trim().max(64).optional(),
     // Срок доставки ТК (из виджета), показываем позже в корзине/шапке
     deliveryInfo: z.string().trim().max(200).optional(),
+    // Сделать адрес основным (единственным с флагом у покупателя)
+    isDefault: z.boolean().optional(),
   })
   .refine((value) => value.method !== "carrier" || value.carrier !== undefined, {
     message: "Выберите транспортную компанию",
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const addresses = await db.address.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, createdAt: true },
   });
   return NextResponse.json({ addresses }, { headers: { "cache-control": "no-store" } });
 }
@@ -61,7 +63,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Ожидается { label?, text }" }, { status: 400 });
   }
 
-  const address = await db.address.create({
+  const address = await db.$transaction(async (tx) => {
+    // Основной адрес ровно один: у остальных флаг снимается
+    if (parsed.data.isDefault) {
+      await tx.address.updateMany({ where: { userId }, data: { isDefault: false } });
+    }
+    return tx.address.create({
     data: {
       userId,
       label: parsed.data.label ?? "",
@@ -71,10 +78,36 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       carrier: parsed.data.method === "carrier" ? (parsed.data.carrier ?? "") : "",
       pointId: parsed.data.method === "carrier" ? (parsed.data.pointId ?? "") : "",
       deliveryInfo: parsed.data.method === "carrier" ? (parsed.data.deliveryInfo ?? "") : "",
+      isDefault: parsed.data.isDefault ?? false,
     },
-    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, createdAt: true },
+    });
   });
   return NextResponse.json({ address }, { status: 201 });
+}
+
+export async function PATCH(request: NextRequest): Promise<NextResponse> {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Запрос отклонён: неверный Origin" }, { status: 403 });
+  }
+  const userId = await currentUserId(request);
+  if (!userId) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
+
+  const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
+  const id = typeof body?.id === "number" && Number.isInteger(body.id) ? body.id : null;
+  if (id === null) {
+    return NextResponse.json({ error: "Ожидается { id }" }, { status: 400 });
+  }
+
+  const address = await db.address.findFirst({ where: { id, userId }, select: { id: true } });
+  if (!address) {
+    return NextResponse.json({ error: "Адрес не найден" }, { status: 404 });
+  }
+  await db.$transaction([
+    db.address.updateMany({ where: { userId }, data: { isDefault: false } }),
+    db.address.update({ where: { id }, data: { isDefault: true } }),
+  ]);
+  return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {

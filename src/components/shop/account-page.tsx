@@ -48,6 +48,8 @@ interface AccountAddress {
   carrier: string;
   /** id ПВЗ/отделения из виджета перевозчика */
   pointId: string;
+  /** Основной адрес: подставляется в оформлении */
+  isDefault: boolean;
   createdAt: string;
 }
 
@@ -71,6 +73,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const [addressPointId, setAddressPointId] = useState("");
   // Срок доставки ТК (из виджета) — сохраняем в адресе, показываем позже в корзине/шапке
   const [addressDeliveryInfo, setAddressDeliveryInfo] = useState("");
+  const [addressIsDefault, setAddressIsDefault] = useState(false);
   const [addressText, setAddressText] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -125,6 +128,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           ...(addressMethod === "carrier" && addressDeliveryInfo
             ? { deliveryInfo: addressDeliveryInfo }
             : {}),
+          isDefault: addressIsDefault,
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -141,6 +145,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       setAddressCarrier("");
       setAddressPointId("");
       setAddressDeliveryInfo("");
+      setAddressIsDefault(false);
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -229,6 +234,19 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
     } finally {
       setProfileBusy(false);
     }
+  };
+
+  // Назначить адрес основным (один на покупателя)
+  const makeDefault = async (id: number) => {
+    const response = await fetch("/api/account/addresses", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => null);
+    if (!response?.ok) return;
+    setAddresses((current) =>
+      (current ?? []).map((address) => ({ ...address, isDefault: address.id === id })),
+    );
   };
 
   const signOut = async () => {
@@ -441,6 +459,19 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                         : "Самовывоз"}
                     </span>
                     <span className="block text-gray-600">{address.text}</span>
+                    {address.isDefault ? (
+                      <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        Основной
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void makeDefault(address.id)}
+                        className="mt-1 text-[11px] font-semibold text-[#CC0000] hover:underline"
+                      >
+                        Сделать основным
+                      </button>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -544,7 +575,16 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
               <p role="alert" className="text-xs text-[#A80000]">
                 {addressError}
               </p>
-            ) : null}
+            ) : null}            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+              <input
+                type="checkbox"
+                checked={addressIsDefault}
+                onChange={(event) => setAddressIsDefault(event.target.checked)}
+                className="size-4 accent-[#CC0000]"
+              />
+              Сделать основным адресом
+            </label>
+
             <Button
               type="submit"
               variant="outline"

@@ -302,6 +302,8 @@ model Address {
   pointId   String   @default("")
   // Срок доставки ТК в человекочитаемом виде (из виджета при выборе ПВЗ)
   deliveryInfo String @default("")
+  // Основной адрес: подставляется в оформлении первым
+  isDefault Boolean @default(false)
   text      String
   createdAt DateTime @default(now())
 
