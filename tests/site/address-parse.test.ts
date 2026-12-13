@@ -63,4 +63,31 @@ describe("splitCityAddress", () => {
       extra: "",
     });
   });
+
+  it("прилагательное перед улицей не считается городом", () => {
+    expect(splitCityAddress("Хабаровск Большая улица 97A")).toEqual({
+      region: "",
+      city: "Хабаровск",
+      address: "Большая улица 97A",
+      extra: "",
+    });
+  });
+
+  it("прилагательное перед улицей через запятую", () => {
+    expect(splitCityAddress("Хабаровск, Большая, улица, 97A")).toEqual({
+      region: "",
+      city: "Хабаровск",
+      address: "Большая, улица, 97A",
+      extra: "",
+    });
+  });
+
+  it("составной город сохраняется целиком", () => {
+    expect(splitCityAddress("Нижний Новгород улица Ленина 5")).toEqual({
+      region: "",
+      city: "Нижний Новгород",
+      address: "улица Ленина 5",
+      extra: "",
+    });
+  });
 });

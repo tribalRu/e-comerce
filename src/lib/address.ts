@@ -7,13 +7,42 @@
 const STREET_PART =
   /^(ул\.|улица|пр-т|пр\.|проспект|пер\.|переулок|ш\.|шоссе|наб\.|набережная|пл\.|площадь|б-р|бульвар|мкр\.?|микрорайон|д\.|дом|стр\.|строение|корп\.|корпус|кв\.|квартира)/i;
 
+// Слово-маркер улицы для строки без запятых
+const STREET_MARKER =
+  /^(ул\.?|улица|пр-т|пр\.?|проспект|пер\.?|переулок|ш\.?|шоссе|наб\.?|набережная|пл\.?|площадь|б-р|бульвар|мкр\.?|микрорайон)$/i;
+
 // Область, край, республика, автономный округ и район - не улица
 const REGION_PART = /(область|обл\.|край|республика|респ\.|автономный округ|район|р-н)/i;
+
+// Прилагательное перед маркером согласуется с ним по роду:
+// «Большая улица» - улица, а «Нижний Новгород улица» - город.
+const ADJECTIVE_ENDINGS = {
+  fem: /(ая|яя)$/i,
+  masc: /(ый|ий|ой)$/i,
+  neuter: /(ое|ее)$/i,
+};
 
 function stripCityPrefix(value: string): string {
   return value
     .replace(/^(г\.|город|п\.|пос\.|посёлок|поселок|с\.|село|д\.|деревня|рп|пгт)\s+/i, "")
     .trim();
+}
+
+function streetGender(marker: string): keyof typeof ADJECTIVE_ENDINGS | null {
+  const word = marker.split(/\s+/)[0] ?? "";
+  if (/^(улица|ул\.?|площадь|пл\.?|набережная|наб\.?)$/i.test(word)) return "fem";
+  if (/^(проспект|пр-т|пр\.?|переулок|пер\.?|бульвар|б-р|тупик)$/i.test(word)) return "masc";
+  if (/^(шоссе|ш\.?)$/i.test(word)) return "neuter";
+  return null;
+}
+
+/** Прилагательное ли это к маркеру улицы («Большая» к «улица»). */
+function isStreetAdjective(candidate: string, marker: string): boolean {
+  const gender = streetGender(marker);
+  if (!gender) return false;
+  const words = candidate.split(/\s+/);
+  const last = words[words.length - 1] ?? "";
+  return ADJECTIVE_ENDINGS[gender].test(last);
 }
 
 export interface ParsedAddress {
@@ -49,27 +78,32 @@ export function splitCityAddress(full: string): ParsedAddress {
   };
 
   const streetIndex = rest.findIndex((part) => STREET_PART.test(part));
-  if (streetIndex > 0) {
-    parsed.city = stripCityPrefix(rest[streetIndex - 1]);
-    parsed.address = rest.slice(streetIndex).join(", ");
-    parsed.extra = rest.slice(0, streetIndex - 1).join(", ");
-  } else if (streetIndex === 0) {
-    parsed.address = rest.join(", ");
+  if (streetIndex >= 0) {
+    // «Хабаровск, Большая, улица, 97A»: «Большая» - часть улицы, не город
+    let index = streetIndex;
+    while (index > 0 && isStreetAdjective(rest[index - 1], rest[index])) index -= 1;
+    parsed.city = index > 0 ? stripCityPrefix(rest[index - 1]) : "";
+    parsed.address = rest.slice(index).join(", ");
+    parsed.extra = index > 1 ? rest.slice(0, index - 1).join(", ") : "";
   } else if (rest.length > 0) {
     parsed.city = stripCityPrefix(rest[0]);
     parsed.address = rest.slice(1).join(", ");
   }
 
-  // Без запятых: «Донецк улица Казакова 72»
+  // Без запятых: «Хабаровск Большая улица 97A»
   if (!parsed.address) {
-    const match = clean.match(
-      /^(.+?)\s+((?:ул\.|улица|пр\.|проспект|пер\.|переулок|ш\.|шоссе|наб\.|набережная|пл\.|площадь|б-р|бульвар|мкр\.?)\s.*)$/i,
+    const words = clean.split(/\s+/).filter(Boolean);
+    const markerIndex = words.findIndex(
+      (word, index) => index > 0 && STREET_MARKER.test(word),
     );
-    if (match) {
-      parsed.city = stripCityPrefix(match[1]);
-      parsed.address = match[2];
+    if (markerIndex > 0) {
+      let index = markerIndex;
+      while (index > 0 && isStreetAdjective(words[index - 1], words[index])) index -= 1;
+      parsed.city = stripCityPrefix(words.slice(0, index).join(" "));
+      parsed.address = words.slice(index).join(" ");
     }
   }
+
   if (!parsed.address && !parsed.city && !parsed.region) parsed.address = clean;
   return parsed;
 }
