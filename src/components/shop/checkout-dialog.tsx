@@ -71,6 +71,9 @@ export function CheckoutDialog({
     pointId: string;
     deliveryInfo: string;
     isDefault: boolean;
+    recipient: string;
+    phone: string;
+    postalCode: string;
   }
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
@@ -86,9 +89,16 @@ export function CheckoutDialog({
         const preferred = list.find((address) => address.isDefault) ?? list[0];
         if (!preferred) return;
         setSelectedAddressId(preferred.id);
-        setForm((current) =>
-          current.address.trim() ? current : { ...current, address: preferred.text },
-        );
+        const preferredLine =
+          preferred.postalCode && !preferred.text.includes(preferred.postalCode)
+            ? `${preferred.text}, индекс ${preferred.postalCode}`
+            : preferred.text;
+        setForm((current) => ({
+          ...current,
+          address: current.address.trim() ? current.address : preferredLine,
+          name: current.name.trim() ? current.name : preferred.recipient,
+          phone: current.phone.trim() ? current.phone : preferred.phone,
+        }));
         if (preferred.pointId) setPointId(preferred.pointId);
         if (preferred.deliveryInfo) setDeliveryInfo(preferred.deliveryInfo);
       })
@@ -182,12 +192,15 @@ export function CheckoutDialog({
           <SuccessView order={order} onClose={() => onOpenChange(false)} />
         ) : (
           <form onSubmit={submit} noValidate>
-            <DialogHeader className="text-left">
-              <DialogTitle className="text-xl font-extrabold text-gray-900">Оформление заказа</DialogTitle>
-              <DialogDescription className="text-sm text-gray-500">
-                Заполните данные — мы перезвоним для подтверждения
-              </DialogDescription>
-            </DialogHeader>
+            {/* В page-режиме заголовок уже есть снаружи; DialogTitle требует Dialog */}
+            {page ? null : (
+              <DialogHeader className="text-left">
+                <DialogTitle className="text-xl font-extrabold text-gray-900">Оформление заказа</DialogTitle>
+                <DialogDescription className="text-sm text-gray-500">
+                  Заполните данные — мы перезвоним для подтверждения
+                </DialogDescription>
+              </DialogHeader>
+            )}
 
             <div className="mt-5 space-y-4">
               <Field label="Имя и фамилия" required error={errors.name}>
@@ -252,7 +265,17 @@ export function CheckoutDialog({
                       );
                       if (!address) return;
                       setSelectedAddressId(address.id);
-                      setForm((current) => ({ ...current, address: address.text }));
+                      // Индекс добавляем к адресу, если его ещё нет в строке
+                      const line =
+                        address.postalCode && !address.text.includes(address.postalCode)
+                          ? `${address.text}, индекс ${address.postalCode}`
+                          : address.text;
+                      setForm((current) => ({
+                        ...current,
+                        address: line,
+                        ...(address.recipient ? { name: address.recipient } : {}),
+                        ...(address.phone ? { phone: address.phone } : {}),
+                      }));
                       setPointId(address.pointId);
                       setDeliveryInfo(address.deliveryInfo);
                     }}

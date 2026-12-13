@@ -29,7 +29,37 @@ const addressFieldsSchema = z.object({
   deliveryInfo: z.string().trim().max(200).optional(),
   // Сделать адрес основным (единственным с флагом у покупателя)
   isDefault: z.boolean().optional(),
+  // Получатель: ФИО для доставки
+  recipient: z.string().trim().max(120).optional(),
+  // Телефон получателя (обязателен для Яндекс/Ozon)
+  phone: z.string().trim().max(20).optional(),
+  // Почтовый индекс (обязателен для Почты России)
+  postalCode: z.string().trim().max(10).optional(),
 });
+
+// Обязательные поля зависят от перевозчика: Почта - ФИО и индекс,
+// Яндекс/Ozon - телефон; для самовывоза дополнительных полей нет.
+function addressRequirementError(value: {
+  method: string;
+  carrier: string;
+  recipient: string;
+  phone: string;
+  postalCode: string;
+}): string | null {
+  if (value.method !== "carrier") return null;
+  if (value.carrier === "post") {
+    if (!value.recipient) return "Укажите ФИО получателя";
+    if (!/^\d{6}$/.test(value.postalCode)) return "Укажите индекс (6 цифр)";
+    return null;
+  }
+  if (value.carrier === "yandex" || value.carrier === "ozon") {
+    if (!value.phone) return "Укажите номер телефона";
+    if (value.phone.replace(/\D/g, "").length < 10) {
+      return "Укажите корректный номер телефона";
+    }
+  }
+  return null;
+}
 
 const addressSchema = addressFieldsSchema.refine(
   (value) => value.method !== "carrier" || value.carrier !== undefined,
@@ -60,7 +90,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const addresses = await db.address.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, recipient: true, phone: true, postalCode: true, createdAt: true },
   });
   return NextResponse.json({ addresses }, { headers: { "cache-control": "no-store" } });
 }
@@ -75,6 +105,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const parsed = addressSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Ожидается { label?, text }" }, { status: 400 });
+  }
+  const requirementError = addressRequirementError({
+    method: parsed.data.method,
+    carrier: parsed.data.carrier ?? "",
+    recipient: parsed.data.recipient ?? "",
+    phone: parsed.data.phone ?? "",
+    postalCode: parsed.data.postalCode ?? "",
+  });
+  if (requirementError) {
+    return NextResponse.json({ error: requirementError }, { status: 400 });
   }
 
   const address = await db.$transaction(async (tx) => {
@@ -93,8 +133,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       pointId: parsed.data.method === "carrier" ? (parsed.data.pointId ?? "") : "",
       deliveryInfo: parsed.data.method === "carrier" ? (parsed.data.deliveryInfo ?? "") : "",
       isDefault: parsed.data.isDefault ?? false,
+      recipient: parsed.data.recipient ?? "",
+      phone: parsed.data.phone ?? "",
+      postalCode: parsed.data.postalCode ?? "",
     },
-    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, createdAt: true },
+    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, recipient: true, phone: true, postalCode: true, createdAt: true },
     });
   });
   return NextResponse.json({ address }, { status: 201 });
@@ -116,7 +159,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   }
 
   const { id, ...fields } = parsed.data;
-  const address = await db.address.findFirst({ where: { id, userId }, select: { id: true } });
+  const address = await db.address.findFirst({ where: { id, userId } });
   if (!address) {
     return NextResponse.json({ error: "Адрес не найден" }, { status: 404 });
   }
@@ -146,7 +189,23 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
             : {}),
         }),
     ...(fields.isDefault !== undefined ? { isDefault: fields.isDefault } : {}),
+    ...(fields.recipient !== undefined ? { recipient: fields.recipient } : {}),
+    ...(fields.phone !== undefined ? { phone: fields.phone } : {}),
+    ...(fields.postalCode !== undefined ? { postalCode: fields.postalCode } : {}),
   };
+
+  // Проверяем итоговое состояние: частичное тело не должно обходить обязательные поля
+  const merged = { ...address, ...data };
+  const requirementError = addressRequirementError({
+    method: merged.method,
+    carrier: merged.carrier,
+    recipient: merged.recipient,
+    phone: merged.phone,
+    postalCode: merged.postalCode,
+  });
+  if (requirementError) {
+    return NextResponse.json({ error: requirementError }, { status: 400 });
+  }
 
   const updated = await db.$transaction(async (tx) => {
     if (fields.isDefault) {
@@ -164,6 +223,9 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
         pointId: true,
         deliveryInfo: true,
         isDefault: true,
+        recipient: true,
+        phone: true,
+        postalCode: true,
         createdAt: true,
       },
     });

@@ -65,6 +65,12 @@ interface AccountAddress {
   pointId: string;
   /** Основной адрес: подставляется в оформлении */
   isDefault: boolean;
+  /** ФИО получателя */
+  recipient: string;
+  /** Телефон получателя (обязателен для Яндекс/Ozon) */
+  phone: string;
+  /** Почтовый индекс (обязателен для Почты России) */
+  postalCode: string;
   /** Срок доставки ТК (человекочитаемый) */
   deliveryInfo: string;
   createdAt: string;
@@ -141,7 +147,9 @@ function AddressCard({
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div className="p-5">
-        <p className="text-base font-bold text-gray-900">{userName}</p>
+        <p className="text-base font-bold text-gray-900">
+          {address.recipient || userName}
+        </p>
         <p className="mt-1 text-sm text-gray-600">{address.text}</p>
         <p className="text-sm text-gray-600">
           {address.method === "carrier"
@@ -149,6 +157,13 @@ function AddressCard({
             : "Самовывоз"}
           {address.deliveryInfo ? ` · ${address.deliveryInfo}` : ""}
         </p>
+        {address.phone || address.postalCode ? (
+          <p className="text-sm text-gray-600">
+            {[address.phone, address.postalCode ? `индекс ${address.postalCode}` : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        ) : null}
         {address.isDefault || address.label ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {address.isDefault ? (
@@ -217,6 +232,12 @@ export function AccountPage({
   const [addressDeliveryInfo, setAddressDeliveryInfo] = useState("");
   const [addressIsDefault, setAddressIsDefault] = useState(false);
   const [addressText, setAddressText] = useState("");
+  // Получатель и его контакты: обязательность зависит от перевозчика
+  const [addressRecipient, setAddressRecipient] = useState("");
+  const [addressPhone, setAddressPhone] = useState("");
+  const [addressPostalCode, setAddressPostalCode] = useState("");
+  // Карта ПВЗ раскрывается кнопкой «Выбрать на карте»
+  const [addressMapOpen, setAddressMapOpen] = useState(false);
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
 
@@ -286,6 +307,10 @@ export function AccountPage({
     setAddressPointId(address?.pointId ?? "");
     setAddressDeliveryInfo(address?.deliveryInfo ?? "");
     setAddressIsDefault(address?.isDefault ?? false);
+    setAddressRecipient(address?.recipient ?? "");
+    setAddressPhone(address?.phone ?? "");
+    setAddressPostalCode(address?.postalCode ?? "");
+    setAddressMapOpen(false);
     setAddressFormOpen(true);
   };
 
@@ -295,6 +320,29 @@ export function AccountPage({
     if (addressMethod === "carrier" && !addressCarrier) {
       setAddressError("Выберите транспортную компанию");
       return;
+    }
+    if (addressMethod === "carrier" && addressCarrier === "post") {
+      if (!addressRecipient.trim()) {
+        setAddressError("Укажите ФИО получателя");
+        return;
+      }
+      if (!/^\d{6}$/.test(addressPostalCode.trim())) {
+        setAddressError("Укажите индекс (6 цифр)");
+        return;
+      }
+    }
+    if (
+      addressMethod === "carrier" &&
+      (addressCarrier === "yandex" || addressCarrier === "ozon")
+    ) {
+      if (!addressPhone.trim()) {
+        setAddressError("Укажите номер телефона");
+        return;
+      }
+      if (addressPhone.replace(/\D/g, "").length < 10) {
+        setAddressError("Укажите корректный номер телефона");
+        return;
+      }
     }
     setAddressBusy(true);
     try {
@@ -316,6 +364,9 @@ export function AccountPage({
             ? { deliveryInfo: addressDeliveryInfo }
             : {}),
           isDefault: addressIsDefault,
+          recipient: addressRecipient.trim(),
+          phone: addressPhone.trim(),
+          postalCode: addressPostalCode.trim(),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -901,7 +952,10 @@ export function AccountPage({
                 type="radio"
                 name="address-method"
                 checked={addressMethod === "pickup"}
-                onChange={() => setAddressMethod("pickup")}
+                onChange={() => {
+                  setAddressMethod("pickup");
+                  setAddressMapOpen(false);
+                }}
                 className="size-4 accent-[#CC0000]"
               />
               Самовывоз
@@ -911,8 +965,10 @@ export function AccountPage({
                 type="radio"
                 name="address-method"
                 checked={addressMethod === "carrier"}
-                onChange={() => setAddressMethod("carrier")}
-                className="size-4 accent-[#CC0000]"
+                onChange={() => {
+                  setAddressMethod("carrier");
+                  setAddressMapOpen(false);
+                }}                className="size-4 accent-[#CC0000]"
               />
               Транспортная компания
             </label>
@@ -923,9 +979,10 @@ export function AccountPage({
               <select
                 id="address-carrier"
                 value={addressCarrier}
-                onChange={(event) =>
-                  setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "")
-                }
+                onChange={(event) => {
+                  setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "");
+                  setAddressMapOpen(false);
+                }}
                 className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
               >
                 <option value="">Выберите транспортную компанию</option>
@@ -933,9 +990,18 @@ export function AccountPage({
                 <option value="yandex">Яндекс Доставка</option>
                 <option value="ozon">OZON Доставка</option>
               </select>
+              {addressCarrier === "post" || addressCarrier === "yandex" ? (
+                <button
+                  type="button"
+                  onClick={() => setAddressMapOpen((open) => !open)}
+                  className="mt-2 text-sm font-semibold text-gray-700 underline underline-offset-2 transition-colors hover:text-[#CC0000]"
+                >
+                  {addressMapOpen ? "Скрыть карту" : "Выбрать на карте"}
+                </button>
+              ) : null}
             </div>
           ) : null}
-          {addressMethod === "carrier" && addressCarrier === "yandex" ? (
+          {addressMapOpen && addressMethod === "carrier" && addressCarrier === "yandex" ? (
             <YandexPvzWidget
               onSelect={(point) => {
                 if (point.address) setAddressText(point.address);
@@ -943,16 +1009,62 @@ export function AccountPage({
               }}
             />
           ) : null}
-          {addressMethod === "carrier" && addressCarrier === "post" ? (
+          {addressMapOpen && addressMethod === "carrier" && addressCarrier === "post" ? (
             <PochtaPvzWidget
               widgetId={64270}
               onSelect={(point) => {
                 if (point.address) setAddressText(point.address);
                 if (point.id) setAddressPointId(point.id);
+                if (point.index) setAddressPostalCode(point.index);
                 setAddressDeliveryInfo(point.deliveryInfo);
               }}
             />
           ) : null}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="address-recipient">ФИО получателя</Label>
+              <Input
+                id="address-recipient"
+                value={addressRecipient}
+                onChange={(event) => setAddressRecipient(event.target.value)}
+                placeholder="Иванова Мария Петровна"
+                maxLength={120}
+                autoComplete="name"
+                required={addressMethod === "carrier" && addressCarrier === "post"}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="address-phone">Телефон</Label>
+              <Input
+                id="address-phone"
+                type="tel"
+                value={addressPhone}
+                onChange={(event) => setAddressPhone(event.target.value)}
+                placeholder="+7 (999) 123-45-67"
+                maxLength={20}
+                autoComplete="tel"
+                required={
+                  addressMethod === "carrier" &&
+                  (addressCarrier === "yandex" || addressCarrier === "ozon")
+                }
+                className="mt-1"
+              />
+            </div>
+          </div>
+          <div className="sm:max-w-40">
+            <Label htmlFor="address-postal">Индекс</Label>
+            <Input
+              id="address-postal"
+              inputMode="numeric"
+              value={addressPostalCode}
+              onChange={(event) => setAddressPostalCode(event.target.value)}
+              placeholder="123456"
+              maxLength={6}
+              required={addressMethod === "carrier" && addressCarrier === "post"}
+              className="mt-1"
+            />
+          </div>
           <div>
             <Label htmlFor="address-text">
               {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}

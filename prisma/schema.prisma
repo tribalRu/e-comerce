@@ -305,6 +305,12 @@ model Address {
   // Основной адрес: подставляется в оформлении первым
   isDefault Boolean @default(false)
   text      String
+  // Получатель: ФИО для доставки
+  recipient String @default("")
+  // Телефон получателя (обязателен для Яндекс/Ozon)
+  phone     String @default("")
+  // Почтовый индекс (обязателен для Почты России)
+  postalCode String @default("")
   createdAt DateTime @default(now())
 
   @@index([userId])
