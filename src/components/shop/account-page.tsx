@@ -506,45 +506,56 @@ export function AccountPage({
       ) : null}
 {view === "overview" ? (
           <>
-        <section className={card} aria-label="Продолжить покупки и избранное">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
-            <Heart className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Продолжить покупки
-          </h2>
+        {/* «Продолжить покупки»: миниатюры и +N, как в референсе */}
+        <section className={card} aria-label="Продолжить покупки">
+          <h2 className="text-sm font-bold text-gray-900">Продолжить покупки</h2>
           {recentProducts.length === 0 ? (
             <p className="mt-2 text-xs text-gray-400">
               Здесь появятся товары, которые вы недавно смотрели.
             </p>
           ) : (
-            <ul className="thin-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
-              {recentProducts.map((product) => (
-                <li key={product.id} className="w-24 shrink-0">
-                  <a href={`/?product=${product.id}`} className="group block">
-                    <span className="relative block aspect-square overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60">
-                      <Image
-                        src={product.image}
-                        alt={product.name}
-                        fill
-                        sizes="96px"
-                        unoptimized
-                        className="object-contain"
-                      />
-                    </span>
-                    <span className="mt-1 line-clamp-2 block text-[11px] leading-tight text-gray-600 group-hover:text-[#CC0000]">
-                      {product.name}
-                    </span>
-                  </a>
-                </li>
+            <div className="thin-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+              {recentProducts.slice(0, 6).map((product) => (
+                <a
+                  key={product.id}
+                  href={`/?product=${product.id}`}
+                  aria-label={product.name}
+                  className="block h-16 w-12 shrink-0 transition-opacity hover:opacity-80"
+                >
+                  <Image
+                    src={product.image}
+                    alt=""
+                    width={48}
+                    height={64}
+                    unoptimized
+                    className="size-full object-contain"
+                  />
+                </a>
               ))}
-            </ul>
+              {recentProducts.length > 6 ? (
+                <a
+                  href="/?favorites=1"
+                  className="flex h-16 w-12 shrink-0 items-center justify-center rounded-md bg-[#F5F5F5] text-xs font-semibold text-gray-500 transition-colors hover:bg-gray-200"
+                  aria-label="Ещё просмотренные товары"
+                >
+                  +{recentProducts.length - 6}
+                </a>
+              ) : null}
+            </div>
           )}
-          <a
-            href="/?favorites=1"
-            className="mt-3 inline-flex text-sm font-semibold text-gray-800 underline underline-offset-2 hover:text-[#CC0000]"
-          >
-            Перейти в «Избранное»
-          </a>
         </section>
+
+        {/* «Избранное» - отдельная кликабельная карточка с переходом */}
+        <a
+          href="/?favorites=1"
+          className={`${card} flex items-center gap-3 transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40`}
+        >
+          <Heart className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-gray-900">Избранное</span>
+            <span className="block text-xs text-gray-500">Смотреть и управлять списком.</span>
+          </span>
+        </a>
           </>
 ) : null}
 
