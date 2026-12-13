@@ -107,6 +107,7 @@ function SettingsRow({
         <button
           type="button"
           onClick={onAction}
+          aria-label={`${actionLabel}: ${title}`}
           className="shrink-0 self-center text-sm text-gray-700 underline underline-offset-2 transition-colors hover:text-[#CC0000]"
         >
           {actionLabel}
@@ -361,6 +362,7 @@ export function AccountPage({
       setNewPassword("");
       setRepeatPassword("");
     }
+    if (dialog === "addresses") setAddressError(null);
     setSettingsDialog(dialog);
   };
 
@@ -494,7 +496,7 @@ export function AccountPage({
       open={settingsDialog === "about"}
       onOpenChange={(open) => setSettingsDialog(open ? "about" : null)}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Обо мне</DialogTitle>
           <DialogDescription>{session.user.email}</DialogDescription>
@@ -535,7 +537,7 @@ export function AccountPage({
       open={settingsDialog === "security"}
       onOpenChange={(open) => setSettingsDialog(open ? "security" : null)}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Вход и безопасность</DialogTitle>
           <DialogDescription>
@@ -708,7 +710,14 @@ export function AccountPage({
     open={settingsDialog === "addresses"}
     onOpenChange={(open) => setSettingsDialog(open ? "addresses" : null)}
   >
-    <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+    <DialogContent
+      className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
+      onOpenAutoFocus={(event) => {
+        // Фокус в форму, а не в первую кнопку списка («Удалить» удаляет без подтверждения)
+        event.preventDefault();
+        document.getElementById("address-label")?.focus();
+      }}
+    >
       <DialogHeader>
         <DialogTitle>Адреса</DialogTitle>
         <DialogDescription>Адреса доставки и самовывоза.</DialogDescription>
