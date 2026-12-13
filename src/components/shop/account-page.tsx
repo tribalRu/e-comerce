@@ -17,7 +17,6 @@ import {
   Map as MapIcon,
   MapPin,
   Pencil,
-  Plus,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -219,6 +218,29 @@ function AddressCard({
         Удалить
       </button>
     </article>
+  );
+}
+
+// Поле формы в стиле референса: подпись лежит на верхней рамке поля
+function AddressField({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="relative">
+      {children}
+      <label
+        htmlFor={htmlFor}
+        className="pointer-events-none absolute -top-2 left-3 bg-background px-1 text-xs text-gray-600"
+      >
+        {label}
+      </label>
+    </div>
   );
 }
 
@@ -1252,7 +1274,7 @@ export function AccountPage({
         className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          document.getElementById("address-label")?.focus();
+          document.getElementById("address-recipient")?.focus();
         }}
       >
         <DialogHeader>
@@ -1263,80 +1285,20 @@ export function AccountPage({
               : "Добавьте адрес доставки или выберите ПВЗ транспортной компании."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={(event) => void saveAddress(event)} className="space-y-2 border-t border-gray-100 pt-4">
-          <div>
-            <Label htmlFor="address-label">Название (необязательно)</Label>
-            <Input
-              id="address-label"
-              value={addressLabel}
-              onChange={(event) => setAddressLabel(event.target.value)}
-              placeholder="Дом"
-              maxLength={40}
-              className="mt-1"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="radio"
-                name="address-method"
-                checked={addressMethod === "pickup"}
-                onChange={() => {
-                  setAddressMethod("pickup");
-                  setAddressMapOpen(false);
-                }}
-                className="size-4 accent-[#CC0000]"
-              />
-              Самовывоз
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="radio"
-                name="address-method"
-                checked={addressMethod === "carrier"}
-                onChange={() => {
-                  setAddressMethod("carrier");
-                  setAddressMapOpen(false);
-                }}                className="size-4 accent-[#CC0000]"
-              />
-              Транспортная компания
-            </label>
-          </div>
-          {addressMethod === "carrier" ? (
-            <div>
-              <Label htmlFor="address-carrier">Перевозчик</Label>
-              <select
-                id="address-carrier"
-                value={addressCarrier}
-                onChange={(event) => {
-                  setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "");
-                  setAddressMapOpen(false);
-                }}
-                className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
-              >
-                <option value="">Выберите транспортную компанию</option>
-                <option value="post">Почта России</option>
-                <option value="yandex">Яндекс Доставка</option>
-                <option value="ozon">OZON Доставка</option>
-              </select>
-            </div>
-          ) : null}
-          <div className="grid gap-2 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="address-recipient">ФИО получателя</Label>
+        <form onSubmit={(event) => void saveAddress(event)} className="space-y-4 border-t border-gray-100 pt-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <AddressField label="ФИО получателя" htmlFor="address-recipient">
               <Input
                 id="address-recipient"
                 value={addressRecipient}
                 onChange={(event) => setAddressRecipient(event.target.value)}
-                placeholder="Иванова Мария Петровна"
                 maxLength={120}
                 autoComplete="name"
                 required={addressMethod === "carrier" && addressCarrier === "post"}
-                className="mt-1"
+                className="h-11"
               />
-            </div>
-            <div>
-              <Label htmlFor="address-phone">Телефон</Label>
+            </AddressField>
+            <AddressField label="Телефон" htmlFor="address-phone">
               <Input
                 id="address-phone"
                 type="tel"
@@ -1349,37 +1311,29 @@ export function AccountPage({
                   addressMethod === "carrier" &&
                   (addressCarrier === "yandex" || addressCarrier === "ozon")
                 }
-                className="mt-1"
+                className="h-11"
               />
-            </div>
+            </AddressField>
           </div>
-          <div className="sm:max-w-40">
-            <Label htmlFor="address-postal">Индекс</Label>
-            <Input
-              id="address-postal"
-              inputMode="numeric"
-              value={addressPostalCode}
-              onChange={(event) => setAddressPostalCode(event.target.value)}
-              placeholder="123456"
-              maxLength={6}
-              required={addressMethod === "carrier" && addressCarrier === "post"}
-              className="mt-1"
-            />
-          </div>
-          <div>
-            <Label htmlFor="address-text">
-              {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
-            </Label>
-            <div className="mt-1 flex items-center gap-1.5">
+
+          <AddressField
+            label={addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
+            htmlFor="address-text"
+          >
+            <div className="flex items-center gap-1.5">
               <Input
                 id="address-text"
                 value={addressText}
                 onChange={(event) => setAddressText(event.target.value)}
-                placeholder={addressMethod === "carrier" ? "Город, адрес ПВЗ или отделения" : "Город, улица, дом, квартира"}
+                placeholder={
+                  addressMethod === "carrier"
+                    ? "Город, адрес ПВЗ или отделения"
+                    : "Город, улица, дом, квартира"
+                }
                 maxLength={300}
                 minLength={5}
                 required
-                className="flex-1"
+                className="h-11 flex-1"
               />
               {addressMethod === "carrier" && addressCarrier ? (
                 <Tooltip>
@@ -1388,7 +1342,7 @@ export function AccountPage({
                       type="button"
                       onClick={() => setAddressMapOpen(true)}
                       aria-label="Выбрать адрес на карте"
-                      className="flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                      className="flex size-11 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
                     >
                       <MapIcon className="size-4" aria-hidden="true" />
                     </button>
@@ -1397,12 +1351,64 @@ export function AccountPage({
                 </Tooltip>
               ) : null}
             </div>
+          </AddressField>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <AddressField label="Индекс" htmlFor="address-postal">
+              <Input
+                id="address-postal"
+                inputMode="numeric"
+                value={addressPostalCode}
+                onChange={(event) => setAddressPostalCode(event.target.value)}
+                placeholder="123456"
+                maxLength={6}
+                required={addressMethod === "carrier" && addressCarrier === "post"}
+                className="h-11"
+              />
+            </AddressField>
+            <AddressField label="Название (необязательно)" htmlFor="address-label">
+              <Input
+                id="address-label"
+                value={addressLabel}
+                onChange={(event) => setAddressLabel(event.target.value)}
+                placeholder="Дом"
+                maxLength={40}
+                className="h-11"
+              />
+            </AddressField>
           </div>
+
+          <AddressField label="Способ получения" htmlFor="address-method">
+            <select
+              id="address-method"
+              value={addressMethod === "pickup" ? "pickup" : addressCarrier}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "pickup") {
+                  setAddressMethod("pickup");
+                  setAddressCarrier("");
+                } else {
+                  setAddressMethod("carrier");
+                  setAddressCarrier(value as "post" | "yandex" | "ozon");
+                }
+                setAddressMapOpen(false);
+              }}
+              className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
+            >
+              <option value="">Выберите способ получения</option>
+              <option value="pickup">Самовывоз</option>
+              <option value="post">Почта России</option>
+              <option value="yandex">Яндекс Доставка</option>
+              <option value="ozon">OZON Доставка</option>
+            </select>
+          </AddressField>
+
           {addressError ? (
             <p role="alert" className="text-sm text-[#A80000]">
               {addressError}
             </p>
           ) : null}
+
           <label className="flex cursor-pointer items-center gap-2 text-base text-gray-600">
             <input
               type="checkbox"
@@ -1413,16 +1419,26 @@ export function AccountPage({
             Сделать основным адресом
           </label>
 
-          <Button
-            type="submit"
-            variant="outline"
-            size="sm"
-            disabled={addressBusy}
-            className="rounded-full"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-            {addressEditing ? "Сохранить адрес" : "Добавить адрес"}
-          </Button>
+          <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setAddressFormOpen(false);
+                setAddressEditing(null);
+              }}
+              className="h-11 flex-1 rounded-full"
+            >
+              Отмена
+            </Button>
+            <Button
+              type="submit"
+              disabled={addressBusy}
+              className="h-11 flex-1 rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              {addressEditing ? "Сохранить" : "Добавить"}
+            </Button>
+          </div>
         </form>
 
         {/* Карта выбранной ТК: отдельная модалка поверх формы. После выбора
