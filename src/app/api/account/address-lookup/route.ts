@@ -21,8 +21,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { address?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as
+    | { address?: unknown; city?: unknown }
+    | null;
   const address = typeof body?.address === "string" ? body.address.trim().slice(0, 400) : "";
+  // Город из строки виджета помогает Геокодеру не уехать в другой регион
+  const city = typeof body?.city === "string" ? body.city.trim().slice(0, 120) : "";
   if (address.length < 5) {
     return NextResponse.json({ error: "Ожидается { address }" }, { status: 400 });
   }
@@ -32,7 +36,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const result = await geocodeYandexAddress(address);
+    const result = await geocodeYandexAddress(address, city);
     if (!result) return NextResponse.json({ found: false });
     return NextResponse.json({ found: true, ...result });
   } catch {

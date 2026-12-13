@@ -42,6 +42,7 @@ describe("parseYandexGeoObject", () => {
       street: "улица Тверская",
       house: "1",
       postalCode: "101000",
+      regionOptions: [],
     });
   });
 
@@ -82,7 +83,7 @@ describe("parseYandexGeoObject", () => {
   });
 
   it("разные регионы у совпадений -> регион не заполняется", () => {
-    const make = (region: string) => ({
+    const make = (region: string, locality: string) => ({
       GeoObject: {
         Point: { pos: "35.0 57.0" },
         metaDataProperty: {
@@ -92,7 +93,7 @@ describe("parseYandexGeoObject", () => {
               Components: [
                 { kind: "country", name: "Россия" },
                 { kind: "province", name: region },
-                { kind: "locality", name: "Савино" },
+                { kind: "locality", name: locality },
                 { kind: "street", name: "Центральная улица" },
                 { kind: "house", name: "4" },
               ],
@@ -104,11 +105,21 @@ describe("parseYandexGeoObject", () => {
     const data = {
       response: {
         GeoObjectCollection: {
-          featureMember: [make("Тверская область"), make("Новгородская область")],
+          featureMember: [
+            make("Тверская область", "Савино"),
+            make("Новгородская область", "Савино"),
+            make("Смоленская область", "Мошкино"),
+          ],
         },
       },
     };
-    expect(parseYandexGeoObject(data)).toMatchObject({ region: "", city: "" });
+    // Подсказка города отсекает чужие совпадения по улице
+    expect(parseYandexGeoObject(data, "Савино")).toMatchObject({
+      region: "",
+      city: "",
+      regionOptions: ["Тверская область", "Новгородская область"],
+    });
+    expect(parseYandexGeoObject(data)?.regionOptions).toContain("Смоленская область");
   });
 
   it("пустой ответ -> null", () => {

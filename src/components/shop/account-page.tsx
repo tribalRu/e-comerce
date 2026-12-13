@@ -303,6 +303,8 @@ export function AccountPage({
   const [addressLine2, setAddressLine2] = useState("");
   const [addressCity, setAddressCity] = useState("");
   const [addressRegion, setAddressRegion] = useState("");
+  // Регионы-кандидаты под полем «Область», если Геокодер не уверен
+  const [addressRegionOptions, setAddressRegionOptions] = useState<string[]>([]);
   // Адрес, который подтверждают к удалению (случайный клик не должен удалять)
   const [addressToDelete, setAddressToDelete] = useState<AccountAddress | null>(null);
   // Карта ПВЗ раскрывается кнопкой «Выбрать на карте»
@@ -397,6 +399,7 @@ export function AccountPage({
     setAddressLine2("");
     setAddressCity("");
     setAddressRegion("");
+    setAddressRegionOptions([]);
     setAddressMapOpen(false);
   };
 
@@ -509,12 +512,12 @@ export function AccountPage({
 
   // Виджет Яндекса не отдаёт регион и индекс: уточняем через наш Геокодер.
   // Ошибка уточнения не мешает - остаются поля из разбора строки адреса.
-  const lookupAddress = async (address: string) => {
+  const lookupAddress = async (address: string, city = "") => {
     try {
       const response = await fetch("/api/account/address-lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address }),
+        body: JSON.stringify({ address, city }),
       });
       if (!response.ok) return;
       const data = (await response.json()) as {
@@ -524,9 +527,11 @@ export function AccountPage({
         street?: string;
         house?: string;
         postalCode?: string;
+        regionOptions?: string[];
       };
       if (!data.found) return;
       if (data.region) setAddressRegion(data.region);
+      setAddressRegionOptions(Array.isArray(data.regionOptions) ? data.regionOptions : []);
       if (data.city) setAddressCity(data.city);
       if (data.postalCode) setAddressPostalCode(data.postalCode);
       if (data.street) {
@@ -1516,15 +1521,38 @@ export function AccountPage({
                 className="h-11"
               />
             </AddressField>
-            <AddressField label="Область" htmlFor="address-region">
-              <Input
-                id="address-region"
-                value={addressRegion}
-                onChange={(event) => setAddressRegion(event.target.value)}
-                maxLength={120}
-                className="h-11"
-              />
-            </AddressField>
+            <div className="space-y-1.5">
+              <AddressField label="Область" htmlFor="address-region">
+                <Input
+                  id="address-region"
+                  value={addressRegion}
+                  onChange={(event) => {
+                    setAddressRegion(event.target.value);
+                    setAddressRegionOptions([]);
+                  }}
+                  maxLength={120}
+                  className="h-11"
+                />
+              </AddressField>
+              {addressRegionOptions.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-gray-500">Возможно:</span>
+                  {addressRegionOptions.map((region) => (
+                    <button
+                      key={region}
+                      type="button"
+                      onClick={() => {
+                        setAddressRegion(region);
+                        setAddressRegionOptions([]);
+                      }}
+                      className="rounded-full border border-gray-300 px-2 py-0.5 text-xs text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                    >
+                      {region}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <AddressField label="Город" htmlFor="address-city">
               <Input
                 id="address-city"
@@ -1630,7 +1658,7 @@ export function AccountPage({
                   setAddressLine2(parsed.extra);
                   setAddressPointId(point.id);
                   setAddressMapOpen(false);
-                  void lookupAddress(point.address);
+                  void lookupAddress(point.address, parsed.city);
                 }}
               />
             ) : null}

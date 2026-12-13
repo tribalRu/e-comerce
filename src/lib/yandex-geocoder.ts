@@ -18,6 +18,8 @@ export interface YandexGeocodeResult {
   street: string;
   house: string;
   postalCode: string;
+  /** Регионы-кандидаты, если совпадения расходятся (для подсказки в форме) */
+  regionOptions: string[];
 }
 
 interface GeoObjectData {
@@ -56,7 +58,7 @@ export function signYandexPath(path: string, secret: string): string {
 /** Один объект ответа: координаты, страна и части адреса. */
 function parseGeoObject(
   object: GeoObjectData | undefined,
-): (YandexGeocodeResult & { country: string }) | null {
+): (Omit<YandexGeocodeResult, "regionOptions"> & { country: string }) | null {
   const [lonRaw, latRaw] = (object?.Point?.pos ?? "").split(" ");
   const lat = Number(latRaw);
   const lon = Number(lonRaw);
@@ -87,26 +89,49 @@ function parseGeoObject(
   };
 }
 
+function normalizeCity(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/^(г\.|город|п\.|пос\.|посёлок|поселок|с\.|село|д\.|деревня|рп|пгт)\s+/i, "")
+    .split("(")[0]
+    .trim();
+}
+
 /**
  * Разбор ответа Геокодера: берём российские совпадения и заполняем регион,
  * только если все они в одном регионе. «Савино» есть в разных областях,
  * и угадывать там нельзя - лучше оставить поле пустым.
+ * cityHint - город из строки адреса: отсекает чужие совпадения по улице.
  */
-export function parseYandexGeoObject(data: unknown): YandexGeocodeResult | null {
+export function parseYandexGeoObject(
+  data: unknown,
+  cityHint = "",
+): YandexGeocodeResult | null {
   if (typeof data !== "object" || data === null) return null;
   const members =
     (data as YandexGeocoderResponse).response?.GeoObjectCollection?.featureMember ?? [];
   const objects = members
     .map((member) => parseGeoObject(member.GeoObject))
-    .filter((object): object is YandexGeocodeResult & { country: string } => object !== null);
+    .filter(
+      (object): object is Omit<YandexGeocodeResult, "regionOptions"> & { country: string } =>
+        object !== null,
+    );
   if (objects.length === 0) return null;
 
   // Чужие страны отсекаем: короткий адрес может найтись за границей
   const inRussia = objects.filter((object) => object.country === "Россия");
   const candidates = inRussia.length > 0 ? inRussia : objects;
-  const best = candidates[0];
-  const regions = new Set(candidates.map((object) => object.region).filter(Boolean));
-  const uniqueRegion = regions.size === 1;
+  // Если подсказка города совпала - оставляем только её, иначе все совпадения
+  const hint = normalizeCity(cityHint);
+  const byCity = hint
+    ? candidates.filter((object) => normalizeCity(object.city).startsWith(hint))
+    : [];
+  const matches = byCity.length > 0 ? byCity : candidates;
+
+  const best = matches[0];
+  const regions = new Set(matches.map((object) => object.region).filter(Boolean));
+  const regionList = [...regions];
+  const uniqueRegion = regionList.length === 1;
 
   return {
     lat: best.lat,
@@ -118,20 +143,24 @@ export function parseYandexGeoObject(data: unknown): YandexGeocodeResult | null 
     street: best.street,
     house: best.house,
     postalCode: uniqueRegion ? best.postalCode : "",
+    regionOptions: uniqueRegion ? [] : regionList.slice(0, 15),
   };
 }
 
 /** Геокодирует строку адреса. Бросает при сетевой/серверной ошибке. */
-export async function geocodeYandexAddress(query: string): Promise<YandexGeocodeResult | null> {
+export async function geocodeYandexAddress(
+  query: string,
+  cityHint = "",
+): Promise<YandexGeocodeResult | null> {
   const key = process.env.YANDEX_GEOCODER_API_KEY ?? "";
   if (!key) throw new Error("Нет YANDEX_GEOCODER_API_KEY");
   const secret = process.env.YANDEX_GEOCODER_SIGNING_SECRET ?? "";
   const path =
     `/v1/?apikey=${key}&geocode=${encodeURIComponent(query)}` +
-    "&lang=ru_RU&format=json&results=10";
+    "&lang=ru_RU&format=json&results=50";
   const response = await fetch(
     `https://geocode-maps.yandex.ru${secret ? signYandexPath(path, secret) : path}`,
   );
   if (!response.ok) throw new Error(`Яндекс Геокодер ответил ${response.status}`);
-  return parseYandexGeoObject(await response.json());
+  return parseYandexGeoObject(await response.json(), cityHint);
 }
