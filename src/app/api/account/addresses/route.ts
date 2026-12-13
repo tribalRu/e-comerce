@@ -2,6 +2,8 @@
 //
 // GET    /api/account/addresses         - список адресов (нужна сессия);
 // POST   /api/account/addresses         - { label?, text } добавить;
+// PATCH  /api/account/addresses         - { id } сделать основным
+//                                        или { id, ...поля } изменить адрес;
 // DELETE /api/account/addresses         - { id } удалить свой адрес.
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -15,24 +17,36 @@ export const runtime = "nodejs";
 
 const CARRIERS = ["post", "yandex", "ozon"] as const;
 
-const addressSchema = z
-  .object({
-    label: z.string().trim().max(40).optional(),
-    // Адрес именно для доставки: адрес доставки или ПВЗ/отделение
-    text: z.string().trim().min(5).max(300),
-    method: z.enum(["pickup", "carrier"]).default("pickup"),
-    carrier: z.enum(CARRIERS).optional(),
-    // id ПВЗ/отделения из виджета перевозчика
-    pointId: z.string().trim().max(64).optional(),
-    // Срок доставки ТК (из виджета), показываем позже в корзине/шапке
-    deliveryInfo: z.string().trim().max(200).optional(),
-    // Сделать адрес основным (единственным с флагом у покупателя)
-    isDefault: z.boolean().optional(),
-  })
-  .refine((value) => value.method !== "carrier" || value.carrier !== undefined, {
-    message: "Выберите транспортную компанию",
-    path: ["carrier"],
-  });
+const addressFieldsSchema = z.object({
+  label: z.string().trim().max(40).optional(),
+  // Адрес именно для доставки: адрес доставки или ПВЗ/отделение
+  text: z.string().trim().min(5).max(300),
+  method: z.enum(["pickup", "carrier"]).default("pickup"),
+  carrier: z.enum(CARRIERS).optional(),
+  // id ПВЗ/отделения из виджета перевозчика
+  pointId: z.string().trim().max(64).optional(),
+  // Срок доставки ТК (из виджета), показываем позже в корзине/шапке
+  deliveryInfo: z.string().trim().max(200).optional(),
+  // Сделать адрес основным (единственным с флагом у покупателя)
+  isDefault: z.boolean().optional(),
+});
+
+const addressSchema = addressFieldsSchema.refine(
+  (value) => value.method !== "carrier" || value.carrier !== undefined,
+  { message: "Выберите транспортную компанию", path: ["carrier"] },
+);
+
+// Правка: id + любые поля адреса (без id - прежнее «сделать основным»).
+const addressUpdateSchema = z
+  .object({ id: z.number().int() })
+  .and(addressFieldsSchema.partial())
+  .refine(
+    (value) =>
+      value.method === undefined ||
+      value.method !== "carrier" ||
+      value.carrier !== undefined,
+    { message: "Выберите транспортную компанию", path: ["carrier"] },
+  );
 
 async function currentUserId(request: Request): Promise<string | null> {
   const session = await auth.api.getSession({ headers: request.headers });
@@ -93,21 +107,68 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   const userId = await currentUserId(request);
   if (!userId) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
-  const id = typeof body?.id === "number" && Number.isInteger(body.id) ? body.id : null;
-  if (id === null) {
-    return NextResponse.json({ error: "Ожидается { id }" }, { status: 400 });
+  const parsed = addressUpdateSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Ожидается { id } или { id, ...поля адреса }" },
+      { status: 400 },
+    );
   }
 
+  const { id, ...fields } = parsed.data;
   const address = await db.address.findFirst({ where: { id, userId }, select: { id: true } });
   if (!address) {
     return NextResponse.json({ error: "Адрес не найден" }, { status: 404 });
   }
-  await db.$transaction([
-    db.address.updateMany({ where: { userId }, data: { isDefault: false } }),
-    db.address.update({ where: { id }, data: { isDefault: true } }),
-  ]);
-  return NextResponse.json({ ok: true });
+
+  // Только id - назначить основным (ряд «Сделать основным» в карточке).
+  if (Object.values(fields).every((value) => value === undefined)) {
+    await db.$transaction([
+      db.address.updateMany({ where: { userId }, data: { isDefault: false } }),
+      db.address.update({ where: { id }, data: { isDefault: true } }),
+    ]);
+    return NextResponse.json({ ok: true });
+  }
+
+  const { method } = fields;
+  const data = {
+    ...(fields.label !== undefined ? { label: fields.label } : {}),
+    ...(fields.text !== undefined ? { text: fields.text } : {}),
+    ...(method !== undefined ? { method } : {}),
+    // Самовывоз не хранит данные ПВЗ; при смене способа они очищаются
+    ...(method === "pickup"
+      ? { carrier: "", pointId: "", deliveryInfo: "" }
+      : {
+          ...(fields.carrier !== undefined ? { carrier: fields.carrier } : {}),
+          ...(fields.pointId !== undefined ? { pointId: fields.pointId } : {}),
+          ...(fields.deliveryInfo !== undefined
+            ? { deliveryInfo: fields.deliveryInfo }
+            : {}),
+        }),
+    ...(fields.isDefault !== undefined ? { isDefault: fields.isDefault } : {}),
+  };
+
+  const updated = await db.$transaction(async (tx) => {
+    if (fields.isDefault) {
+      await tx.address.updateMany({ where: { userId }, data: { isDefault: false } });
+    }
+    return tx.address.update({
+      where: { id },
+      data,
+      select: {
+        id: true,
+        label: true,
+        text: true,
+        method: true,
+        carrier: true,
+        pointId: true,
+        deliveryInfo: true,
+        isDefault: true,
+        createdAt: true,
+      },
+    });
+  });
+  return NextResponse.json({ address: updated });
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {

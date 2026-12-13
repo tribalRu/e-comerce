@@ -14,6 +14,7 @@ import {
   LogOut,
   MapPin,
   PackageSearch,
+  Pencil,
   Plus,
   ShieldCheck,
   ShoppingBag,
@@ -121,24 +122,86 @@ function SettingsRow({
   );
 }
 
+// Карточка адреса как в референсе: данные, бейджи и ряды действий.
+function AddressCard({
+  address,
+  userName,
+  onEdit,
+  onMakeDefault,
+  onRemove,
+}: {
+  address: AccountAddress;
+  userName: string;
+  onEdit: () => void;
+  onMakeDefault: () => void;
+  onRemove: () => void;
+}) {
+  const actionClass =
+    "flex w-full items-center gap-2 border-t border-gray-200 px-5 py-3 text-left text-base font-semibold text-gray-900 transition-colors hover:bg-gray-50";
+  return (
+    <article className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div className="p-5">
+        <p className="text-base font-bold text-gray-900">{userName}</p>
+        <p className="mt-1 text-sm text-gray-600">{address.text}</p>
+        <p className="text-sm text-gray-600">
+          {address.method === "carrier"
+            ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
+            : "Самовывоз"}
+          {address.deliveryInfo ? ` · ${address.deliveryInfo}` : ""}
+        </p>
+        {address.isDefault || address.label ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {address.isDefault ? (
+              <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+                Основной
+              </span>
+            ) : null}
+            {address.label ? (
+              <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+                {address.label}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {!address.isDefault ? (
+        <button type="button" onClick={onMakeDefault} className={actionClass}>
+          <Home className="size-4 text-[#CC0000]" aria-hidden="true" />
+          Сделать основным
+        </button>
+      ) : null}
+      <button type="button" onClick={onEdit} className={actionClass}>
+        <Pencil className="size-4 text-[#CC0000]" aria-hidden="true" />
+        Изменить
+      </button>
+      <button type="button" onClick={onRemove} className={actionClass}>
+        <Trash2 className="size-4 text-[#CC0000]" aria-hidden="true" />
+        Удалить
+      </button>
+    </article>
+  );
+}
+
 export function AccountPage({
   onContinue,
   view = "overview",
   onNavigate,
 }: {
   onContinue: () => void;
-  /** Экран кабинета: обзор или настройки */
-  view?: "overview" | "settings";
+  /** Экран кабинета: обзор, настройки или адреса */
+  view?: "overview" | "settings" | "addresses";
   /** Переход между экранами кабинета */
-  onNavigate?: (view: "overview" | "settings") => void;
+  onNavigate?: (view: "overview" | "settings" | "addresses") => void;
 }) {
   const { data: session, isPending } = authClient.useSession();
   const lists = useProductLists();
   const [authOpen, setAuthOpen] = useState(false);
   // Настройки: строки открывают формы в диалогах
-  const [settingsDialog, setSettingsDialog] = useState<
-    "about" | "security" | "addresses" | null
-  >(null);
+  const [settingsDialog, setSettingsDialog] = useState<"about" | "security" | null>(null);
+  // Адреса: форма добавления/правки в диалоге
+  const [addressFormOpen, setAddressFormOpen] = useState(false);
+  // null - добавление, иначе редактируемый адрес
+  const [addressEditing, setAddressEditing] = useState<AccountAddress | null>(null);
 
   const [orders, setOrders] = useState<AccountOrder[] | null>(null);
   // Недавно просмотренные: «Продолжить покупки» в обзоре
@@ -205,15 +268,41 @@ export function AccountPage({
     return () => controller.abort();
   }, [recentlyViewed]);
 
-  const addAddress = async (event: React.FormEvent) => {
+  // Открыть форму адреса: без аргумента - добавление, с адресом - правка
+  const openAddressForm = (address?: AccountAddress) => {
+    setAddressError(null);
+    setAddressEditing(address ?? null);
+    setAddressLabel(address?.label ?? "");
+    setAddressText(address?.text ?? "");
+    setAddressMethod(address?.method === "carrier" ? "carrier" : "pickup");
+    setAddressCarrier(
+      address &&
+        (address.carrier === "post" ||
+          address.carrier === "yandex" ||
+          address.carrier === "ozon")
+        ? address.carrier
+        : "",
+    );
+    setAddressPointId(address?.pointId ?? "");
+    setAddressDeliveryInfo(address?.deliveryInfo ?? "");
+    setAddressIsDefault(address?.isDefault ?? false);
+    setAddressFormOpen(true);
+  };
+
+  const saveAddress = async (event: React.FormEvent) => {
     event.preventDefault();
     setAddressError(null);
+    if (addressMethod === "carrier" && !addressCarrier) {
+      setAddressError("Выберите транспортную компанию");
+      return;
+    }
     setAddressBusy(true);
     try {
       const response = await fetch("/api/account/addresses", {
-        method: "POST",
+        method: addressEditing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(addressEditing ? { id: addressEditing.id } : {}),
           label: addressLabel.trim(),
           text: addressText.trim(),
           method: addressMethod,
@@ -236,14 +325,18 @@ export function AccountPage({
         setAddressError(data?.error ?? "Не удалось сохранить адрес");
         return;
       }
-      setAddresses((current) => [data.address as AccountAddress, ...(current ?? [])]);
-      setAddressLabel("");
-      setAddressText("");
-      setAddressMethod("pickup");
-      setAddressCarrier("");
-      setAddressPointId("");
-      setAddressDeliveryInfo("");
-      setAddressIsDefault(false);
+      const saved = data.address;
+      setAddresses((current) => {
+        const next = addressEditing
+          ? (current ?? []).map((address) => (address.id === saved.id ? saved : address))
+          : [saved, ...(current ?? [])];
+        // Основной адрес ровно один
+        return saved.isDefault
+          ? next.map((address) => ({ ...address, isDefault: address.id === saved.id }))
+          : next;
+      });
+      setAddressFormOpen(false);
+      setAddressEditing(null);
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -353,7 +446,7 @@ export function AccountPage({
   };
 
   // Открыть диалог настроек с чистыми полями и сообщениями
-  const openSettingsDialog = (dialog: "about" | "security" | "addresses") => {
+  const openSettingsDialog = (dialog: "about" | "security") => {
     setProfileMessage(null);
     setProfileError(null);
     if (dialog === "about") setProfileName(session?.user?.name ?? "");
@@ -362,7 +455,6 @@ export function AccountPage({
       setNewPassword("");
       setRepeatPassword("");
     }
-    if (dialog === "addresses") setAddressError(null);
     setSettingsDialog(dialog);
   };
 
@@ -436,11 +528,39 @@ export function AccountPage({
               Аккаунт
             </button>
             <span aria-hidden="true">/</span>
-            <span className="font-semibold text-gray-900">Настройки</span>
+            {view === "addresses" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.("settings")}
+                  className="transition-colors hover:text-[#CC0000]"
+                >
+                  Настройки
+                </button>
+                <span aria-hidden="true">/</span>
+                <span className="font-semibold text-gray-900">Адреса</span>
+              </>
+            ) : (
+              <span className="font-semibold text-gray-900">Настройки</span>
+            )}
           </nav>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
-            Настройки
-          </h1>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
+              {view === "addresses" ? "Адреса" : "Настройки"}
+            </h1>
+            {view === "addresses" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddressError(null);
+                  setAddressFormOpen(true);
+                }}
+                className="rounded-full bg-[#CC0000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+              >
+                Добавить адрес
+              </button>
+            ) : null}
+          </div>
         </div>
       )}
 
@@ -460,7 +580,7 @@ export function AccountPage({
               "Сохранённых адресов пока нет")
         }
         actionLabel="Все адреса"
-        onAction={() => openSettingsDialog("addresses")}
+        onAction={() => onNavigate?.("addresses")}
       />
       <SettingsRow
         icon={<UserRound className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
@@ -704,201 +824,179 @@ export function AccountPage({
 
         {/* Заказы */}
 
-        {/* Адреса: список и добавление в диалоге */}
-{view === "settings" ? (
-  <Dialog
-    open={settingsDialog === "addresses"}
-    onOpenChange={(open) => setSettingsDialog(open ? "addresses" : null)}
-  >
-    <DialogContent
-      className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
-      onOpenAutoFocus={(event) => {
-        // Фокус в форму, а не в первую кнопку списка («Удалить» удаляет без подтверждения)
-        event.preventDefault();
-        document.getElementById("address-label")?.focus();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Адреса</DialogTitle>
-        <DialogDescription>Адреса доставки и самовывоза.</DialogDescription>
-      </DialogHeader>
-
+        {/* Адреса: экран со списком карточек как в референсе */}
+{view === "addresses" ? (
+  <>
+    <section className="lg:col-span-2" aria-label="Адреса доставки">
       {addresses === null ? (
         <p className="text-base text-gray-400">Загружаем…</p>
       ) : addresses.length === 0 ? (
-        <p className="text-base text-gray-500">Сохранённых адресов пока нет.</p>
-      ) : (
-        <ul className="grid gap-2.5 sm:grid-cols-2">
-          {addresses.map((address) => (
-            <li
-              key={address.id}
-              className="flex flex-col rounded-sm border border-gray-200 bg-white p-4"
-            >
-              <p className="text-base font-bold text-gray-900">
-                {session.user.name || "Покупатель"}
-              </p>
-              <p className="mt-0.5 text-base text-gray-600">{address.text}</p>
-              <p className="text-base text-gray-600">
-                {address.method === "carrier"
-                  ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
-                  : "Самовывоз"}
-                {address.deliveryInfo ? ` · ${address.deliveryInfo}` : ""}
-              </p>
-
-              {address.label || address.isDefault ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {address.isDefault ? (
-                    <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-xs font-semibold text-gray-600">
-                      Основной
-                    </span>
-                  ) : null}
-                  {address.label ? (
-                    <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-xs font-semibold text-gray-600">
-                      {address.label}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 pt-2 text-base">
-                {!address.isDefault ? (
-                  <button
-                    type="button"
-                    onClick={() => void makeDefault(address.id)}
-                    className="flex items-center gap-1.5 font-semibold text-gray-800 transition-colors hover:text-[#CC0000]"
-                  >
-                    <MapPin className="size-4" aria-hidden="true" />
-                    Сделать основным
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => void removeAddress(address.id)}
-                  aria-label="Удалить адрес"
-                  className="flex items-center gap-1.5 font-semibold text-gray-800 transition-colors hover:text-[#CC0000]"
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                  Удалить
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <form onSubmit={(event) => void addAddress(event)} className="space-y-2 border-t border-gray-100 pt-4">
-        <div>
-          <Label htmlFor="address-label">Название (необязательно)</Label>
-          <Input
-            id="address-label"
-            value={addressLabel}
-            onChange={(event) => setAddressLabel(event.target.value)}
-            placeholder="Дом"
-            maxLength={40}
-            className="mt-1"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
-          <label className="flex cursor-pointer items-center gap-1.5">
-            <input
-              type="radio"
-              name="address-method"
-              checked={addressMethod === "pickup"}
-              onChange={() => setAddressMethod("pickup")}
-              className="size-4 accent-[#CC0000]"
-            />
-            Самовывоз
-          </label>
-          <label className="flex cursor-pointer items-center gap-1.5">
-            <input
-              type="radio"
-              name="address-method"
-              checked={addressMethod === "carrier"}
-              onChange={() => setAddressMethod("carrier")}
-              className="size-4 accent-[#CC0000]"
-            />
-            Транспортная компания
-          </label>
-        </div>
-        {addressMethod === "carrier" ? (
-          <div>
-            <Label htmlFor="address-carrier">Перевозчик</Label>
-            <select
-              id="address-carrier"
-              value={addressCarrier}
-              onChange={(event) =>
-                setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "")
-              }
-              className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
-            >
-              <option value="">Выберите транспортную компанию</option>
-              <option value="post">Почта России</option>
-              <option value="yandex">Яндекс Доставка</option>
-              <option value="ozon">OZON Доставка</option>
-            </select>
-          </div>
-        ) : null}
-        {addressMethod === "carrier" && addressCarrier === "yandex" ? (
-          <YandexPvzWidget
-            onSelect={(point) => {
-              if (point.address) setAddressText(point.address);
-              setAddressPointId(point.id);
-            }}
-          />
-        ) : null}
-        {addressMethod === "carrier" && addressCarrier === "post" ? (
-          <PochtaPvzWidget
-            widgetId={64270}
-            onSelect={(point) => {
-              if (point.address) setAddressText(point.address);
-              if (point.id) setAddressPointId(point.id);
-              setAddressDeliveryInfo(point.deliveryInfo);
-            }}
-          />
-        ) : null}
-        <div>
-          <Label htmlFor="address-text">
-            {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
-          </Label>
-          <Input
-            id="address-text"
-            value={addressText}
-            onChange={(event) => setAddressText(event.target.value)}
-            placeholder={addressMethod === "carrier" ? "Город, адрес ПВЗ или отделения" : "Город, улица, дом, квартира"}
-            maxLength={300}
-            minLength={5}
-            required
-            className="mt-1"
-          />
-        </div>
-        {addressError ? (
-          <p role="alert" className="text-sm text-[#A80000]">
-            {addressError}
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">
+          <MapPin className="size-12 text-gray-300" aria-hidden="true" />
+          <p className="text-lg font-bold text-gray-900">Адресов пока нет</p>
+          <p className="max-w-sm text-base text-gray-500">
+            Добавьте адрес доставки или ПВЗ, чтобы он подставлялся при оформлении заказа.
           </p>
-        ) : null}
-        <label className="flex cursor-pointer items-center gap-2 text-base text-gray-600">
-          <input
-            type="checkbox"
-            checked={addressIsDefault}
-            onChange={(event) => setAddressIsDefault(event.target.checked)}
-            className="size-4 accent-[#CC0000]"
-          />
-          Сделать основным адресом
-        </label>
+          <button
+            type="button"
+            onClick={() => openAddressForm()}
+            className="rounded-full bg-[#CC0000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+          >
+            Добавить адрес
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {addresses.map((address) => (
+            <AddressCard
+              key={address.id}
+              address={address}
+              userName={session.user.name || "Покупатель"}
+              onEdit={() => openAddressForm(address)}
+              onMakeDefault={() => void makeDefault(address.id)}
+              onRemove={() => void removeAddress(address.id)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
 
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          disabled={addressBusy}
-          className="rounded-full"
-        >
-          <Plus className="size-3.5" aria-hidden="true" />
-          Добавить адрес
-        </Button>
-      </form>
-    </DialogContent>
-  </Dialog>
+    <Dialog
+      open={addressFormOpen}
+      onOpenChange={(open) => {
+        setAddressFormOpen(open);
+        if (!open) setAddressEditing(null);
+      }}
+    >
+      <DialogContent
+        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById("address-label")?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{addressEditing ? "Изменить адрес" : "Новый адрес"}</DialogTitle>
+          <DialogDescription>
+            {addressEditing
+              ? "Обновите данные адреса или выберите другой ПВЗ."
+              : "Добавьте адрес доставки или выберите ПВЗ транспортной компании."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => void saveAddress(event)} className="space-y-2 border-t border-gray-100 pt-4">
+          <div>
+            <Label htmlFor="address-label">Название (необязательно)</Label>
+            <Input
+              id="address-label"
+              value={addressLabel}
+              onChange={(event) => setAddressLabel(event.target.value)}
+              placeholder="Дом"
+              maxLength={40}
+              className="mt-1"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input
+                type="radio"
+                name="address-method"
+                checked={addressMethod === "pickup"}
+                onChange={() => setAddressMethod("pickup")}
+                className="size-4 accent-[#CC0000]"
+              />
+              Самовывоз
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input
+                type="radio"
+                name="address-method"
+                checked={addressMethod === "carrier"}
+                onChange={() => setAddressMethod("carrier")}
+                className="size-4 accent-[#CC0000]"
+              />
+              Транспортная компания
+            </label>
+          </div>
+          {addressMethod === "carrier" ? (
+            <div>
+              <Label htmlFor="address-carrier">Перевозчик</Label>
+              <select
+                id="address-carrier"
+                value={addressCarrier}
+                onChange={(event) =>
+                  setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "")
+                }
+                className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
+              >
+                <option value="">Выберите транспортную компанию</option>
+                <option value="post">Почта России</option>
+                <option value="yandex">Яндекс Доставка</option>
+                <option value="ozon">OZON Доставка</option>
+              </select>
+            </div>
+          ) : null}
+          {addressMethod === "carrier" && addressCarrier === "yandex" ? (
+            <YandexPvzWidget
+              onSelect={(point) => {
+                if (point.address) setAddressText(point.address);
+                setAddressPointId(point.id);
+              }}
+            />
+          ) : null}
+          {addressMethod === "carrier" && addressCarrier === "post" ? (
+            <PochtaPvzWidget
+              widgetId={64270}
+              onSelect={(point) => {
+                if (point.address) setAddressText(point.address);
+                if (point.id) setAddressPointId(point.id);
+                setAddressDeliveryInfo(point.deliveryInfo);
+              }}
+            />
+          ) : null}
+          <div>
+            <Label htmlFor="address-text">
+              {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
+            </Label>
+            <Input
+              id="address-text"
+              value={addressText}
+              onChange={(event) => setAddressText(event.target.value)}
+              placeholder={addressMethod === "carrier" ? "Город, адрес ПВЗ или отделения" : "Город, улица, дом, квартира"}
+              maxLength={300}
+              minLength={5}
+              required
+              className="mt-1"
+            />
+          </div>
+          {addressError ? (
+            <p role="alert" className="text-sm text-[#A80000]">
+              {addressError}
+            </p>
+          ) : null}
+          <label className="flex cursor-pointer items-center gap-2 text-base text-gray-600">
+            <input
+              type="checkbox"
+              checked={addressIsDefault}
+              onChange={(event) => setAddressIsDefault(event.target.checked)}
+              className="size-4 accent-[#CC0000]"
+            />
+            Сделать основным адресом
+          </label>
+
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            disabled={addressBusy}
+            className="rounded-full"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            {addressEditing ? "Сохранить адрес" : "Добавить адрес"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </>
 ) : null}
       </div>
       {view === "overview" ? (
