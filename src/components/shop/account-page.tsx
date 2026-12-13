@@ -8,16 +8,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Cake,
   Heart,
   Home,
   Link2,
   LogOut,
+  Mail,
   MapPin,
   PackageSearch,
   Pencil,
   Plus,
+  Send,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
   Star,
   Trash2,
   UserRound,
@@ -203,16 +207,18 @@ export function AccountPage({
   onNavigate,
 }: {
   onContinue: () => void;
-  /** Экран кабинета: обзор, настройки или адреса */
-  view?: "overview" | "settings" | "addresses";
+  /** Экран кабинета: обзор, настройки, адреса или «Обо мне» */
+  view?: "overview" | "settings" | "addresses" | "about";
   /** Переход между экранами кабинета */
-  onNavigate?: (view: "overview" | "settings" | "addresses") => void;
+  onNavigate?: (view: "overview" | "settings" | "addresses" | "about") => void;
 }) {
   const { data: session, isPending } = authClient.useSession();
   const lists = useProductLists();
   const [authOpen, setAuthOpen] = useState(false);
   // Настройки: строки открывают формы в диалогах
-  const [settingsDialog, setSettingsDialog] = useState<"about" | "security" | null>(null);
+  const [settingsDialog, setSettingsDialog] = useState<
+    "about" | "security" | "phone" | null
+  >(null);
   // Адреса: форма добавления/правки в диалоге
   const [addressFormOpen, setAddressFormOpen] = useState(false);
   // null - добавление, иначе редактируемый адрес
@@ -241,8 +247,9 @@ export function AccountPage({
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
 
-  // Профиль: имя, пароль, отзыв сессий
+  // Профиль: имя, телефон, пароль, отзыв сессий
   const [profileName, setProfileName] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -428,6 +435,28 @@ export function AccountPage({
     }
   };
 
+  const savePhone = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProfileMessage(null);
+    setProfileError(null);
+    const phone = profilePhone.trim();
+    if (phone && phone.replace(/\D/g, "").length < 10) {
+      setProfileError("Введите корректный телефон");
+      return;
+    }
+    setProfileBusy(true);
+    try {
+      const result = await authClient.updateUser({ phone });
+      if (result.error) {
+        setProfileError(result.error.message ?? "Не удалось сохранить телефон");
+        return;
+      }
+      setProfileMessage("Телефон сохранён");
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
   const changePassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setProfileMessage(null);
@@ -497,10 +526,11 @@ export function AccountPage({
   };
 
   // Открыть диалог настроек с чистыми полями и сообщениями
-  const openSettingsDialog = (dialog: "about" | "security") => {
+  const openSettingsDialog = (dialog: "about" | "security" | "phone") => {
     setProfileMessage(null);
     setProfileError(null);
     if (dialog === "about") setProfileName(session?.user?.name ?? "");
+    if (dialog === "phone") setProfilePhone(session?.user?.phone ?? "");
     if (dialog === "security") {
       setCurrentPassword("");
       setNewPassword("");
@@ -579,7 +609,7 @@ export function AccountPage({
               Аккаунт
             </button>
             <span aria-hidden="true">/</span>
-            {view === "addresses" ? (
+            {view === "addresses" || view === "about" ? (
               <>
                 <button
                   type="button"
@@ -589,7 +619,9 @@ export function AccountPage({
                   Настройки
                 </button>
                 <span aria-hidden="true">/</span>
-                <span className="font-semibold text-gray-900">Адреса</span>
+                <span className="font-semibold text-gray-900">
+                  {view === "addresses" ? "Адреса" : "Обо мне"}
+                </span>
               </>
             ) : (
               <span className="font-semibold text-gray-900">Настройки</span>
@@ -597,7 +629,7 @@ export function AccountPage({
           </nav>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
-              {view === "addresses" ? "Адреса" : "Настройки"}
+              {view === "addresses" ? "Адреса" : view === "about" ? "Обо мне" : "Настройки"}
             </h1>
             {view === "addresses" ? (
               <button
@@ -638,7 +670,7 @@ export function AccountPage({
         title="Обо мне"
         description="Имя и email аккаунта"
         actionLabel="Изменить"
-        onAction={() => openSettingsDialog("about")}
+        onAction={() => onNavigate?.("about")}
       />
       <SettingsRow
         icon={<ShieldCheck className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
@@ -661,6 +693,8 @@ export function AccountPage({
         actionLabel="Скоро"
       />
     </div>
+  </div>
+) : null}
 
     {/* Обо мне: имя */}
     <Dialog
@@ -766,6 +800,90 @@ export function AccountPage({
         ) : null}
       </DialogContent>
     </Dialog>
+
+    {/* Телефон профиля */}
+    <Dialog
+      open={settingsDialog === "phone"}
+      onOpenChange={(open) => setSettingsDialog(open ? "phone" : null)}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Телефон</DialogTitle>
+          <DialogDescription>Номер для связи и оформления заказа.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => void savePhone(event)} className="space-y-2">
+          <Label htmlFor="profile-phone">Телефон</Label>
+          <Input
+            id="profile-phone"
+            type="tel"
+            value={profilePhone}
+            onChange={(event) => setProfilePhone(event.target.value)}
+            placeholder="+7 (999) 123-45-67"
+            maxLength={20}
+            autoComplete="tel"
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            disabled={profileBusy}
+            className="rounded-full"
+          >
+            Сохранить телефон
+          </Button>
+        </form>
+        {profileMessage ? (
+          <p role="status" className="text-sm font-semibold text-emerald-700">
+            {profileMessage}
+          </p>
+        ) : null}
+        {profileError ? (
+          <p role="alert" className="text-sm font-semibold text-[#A80000]">
+            {profileError}
+          </p>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+
+    {/* Обо мне: строки как в референсе */}
+{view === "about" ? (
+  <div className="lg:col-span-2">
+    <div className="grid gap-4 sm:grid-cols-2">
+      <SettingsRow
+        icon={<UserRound className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
+        title="Имя"
+        description={session.user.name || "Не указано"}
+        actionLabel="Изменить"
+        onAction={() => openSettingsDialog("about")}
+      />
+      <SettingsRow
+        icon={<Mail className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
+        title="Email"
+        description={`${session.user.email}${
+          session.user.emailVerified ? " · подтверждён" : " · не подтверждён"
+        }`}
+        actionLabel="Скоро"
+      />
+      <SettingsRow
+        icon={<Smartphone className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
+        title="Телефон"
+        description={session.user.phone || "Не указан"}
+        actionLabel={session.user.phone ? "Изменить" : "Добавить"}
+        onAction={() => openSettingsDialog("phone")}
+      />
+      <SettingsRow
+        icon={<Cake className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
+        title="День рождения"
+        description="Подарки и скидки к празднику."
+        actionLabel="Скоро"
+      />
+      <SettingsRow
+        icon={<Send className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
+        title="Телеграм"
+        description="Уведомления о заказах через бота — скоро."
+        actionLabel="Скоро"
+      />
+    </div>
   </div>
 ) : null}
         {/* Списки */}

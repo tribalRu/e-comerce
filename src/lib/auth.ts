@@ -44,6 +44,12 @@ export const auth = betterAuth({
       await sendEmail({ to: user.email, ...mail });
     },
   },
+  // Дополнительные поля профиля (колонки модели user)
+  user: {
+    additionalFields: {
+      phone: { type: "string", required: false, defaultValue: "" },
+    },
+  },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       // Слабые пароли отсекаются и на сервере, а не только в форме.

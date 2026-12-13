@@ -4,5 +4,10 @@
 // Серверная часть - src/lib/auth.ts, маршруты - /api/auth/[...all].
 
 import { createAuthClient } from "better-auth/react";
+import { inferAdditionalFields } from "better-auth/client/plugins";
+import type { auth } from "@/lib/auth";
 
-export const authClient = createAuthClient();
+// Дополнительные поля профиля (phone и т.п.) типизируются из конфига сервера
+export const authClient = createAuthClient({
+  plugins: [inferAdditionalFields<typeof auth>()],
+});

@@ -136,7 +136,7 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     !routeCatalog &&
-    ["1", "settings", "addresses"].includes(searchParams.get("account") ?? "");
+    ["1", "settings", "addresses", "about"].includes(searchParams.get("account") ?? "");
 
   // Страница «Избранное» (?favorites=1)
   const routeFavorites =
@@ -641,7 +641,9 @@ function Storefront() {
                 ? "settings"
                 : searchParams.get("account") === "addresses"
                   ? "addresses"
-                  : "overview"
+                  : searchParams.get("account") === "about"
+                    ? "about"
+                    : "overview"
             }
             onNavigate={(next) =>
               router.push(next === "overview" ? "/?account=1" : `/?account=${next}`)
