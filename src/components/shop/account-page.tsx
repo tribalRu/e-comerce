@@ -69,8 +69,8 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
   const [addressCarrier, setAddressCarrier] = useState<"post" | "yandex" | "ozon" | "">("");
   const [addressPointId, setAddressPointId] = useState("");
-  // Стоимость доставки, рассчитанная виджетом Почты (копейки)
-  const [addressDeliveryCost, setAddressDeliveryCost] = useState(0);
+  // Срок доставки ТК (из виджета) — сохраняем в адресе, показываем позже в корзине/шапке
+  const [addressDeliveryInfo, setAddressDeliveryInfo] = useState("");
   const [addressText, setAddressText] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -122,6 +122,9 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           ...(addressMethod === "carrier" && addressPointId
             ? { pointId: addressPointId }
             : {}),
+          ...(addressMethod === "carrier" && addressDeliveryInfo
+            ? { deliveryInfo: addressDeliveryInfo }
+            : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -137,7 +140,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
       setAddressMethod("pickup");
       setAddressCarrier("");
       setAddressPointId("");
-      setAddressDeliveryCost(0);
+      setAddressDeliveryInfo("");
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -518,7 +521,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                 onSelect={(point) => {
                   if (point.address) setAddressText(point.address);
                   if (point.id) setAddressPointId(point.id);
-                  setAddressDeliveryCost(point.deliveryKopecks);
+                  setAddressDeliveryInfo(point.deliveryInfo);
                 }}
               />
             ) : null}
@@ -537,11 +540,6 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
                 className="mt-1"
               />
             </div>
-              {addressDeliveryCost > 0 ? (
-                <p className="mt-1 text-xs font-semibold text-gray-600">
-                  Стоимость доставки по тарифу: {formatPrice(Math.round(addressDeliveryCost / 100))}
-                </p>
-              ) : null}
             {addressError ? (
               <p role="alert" className="text-xs text-[#A80000]">
                 {addressError}

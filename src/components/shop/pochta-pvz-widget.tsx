@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Виджет выбора отделения Почты России.
 //
@@ -32,8 +32,20 @@ export interface PochtaPoint {
   id: string;
   /** Полный адрес отделения для заказа */
   address: string;
-  /** Стоимость доставки, копейки (виджет считает по тарифу) */
-  deliveryKopecks: number;
+  /** Срок доставки в человекочитаемом виде (для корзины и шапки) */
+  deliveryInfo: string;
+}
+
+/** Срок доставки из deliveryDescription: текст описания или диапазон дней. */
+function deliveryText(value: unknown): string {
+  const record = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const description = typeof record.description === "string" ? record.description.trim() : "";
+  if (description) return description.slice(0, 200);
+  const values = typeof record.values === "object" && record.values !== null ? (record.values as Record<string, unknown>) : {};
+  const min = Number(values.deliveryMin);
+  const max = Number(values.deliveryMax);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
+  return `от ${min} до ${max} ${max === 1 ? "дня" : "дней"}`;
 }
 
 /** Поля подтверждённого отделения из callbackFunction виджета. */
@@ -57,12 +69,10 @@ export function normalizePochtaPoint(data: unknown): PochtaPoint {
     [region, city, street].filter(Boolean).join(", ") +
     (index ? `${region || city || street ? " " : ""}(индекс ${index})` : "");
 
-  const cost = Number(record.cashOfDelivery);
-
   return {
     id,
     address: address.trim(),
-    deliveryKopecks: Number.isFinite(cost) && cost > 0 ? cost : 0,
+    deliveryInfo: deliveryText(record.deliveryDescription),
   };
 }
 

@@ -300,6 +300,8 @@ model Address {
   carrier   String   @default("")
   // id выбранного ПВЗ/отделения (виджет ТК), пусто - не выбран
   pointId   String   @default("")
+  // Срок доставки ТК в человекочитаемом виде (из виджета при выборе ПВЗ)
+  deliveryInfo String @default("")
   text      String
   createdAt DateTime @default(now())
 
