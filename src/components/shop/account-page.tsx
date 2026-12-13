@@ -14,6 +14,7 @@ import {
   Link2,
   LogOut,
   Mail,
+  Map as MapIcon,
   MapPin,
   Pencil,
   Plus,
@@ -45,6 +46,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "./utils";
 import { useRecentlyViewed } from "./recently-viewed";
@@ -1313,44 +1319,7 @@ export function AccountPage({
                 <option value="yandex">Яндекс Доставка</option>
                 <option value="ozon">OZON Доставка</option>
               </select>
-              {addressCarrier === "post" ||
-              addressCarrier === "yandex" ||
-              addressCarrier === "ozon" ? (
-                <button
-                  type="button"
-                  onClick={() => setAddressMapOpen((open) => !open)}
-                  className="mt-2 text-sm font-semibold text-gray-700 underline underline-offset-2 transition-colors hover:text-[#CC0000]"
-                >
-                  {addressMapOpen ? "Скрыть карту" : "Выбрать на карте"}
-                </button>
-              ) : null}
             </div>
-          ) : null}
-          {addressMapOpen && addressMethod === "carrier" && addressCarrier === "yandex" ? (
-            <YandexPvzWidget
-              onSelect={(point) => {
-                if (point.address) setAddressText(point.address);
-                setAddressPointId(point.id);
-              }}
-            />
-          ) : null}
-          {addressMapOpen && addressMethod === "carrier" && addressCarrier === "post" ? (
-            <PochtaPvzWidget
-              widgetId={64270}
-              onSelect={(point) => {
-                if (point.address) setAddressText(point.address);
-                if (point.id) setAddressPointId(point.id);
-                if (point.index) setAddressPostalCode(point.index);
-                setAddressDeliveryInfo(point.deliveryInfo);
-              }}
-            />
-          ) : null}
-          {addressMapOpen && addressMethod === "carrier" && addressCarrier === "ozon" ? (
-            <OzonPvzMap
-              onSelect={(point) => {
-                setAddressText(point.address);
-              }}
-            />
           ) : null}
           <div className="grid gap-2 sm:grid-cols-2">
             <div>
@@ -1401,16 +1370,33 @@ export function AccountPage({
             <Label htmlFor="address-text">
               {addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
             </Label>
-            <Input
-              id="address-text"
-              value={addressText}
-              onChange={(event) => setAddressText(event.target.value)}
-              placeholder={addressMethod === "carrier" ? "Город, адрес ПВЗ или отделения" : "Город, улица, дом, квартира"}
-              maxLength={300}
-              minLength={5}
-              required
-              className="mt-1"
-            />
+            <div className="mt-1 flex items-center gap-1.5">
+              <Input
+                id="address-text"
+                value={addressText}
+                onChange={(event) => setAddressText(event.target.value)}
+                placeholder={addressMethod === "carrier" ? "Город, адрес ПВЗ или отделения" : "Город, улица, дом, квартира"}
+                maxLength={300}
+                minLength={5}
+                required
+                className="flex-1"
+              />
+              {addressMethod === "carrier" && addressCarrier ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setAddressMapOpen(true)}
+                      aria-label="Выбрать адрес на карте"
+                      className="flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                    >
+                      <MapIcon className="size-4" aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Выбрать адрес на карте</TooltipContent>
+                </Tooltip>
+              ) : null}
+            </div>
           </div>
           {addressError ? (
             <p role="alert" className="text-sm text-[#A80000]">
@@ -1438,6 +1424,48 @@ export function AccountPage({
             {addressEditing ? "Сохранить адрес" : "Добавить адрес"}
           </Button>
         </form>
+
+        {/* Карта выбранной ТК: отдельная модалка поверх формы. После выбора
+            точки она закрывается, чтобы окно виджета не оставалось висеть. */}
+        <Dialog open={addressMapOpen} onOpenChange={setAddressMapOpen}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>Выберите адрес на карте</DialogTitle>
+              <DialogDescription>
+                Точка заполнит адрес, индекс и срок доставки.
+              </DialogDescription>
+            </DialogHeader>
+            {addressCarrier === "yandex" ? (
+              <YandexPvzWidget
+                onSelect={(point) => {
+                  if (point.address) setAddressText(point.address);
+                  setAddressPointId(point.id);
+                  setAddressMapOpen(false);
+                }}
+              />
+            ) : null}
+            {addressCarrier === "post" ? (
+              <PochtaPvzWidget
+                widgetId={64270}
+                onSelect={(point) => {
+                  if (point.address) setAddressText(point.address);
+                  if (point.id) setAddressPointId(point.id);
+                  if (point.index) setAddressPostalCode(point.index);
+                  setAddressDeliveryInfo(point.deliveryInfo);
+                  setAddressMapOpen(false);
+                }}
+              />
+            ) : null}
+            {addressCarrier === "ozon" ? (
+              <OzonPvzMap
+                onSelect={(point) => {
+                  setAddressText(point.address);
+                  setAddressMapOpen(false);
+                }}
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
 
