@@ -12,8 +12,8 @@
 // но у бесплатного тарифа 1000 запросов в день, поэтому бюджет ограничен.
 
 import { PrismaClient } from "@prisma/client";
-import { createHmac } from "node:crypto";
 import * as XLSX from "xlsx";
+import { geocodeYandexAddress } from "../src/lib/yandex-geocoder";
 
 const db = new PrismaClient();
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
@@ -52,8 +52,6 @@ const limit = limitArg
 const budgetArg = args.find((arg) => arg.startsWith("--yandex-budget="));
 let yandexBudget = budgetArg ? Number.parseInt(budgetArg.split("=")[1] ?? "", 10) : 900;
 const yandexKey = process.env.YANDEX_GEOCODER_API_KEY ?? "";
-// Секрет подписи запросов (кабинет Яндекса): без него запросы не подписываются
-const yandexSecret = process.env.YANDEX_GEOCODER_SIGNING_SECRET ?? "";
 
 if (!file) {
   console.error('Укажите путь к XLSX: bun scripts/import-ozon-points.ts "<файл.xlsx>"');
@@ -122,46 +120,15 @@ async function geocodeNominatim(query: string): Promise<GeocodeResult | null> {
   return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon, approx: false } : null;
 }
 
-// Подпись запроса к Геокодеру (алгоритм из документации Яндекс Карт):
-// base64url(HMAC_SHA256(HMAC_SHA256(secret, timestamp), pathAndQuery)).
-// Секрет в кабинете выдаётся в base64url и здесь декодируется.
-function signYandexPath(path: string, secret: string): string {
-  const key = Buffer.from(secret, "base64url");
-  // Время округляется до часа: подпись живёт час (до трёх по факту)
-  const timestamp = `${new Date().toISOString().slice(0, 13)}:00:00Z`;
-  const temporal = createHmac("sha256", key).update(timestamp).digest();
-  const signature = createHmac("sha256", temporal).update(path).digest("base64url");
-  return `${path}&signature=${signature}`;
-}
-
 async function geocodeYandex(query: string): Promise<GeocodeResult | null> {
-  const path =
-    `/v1/?apikey=${yandexKey}&geocode=${encodeURIComponent(query)}` +
-    "&lang=ru_RU&format=json&results=1";
-  const response = await fetch(
-    `https://geocode-maps.yandex.ru${yandexSecret ? signYandexPath(path, yandexSecret) : path}`,
-  );
-  if (!response.ok) throw new Error(`Яндекс Геокодер ответил ${response.status}`);
-  const data = (await response.json()) as {
-    response?: {
-      GeoObjectCollection?: {
-        featureMember?: {
-          GeoObject?: {
-            Point?: { pos?: string };
-            metaDataProperty?: { GeocoderMetaData?: { precision?: string } };
-          };
-        }[];
-      };
-    };
-  };
-  const object = data.response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
-  const [lonRaw, latRaw] = (object?.Point?.pos ?? "").split(" ");
-  const lat = Number(latRaw);
-  const lon = Number(lonRaw);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  const precision = object?.metaDataProperty?.GeocoderMetaData?.precision ?? "";
+  const found = await geocodeYandexAddress(query);
+  if (!found) return null;
   // street/other - это улица или населённый пункт, а не дом
-  return { lat, lon, approx: precision === "street" || precision === "other" };
+  return {
+    lat: found.lat,
+    lon: found.lon,
+    approx: found.precision === "street" || found.precision === "other",
+  };
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -507,6 +507,36 @@ export function AccountPage({
     }
   };
 
+  // Виджет Яндекса не отдаёт регион и индекс: уточняем через наш Геокодер.
+  // Ошибка уточнения не мешает - остаются поля из разбора строки адреса.
+  const lookupAddress = async (address: string) => {
+    try {
+      const response = await fetch("/api/account/address-lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address }),
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as {
+        found?: boolean;
+        region?: string;
+        city?: string;
+        street?: string;
+        house?: string;
+        postalCode?: string;
+      };
+      if (!data.found) return;
+      if (data.region) setAddressRegion(data.region);
+      if (data.city) setAddressCity(data.city);
+      if (data.postalCode) setAddressPostalCode(data.postalCode);
+      if (data.street) {
+        setAddressText([data.street, data.house].filter(Boolean).join(", "));
+      }
+    } catch {
+      // Уточнение необязательно: форма остаётся с разобранным адресом
+    }
+  };
+
   const removeAddress = async (id: number) => {
     const response = await fetch("/api/account/addresses", {
       method: "DELETE",
@@ -1600,6 +1630,7 @@ export function AccountPage({
                   setAddressLine2(parsed.extra);
                   setAddressPointId(point.id);
                   setAddressMapOpen(false);
+                  void lookupAddress(point.address);
                 }}
               />
             ) : null}
@@ -1608,8 +1639,8 @@ export function AccountPage({
                 widgetId={64270}
                 onSelect={(point) => {
                   const parsed = splitCityAddress(point.address);
-                  setAddressRegion(parsed.region);
-                  setAddressCity(parsed.city);
+                  setAddressRegion(point.region || parsed.region);
+                  setAddressCity(point.city || parsed.city);
                   setAddressText(parsed.address || point.address);
                   setAddressLine2(parsed.extra);
                   if (point.id) setAddressPointId(point.id);

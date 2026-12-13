@@ -34,6 +34,9 @@ export interface PochtaPoint {
   address: string;
   /** Почтовый индекс отделения */
   index: string;
+  /** Регион и город: виджет отдаёт их отдельными полями */
+  region: string;
+  city: string;
   /** Срок доставки в человекочитаемом виде (для корзины и шапки) */
   deliveryInfo: string;
 }
@@ -75,6 +78,8 @@ export function normalizePochtaPoint(data: unknown): PochtaPoint {
     id,
     address: address.trim(),
     index,
+    region,
+    city,
     deliveryInfo: deliveryText(record.deliveryDescription),
   };
 }
