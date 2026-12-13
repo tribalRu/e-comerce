@@ -87,3 +87,19 @@ export function verifyEmail(name: string, url: string): { subject: string; html:
     ),
   };
 }
+
+/** Письмо о смене email: подтверждение уходит на текущий (старый) адрес. */
+export function changeEmailEmail(
+  name: string,
+  newEmail: string,
+  url: string,
+): { subject: string; html: string } {
+  return {
+    subject: "Подтверждение смены email в Zetashop",
+    html: layout(
+      "Смена email",
+      `${name ? `${name}, ` : ""}запрошена смена адреса на ${newEmail}. Если это вы, подтвердите смену — на новый адрес придёт ещё одно письмо.`,
+      { url, label: "Подтвердить смену" },
+    ),
+  };
+}

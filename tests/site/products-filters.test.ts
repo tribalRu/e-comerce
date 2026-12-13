@@ -56,4 +56,15 @@ describe("GET /api/products — расширенные фильтры", () => {
     const orderable = await getProducts("orderable=1&search=под заказ");
     expect(orderable.map((product) => product.id)).toEqual([ids[1]]);
   });
+
+  it("ids=... возвращает только выбранные товары", async () => {
+    const selected = await getProducts(`ids=${ids[0]},${ids[2]}`);
+    expect(selected.map((product) => product.id).sort((a, b) => a - b)).toEqual(
+      [ids[0], ids[2]].sort((a, b) => a - b),
+    );
+  });
+
+  it("ids без валидных значений даёт пусто, а не весь каталог", async () => {
+    expect(await getProducts("ids=abc")).toHaveLength(0);
+  });
 });

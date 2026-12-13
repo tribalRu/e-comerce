@@ -33,7 +33,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Ожидается { entries: [...] }" }, { status: 400 });
   }
 
+  // Устаревшие записи (товар удалён) пропускаем: иначе внешний ключ уронит весь перенос
+  const productIds = [...new Set(parsed.data.entries.map((entry) => entry.productId))];
+  const existing = new Set(
+    (
+      await db.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true },
+      })
+    ).map((product) => product.id),
+  );
+
   for (const entry of parsed.data.entries) {
+    if (!existing.has(entry.productId)) continue;
     const createdAt =
       entry.addedAt && !Number.isNaN(Date.parse(entry.addedAt))
         ? new Date(entry.addedAt)

@@ -108,6 +108,23 @@ describe("/api/lists", () => {
     expect(body.items[0]).toMatchObject({ kind: "later", productId: id });
   });
 
+  it("sync пропускает товар, которого больше нет", async () => {
+    const cookie = await sessionCookie();
+    const id = await ensureProduct();
+
+    const response = await SYNC(
+      jsonRequest("/api/lists/sync", "POST", cookie, {
+        entries: [
+          { kind: "favorite", productId: 999999999 },
+          { kind: "favorite", productId: id },
+        ],
+      }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: { kind: string; productId: number }[] };
+    expect(body.items).toEqual([expect.objectContaining({ kind: "favorite", productId: id })]);
+  });
+
   it("мутация с чужим Origin → 403", async () => {
     const cookie = await sessionCookie();
     const id = await ensureProduct();

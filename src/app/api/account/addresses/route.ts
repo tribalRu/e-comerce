@@ -21,7 +21,7 @@ const addressFieldsSchema = z.object({
   label: z.string().trim().max(40).optional(),
   // Адрес именно для доставки: адрес доставки или ПВЗ/отделение
   text: z.string().trim().min(5).max(300),
-  method: z.enum(["pickup", "carrier"]).default("pickup"),
+  method: z.enum(["pickup", "carrier"]).optional(),
   carrier: z.enum(CARRIERS).optional(),
   // id ПВЗ/отделения из виджета перевозчика
   pointId: z.string().trim().max(64).optional(),
@@ -61,10 +61,12 @@ function addressRequirementError(value: {
   return null;
 }
 
-const addressSchema = addressFieldsSchema.refine(
-  (value) => value.method !== "carrier" || value.carrier !== undefined,
-  { message: "Выберите транспортную компанию", path: ["carrier"] },
-);
+const addressSchema = addressFieldsSchema
+  .extend({ method: z.enum(["pickup", "carrier"]).default("pickup") })
+  .refine(
+    (value) => value.method !== "carrier" || value.carrier !== undefined,
+    { message: "Выберите транспортную компанию", path: ["carrier"] },
+  );
 
 // Правка: id + любые поля адреса (без id - прежнее «сделать основным»).
 const addressUpdateSchema = z

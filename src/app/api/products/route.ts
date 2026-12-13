@@ -75,6 +75,16 @@ export async function GET(request: NextRequest) {
         : null;
     const limitRaw = params.get("limit");
     const limit = limitRaw !== null ? Number.parseInt(limitRaw, 10) : Number.NaN;
+    // ids=1,2,3 - точечная выборка по id (избранное, недавно просмотренные)
+    const idsRaw = (params.get("ids") ?? "").trim();
+    const ids = [
+      ...new Set(
+        idsRaw
+          .split(",")
+          .map((value) => Number.parseInt(value, 10))
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    ].slice(0, 200);
 
     const where: Prisma.ProductWhereInput = adminStatus
       ? { status: adminStatus }
@@ -108,6 +118,10 @@ export async function GET(request: NextRequest) {
     }
     if (orderableOnly) {
       where.orderable = true;
+    }
+    // ids=... с невалидными значениями даёт пусто, а не весь каталог
+    if (idsRaw) {
+      where.id = { in: ids };
     }
 
     const rows = await db.product.findMany({

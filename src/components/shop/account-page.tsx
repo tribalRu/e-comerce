@@ -15,7 +15,6 @@ import {
   LogOut,
   Mail,
   MapPin,
-  PackageSearch,
   Pencil,
   Plus,
   Send,
@@ -28,6 +27,16 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -38,7 +47,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { formatPrice } from "./utils";
-import { useProductLists } from "./product-lists";
 import { useRecentlyViewed } from "./recently-viewed";
 import type { Product } from "./types";
 import Image from "next/image";
@@ -219,7 +227,6 @@ export function AccountPage({
   onNavigate?: (view: "overview" | "settings" | "addresses" | "about") => void;
 }) {
   const { data: session, isPending } = authClient.useSession();
-  const lists = useProductLists();
   const [authOpen, setAuthOpen] = useState(false);
   // Настройки: строки открывают формы в диалогах
   const [settingsDialog, setSettingsDialog] = useState<
@@ -235,6 +242,10 @@ export function AccountPage({
   const recentlyViewed = useRecentlyViewed();
   const [recentProducts, setRecentProducts] = useState<Product[]>([]);
   const [addresses, setAddresses] = useState<AccountAddress[] | null>(null);
+  const [addressesError, setAddressesError] = useState(false);
+  const [ordersError, setOrdersError] = useState(false);
+  // Повторная загрузка истории заказов по кнопке
+  const [ordersKey, setOrdersKey] = useState(0);
   const [addressLabel, setAddressLabel] = useState("");
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
@@ -248,6 +259,8 @@ export function AccountPage({
   const [addressRecipient, setAddressRecipient] = useState("");
   const [addressPhone, setAddressPhone] = useState("");
   const [addressPostalCode, setAddressPostalCode] = useState("");
+  // Адрес, который подтверждают к удалению (случайный клик не должен удалять)
+  const [addressToDelete, setAddressToDelete] = useState<AccountAddress | null>(null);
   // Карта ПВЗ раскрывается кнопкой «Выбрать на карте»
   const [addressMapOpen, setAddressMapOpen] = useState(false);
   const [addressBusy, setAddressBusy] = useState(false);
@@ -266,10 +279,11 @@ export function AccountPage({
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const loadAddresses = useCallback(() => {
+    setAddressesError(false);
     fetch("/api/account/addresses", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: { addresses: AccountAddress[] }) => setAddresses(data.addresses))
-      .catch(() => {});
+      .catch(() => setAddressesError(true));
   }, []);
 
   useEffect(() => {
@@ -278,18 +292,26 @@ export function AccountPage({
 
     fetch("/api/account/orders", { signal: controller.signal, cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { orders: AccountOrder[] }) => setOrders(data.orders))
-      .catch(() => {});
+      .then((data: { orders: AccountOrder[] }) => {
+        setOrdersError(false);
+        setOrders(data.orders);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOrdersError(true);
+      });
     loadAddresses();
 
     return () => controller.abort();
-  }, [session, loadAddresses]);
+  }, [session, loadAddresses, ordersKey]);
 
   // Подтягиваем карточки просмотренных товаров (id приходят из localStorage)
   useEffect(() => {
     if (recentlyViewed.length === 0) return;
     const controller = new AbortController();
-    fetch("/api/products?limit=500", { signal: controller.signal, cache: "no-store" })
+    fetch(`/api/products?ids=${recentlyViewed.join(",")}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: Product[] | { products?: Product[] }) => {
         const all = Array.isArray(data) ? data : (data.products ?? []);
@@ -418,6 +440,9 @@ export function AccountPage({
     }).catch(() => null);
     if (response?.ok) {
       setAddresses((current) => (current ?? []).filter((address) => address.id !== id));
+    } else {
+      // Не молчим при сбое: показываем реальное состояние списка
+      loadAddresses();
     }
   };
 
@@ -719,11 +744,13 @@ export function AccountPage({
         icon={<Home className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
         title="Адреса"
         description={
-          addresses === null
-            ? "Загружаем…"
-            : (addresses.find((address) => address.isDefault)?.text ??
-              addresses[0]?.text ??
-              "Сохранённых адресов пока нет")
+          addressesError
+            ? "Не удалось загрузить адреса"
+            : addresses === null
+              ? "Загружаем…"
+              : (addresses.find((address) => address.isDefault)?.text ??
+                addresses[0]?.text ??
+                "Сохранённых адресов пока нет")
         }
         actionLabel="Все адреса"
         onAction={() => onNavigate?.("addresses")}
@@ -1050,7 +1077,18 @@ export function AccountPage({
             <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
             Мои заказы
           </h2>
-          {orders === null ? (
+          {ordersError ? (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-base text-gray-500">
+              Не удалось загрузить заказы.
+              <button
+                type="button"
+                onClick={() => setOrdersKey((key) => key + 1)}
+                className="font-semibold text-[#CC0000] underline underline-offset-2"
+              >
+                Повторить
+              </button>
+            </div>
+          ) : orders === null ? (
             <p className="mt-2 text-base text-gray-400">Загружаем…</p>
           ) : orders.length === 0 ? (
             <p className="mt-2 text-base text-gray-500">Заказов пока нет.</p>
@@ -1152,7 +1190,18 @@ export function AccountPage({
 {view === "addresses" ? (
   <>
     <section className="lg:col-span-2" aria-label="Адреса доставки">
-      {addresses === null ? (
+      {addressesError ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-gray-300 px-5 py-8 text-base text-gray-500">
+          Не удалось загрузить адреса.
+          <button
+            type="button"
+            onClick={loadAddresses}
+            className="font-semibold text-[#CC0000] underline underline-offset-2"
+          >
+            Повторить
+          </button>
+        </div>
+      ) : addresses === null ? (
         <p className="text-base text-gray-400">Загружаем…</p>
       ) : addresses.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">
@@ -1178,7 +1227,7 @@ export function AccountPage({
               userName={session.user.name || "Покупатель"}
               onEdit={() => openAddressForm(address)}
               onMakeDefault={() => void makeDefault(address.id)}
-              onRemove={() => void removeAddress(address.id)}
+              onRemove={() => setAddressToDelete(address)}
             />
           ))}
         </div>
@@ -1381,6 +1430,35 @@ export function AccountPage({
         </form>
       </DialogContent>
     </Dialog>
+
+    {/* Подтверждение удаления адреса */}
+    <AlertDialog
+      open={addressToDelete !== null}
+      onOpenChange={(open) => {
+        if (!open) setAddressToDelete(null);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Удалить адрес?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {addressToDelete?.text} будет удалён. Это действие нельзя отменить.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Отмена</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (addressToDelete) void removeAddress(addressToDelete.id);
+              setAddressToDelete(null);
+            }}
+            className="bg-[#CC0000] text-white hover:bg-[#A80000]"
+          >
+            Удалить
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </>
 ) : null}
       </div>

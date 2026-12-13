@@ -13,7 +13,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { weakPasswordReason } from "@/lib/password-strength";
-import { resetPasswordEmail, sendEmail, verifyEmail } from "@/lib/email";
+import { resetPasswordEmail, sendEmail, verifyEmail, changeEmailEmail } from "@/lib/email";
 import { db } from "@/lib/db";
 
 export const auth = betterAuth({
@@ -51,13 +51,52 @@ export const auth = betterAuth({
       birthday: { type: "string", required: false, defaultValue: "" },
     },
     // Смена email с подтверждением по ссылке из письма
-    changeEmail: { enabled: true },
+    changeEmail: {
+      enabled: true,
+      // Подтверждение уходит на текущий адрес: угнанная сессия не сменит email молча
+      sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+        const mail = changeEmailEmail(user.name ?? "", newEmail, url);
+        await sendEmail({ to: user.email, ...mail });
+      },
+    },
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      // Слабые пароли отсекаются и на сервере, а не только в форме.
-      if (ctx.path !== "/sign-up/email") return;
-      const password = (ctx.body as { password?: unknown } | undefined)?.password;
+      // Профиль: телефон и день рождения проверяем и на сервере
+      if (ctx.path === "/update-user") {
+        const data = (ctx.body as { phone?: unknown; birthday?: unknown } | undefined) ?? {};
+        if (typeof data.phone === "string") {
+          if (data.phone.length > 20) {
+            throw new APIError("BAD_REQUEST", { message: "Слишком длинный номер телефона" });
+          }
+          if (data.phone && data.phone.replace(/\D/g, "").length < 10) {
+            throw new APIError("BAD_REQUEST", { message: "Укажите корректный номер телефона" });
+          }
+        }
+        if (typeof data.birthday === "string" && data.birthday) {
+          if (
+            !/^\d{4}-\d{2}-\d{2}$/.test(data.birthday) ||
+            Number.isNaN(Date.parse(data.birthday))
+          ) {
+            throw new APIError("BAD_REQUEST", { message: "Укажите корректную дату рождения" });
+          }
+          if (data.birthday > new Date().toISOString().slice(0, 10)) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Дата рождения не может быть в будущем",
+            });
+          }
+        }
+        return;
+      }
+      // Слабые пароли отсекаются и на сервере, а не только в форме:
+      // при регистрации - password, при смене и сбросе - newPassword.
+      const body = ctx.body as { password?: unknown; newPassword?: unknown } | undefined;
+      const password =
+        ctx.path === "/sign-up/email"
+          ? body?.password
+          : ctx.path === "/change-password" || ctx.path === "/reset-password"
+            ? body?.newPassword
+            : undefined;
       if (typeof password !== "string") return;
       const reason = weakPasswordReason(password);
       if (reason) {

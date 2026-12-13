@@ -24,19 +24,34 @@ export function FavoritesPage({
 }) {
   const lists = useProductLists();
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [productsError, setProductsError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const favoriteIds = lists.favoriteIds;
 
   useEffect(() => {
+    if (!lists.ready) return;
+    const ids = [...favoriteIds];
+    if (ids.length === 0) return;
     const controller = new AbortController();
-    fetch("/api/products?limit=500", { signal: controller.signal, cache: "no-store" })
+    fetch(`/api/products?ids=${ids.join(",")}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: Product[] | { products?: Product[] }) =>
-        setProducts(Array.isArray(data) ? data : (data.products ?? [])),
-      )
-      .catch(() => {});
+      .then((data: Product[] | { products?: Product[] }) => {
+        setProductsError(false);
+        setProducts(Array.isArray(data) ? data : (data.products ?? []));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProductsError(true);
+      });
     return () => controller.abort();
-  }, []);
+  }, [favoriteIds, lists.ready, reloadKey]);
 
-  const items = (products ?? []).filter((product) => lists.favoriteIds.has(product.id));
+  const items = (products ?? []).filter((product) => favoriteIds.has(product.id));
+  const failed = productsError || lists.error;
+  // Списки из аккаунта ещё грузятся: не показываем «пусто» раньше времени
+  const loading = !lists.ready || (favoriteIds.size > 0 && products === null);
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
@@ -48,7 +63,24 @@ export function FavoritesPage({
         {items.length > 0 ? `${items.length} товаров` : "Пока пусто"}
       </p>
 
-      {products === null ? (
+      {failed ? (
+        <div className="mt-6 flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">
+          <p className="text-lg font-bold text-gray-900">Не удалось загрузить избранное</p>
+          <p className="max-w-xs text-sm text-gray-500">
+            Проверьте соединение и попробуйте ещё раз.
+          </p>
+          <Button
+            type="button"
+            onClick={() => {
+              setReloadKey((key) => key + 1);
+              lists.reload();
+            }}
+            className="mt-1 rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+          >
+            Повторить
+          </Button>
+        </div>
+      ) : loading ? (
         <p className="mt-6 text-sm text-gray-400">Загружаем…</p>
       ) : items.length === 0 ? (
         <div className="mt-6 flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">

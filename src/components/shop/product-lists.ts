@@ -1,26 +1,12 @@
 ﻿"use client";
 
-// Списки покупателя «Избранное» и «Купить позже» без сервера: пока нет ЛК,
-// они живут в localStorage. Схема записи заранее повторяет будущую таблицу
-// аккаунта, поэтому перенос в ЛК = замена адаптера хранилища + syncToAccount(),
-// а не переписывание UI.
+// Списки покупателя «Избранное» и «Купить позже»: у гостя - localStorage,
+// у вошедшего - аккаунт (/api/lists). Форма записи одна для обоих хранилищ,
+// поэтому UI не знает, где лежит список.
 //
-// Будущая серверная схема (Prisma), когда появится аккаунт:
-//
-//   model ProductListEntry {
-//     id        Int      @id @default(autoincrement())
-//     userId    Int                      // владелец (после входа)
-//     guestKey  String?                  // анонимная корзина/cookie до входа
-//     kind      String                   // "favorite" | "later"
-//     productId Int
-//     createdAt DateTime @default(now())
-//     product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-//     @@unique([userId, kind, productId])
-//     @@index([kind])
-//   }
-//
-// API потом: GET/PUT/DELETE /api/lists?kind=..., POST /api/lists/sync
-// (объединение локальных записей с серверными по productId при входе).
+// После входа гостевые записи один раз переносятся в аккаунт
+// (POST /api/lists/sync), и только потом читаются серверные: иначе
+// покупатель увидит пустое избранное, пока перенос идёт фоном.
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -155,21 +141,47 @@ export function useProductLists() {
   const [remote, setRemote] = useState<{ userId: string; items: ProductListEntry[] } | null>(
     null,
   );
+  const [error, setError] = useState(false);
+  // Повторная загрузка по кнопке «Повторить»
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!userId) return;
     const controller = new AbortController();
-    loadRemoteLists(userId, controller.signal)
-      .then(setRemote)
-      .catch(() => {});
-    return () => controller.abort();
-  }, [userId]);
+    let cancelled = false;
+    setError(false);
+    (async () => {
+      // Сначала переносим гостевые списки, потом читаем серверные
+      await syncOnce();
+      const data = await loadRemoteLists(userId, controller.signal);
+      if (!cancelled) setRemote(data);
+    })().catch(() => {
+      if (!cancelled) setError(true);
+    });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [userId, reloadKey]);
 
   const entries = userId
     ? remote?.userId === userId
       ? remote.items
       : []
     : localEntries;
+  // Серверные списки ещё не пришли (не путать с «пусто»)
+  const ready = !userId || remote?.userId === userId;
+  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+  // Перечитать списки с сервера (после неудачной записи)
+  const reloadRemote = useCallback(async () => {
+    if (!userId) return;
+    try {
+      setRemote(await loadRemoteLists(userId));
+      setError(false);
+    } catch {
+      setError(true);
+    }
+  }, [userId]);
 
   const toggleEntry = useCallback(
     async (kind: ProductListKind, productId: number) => {
@@ -193,11 +205,11 @@ export function useProductLists() {
         });
         if (!response.ok) throw new Error("lists");
       } catch {
-        // Откат оптимистичного изменения
-        setRemote({ userId, items: current });
+        // Откат по серверу: локальный снимок мог устареть от быстрых кликов
+        await reloadRemote();
       }
     },
-    [remote, userId],
+    [remote, userId, reloadRemote],
   );
 
   const removeEntry = useCallback(
@@ -213,24 +225,62 @@ export function useProductLists() {
           (entry) => !(entry.kind === kind && entry.productId === productId),
         ),
       });
-      await fetch("/api/lists", {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, productId }),
-      }).catch(() => {});
+      try {
+        const response = await fetch("/api/lists", {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind, productId }),
+        });
+        if (!response.ok) throw new Error("lists");
+      } catch {
+        await reloadRemote();
+      }
     },
-    [remote, userId],
+    [remote, userId, reloadRemote],
   );
 
+  // Перенос между списками: одна оптимистичная правка вместо двух toggle
   const moveEntry = useCallback(
-    (from: ProductListKind, to: ProductListKind, productId: number) => {
+    async (from: ProductListKind, to: ProductListKind, productId: number) => {
       if (!userId) {
         move(from, to, productId);
         return;
       }
-      void toggleEntry(from, productId).then(() => toggleEntry(to, productId));
+      const current = remote?.userId === userId ? remote.items : [];
+      const entry = current.find(
+        (item) => item.kind === from && item.productId === productId,
+      );
+      if (!entry) return;
+      setRemote({
+        userId,
+        items: [
+          ...current.filter(
+            (item) =>
+              item.productId !== productId || (item.kind !== from && item.kind !== to),
+          ),
+          { ...entry, kind: to },
+        ],
+      });
+      try {
+        const headers = { "content-type": "application/json" };
+        const [removed, added] = await Promise.all([
+          fetch("/api/lists", {
+            method: "DELETE",
+            headers,
+            body: JSON.stringify({ kind: from, productId }),
+          }),
+          fetch("/api/lists", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ kind: to, productId }),
+          }),
+        ]);
+        if (!removed.ok || !added.ok) throw new Error("lists");
+      } catch {
+        await reloadRemote();
+      }
     },
-    [toggleEntry, userId],
+    [remote, userId, reloadRemote],
   );
 
   const favoriteIds = useMemo(() => idsOf(entries, "favorite"), [entries]);
@@ -240,6 +290,9 @@ export function useProductLists() {
     entries,
     favoriteIds,
     laterIds,
+    ready,
+    error,
+    reload,
     toggle: toggleEntry,
     remove: removeEntry,
     move: moveEntry,
@@ -268,9 +321,8 @@ async function loadRemoteLists(
 }
 
 /**
- * Перенос локальных списков в аккаунт покупателя, когда появится ЛК.
- * Сейчас - заглушка: после авторизации отправит entries на POST /api/lists/sync
- * и очистит localStorage (сервер объединит по productId).
+ * Перенос локальных списков в аккаунт при входе: сервер объединяет их
+ * с уже сохранёнными по productId, после чего локальная копия очищается.
  */
 export async function syncListsToAccount(): Promise<void> {
   const entries = getSnapshot();
@@ -286,4 +338,13 @@ export async function syncListsToAccount(): Promise<void> {
   } catch {
     // Сеть недоступна: списки останутся локальными и перенесутся позже.
   }
+}
+
+// Один перенос на все хуки страницы: параллельные POST /lists/sync не нужны
+let syncPromise: Promise<void> | null = null;
+function syncOnce(): Promise<void> {
+  syncPromise ??= syncListsToAccount().finally(() => {
+    syncPromise = null;
+  });
+  return syncPromise;
 }

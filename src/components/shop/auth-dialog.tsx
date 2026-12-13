@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { syncListsToAccount } from "./product-lists";
 import { generatePassword, weakPasswordReason } from "@/lib/password-strength";
 import { cn } from "@/lib/utils";
 
@@ -95,8 +94,7 @@ export function AuthDialog({
         setMode("login");
         return;
       }
-      // Локальные избранное/«купить позже» переносим в аккаунт (фоном)
-      void syncListsToAccount();
+      // Локальные списки переносит хук product-lists после появления сессии
       onOpenChange(false);
       onSuccess?.();
     } catch {
