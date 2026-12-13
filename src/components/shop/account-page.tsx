@@ -348,40 +348,6 @@ export function AccountPage({
         <p className="mt-2 text-sm text-gray-500">{session.user.email}</p>
       </div>
         {/* Быстрые переходы первого экрана (как строки-ссылки в референсе) */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => onNavigate?.("settings")}
-            className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
-          >
-            <UserRound className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-gray-900">Настройки</span>
-              <span className="block text-xs text-gray-500">Профиль, пароль, адреса</span>
-            </span>
-            <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
-          </button>
-
-          {/* Оценки ещё не реализованы - заглушка, как в референсе */}
-          <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
-            <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-gray-900">Оценить</span>
-              <span className="block text-xs text-gray-500">Отзывы и оценки покупок</span>
-            </span>
-            <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
-          </div>
-
-          {/* Предпочтения ещё не реализованы - заглушка */}
-          <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
-            <Heart className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-gray-900">Предпочтения</span>
-              <span className="block text-xs text-gray-500">Уведомления и интересы</span>
-            </span>
-            <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
-          </div>
-        </div>
       </>
       ) : (
         <div className="mb-4">
@@ -491,6 +457,55 @@ export function AccountPage({
         {/* Списки */}
 {view === "overview" ? (
           <>
+        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">История покупок</h2>
+        <section className={card} aria-label="Заказы">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
+            Мои заказы
+          </h2>
+          {orders === null ? (
+            <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
+          ) : orders.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">Заказов пока нет.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-gray-100">
+              {orders.map((order) => (
+                <li key={order.id} className="py-2.5 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-bold text-gray-900">№ {order.number}</span>
+                    <span className="font-extrabold tabular-nums text-gray-900">
+                      {formatPrice(order.total)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    {new Date(order.createdAt).toLocaleDateString("ru-RU")} ·{" "}
+                    {order.delivery === "pickup" ? "самовывоз" : "доставка"} · {order.status}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">
+                    {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+          </>
+) : null}
+      {view === "overview" ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
+          {/* Оценки ещё не реализованы - заглушка, как в референсе */}
+          <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
+            <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-gray-900">Оценить</span>
+              <span className="block text-xs text-gray-500">Отзывы и оценки покупок</span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
+          </div>
+        </div>
+      ) : null}
+{view === "overview" ? (
+          <>
         <section className={card} aria-label="Продолжить покупки и избранное">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <Heart className="size-4 text-[#CC0000]" aria-hidden="true" />
@@ -534,42 +549,6 @@ export function AccountPage({
 ) : null}
 
         {/* Заказы */}
-{view === "overview" ? (
-          <>
-        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">История покупок</h2>
-        <section className={card} aria-label="Заказы">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
-            <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Мои заказы
-          </h2>
-          {orders === null ? (
-            <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
-          ) : orders.length === 0 ? (
-            <p className="mt-2 text-sm text-gray-500">Заказов пока нет.</p>
-          ) : (
-            <ul className="mt-2 divide-y divide-gray-100">
-              {orders.map((order) => (
-                <li key={order.id} className="py-2.5 text-sm">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-bold text-gray-900">№ {order.number}</span>
-                    <span className="font-extrabold tabular-nums text-gray-900">
-                      {formatPrice(order.total)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500">
-                    {new Date(order.createdAt).toLocaleDateString("ru-RU")} ·{" "}
-                    {order.delivery === "pickup" ? "самовывоз" : "доставка"} · {order.status}
-                  </p>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">
-                    {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-          </>
-) : null}
 
         {/* Адреса */}
 {view === "settings" ? (
@@ -760,6 +739,35 @@ export function AccountPage({
           </>
 ) : null}
       </div>
+      {view === "overview" ? (
+        <div className="mt-6">
+          <h2 className="text-lg font-extrabold text-gray-900">Мой аккаунт</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => onNavigate?.("settings")}
+              className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
+            >
+              <UserRound className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-gray-900">Настройки</span>
+                <span className="block text-xs text-gray-500">Профиль, пароль, адреса</span>
+              </span>
+              <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
+            </button>
+
+            {/* Предпочтения ещё не реализованы - заглушка */}
+            <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
+              <Heart className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-gray-900">Предпочтения</span>
+                <span className="block text-xs text-gray-500">Уведомления и интересы</span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <Button
         type="button"
