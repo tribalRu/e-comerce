@@ -215,13 +215,14 @@ export function OzonPvzMap({
       for (const point of points) {
         if (point.lat === null || point.lon === null) continue;
         bounds.push([point.lat, point.lon]);
-        const color = point.approx ? "#6b7280" : "#CC0000";
-        const marker = L.circleMarker([point.lat, point.lon], {
-          radius: 6,
-          color,
-          fillColor: color,
-          fillOpacity: 0.85,
-          weight: 1,
+        // Иконка Ozon: синяя - точный адрес, серая - приблизительно
+        const marker = L.marker([point.lat, point.lon], {
+          icon: L.icon({
+            iconUrl: point.approx ? "/icons/ozon-pvz-approx.svg" : "/icons/ozon-pvz.svg",
+            iconSize: [28, 36],
+            iconAnchor: [14, 36],
+            popupAnchor: [0, -32],
+          }),
         });
         // DOM вместо HTML-строки: адреса из файла не должны стать разметкой
         const popup = document.createElement("div");
@@ -286,7 +287,12 @@ export function OzonPvzMap({
             .filter(Boolean)
             .join("<br>"),
         },
-        { preset: point.approx ? "islands#grayDotIcon" : "islands#redDotIcon" },
+        {
+          iconLayout: "default#image",
+          iconImageHref: point.approx ? "/icons/ozon-pvz-approx.svg" : "/icons/ozon-pvz.svg",
+          iconImageSize: [28, 36],
+          iconImageOffset: [-14, -36],
+        },
       );
       placemark.events.add("click", () =>
         onSelectRef.current({
@@ -350,8 +356,8 @@ export function OzonPvzMap({
         <p className="text-sm text-gray-500">В этом городе пока нет точек на карте.</p>
       ) : (
         <p className="text-sm text-gray-500">
-          Красные точки — точный адрес, серые — примерно (центр города). Нажмите на
-          точку, чтобы подставить адрес.
+          Синие метки Ozon — точный адрес, серые — примерно (центр города). Нажмите
+          на метку, чтобы подставить адрес.
         </p>
       )}
     </div>
