@@ -479,7 +479,7 @@ export function AccountPage({
         {/* Заказы */}
 {view === "overview" ? (
           <>
-        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои заказы</h2>
+        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">История покупок</h2>
         <section className={card} aria-label="Заказы">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />

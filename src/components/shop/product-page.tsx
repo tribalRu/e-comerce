@@ -67,6 +67,7 @@ import { Stars } from "./stars";
 import { StickyBuyBar } from "./sticky-buy-bar";
 import { BADGE_LABELS, clamp, formatPrice, pluralize } from "./utils";
 import { effectiveBadge } from "@/lib/product-badges";
+import { rememberViewed } from "./recently-viewed";
 import { SPEC_LABELS, normalizeProductSpecs } from "./types";
 import type { Product } from "./types";
 
@@ -232,6 +233,11 @@ export function ProductPage({
   const [product, setProduct] = useState<Product | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "notfound">("loading");
   const [related, setRelated] = useState<Product[]>([]);
+
+  // Недавно просмотренные - для блока «Продолжить покупки» в кабинете
+  useEffect(() => {
+    if (product) rememberViewed(product.id);
+  }, [product]);
 
   // Количество — общее для блока покупки и липкой панели (синхронный степпер)
   const [quantity, setQuantity] = useState(1);

@@ -43,6 +43,7 @@ import { HomeBlocks } from "@/components/shop/home-blocks";
 import { CollectionRibbon } from "@/components/shop/collection-ribbon";
 import { CartPage } from "@/components/shop/cart-page";
 import { AccountPage } from "@/components/shop/account-page";
+import { FavoritesPage } from "@/components/shop/favorites-page";
 import { ResetPasswordCard } from "@/components/shop/reset-password-card";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
@@ -136,6 +137,16 @@ function Storefront() {
     routeLine == null &&
     !routeCatalog &&
     ["1", "settings"].includes(searchParams.get("account") ?? "");
+
+  // Страница «Избранное» (?favorites=1)
+  const routeFavorites =
+    !isAdmin &&
+    routeProductId == null &&
+    routeCategory == null &&
+    routeCollection == null &&
+    routeLine == null &&
+    !routeCatalog &&
+    searchParams.get("favorites") === "1";
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
@@ -616,6 +627,13 @@ function Storefront() {
                 </div>
               )}
             </section>
+        ) : routeFavorites ? (
+          <FavoritesPage
+            onContinue={() => router.push("/?catalog=1")}
+            onOpenProduct={openProduct}
+            onAddProduct={handleQuickAdd}
+            canAdd={features.cart}
+          />
         ) : routeAccount ? (
           <AccountPage
             view={searchParams.get("account") === "settings" ? "settings" : "overview"}
