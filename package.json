@@ -27,7 +27,10 @@
     "test:importer:coverage:all": "cd mini-services/importer && bun run test:coverage:all",
     "test:site": "vitest run --project site",
     "test:site:coverage": "vitest run --project site --coverage",
-    "test:all": "bun run test:python && bun run test:importer && bun run test:importer:integration && bun run test:site"
+    "test:all": "bun run test:python && bun run test:importer && bun run test:importer:integration && bun run test:site",
+    "ozon:import": "bun scripts/import-ozon-points.ts",
+    "ozon:watch": "bun scripts/watch-ozon-points.ts",
+    "ozon:export": "bun scripts/transfer-ozon-points.ts export ozon-points.json"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

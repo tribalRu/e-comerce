@@ -119,3 +119,7 @@ services/**/.env
 # Артефакты локального прогона YouLoveIt-скрапера
 services/youloveit-scraper/youloveit_pics/
 services/youloveit-scraper/youloveit_data.json
+
+# Входящие выгрузки Ozon (сторожевой импорт) и JSON-перенос точек
+data/ozon-points/
+ozon-points.json
