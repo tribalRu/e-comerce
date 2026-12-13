@@ -295,13 +295,18 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
-      <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
-        Здравствуйте, {session.user.name || "покупатель"}
-      </h1>
-      <p className="mt-1 text-sm text-gray-500">
-        {session.user.email}
-        {memberSince ? ` · аккаунт с ${memberSince}` : ""}
-      </p>
+            {/* Шапка аккаунта как в референсе: серая полоса, приветствие и лента */}
+      <div className="-mx-4 -mt-6 mb-6 bg-[#F5F5F5] px-4 pb-7 pt-10 text-center sm:-mx-6 sm:-mt-8 sm:px-6 dark:bg-neutral-900">
+        <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+          Здравствуйте, {session.user.name || "покупатель"}
+        </h1>
+        {memberSince ? (
+          <span className="mt-2 inline-block bg-[#CC0000] px-5 py-1 text-xs font-bold text-white [clip-path:polygon(4%_0,96%_0,100%_50%,96%_100%,4%_100%,0_50%)]">
+            Аккаунт с {memberSince}
+          </span>
+        ) : null}
+        <p className="mt-2 text-sm text-gray-500">{session.user.email}</p>
+      </div>
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
         {/* Профиль: имя, пароль, выход на всех устройствах */}
