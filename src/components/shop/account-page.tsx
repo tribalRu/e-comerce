@@ -6,7 +6,7 @@
 // адреса доставки (CRUD), списки (избранное/«купить позже» — пока локальные,
 // серверный перенос через /api/lists/sync) и выход.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cake,
   Heart,
@@ -225,10 +225,12 @@ function AddressCard({
 function AddressField({
   label,
   htmlFor,
+  required = false,
   children,
 }: {
   label: string;
   htmlFor: string;
+  required?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -239,6 +241,7 @@ function AddressField({
         className="pointer-events-none absolute -top-2 left-3 bg-background px-1 text-xs text-gray-600"
       >
         {label}
+        {required ? " *" : ""}
       </label>
     </div>
   );
@@ -247,13 +250,19 @@ function AddressField({
 export function AccountPage({
   onContinue,
   view = "overview",
+  addressId = null,
   onNavigate,
 }: {
   onContinue: () => void;
-  /** Экран кабинета: обзор, настройки, адреса или «Обо мне» */
-  view?: "overview" | "settings" | "addresses" | "about";
+  /** Экран кабинета: обзор, настройки, адреса, «Обо мне» или форма адреса */
+  view?: "overview" | "settings" | "addresses" | "about" | "address-form";
+  /** id редактируемого адреса (для address-form), null - новый */
+  addressId?: number | null;
   /** Переход между экранами кабинета */
-  onNavigate?: (view: "overview" | "settings" | "addresses" | "about") => void;
+  onNavigate?: (
+    view: "overview" | "settings" | "addresses" | "about" | "address-form",
+    addressId?: number,
+  ) => void;
 }) {
   const { data: session, isPending } = authClient.useSession();
   const [authOpen, setAuthOpen] = useState(false);
@@ -262,7 +271,6 @@ export function AccountPage({
     "about" | "security" | "phone" | "email" | "birthday" | null
   >(null);
   // Адреса: форма добавления/правки в диалоге
-  const [addressFormOpen, setAddressFormOpen] = useState(false);
   // null - добавление, иначе редактируемый адрес
   const [addressEditing, setAddressEditing] = useState<AccountAddress | null>(null);
 
@@ -285,9 +293,14 @@ export function AccountPage({
   const [addressIsDefault, setAddressIsDefault] = useState(false);
   const [addressText, setAddressText] = useState("");
   // Получатель и его контакты: обязательность зависит от перевозчика
-  const [addressRecipient, setAddressRecipient] = useState("");
+  const [addressSurname, setAddressSurname] = useState("");
+  const [addressName, setAddressName] = useState("");
+  const [addressPatronymic, setAddressPatronymic] = useState("");
   const [addressPhone, setAddressPhone] = useState("");
   const [addressPostalCode, setAddressPostalCode] = useState("");
+  // Адрес: строка 1 (её заполняет карта), строка 2 и город
+  const [addressLine2, setAddressLine2] = useState("");
+  const [addressCity, setAddressCity] = useState("");
   // Адрес, который подтверждают к удалению (случайный клик не должен удалять)
   const [addressToDelete, setAddressToDelete] = useState<AccountAddress | null>(null);
   // Карта ПВЗ раскрывается кнопкой «Выбрать на карте»
@@ -373,12 +386,33 @@ export function AccountPage({
     setAddressPointId(address?.pointId ?? "");
     setAddressDeliveryInfo(address?.deliveryInfo ?? "");
     setAddressIsDefault(address?.isDefault ?? false);
-    setAddressRecipient(address?.recipient ?? "");
+    const parts = (address?.recipient ?? "").split(/\s+/).filter(Boolean);
+    setAddressSurname(parts[0] ?? "");
+    setAddressName(parts[1] ?? "");
+    setAddressPatronymic(parts.slice(2).join(" "));
     setAddressPhone(address?.phone ?? "");
     setAddressPostalCode(address?.postalCode ?? "");
+    setAddressLine2("");
+    setAddressCity("");
     setAddressMapOpen(false);
-    setAddressFormOpen(true);
   };
+
+  // Прямой заход на ?account=address-form&address=id: заполняем форму из списка
+  const formInitialized = useRef<string | null>(null);
+  useEffect(() => {
+    if (view !== "address-form") {
+      formInitialized.current = null;
+      return;
+    }
+    const key = addressId ? String(addressId) : "new";
+    if (formInitialized.current === key) return;
+    // Ждём загрузки адресов, если правим существующий
+    if (addressId && addresses === null) return;
+    formInitialized.current = key;
+    openAddressForm(
+      addressId ? addresses?.find((item) => item.id === addressId) : undefined,
+    );
+  }, [view, addressId, addresses, openAddressForm]);
 
   const saveAddress = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -387,9 +421,13 @@ export function AccountPage({
       setAddressError("Выберите транспортную компанию");
       return;
     }
+    if (!addressText.trim()) {
+      setAddressError("Укажите адрес");
+      return;
+    }
     if (addressMethod === "carrier" && addressCarrier === "post") {
-      if (!addressRecipient.trim()) {
-        setAddressError("Укажите ФИО получателя");
+      if (!addressSurname.trim() || !addressName.trim()) {
+        setAddressError("Укажите фамилию и имя получателя");
         return;
       }
       if (!/^\d{6}$/.test(addressPostalCode.trim())) {
@@ -418,7 +456,9 @@ export function AccountPage({
         body: JSON.stringify({
           ...(addressEditing ? { id: addressEditing.id } : {}),
           label: addressLabel.trim(),
-          text: addressText.trim(),
+          text: [addressCity.trim(), addressText.trim(), addressLine2.trim()]
+            .filter(Boolean)
+            .join(", "),
           method: addressMethod,
           ...(addressMethod === "carrier" && addressCarrier
             ? { carrier: addressCarrier }
@@ -430,7 +470,10 @@ export function AccountPage({
             ? { deliveryInfo: addressDeliveryInfo }
             : {}),
           isDefault: addressIsDefault,
-          recipient: addressRecipient.trim(),
+          recipient: [addressSurname, addressName, addressPatronymic]
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .join(" "),
           phone: addressPhone.trim(),
           postalCode: addressPostalCode.trim(),
         }),
@@ -452,8 +495,8 @@ export function AccountPage({
           ? next.map((address) => ({ ...address, isDefault: address.id === saved.id }))
           : next;
       });
-      setAddressFormOpen(false);
       setAddressEditing(null);
+      onNavigate?.("addresses");
     } catch {
       setAddressError("Сервер недоступен — попробуйте ещё раз");
     } finally {
@@ -694,6 +737,11 @@ export function AccountPage({
   }
 
   const card = "rounded-xl border border-gray-200 bg-white p-5";
+  // Обязательность полей формы адреса зависит от способа получения
+  const isPost = addressMethod === "carrier" && addressCarrier === "post";
+  const needsPhone =
+    addressMethod === "carrier" &&
+    (addressCarrier === "yandex" || addressCarrier === "ozon");
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
@@ -726,7 +774,7 @@ export function AccountPage({
               Аккаунт
             </button>
             <span aria-hidden="true">/</span>
-            {view === "addresses" || view === "about" ? (
+            {view === "addresses" || view === "about" || view === "address-form" ? (
               <>
                 <button
                   type="button"
@@ -736,9 +784,25 @@ export function AccountPage({
                   Настройки
                 </button>
                 <span aria-hidden="true">/</span>
-                <span className="font-semibold text-gray-900">
-                  {view === "addresses" ? "Адреса" : "Обо мне"}
-                </span>
+                {view === "address-form" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate?.("addresses")}
+                      className="transition-colors hover:text-[#CC0000]"
+                    >
+                      Адреса
+                    </button>
+                    <span aria-hidden="true">/</span>
+                    <span className="font-semibold text-gray-900">
+                      {addressEditing ? "Изменить адрес" : "Новый адрес"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-gray-900">
+                    {view === "addresses" ? "Адреса" : "Обо мне"}
+                  </span>
+                )}
               </>
             ) : (
               <span className="font-semibold text-gray-900">Настройки</span>
@@ -746,14 +810,23 @@ export function AccountPage({
           </nav>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
-              {view === "addresses" ? "Адреса" : view === "about" ? "Обо мне" : "Настройки"}
+              {view === "addresses"
+                ? "Адреса"
+                : view === "about"
+                  ? "Обо мне"
+                  : view === "address-form"
+                    ? addressEditing
+                      ? "Изменить адрес"
+                      : "Новый адрес"
+                    : "Настройки"}
             </h1>
             {view === "addresses" ? (
               <button
                 type="button"
                 onClick={() => {
                   setAddressError(null);
-                  setAddressFormOpen(true);
+                  openAddressForm();
+                  onNavigate?.("address-form");
                 }}
                 className="rounded-full bg-[#CC0000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
               >
@@ -1241,7 +1314,10 @@ export function AccountPage({
           </p>
           <button
             type="button"
-            onClick={() => openAddressForm()}
+            onClick={() => {
+              openAddressForm();
+              onNavigate?.("address-form");
+            }}
             className="rounded-full bg-[#CC0000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
           >
             Добавить адрес
@@ -1254,7 +1330,10 @@ export function AccountPage({
               key={address.id}
               address={address}
               userName={session.user.name || "Покупатель"}
-              onEdit={() => openAddressForm(address)}
+              onEdit={() => {
+                openAddressForm(address);
+                onNavigate?.("address-form", address.id);
+              }}
               onMakeDefault={() => void makeDefault(address.id)}
               onRemove={() => setAddressToDelete(address)}
             />
@@ -1263,73 +1342,96 @@ export function AccountPage({
       )}
     </section>
 
-    <Dialog
-      open={addressFormOpen}
+
+
+    {/* Подтверждение удаления адреса */}
+    <AlertDialog
+      open={addressToDelete !== null}
       onOpenChange={(open) => {
-        setAddressFormOpen(open);
-        if (!open) setAddressEditing(null);
+        if (!open) setAddressToDelete(null);
       }}
     >
-      <DialogContent
-        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          document.getElementById("address-recipient")?.focus();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{addressEditing ? "Изменить адрес" : "Новый адрес"}</DialogTitle>
-          <DialogDescription>
-            {addressEditing
-              ? "Обновите данные адреса или выберите другой ПВЗ."
-              : "Добавьте адрес доставки или выберите ПВЗ транспортной компании."}
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={(event) => void saveAddress(event)} className="space-y-4 border-t border-gray-100 pt-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <AddressField label="ФИО получателя" htmlFor="address-recipient">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Удалить адрес?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {addressToDelete?.text} будет удалён. Это действие нельзя отменить.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Отмена</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (addressToDelete) void removeAddress(addressToDelete.id);
+              setAddressToDelete(null);
+            }}
+            className="bg-[#CC0000] text-white hover:bg-[#A80000]"
+          >
+            Удалить
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>
+) : null}
+
+{view === "address-form" ? (
+  <div className="lg:col-span-2">
+    <form onSubmit={(event) => void saveAddress(event)} className="max-w-3xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <AddressField label="Фамилия" htmlFor="address-surname" required={isPost}>
               <Input
-                id="address-recipient"
-                value={addressRecipient}
-                onChange={(event) => setAddressRecipient(event.target.value)}
-                maxLength={120}
-                autoComplete="name"
-                required={addressMethod === "carrier" && addressCarrier === "post"}
+                id="address-surname"
+                value={addressSurname}
+                onChange={(event) => setAddressSurname(event.target.value)}
+                maxLength={60}
+                autoComplete="family-name"
                 className="h-11"
               />
             </AddressField>
-            <AddressField label="Телефон" htmlFor="address-phone">
+            <AddressField label="Имя" htmlFor="address-name" required={isPost}>
               <Input
-                id="address-phone"
-                type="tel"
-                value={addressPhone}
-                onChange={(event) => setAddressPhone(event.target.value)}
-                placeholder="+7 (999) 123-45-67"
-                maxLength={20}
-                autoComplete="tel"
-                required={
-                  addressMethod === "carrier" &&
-                  (addressCarrier === "yandex" || addressCarrier === "ozon")
-                }
+                id="address-name"
+                value={addressName}
+                onChange={(event) => setAddressName(event.target.value)}
+                maxLength={60}
+                autoComplete="given-name"
+                className="h-11"
+              />
+            </AddressField>
+            <AddressField label="Отчество" htmlFor="address-patronymic">
+              <Input
+                id="address-patronymic"
+                value={addressPatronymic}
+                onChange={(event) => setAddressPatronymic(event.target.value)}
+                maxLength={60}
+                autoComplete="additional-name"
                 className="h-11"
               />
             </AddressField>
           </div>
 
-          <AddressField
-            label={addressMethod === "carrier" ? "Адрес ПВЗ или отделения" : "Адрес доставки"}
-            htmlFor="address-text"
-          >
+          <AddressField label="Телефон" htmlFor="address-phone" required={needsPhone}>
+            <Input
+              id="address-phone"
+              type="tel"
+              value={addressPhone}
+              onChange={(event) => setAddressPhone(event.target.value)}
+              placeholder="+7 (999) 123-45-67"
+              maxLength={20}
+              autoComplete="tel"
+              required={needsPhone}
+              className="h-11"
+            />
+          </AddressField>
+
+          <AddressField label="Адрес, строка 1" htmlFor="address-text" required>
             <div className="flex items-center gap-1.5">
               <Input
                 id="address-text"
                 value={addressText}
                 onChange={(event) => setAddressText(event.target.value)}
-                placeholder={
-                  addressMethod === "carrier"
-                    ? "Город, адрес ПВЗ или отделения"
-                    : "Город, улица, дом, квартира"
-                }
+                placeholder="Улица, дом, квартира или адрес ПВЗ"
                 maxLength={300}
                 minLength={5}
                 required
@@ -1353,8 +1455,18 @@ export function AccountPage({
             </div>
           </AddressField>
 
+          <AddressField label="Адрес, строка 2" htmlFor="address-line2">
+            <Input
+              id="address-line2"
+              value={addressLine2}
+              onChange={(event) => setAddressLine2(event.target.value)}
+              maxLength={120}
+              className="h-11"
+            />
+          </AddressField>
+
           <div className="grid gap-3 sm:grid-cols-2">
-            <AddressField label="Индекс" htmlFor="address-postal">
+            <AddressField label="Индекс" htmlFor="address-postal" required={isPost}>
               <Input
                 id="address-postal"
                 inputMode="numeric"
@@ -1362,17 +1474,16 @@ export function AccountPage({
                 onChange={(event) => setAddressPostalCode(event.target.value)}
                 placeholder="123456"
                 maxLength={6}
-                required={addressMethod === "carrier" && addressCarrier === "post"}
+                required={isPost}
                 className="h-11"
               />
             </AddressField>
-            <AddressField label="Название (необязательно)" htmlFor="address-label">
+            <AddressField label="Город" htmlFor="address-city">
               <Input
-                id="address-label"
-                value={addressLabel}
-                onChange={(event) => setAddressLabel(event.target.value)}
-                placeholder="Дом"
-                maxLength={40}
+                id="address-city"
+                value={addressCity}
+                onChange={(event) => setAddressCity(event.target.value)}
+                maxLength={120}
                 className="h-11"
               />
             </AddressField>
@@ -1403,6 +1514,17 @@ export function AccountPage({
             </select>
           </AddressField>
 
+          <AddressField label="Название (необязательно)" htmlFor="address-label">
+            <Input
+              id="address-label"
+              value={addressLabel}
+              onChange={(event) => setAddressLabel(event.target.value)}
+              placeholder="Дом"
+              maxLength={40}
+              className="h-11"
+            />
+          </AddressField>
+
           {addressError ? (
             <p role="alert" className="text-sm text-[#A80000]">
               {addressError}
@@ -1424,8 +1546,8 @@ export function AccountPage({
               type="button"
               variant="outline"
               onClick={() => {
-                setAddressFormOpen(false);
                 setAddressEditing(null);
+                onNavigate?.("addresses");
               }}
               className="h-11 flex-1 rounded-full"
             >
@@ -1482,38 +1604,7 @@ export function AccountPage({
             ) : null}
           </DialogContent>
         </Dialog>
-      </DialogContent>
-    </Dialog>
-
-    {/* Подтверждение удаления адреса */}
-    <AlertDialog
-      open={addressToDelete !== null}
-      onOpenChange={(open) => {
-        if (!open) setAddressToDelete(null);
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Удалить адрес?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {addressToDelete?.text} будет удалён. Это действие нельзя отменить.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Отмена</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              if (addressToDelete) void removeAddress(addressToDelete.id);
-              setAddressToDelete(null);
-            }}
-            className="bg-[#CC0000] text-white hover:bg-[#A80000]"
-          >
-            Удалить
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  </>
+  </div>
 ) : null}
       </div>
       {view === "overview" ? (

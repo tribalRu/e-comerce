@@ -136,7 +136,9 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     !routeCatalog &&
-    ["1", "settings", "addresses", "about"].includes(searchParams.get("account") ?? "");
+    ["1", "settings", "addresses", "about", "address-form"].includes(
+      searchParams.get("account") ?? "",
+    );
 
   // Страница «Избранное» (?favorites=1)
   const routeFavorites =
@@ -643,10 +645,25 @@ function Storefront() {
                   ? "addresses"
                   : searchParams.get("account") === "about"
                     ? "about"
-                    : "overview"
+                    : searchParams.get("account") === "address-form"
+                      ? "address-form"
+                      : "overview"
             }
-            onNavigate={(next) =>
-              router.push(next === "overview" ? "/?account=1" : `/?account=${next}`)
+            addressId={
+              searchParams.get("account") === "address-form"
+                ? Number.parseInt(searchParams.get("address") ?? "", 10) || null
+                : null
+            }
+            onNavigate={(next, addressId) =>
+              next === "overview"
+                ? router.push("/?account=1")
+                : next === "address-form"
+                  ? router.push(
+                      addressId
+                        ? `/?account=address-form&address=${addressId}`
+                        : "/?account=address-form",
+                    )
+                  : router.push(`/?account=${next}`)
             }
             onContinue={() => router.push("/")}
           />
