@@ -29,9 +29,9 @@ export interface OzonSelectedPoint {
   technicalName: string;
 }
 
-/** Полный адрес точки без дублирования города, если он уже в адресе. */
+/** Регион и адрес точки: город уходит в отдельное поле формы. */
 function fullAddress(point: OzonPoint): string {
-  const parts = [point.region, point.city, point.address].filter(Boolean);
+  const parts = [point.region, point.address].filter(Boolean);
   return [...new Set(parts)].join(", ");
 }
 

@@ -60,6 +60,7 @@ import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
+import { splitCityAddress } from "@/lib/address";
 
 interface AccountOrder {
   id: string;
@@ -1576,7 +1577,9 @@ export function AccountPage({
             {addressCarrier === "yandex" ? (
               <YandexPvzWidget
                 onSelect={(point) => {
-                  if (point.address) setAddressText(point.address);
+                  const parsed = splitCityAddress(point.address);
+                  setAddressCity(parsed.city);
+                  setAddressText(parsed.address || point.address);
                   setAddressPointId(point.id);
                   setAddressMapOpen(false);
                 }}
@@ -1586,7 +1589,9 @@ export function AccountPage({
               <PochtaPvzWidget
                 widgetId={64270}
                 onSelect={(point) => {
-                  if (point.address) setAddressText(point.address);
+                  const parsed = splitCityAddress(point.address);
+                  setAddressCity(parsed.city);
+                  setAddressText(parsed.address || point.address);
                   if (point.id) setAddressPointId(point.id);
                   if (point.index) setAddressPostalCode(point.index);
                   setAddressDeliveryInfo(point.deliveryInfo);
@@ -1597,6 +1602,7 @@ export function AccountPage({
             {addressCarrier === "ozon" ? (
               <OzonPvzMap
                 onSelect={(point) => {
+                  setAddressCity(point.city);
                   setAddressText(point.address);
                   setAddressMapOpen(false);
                 }}
