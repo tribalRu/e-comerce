@@ -320,6 +320,30 @@ model Address {
   @@index([userId])
 }
 
+// Пункты выдачи Ozon: импорт из официальной XLSX-выгрузки.
+// Адреса в выгрузке без координат, поэтому lat/lon заполняет геокодер
+// (скрипт scripts/import-ozon-points.ts). Показываются на карте в форме адреса.
+model OzonPoint {
+  id            Int      @id @default(autoincrement())
+  // Техническое название уникально: по нему обновляем точку при повторном импорте
+  technicalName String   @unique
+  type          String   @default("")
+  region        String   @default("")
+  city          String   @default("")
+  address       String
+  hours         String   @default("")
+  // Координаты от геокодера; null - ещё не геокодирована или не найдена
+  lat           Float?
+  lon           Float?
+  // Точный адрес не найден: точка стоит по центру города (приблизительно)
+  approx        Boolean  @default(false)
+  // Геокодирование пробовали и не нашли адрес: не дёргаем сервис каждый импорт
+  geocodeFailed Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+
+  @@index([city])
+}
+
 // Списки покупателя (избранное, «купить позже»): после входа хранятся в аккаунте,
 // у гостя - в localStorage браузера и переносятся сюда при входе.
 model ProductListEntry {

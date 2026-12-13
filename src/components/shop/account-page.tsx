@@ -53,6 +53,7 @@ import Image from "next/image";
 import { AuthDialog } from "./auth-dialog";
 import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
+import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
 
 interface AccountOrder {
@@ -1312,7 +1313,9 @@ export function AccountPage({
                 <option value="yandex">Яндекс Доставка</option>
                 <option value="ozon">OZON Доставка</option>
               </select>
-              {addressCarrier === "post" || addressCarrier === "yandex" ? (
+              {addressCarrier === "post" ||
+              addressCarrier === "yandex" ||
+              addressCarrier === "ozon" ? (
                 <button
                   type="button"
                   onClick={() => setAddressMapOpen((open) => !open)}
@@ -1339,6 +1342,13 @@ export function AccountPage({
                 if (point.id) setAddressPointId(point.id);
                 if (point.index) setAddressPostalCode(point.index);
                 setAddressDeliveryInfo(point.deliveryInfo);
+              }}
+            />
+          ) : null}
+          {addressMapOpen && addressMethod === "carrier" && addressCarrier === "ozon" ? (
+            <OzonPvzMap
+              onSelect={(point) => {
+                setAddressText(point.address);
               }}
             />
           ) : null}
