@@ -312,6 +312,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
         {/* Профиль: имя, пароль, выход на всех устройствах */}
+        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Аккаунт</h2>
         <section className={card} aria-label="Профиль">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <UserRound className="size-4 text-[#CC0000]" aria-hidden="true" />
@@ -389,6 +390,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           ) : null}
         </section>
         {/* Списки */}
+        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои списки</h2>
         <section className={card} aria-label="Мои списки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <Heart className="size-4 text-[#CC0000]" aria-hidden="true" />
@@ -406,6 +408,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
         </section>
 
         {/* Заказы */}
+        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои заказы</h2>
         <section className={card} aria-label="Заказы">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
@@ -439,10 +442,12 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
         </section>
 
         {/* Адреса */}
+        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои адреса</h2>
         <section className={card} aria-label="Адреса доставки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
             <MapPin className="size-4 text-[#CC0000]" aria-hidden="true" />
             Адреса доставки
+            <button type="button" onClick={() => document.getElementById("address-text")?.focus()} className="ml-auto rounded-full bg-[#CC0000] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#A80000]">Добавить адрес</button>
           </h2>
 
           {addresses === null ? (
@@ -626,7 +631,7 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
         type="button"
         variant="outline"
         onClick={() => void signOut()}
-        className="mt-6 rounded-full border-gray-300"
+        className="mx-auto mt-6 flex rounded-full border-gray-300"
       >
         <LogOut className="size-4" aria-hidden="true" />
         Выйти
