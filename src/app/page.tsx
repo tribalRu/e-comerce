@@ -135,7 +135,7 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     !routeCatalog &&
-    searchParams.get("account") === "1";
+    ["1", "settings"].includes(searchParams.get("account") ?? "");
 
   const [categories, setCategories] = useState<CategoryWithCount[]>([]);
   // Список категорий загружен (странице категории нужно для «не найдено»)
@@ -617,7 +617,13 @@ function Storefront() {
               )}
             </section>
         ) : routeAccount ? (
-          <AccountPage onContinue={() => router.push("/")} />
+          <AccountPage
+            view={searchParams.get("account") === "settings" ? "settings" : "overview"}
+            onNavigate={(next) =>
+              router.push(next === "settings" ? "/?account=settings" : "/?account=1")
+            }
+            onContinue={() => router.push("/")}
+          />
         ) : routeCheckout ? (
           <CheckoutDialog
             cart={cart}

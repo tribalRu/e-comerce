@@ -61,7 +61,17 @@ const CARRIER_LABELS: Record<string, string> = {
   ozon: "OZON Доставка",
 };
 
-export function AccountPage({ onContinue }: { onContinue: () => void }) {
+export function AccountPage({
+  onContinue,
+  view = "overview",
+  onNavigate,
+}: {
+  onContinue: () => void;
+  /** Экран кабинета: обзор или настройки */
+  view?: "overview" | "settings";
+  /** Переход между экранами кабинета */
+  onNavigate?: (view: "overview" | "settings") => void;
+}) {
   const { data: session, isPending } = authClient.useSession();
   const lists = useProductLists();
   const [authOpen, setAuthOpen] = useState(false);
@@ -298,6 +308,8 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
             {/* Шапка аккаунта как в референсе: серая полоса, приветствие и лента */}
+      {view === "overview" ? (
+      <>
       <div className="-mx-4 -mt-6 mb-6 bg-[#F5F5F5] px-4 pb-7 pt-10 text-center sm:-mx-6 sm:-mt-8 sm:px-6 dark:bg-neutral-900">
         <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
           Здравствуйте, {session.user.name || "покупатель"}
@@ -309,9 +321,60 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
         ) : null}
         <p className="mt-2 text-sm text-gray-500">{session.user.email}</p>
       </div>
+        {/* Быстрые переходы первого экрана (как строки-ссылки в референсе) */}
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onNavigate?.("settings")}
+            className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
+          >
+            <UserRound className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-gray-900">Настройки профиля</span>
+              <span className="block text-xs text-gray-500">Имя, пароль, сеансы</span>
+            </span>
+            <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate?.("settings")}
+            className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
+          >
+            <MapPin className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-gray-900">Адреса доставки</span>
+              <span className="block text-xs text-gray-500">Самовывоз и транспортные компании</span>
+            </span>
+            <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
+          </button>
+        </div>
+      </>
+      ) : (
+        <div className="mb-4">
+          <nav
+            className="flex items-center gap-1.5 text-sm text-gray-500"
+            aria-label="Хлебные крошки"
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate?.("overview")}
+              className="transition-colors hover:text-[#CC0000]"
+            >
+              Аккаунт
+            </button>
+            <span aria-hidden="true">/</span>
+            <span className="font-semibold text-gray-900">Настройки</span>
+          </nav>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+            Настройки
+          </h1>
+        </div>
+      )}
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
         {/* Профиль: имя, пароль, выход на всех устройствах */}
+{view === "settings" ? (
+          <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Аккаунт</h2>
         <section className={card} aria-label="Профиль">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -389,7 +452,11 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
             </p>
           ) : null}
         </section>
+          </>
+) : null}
         {/* Списки */}
+{view === "overview" ? (
+          <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои списки</h2>
         <section className={card} aria-label="Мои списки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -406,8 +473,12 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
             Списки из этого браузера переносятся в аккаунт автоматически при входе.
           </p>
         </section>
+          </>
+) : null}
 
         {/* Заказы */}
+{view === "overview" ? (
+          <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои заказы</h2>
         <section className={card} aria-label="Заказы">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -440,8 +511,12 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
             </ul>
           )}
         </section>
+          </>
+) : null}
 
         {/* Адреса */}
+{view === "settings" ? (
+          <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои адреса</h2>
         <section className={card} aria-label="Адреса доставки">
           <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
@@ -625,6 +700,8 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
             </Button>
           </form>
         </section>
+          </>
+) : null}
       </div>
 
       <Button
