@@ -227,6 +227,8 @@ model User {
   image         String?
   // Телефон покупателя для связи и подстановки в оформление
   phone         String    @default("")
+  // День рождения (YYYY-MM-DD), пусто - не указан
+  birthday      String    @default("")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]

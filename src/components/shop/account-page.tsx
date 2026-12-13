@@ -86,6 +86,12 @@ const CARRIER_LABELS: Record<string, string> = {
   ozon: "OZON Доставка",
 };
 
+// YYYY-MM-DD -> DD.MM.YYYY: без Date, чтобы дата не съезжала по часовому поясу
+function formatBirthday(value: string): string {
+  const [year, month, day] = value.split("-");
+  return year && month && day ? `${day}.${month}.${year}` : "";
+}
+
 // Строка настроек как в референсе: крупная иконка, заголовок с описанием,
 // справа подчёркнутая ссылка (или пометка «Скоро» для заглушек).
 function SettingsRow({
@@ -217,7 +223,7 @@ export function AccountPage({
   const [authOpen, setAuthOpen] = useState(false);
   // Настройки: строки открывают формы в диалогах
   const [settingsDialog, setSettingsDialog] = useState<
-    "about" | "security" | "phone" | null
+    "about" | "security" | "phone" | "email" | "birthday" | null
   >(null);
   // Адреса: форма добавления/правки в диалоге
   const [addressFormOpen, setAddressFormOpen] = useState(false);
@@ -247,9 +253,11 @@ export function AccountPage({
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
 
-  // Профиль: имя, телефон, пароль, отзыв сессий
+  // Профиль: имя, телефон, email, день рождения, пароль, отзыв сессий
   const [profileName, setProfileName] = useState("");
   const [profilePhone, setProfilePhone] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [profileBirthday, setProfileBirthday] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -457,6 +465,57 @@ export function AccountPage({
     }
   };
 
+  const changeEmail = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProfileMessage(null);
+    setProfileError(null);
+    const email = profileEmail.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setProfileError("Введите корректный email");
+      return;
+    }
+    if (email === session?.user?.email) {
+      setProfileError("Это текущий email");
+      return;
+    }
+    setProfileBusy(true);
+    try {
+      const result = await authClient.changeEmail({
+        newEmail: email,
+        callbackURL: "/?account=about",
+      });
+      if (result.error) {
+        setProfileError(result.error.message ?? "Не удалось изменить email");
+        return;
+      }
+      setProfileMessage("Письмо для подтверждения отправлено на новый адрес");
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const saveBirthday = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProfileMessage(null);
+    setProfileError(null);
+    const birthday = profileBirthday.trim();
+    if (birthday && birthday > new Date().toISOString().slice(0, 10)) {
+      setProfileError("Дата не может быть в будущем");
+      return;
+    }
+    setProfileBusy(true);
+    try {
+      const result = await authClient.updateUser({ birthday });
+      if (result.error) {
+        setProfileError(result.error.message ?? "Не удалось сохранить день рождения");
+        return;
+      }
+      setProfileMessage("День рождения сохранён");
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
   const changePassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setProfileMessage(null);
@@ -526,11 +585,15 @@ export function AccountPage({
   };
 
   // Открыть диалог настроек с чистыми полями и сообщениями
-  const openSettingsDialog = (dialog: "about" | "security" | "phone") => {
+  const openSettingsDialog = (
+    dialog: "about" | "security" | "phone" | "email" | "birthday",
+  ) => {
     setProfileMessage(null);
     setProfileError(null);
     if (dialog === "about") setProfileName(session?.user?.name ?? "");
     if (dialog === "phone") setProfilePhone(session?.user?.phone ?? "");
+    if (dialog === "email") setProfileEmail(session?.user?.email ?? "");
+    if (dialog === "birthday") setProfileBirthday(session?.user?.birthday ?? "");
     if (dialog === "security") {
       setCurrentPassword("");
       setNewPassword("");
@@ -845,6 +908,92 @@ export function AccountPage({
       </DialogContent>
     </Dialog>
 
+    {/* Email: смена с подтверждением по письму */}
+    <Dialog
+      open={settingsDialog === "email"}
+      onOpenChange={(open) => setSettingsDialog(open ? "email" : null)}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Email</DialogTitle>
+          <DialogDescription>
+            Текущий: {session.user.email}. Новый адрес нужно подтвердить по ссылке из письма.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => void changeEmail(event)} className="space-y-2">
+          <Label htmlFor="profile-email">Новый email</Label>
+          <Input
+            id="profile-email"
+            type="email"
+            value={profileEmail}
+            onChange={(event) => setProfileEmail(event.target.value)}
+            autoComplete="email"
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            disabled={profileBusy}
+            className="rounded-full"
+          >
+            Отправить подтверждение
+          </Button>
+        </form>
+        {profileMessage ? (
+          <p role="status" className="text-sm font-semibold text-emerald-700">
+            {profileMessage}
+          </p>
+        ) : null}
+        {profileError ? (
+          <p role="alert" className="text-sm font-semibold text-[#A80000]">
+            {profileError}
+          </p>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+
+    {/* День рождения */}
+    <Dialog
+      open={settingsDialog === "birthday"}
+      onOpenChange={(open) => setSettingsDialog(open ? "birthday" : null)}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>День рождения</DialogTitle>
+          <DialogDescription>Подарки и скидки к празднику.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => void saveBirthday(event)} className="space-y-2">
+          <Label htmlFor="profile-birthday">Дата</Label>
+          <Input
+            id="profile-birthday"
+            type="date"
+            value={profileBirthday}
+            onChange={(event) => setProfileBirthday(event.target.value)}
+            max={new Date().toISOString().slice(0, 10)}
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            disabled={profileBusy}
+            className="rounded-full"
+          >
+            Сохранить
+          </Button>
+        </form>
+        {profileMessage ? (
+          <p role="status" className="text-sm font-semibold text-emerald-700">
+            {profileMessage}
+          </p>
+        ) : null}
+        {profileError ? (
+          <p role="alert" className="text-sm font-semibold text-[#A80000]">
+            {profileError}
+          </p>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+
     {/* Обо мне: строки как в референсе */}
 {view === "about" ? (
   <div className="lg:col-span-2">
@@ -862,7 +1011,8 @@ export function AccountPage({
         description={`${session.user.email}${
           session.user.emailVerified ? " · подтверждён" : " · не подтверждён"
         }`}
-        actionLabel="Скоро"
+        actionLabel="Изменить"
+        onAction={() => openSettingsDialog("email")}
       />
       <SettingsRow
         icon={<Smartphone className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
@@ -874,8 +1024,13 @@ export function AccountPage({
       <SettingsRow
         icon={<Cake className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
         title="День рождения"
-        description="Подарки и скидки к празднику."
-        actionLabel="Скоро"
+        description={
+          session.user.birthday
+            ? formatBirthday(session.user.birthday)
+            : "Подарки и скидки к празднику."
+        }
+        actionLabel={session.user.birthday ? "Изменить" : "Добавить"}
+        onAction={() => openSettingsDialog("birthday")}
       />
       <SettingsRow
         icon={<Send className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}

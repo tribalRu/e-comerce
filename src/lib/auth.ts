@@ -48,7 +48,10 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       phone: { type: "string", required: false, defaultValue: "" },
+      birthday: { type: "string", required: false, defaultValue: "" },
     },
+    // Смена email с подтверждением по ссылке из письма
+    changeEmail: { enabled: true },
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
