@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // Личный кабинет покупателя (?account=1).
 //
@@ -376,10 +376,22 @@ export function AccountPage({
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Аккаунт</h2>
         <section className={card} aria-label="Профиль">
-          <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
-            <UserRound className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Профиль
-          </h2>
+          <div className="flex items-start gap-3">
+            <UserRound className="size-6 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-bold text-gray-900">Обо мне</h2>
+              <p className="mt-0.5 text-sm text-gray-500">
+                Имя, email и пароль аккаунта
+              </p>
+            </div>
+            <a
+              href="#account-forms"
+              className="shrink-0 text-sm text-gray-700 underline underline-offset-2 hover:text-[#CC0000]"
+            >
+              Изменить
+            </a>
+          </div>
+          <div id="account-forms" className="mt-4 border-t border-gray-100 pt-4">
           <p className="mt-1 text-sm text-gray-400">{session.user.email}</p>
 
           <form onSubmit={(event) => void saveName(event)} className="mt-3 flex gap-2">
@@ -450,6 +462,7 @@ export function AccountPage({
               {profileError}
             </p>
           ) : null}
+          </div>
         </section>
           </>
 ) : null}
@@ -565,11 +578,31 @@ export function AccountPage({
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои адреса</h2>
         <section className={card} aria-label="Адреса доставки">
-          <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
-            <MapPin className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Адреса доставки
-            <button type="button" onClick={() => document.getElementById("address-text")?.focus()} className="ml-auto rounded-full bg-[#CC0000] px-3 py-1.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]">Добавить адрес</button>
-          </h2>
+          <div className="flex items-start gap-3">
+            <MapPin className="size-6 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-bold text-gray-900">Адреса</h2>
+              <p className="mt-0.5 text-sm text-gray-500">
+                {addresses && addresses.length > 0
+                  ? `${addresses.find((address) => address.isDefault)?.text ?? addresses[0]?.text ?? ""}`
+                  : "Адреса не сохранены"}
+              </p>
+            </div>
+            <a
+              href="#address-list"
+              className="shrink-0 text-sm text-gray-700 underline underline-offset-2 hover:text-[#CC0000]"
+            >
+              Все адреса
+            </a>
+          </div>
+          <div id="address-list" className="mt-4 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              onClick={() => document.getElementById("address-text")?.focus()}
+              className="rounded-full bg-[#CC0000] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+            >
+              Добавить адрес
+            </button>
 
           {addresses === null ? (
             <p className="mt-2 text-base text-gray-400">Загружаем…</p>
@@ -745,6 +778,7 @@ export function AccountPage({
               Добавить адрес
             </Button>
           </form>
+          </div>
         </section>
           </>
 ) : null}
