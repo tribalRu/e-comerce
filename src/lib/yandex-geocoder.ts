@@ -20,23 +20,23 @@ export interface YandexGeocodeResult {
   postalCode: string;
 }
 
+interface GeoObjectData {
+  Point?: { pos?: string };
+  metaDataProperty?: {
+    GeocoderMetaData?: {
+      precision?: string;
+      Address?: {
+        postal_code?: string;
+        Components?: { kind?: string; name?: string }[];
+      };
+    };
+  };
+}
+
 interface YandexGeocoderResponse {
   response?: {
     GeoObjectCollection?: {
-      featureMember?: {
-        GeoObject?: {
-          Point?: { pos?: string };
-          metaDataProperty?: {
-            GeocoderMetaData?: {
-              precision?: string;
-              Address?: {
-                postal_code?: string;
-                Components?: { kind?: string; name?: string }[];
-              };
-            };
-          };
-        };
-      }[];
+      featureMember?: { GeoObject?: GeoObjectData }[];
     };
   };
 }
@@ -53,11 +53,10 @@ export function signYandexPath(path: string, secret: string): string {
   return `${path}&signature=${signature}`;
 }
 
-/** Разбор ответа Геокодера: координаты и части адреса. */
-export function parseYandexGeoObject(data: unknown): YandexGeocodeResult | null {
-  if (typeof data !== "object" || data === null) return null;
-  const object = (data as YandexGeocoderResponse).response?.GeoObjectCollection
-    ?.featureMember?.[0]?.GeoObject;
+/** Один объект ответа: координаты, страна и части адреса. */
+function parseGeoObject(
+  object: GeoObjectData | undefined,
+): (YandexGeocodeResult & { country: string }) | null {
   const [lonRaw, latRaw] = (object?.Point?.pos ?? "").split(" ");
   const lat = Number(latRaw);
   const lon = Number(lonRaw);
@@ -74,17 +73,51 @@ export function parseYandexGeoObject(data: unknown): YandexGeocodeResult | null 
     .filter((item) => item.kind === "province")
     .map((item) => item.name ?? "")
     .filter((name) => name && !/федеральный округ/i.test(name));
-  const region = provinces.at(-1) ?? component("area");
 
   return {
     lat,
     lon,
     precision: meta?.precision ?? "",
-    region,
+    region: provinces.at(-1) ?? component("area"),
     city: component("locality"),
     street: component("street"),
     house: component("house"),
     postalCode: meta?.Address?.postal_code ?? "",
+    country: component("country"),
+  };
+}
+
+/**
+ * Разбор ответа Геокодера: берём российские совпадения и заполняем регион,
+ * только если все они в одном регионе. «Савино» есть в разных областях,
+ * и угадывать там нельзя - лучше оставить поле пустым.
+ */
+export function parseYandexGeoObject(data: unknown): YandexGeocodeResult | null {
+  if (typeof data !== "object" || data === null) return null;
+  const members =
+    (data as YandexGeocoderResponse).response?.GeoObjectCollection?.featureMember ?? [];
+  const objects = members
+    .map((member) => parseGeoObject(member.GeoObject))
+    .filter((object): object is YandexGeocodeResult & { country: string } => object !== null);
+  if (objects.length === 0) return null;
+
+  // Чужие страны отсекаем: короткий адрес может найтись за границей
+  const inRussia = objects.filter((object) => object.country === "Россия");
+  const candidates = inRussia.length > 0 ? inRussia : objects;
+  const best = candidates[0];
+  const regions = new Set(candidates.map((object) => object.region).filter(Boolean));
+  const uniqueRegion = regions.size === 1;
+
+  return {
+    lat: best.lat,
+    lon: best.lon,
+    precision: best.precision,
+    // При неоднозначности не подставляем ничего: пусть оператор выберет сам
+    region: uniqueRegion ? best.region : "",
+    city: uniqueRegion ? best.city : "",
+    street: best.street,
+    house: best.house,
+    postalCode: uniqueRegion ? best.postalCode : "",
   };
 }
 
@@ -95,7 +128,7 @@ export async function geocodeYandexAddress(query: string): Promise<YandexGeocode
   const secret = process.env.YANDEX_GEOCODER_SIGNING_SECRET ?? "";
   const path =
     `/v1/?apikey=${key}&geocode=${encodeURIComponent(query)}` +
-    "&lang=ru_RU&format=json&results=1";
+    "&lang=ru_RU&format=json&results=10";
   const response = await fetch(
     `https://geocode-maps.yandex.ru${secret ? signYandexPath(path, secret) : path}`,
   );

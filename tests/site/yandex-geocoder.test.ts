@@ -81,6 +81,36 @@ describe("parseYandexGeoObject", () => {
     });
   });
 
+  it("разные регионы у совпадений -> регион не заполняется", () => {
+    const make = (region: string) => ({
+      GeoObject: {
+        Point: { pos: "35.0 57.0" },
+        metaDataProperty: {
+          GeocoderMetaData: {
+            precision: "exact",
+            Address: {
+              Components: [
+                { kind: "country", name: "Россия" },
+                { kind: "province", name: region },
+                { kind: "locality", name: "Савино" },
+                { kind: "street", name: "Центральная улица" },
+                { kind: "house", name: "4" },
+              ],
+            },
+          },
+        },
+      },
+    });
+    const data = {
+      response: {
+        GeoObjectCollection: {
+          featureMember: [make("Тверская область"), make("Новгородская область")],
+        },
+      },
+    };
+    expect(parseYandexGeoObject(data)).toMatchObject({ region: "", city: "" });
+  });
+
   it("пустой ответ -> null", () => {
     expect(parseYandexGeoObject({})).toBeNull();
     expect(parseYandexGeoObject(null)).toBeNull();
