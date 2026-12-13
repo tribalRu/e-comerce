@@ -3,12 +3,12 @@
 // Карта ПВЗ Ozon для формы адреса.
 //
 // Города и точки берутся из БД сайта (/api/ozon-points), данные туда
-// импортируются из официальной XLSX-выгрузки Ozon. Leaflet подключается
-// динамически: на сервере (SSR) у него нет window.
+// импортируются из официальной XLSX-выгрузки Ozon. Если задан
+// NEXT_PUBLIC_YANDEX_MAPS_API_KEY, карта рисуется JavaScript API Яндекс.Карт,
+// иначе - Leaflet/OSM. Обе библиотеки грузятся только в браузере.
 
 import { useEffect, useRef, useState } from "react";
 import { Label } from "@/components/ui/label";
-import "leaflet/dist/leaflet.css";
 
 interface OzonPoint {
   id: number;
@@ -35,28 +35,86 @@ function fullAddress(point: OzonPoint): string {
   return [...new Set(parts)].join(", ");
 }
 
+/** Балун Яндекса принимает HTML - данные из файла экранируем. */
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+  return value.replace(/[&<>"']/g, (char) => entities[char] ?? char);
+}
+
+// Минимум типов JavaScript API Яндекс.Карт 2.1, который мы используем
+interface YandexPlacemark {
+  events: { add: (name: string, handler: () => void) => void };
+}
+interface YandexCollection {
+  add: (object: unknown) => void;
+  removeAll: () => void;
+}
+interface YandexMap {
+  destroy: () => void;
+  geoObjects: { add: (object: unknown) => void };
+  setBounds: (
+    bounds: [[number, number], [number, number]],
+    options?: Record<string, unknown>,
+  ) => void;
+  setCenter: (center: [number, number], zoom?: number) => void;
+}
+interface YandexApi {
+  ready: (callback: () => void) => void;
+  Map: new (element: HTMLElement, state: Record<string, unknown>) => YandexMap;
+  Placemark: new (
+    coords: [number, number],
+    properties?: Record<string, unknown>,
+    options?: Record<string, unknown>,
+  ) => YandexPlacemark;
+  GeoObjectCollection: new () => YandexCollection;
+}
+
+declare global {
+  interface Window {
+    ymaps?: YandexApi;
+  }
+}
+
+const YANDEX_KEY = process.env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY ?? "";
+
 export function OzonPvzMap({
   onSelect,
 }: {
   onSelect: (point: OzonSelectedPoint) => void;
 }) {
+  // Ключ JS API есть - рисуем Яндекс.Карты, иначе бесплатный Leaflet/OSM
+  const useYandex = Boolean(YANDEX_KEY);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<import("leaflet").Map | null>(null);
-  const layerRef = useRef<import("leaflet").LayerGroup | null>(null);
-  const [leafletReady, setLeafletReady] = useState(false);
   const onSelectRef = useRef(onSelect);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
 
+  // Leaflet
+  const mapRef = useRef<import("leaflet").Map | null>(null);
+  const layerRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const [leafletReady, setLeafletReady] = useState(false);
+
+  // Яндекс
+  const yandexMapRef = useRef<YandexMap | null>(null);
+  const yandexCollectionRef = useRef<YandexCollection | null>(null);
+  const [yandexReady, setYandexReady] = useState(false);
+
   const [cities, setCities] = useState<{ city: string; count: number }[] | null>(null);
   const [city, setCity] = useState("");
   const [points, setPoints] = useState<OzonPoint[] | null>(null);
   const [error, setError] = useState(false);
 
-  // Карта создаётся один раз при открытии блока
+  // Leaflet создаётся один раз при открытии блока
   useEffect(() => {
+    if (useYandex) return;
     let cancelled = false;
     void (async () => {
       const L = await import("leaflet");
@@ -78,9 +136,53 @@ export function OzonPvzMap({
       mapRef.current?.remove();
       mapRef.current = null;
       layerRef.current = null;
-      setLeafletReady(false);
     };
-  }, []);
+  }, [useYandex]);
+
+  // Яндекс.Карты: скрипт JavaScript API грузится один раз
+  useEffect(() => {
+    if (!useYandex) return;
+    let cancelled = false;
+    const start = () => {
+      window.ymaps?.ready(() => {
+        if (cancelled || !containerRef.current || yandexMapRef.current || !window.ymaps) {
+          return;
+        }
+        const map = new window.ymaps.Map(containerRef.current, {
+          center: [55.75, 37.62],
+          zoom: 9,
+          controls: [],
+        });
+        const collection = new window.ymaps.GeoObjectCollection();
+        map.geoObjects.add(collection);
+        yandexMapRef.current = map;
+        yandexCollectionRef.current = collection;
+        setYandexReady(true);
+      });
+    };
+    if (window.ymaps) {
+      start();
+    } else {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src*="api-maps.yandex.ru"]',
+      );
+      if (existing) {
+        existing.addEventListener("load", start);
+      } else {
+        const script = document.createElement("script");
+        script.src = `https://api-maps.yandex.ru/2.1/?apikey=${encodeURIComponent(YANDEX_KEY)}&lang=ru_RU`;
+        script.async = true;
+        script.onload = start;
+        document.head.appendChild(script);
+      }
+    }
+    return () => {
+      cancelled = true;
+      yandexMapRef.current?.destroy();
+      yandexMapRef.current = null;
+      yandexCollectionRef.current = null;
+    };
+  }, [useYandex]);
 
   useEffect(() => {
     fetch("/api/ozon-points?cities=1")
@@ -103,9 +205,9 @@ export function OzonPvzMap({
     return () => controller.abort();
   }, [city]);
 
-  // Точки на карте: красные - точный адрес, серые - центр города
+  // Точки Leaflet: красные - точный адрес, серые - центр города
   useEffect(() => {
-    if (!leafletReady || !points) return;
+    if (useYandex || !leafletReady || !points) return;
     const map = mapRef.current;
     const layer = layerRef.current;
     if (!map || !layer) return;
@@ -160,7 +262,62 @@ export function OzonPvzMap({
     return () => {
       cancelled = true;
     };
-  }, [leafletReady, points]);
+  }, [useYandex, leafletReady, points]);
+
+  // Точки Яндекс.Карт
+  useEffect(() => {
+    if (!useYandex || !yandexReady || !points) return;
+    const ymaps = window.ymaps;
+    const map = yandexMapRef.current;
+    const collection = yandexCollectionRef.current;
+    if (!ymaps || !map || !collection) return;
+    collection.removeAll();
+    const coords: [number, number][] = [];
+    for (const point of points) {
+      if (point.lat === null || point.lon === null) continue;
+      coords.push([point.lat, point.lon]);
+      const placemark = new ymaps.Placemark(
+        [point.lat, point.lon],
+        {
+          hintContent: point.address,
+          balloonContentHeader: escapeHtml(point.address),
+          balloonContentBody: [
+            point.hours ? `Приёмка: ${escapeHtml(point.hours)}` : "",
+            point.approx
+              ? "Точное расположение не найдено — показан центр города"
+              : "",
+          ]
+            .filter(Boolean)
+            .join("<br>"),
+        },
+        { preset: point.approx ? "islands#grayDotIcon" : "islands#redDotIcon" },
+      );
+      placemark.events.add("click", () =>
+        onSelectRef.current({
+          address: fullAddress(point),
+          city: point.city,
+          technicalName: point.technicalName,
+        }),
+      );
+      collection.add(placemark);
+    }
+    if (coords.length === 1) map.setCenter(coords[0], 14);
+    else if (coords.length > 1) {
+      map.setBounds(
+        [
+          [
+            Math.min(...coords.map((coord) => coord[0])),
+            Math.min(...coords.map((coord) => coord[1])),
+          ],
+          [
+            Math.max(...coords.map((coord) => coord[0])),
+            Math.max(...coords.map((coord) => coord[1])),
+          ],
+        ],
+        { checkZoomRange: true, zoomMargin: 20 },
+      );
+    }
+  }, [useYandex, yandexReady, points]);
 
   return (
     <div className="space-y-2">

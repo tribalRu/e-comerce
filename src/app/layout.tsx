@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+// Стили Leaflet глобально: карта ПВЗ подключает библиотеку динамически
+import "leaflet/dist/leaflet.css";
 import { Toaster } from "@/components/ui/toaster";
 
 // Шрифты Geist/Geist Mono подключены локально в globals.css (@font-face из
