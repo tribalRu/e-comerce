@@ -50,6 +50,8 @@ interface AccountAddress {
   pointId: string;
   /** Основной адрес: подставляется в оформлении */
   isDefault: boolean;
+  /** Срок доставки ТК (человекочитаемый) */
+  deliveryInfo: string;
   createdAt: string;
 }
 
@@ -448,44 +450,59 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
           ) : addresses.length === 0 ? (
             <p className="mt-2 text-sm text-gray-500">Сохранённых адресов пока нет.</p>
           ) : (
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
               {addresses.map((address) => (
                 <li
                   key={address.id}
-                  className="flex items-start justify-between gap-2 rounded-lg bg-[#FAFAFA] px-3 py-2 text-sm"
+                  className="flex flex-col rounded-sm border border-gray-200 bg-white p-4"
                 >
-                  <span className="min-w-0">
-                    {address.label ? (
-                      <span className="block text-xs font-bold text-gray-900">{address.label}</span>
-                    ) : null}
-                    <span className="block text-xs text-gray-500">
-                      {address.method === "carrier"
-                        ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
-                        : "Самовывоз"}
-                    </span>
-                    <span className="block text-gray-600">{address.text}</span>
-                    {address.isDefault ? (
-                      <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        Основной
-                      </span>
-                    ) : (
+                  <p className="text-sm font-bold text-gray-900">
+                    {session.user.name || "Покупатель"}
+                  </p>
+                  <p className="mt-0.5 text-sm text-gray-600">{address.text}</p>
+                  <p className="text-sm text-gray-600">
+                    {address.method === "carrier"
+                      ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
+                      : "Самовывоз"}
+                    {address.deliveryInfo ? ` · ${address.deliveryInfo}` : ""}
+                  </p>
+
+                  {address.label || address.isDefault ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {address.isDefault ? (
+                        <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-[11px] font-semibold text-gray-600">
+                          Основной
+                        </span>
+                      ) : null}
+                      {address.label ? (
+                        <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-[11px] font-semibold text-gray-600">
+                          {address.label}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 pt-2 text-sm">
+                    {!address.isDefault ? (
                       <button
                         type="button"
                         onClick={() => void makeDefault(address.id)}
-                        className="mt-1 text-[11px] font-semibold text-[#CC0000] hover:underline"
+                        className="flex items-center gap-1.5 font-semibold text-gray-800 transition-colors hover:text-[#CC0000]"
                       >
+                        <MapPin className="size-4" aria-hidden="true" />
                         Сделать основным
                       </button>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void removeAddress(address.id)}
-                    aria-label="Удалить адрес"
-                    className="shrink-0 text-gray-400 transition-colors hover:text-[#CC0000]"
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void removeAddress(address.id)}
+                      aria-label="Удалить адрес"
+                      className="flex items-center gap-1.5 font-semibold text-gray-800 transition-colors hover:text-[#CC0000]"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                      Удалить
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -580,7 +597,8 @@ export function AccountPage({ onContinue }: { onContinue: () => void }) {
               <p role="alert" className="text-xs text-[#A80000]">
                 {addressError}
               </p>
-            ) : null}            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+            ) : null}
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
               <input
                 type="checkbox"
                 checked={addressIsDefault}
