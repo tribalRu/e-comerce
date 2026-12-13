@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // Личный кабинет покупателя (?account=1).
 //
@@ -302,7 +302,7 @@ export function AccountPage({
   if (isPending) {
     return (
       <div className="shop-container pb-10 pt-6 sm:pt-8">
-        <p className="text-sm text-gray-500">Загружаем аккаунт…</p>
+        <p className="text-base text-gray-500">Загружаем аккаунт…</p>
       </div>
     );
   }
@@ -313,7 +313,7 @@ export function AccountPage({
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">
           <UserRound className="size-12 text-gray-300" aria-hidden="true" />
           <p className="text-lg font-bold text-gray-900">Войдите в аккаунт</p>
-          <p className="max-w-sm text-sm text-gray-500">
+          <p className="max-w-sm text-base text-gray-500">
             В аккаунте сохраняются заказы, адреса, избранное и списки покупок.
           </p>
           <Button
@@ -337,22 +337,21 @@ export function AccountPage({
       {view === "overview" ? (
       <>
       <div className="-mx-4 -mt-6 mb-6 bg-[#F5F5F5] px-4 pb-7 pt-10 text-center sm:-mx-6 sm:-mt-8 sm:px-6 dark:bg-neutral-900">
-        <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
           Здравствуйте, {session.user.name || "покупатель"}
         </h1>
         {memberSince ? (
-          <span className="mt-2 inline-block bg-[#CC0000] px-5 py-1 text-xs font-bold text-white [clip-path:polygon(4%_0,96%_0,100%_50%,96%_100%,4%_100%,0_50%)]">
+          <span className="mt-2 inline-block bg-[#CC0000] px-5 py-1 text-sm font-bold text-white [clip-path:polygon(4%_0,96%_0,100%_50%,96%_100%,4%_100%,0_50%)]">
             Аккаунт с {memberSince}
           </span>
         ) : null}
-        <p className="mt-2 text-sm text-gray-500">{session.user.email}</p>
       </div>
         {/* Быстрые переходы первого экрана (как строки-ссылки в референсе) */}
       </>
       ) : (
         <div className="mb-4">
           <nav
-            className="flex items-center gap-1.5 text-sm text-gray-500"
+            className="flex items-center gap-1.5 text-base text-gray-500"
             aria-label="Хлебные крошки"
           >
             <button
@@ -365,7 +364,7 @@ export function AccountPage({
             <span aria-hidden="true">/</span>
             <span className="font-semibold text-gray-900">Настройки</span>
           </nav>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
             Настройки
           </h1>
         </div>
@@ -377,11 +376,11 @@ export function AccountPage({
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Аккаунт</h2>
         <section className={card} aria-label="Профиль">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+          <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
             <UserRound className="size-4 text-[#CC0000]" aria-hidden="true" />
             Профиль
           </h2>
-          <p className="mt-1 text-xs text-gray-400">{session.user.email}</p>
+          <p className="mt-1 text-sm text-gray-400">{session.user.email}</p>
 
           <form onSubmit={(event) => void saveName(event)} className="mt-3 flex gap-2">
             <Input
@@ -436,18 +435,18 @@ export function AccountPage({
             size="sm"
             disabled={profileBusy}
             onClick={() => void revokeOtherSessions()}
-            className="mt-2 rounded-full text-xs text-gray-500 hover:text-[#CC0000]"
+            className="mt-2 rounded-full text-sm text-gray-500 hover:text-[#CC0000]"
           >
             Выйти на всех других устройствах
           </Button>
 
           {profileMessage ? (
-            <p role="status" className="mt-2 text-xs font-semibold text-emerald-700">
+            <p role="status" className="mt-2 text-sm font-semibold text-emerald-700">
               {profileMessage}
             </p>
           ) : null}
           {profileError ? (
-            <p role="alert" className="mt-2 text-xs font-semibold text-[#A80000]">
+            <p role="alert" className="mt-2 text-sm font-semibold text-[#A80000]">
               {profileError}
             </p>
           ) : null}
@@ -459,29 +458,29 @@ export function AccountPage({
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">История покупок</h2>
         <section className={card} aria-label="Заказы">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+          <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
             <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
             Мои заказы
           </h2>
           {orders === null ? (
-            <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
+            <p className="mt-2 text-base text-gray-400">Загружаем…</p>
           ) : orders.length === 0 ? (
-            <p className="mt-2 text-sm text-gray-500">Заказов пока нет.</p>
+            <p className="mt-2 text-base text-gray-500">Заказов пока нет.</p>
           ) : (
             <ul className="mt-2 divide-y divide-gray-100">
               {orders.map((order) => (
-                <li key={order.id} className="py-2.5 text-sm">
+                <li key={order.id} className="py-2.5 text-base">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-bold text-gray-900">№ {order.number}</span>
                     <span className="font-extrabold tabular-nums text-gray-900">
                       {formatPrice(order.total)}
                     </span>
                   </div>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-sm text-gray-500">
                     {new Date(order.createdAt).toLocaleDateString("ru-RU")} ·{" "}
                     {order.delivery === "pickup" ? "самовывоз" : "доставка"} · {order.status}
                   </p>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">
+                  <p className="mt-0.5 line-clamp-2 text-sm text-gray-500">
                     {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
                   </p>
                 </li>
@@ -497,10 +496,10 @@ export function AccountPage({
           <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
             <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-gray-900">Оценить</span>
-              <span className="block text-xs text-gray-500">Отзывы и оценки покупок</span>
+              <span className="block text-base font-bold text-gray-900">Оценить</span>
+              <span className="block text-sm text-gray-500">Отзывы и оценки покупок</span>
             </span>
-            <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
+            <span className="shrink-0 text-sm font-semibold text-gray-400">Скоро</span>
           </div>
         </div>
       ) : null}
@@ -508,9 +507,9 @@ export function AccountPage({
           <>
         {/* «Продолжить покупки»: миниатюры и +N, как в референсе */}
         <section className={card} aria-label="Продолжить покупки">
-          <h2 className="text-sm font-bold text-gray-900">Продолжить покупки</h2>
+          <h2 className="text-base font-bold text-gray-900">Продолжить покупки</h2>
           {recentProducts.length === 0 ? (
-            <p className="mt-2 text-xs text-gray-400">
+            <p className="mt-2 text-sm text-gray-400">
               Здесь появятся товары, которые вы недавно смотрели.
             </p>
           ) : (
@@ -535,7 +534,7 @@ export function AccountPage({
               {recentProducts.length > 6 ? (
                 <a
                   href="/?favorites=1"
-                  className="flex h-16 w-12 shrink-0 items-center justify-center rounded-md bg-[#F5F5F5] text-xs font-semibold text-gray-500 transition-colors hover:bg-gray-200"
+                  className="flex h-16 w-12 shrink-0 items-center justify-center rounded-md bg-[#F5F5F5] text-sm font-semibold text-gray-500 transition-colors hover:bg-gray-200"
                   aria-label="Ещё просмотренные товары"
                 >
                   +{recentProducts.length - 6}
@@ -552,8 +551,8 @@ export function AccountPage({
         >
           <Heart className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-gray-900">Избранное</span>
-            <span className="block text-xs text-gray-500">Смотреть и управлять списком.</span>
+            <span className="block text-base font-bold text-gray-900">Избранное</span>
+            <span className="block text-sm text-gray-500">Смотреть и управлять списком.</span>
           </span>
         </a>
           </>
@@ -566,16 +565,16 @@ export function AccountPage({
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">Мои адреса</h2>
         <section className={card} aria-label="Адреса доставки">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+          <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
             <MapPin className="size-4 text-[#CC0000]" aria-hidden="true" />
             Адреса доставки
-            <button type="button" onClick={() => document.getElementById("address-text")?.focus()} className="ml-auto rounded-full bg-[#CC0000] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#A80000]">Добавить адрес</button>
+            <button type="button" onClick={() => document.getElementById("address-text")?.focus()} className="ml-auto rounded-full bg-[#CC0000] px-3 py-1.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]">Добавить адрес</button>
           </h2>
 
           {addresses === null ? (
-            <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
+            <p className="mt-2 text-base text-gray-400">Загружаем…</p>
           ) : addresses.length === 0 ? (
-            <p className="mt-2 text-sm text-gray-500">Сохранённых адресов пока нет.</p>
+            <p className="mt-2 text-base text-gray-500">Сохранённых адресов пока нет.</p>
           ) : (
             <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
               {addresses.map((address) => (
@@ -583,11 +582,11 @@ export function AccountPage({
                   key={address.id}
                   className="flex flex-col rounded-sm border border-gray-200 bg-white p-4"
                 >
-                  <p className="text-sm font-bold text-gray-900">
+                  <p className="text-base font-bold text-gray-900">
                     {session.user.name || "Покупатель"}
                   </p>
-                  <p className="mt-0.5 text-sm text-gray-600">{address.text}</p>
-                  <p className="text-sm text-gray-600">
+                  <p className="mt-0.5 text-base text-gray-600">{address.text}</p>
+                  <p className="text-base text-gray-600">
                     {address.method === "carrier"
                       ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
                       : "Самовывоз"}
@@ -597,19 +596,19 @@ export function AccountPage({
                   {address.label || address.isDefault ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {address.isDefault ? (
-                        <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-[11px] font-semibold text-gray-600">
+                        <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-xs font-semibold text-gray-600">
                           Основной
                         </span>
                       ) : null}
                       {address.label ? (
-                        <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-[11px] font-semibold text-gray-600">
+                        <span className="rounded-sm bg-[#F2F2F2] px-2 py-0.5 text-xs font-semibold text-gray-600">
                           {address.label}
                         </span>
                       ) : null}
                     </div>
                   ) : null}
 
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 pt-2 text-sm">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 pt-2 text-base">
                     {!address.isDefault ? (
                       <button
                         type="button"
@@ -647,7 +646,7 @@ export function AccountPage({
                 className="mt-1"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
               <label className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="radio"
@@ -678,7 +677,7 @@ export function AccountPage({
                   onChange={(event) =>
                     setAddressCarrier(event.target.value as "post" | "yandex" | "ozon" | "")
                   }
-                  className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm"
+                  className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
                 >
                   <option value="">Выберите транспортную компанию</option>
                   <option value="post">Почта России</option>
@@ -721,11 +720,11 @@ export function AccountPage({
               />
             </div>
             {addressError ? (
-              <p role="alert" className="text-xs text-[#A80000]">
+              <p role="alert" className="text-sm text-[#A80000]">
                 {addressError}
               </p>
             ) : null}
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+            <label className="flex cursor-pointer items-center gap-2 text-base text-gray-600">
               <input
                 type="checkbox"
                 checked={addressIsDefault}
@@ -761,20 +760,20 @@ export function AccountPage({
             >
               <UserRound className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-gray-900">Настройки</span>
-                <span className="block text-xs text-gray-500">Профиль, пароль, адреса</span>
+                <span className="block text-base font-bold text-gray-900">Настройки</span>
+                <span className="block text-sm text-gray-500">Профиль, пароль, адреса</span>
               </span>
-              <span className="shrink-0 text-sm font-semibold text-gray-800 underline">Изменить</span>
+              <span className="shrink-0 text-base font-semibold text-gray-800 underline">Изменить</span>
             </button>
 
             {/* Предпочтения ещё не реализованы - заглушка */}
             <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
               <Heart className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-gray-900">Предпочтения</span>
-                <span className="block text-xs text-gray-500">Уведомления и интересы</span>
+                <span className="block text-base font-bold text-gray-900">Предпочтения</span>
+                <span className="block text-sm text-gray-500">Уведомления и интересы</span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-gray-400">Скоро</span>
+              <span className="shrink-0 text-sm font-semibold text-gray-400">Скоро</span>
             </div>
           </div>
         </div>
