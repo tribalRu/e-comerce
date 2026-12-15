@@ -2093,7 +2093,7 @@ export function AccountPage({
             >
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                accept="image/png,image/jpeg,image/webp"
                 multiple
                 disabled={photoBusy}
                 onChange={(event) => {

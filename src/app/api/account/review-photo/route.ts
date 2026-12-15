@@ -20,7 +20,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   try {
     const form = await request.formData().catch(() => null);
-    const saved = await saveUploadedImage(form?.get("file"));
+    // Строгий режим: только настоящие PNG/JPEG/WebP, на выходе WebP,
+    // в отдельном подкаталоге reviews/
+    const saved = await saveUploadedImage(form?.get("file"), {
+      subdir: "reviews",
+      webp: true,
+    });
     if ("error" in saved) {
       return NextResponse.json({ error: saved.error }, { status: saved.status });
     }
