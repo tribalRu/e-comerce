@@ -12,11 +12,13 @@ import {
   Heart,
   Home,
   Link2,
+  Loader2,
   LogOut,
   Mail,
   Map as MapIcon,
   MapPin,
   Pencil,
+  Plus,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -24,6 +26,7 @@ import {
   Star,
   Trash2,
   UserRound,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +48,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
   TooltipContent,
@@ -100,6 +104,24 @@ const CARRIER_LABELS: Record<string, string> = {
   yandex: "Яндекс Доставка",
   ozon: "OZON Доставка",
 };
+
+interface ReviewProduct {
+  id: number;
+  name: string;
+  slug: string;
+  image: string;
+}
+
+interface AccountReview {
+  id: number;
+  productId: number;
+  rating: number;
+  title: string;
+  text: string;
+  photos: string[];
+  createdAt: string;
+  product: ReviewProduct;
+}
 
 // YYYY-MM-DD -> DD.MM.YYYY: без Date, чтобы дата не съезжала по часовому поясу
 function formatBirthday(value: string): string {
@@ -222,6 +244,23 @@ function AddressCard({
   );
 }
 
+// Звёзды отзыва: заполненные соответствуют оценке
+function StarsRow({ rating, size = "size-4" }: { rating: number; size?: string }) {
+  return (
+    <span className="flex items-center gap-0.5" aria-label={`Оценка ${rating} из 5`}>
+      {[1, 2, 3, 4, 5].map((value) => (
+        <Star
+          key={value}
+          className={`${size} ${
+            value <= rating ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-300"
+          }`}
+          aria-hidden="true"
+        />
+      ))}
+    </span>
+  );
+}
+
 // Поле формы в стиле референса: подпись лежит на верхней рамке поля
 function AddressField({
   label,
@@ -252,17 +291,21 @@ export function AccountPage({
   onContinue,
   view = "overview",
   addressId = null,
+  productId = null,
   onNavigate,
 }: {
   onContinue: () => void;
-  /** Экран кабинета: обзор, настройки, адреса, «Обо мне» или форма адреса */
-  view?: "overview" | "settings" | "addresses" | "about" | "address-form";
-  /** id редактируемого адреса (для address-form), null - новый */
+  /** Экран кабинета: обзор, настройки, адреса, «Обо мне», форма адреса,
+   *  отзывы или форма отзыва */
+  view?: "overview" | "settings" | "addresses" | "about" | "address-form" | "reviews" | "review";
+  /** id редактируемого адреса (address-form) или товара (review) */
   addressId?: number | null;
-  /** Переход между экранами кабинета */
+  /** Товар для формы отзыва */
+  productId?: number | null;
+  /** Переход между экранами кабинета (второй аргумент - id адреса/товара) */
   onNavigate?: (
-    view: "overview" | "settings" | "addresses" | "about" | "address-form",
-    addressId?: number,
+    view: "overview" | "settings" | "addresses" | "about" | "address-form" | "reviews" | "review",
+    id?: number,
   ) => void;
 }) {
   const { data: session, isPending } = authClient.useSession();
@@ -324,6 +367,20 @@ export function AccountPage({
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
+  // Отзывы: доступные к оценке товары, мои отзывы и форма
+  const [reviewsData, setReviewsData] = useState<{
+    pending: ReviewProduct[];
+    reviews: AccountReview[];
+  } | null>(null);
+  const [reviewsError, setReviewsError] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewText, setReviewText] = useState("");
+  const [reviewPhotos, setReviewPhotos] = useState<string[]>([]);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
   const loadAddresses = useCallback(() => {
     setAddressesError(false);
     fetch("/api/account/addresses", { cache: "no-store" })
@@ -371,6 +428,39 @@ export function AccountPage({
       .catch(() => {});
     return () => controller.abort();
   }, [recentlyViewed]);
+
+  const loadReviews = useCallback(() => {
+    setReviewsError(false);
+    fetch("/api/account/reviews", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { pending: ReviewProduct[]; reviews: AccountReview[] }) =>
+        setReviewsData(data),
+      )
+      .catch(() => setReviewsError(true));
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    if (view !== "reviews" && view !== "review") return;
+    loadReviews();
+  }, [session, view, loadReviews]);
+
+  // При открытии формы отзыва - чистые поля
+  const reviewInitialized = useRef<number | null>(null);
+  useEffect(() => {
+    if (view !== "review") {
+      reviewInitialized.current = null;
+      return;
+    }
+    const key = productId ?? 0;
+    if (reviewInitialized.current === key) return;
+    reviewInitialized.current = key;
+    setReviewRating(0);
+    setReviewTitle("");
+    setReviewText("");
+    setReviewPhotos([]);
+    setReviewError(null);
+  }, [view, productId]);
 
   // Открыть форму адреса: без аргумента - добавление, с адресом - правка
   const openAddressForm = (address?: AccountAddress) => {
@@ -539,6 +629,79 @@ export function AccountPage({
       }
     } catch {
       // Уточнение необязательно: форма остаётся с разобранным адресом
+    }
+  };
+
+  // Фото отзыва: каждое загружается сразу, в форму попадает путь
+  const uploadReviewPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setReviewError(null);
+    setPhotoBusy(true);
+    try {
+      const room = 6 - reviewPhotos.length;
+      for (const file of [...files].slice(0, Math.max(0, room))) {
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch("/api/account/review-photo", {
+          method: "POST",
+          body: form,
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { url?: string; error?: string }
+          | null;
+        if (!response.ok || !data?.url) {
+          setReviewError(data?.error ?? "Не удалось загрузить фото");
+          break;
+        }
+        const url = data.url;
+        setReviewPhotos((current) =>
+          current.length >= 6 ? current : [...current, url],
+        );
+      }
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const submitReview = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setReviewError(null);
+    if (reviewRating < 1) {
+      setReviewError("Поставьте оценку от 1 до 5");
+      return;
+    }
+    if (reviewText.trim().length < 10) {
+      setReviewError("Напишите хотя бы 10 символов");
+      return;
+    }
+    if (!productId) {
+      setReviewError("Товар не выбран");
+      return;
+    }
+    setReviewBusy(true);
+    try {
+      const response = await fetch("/api/account/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId,
+          rating: reviewRating,
+          title: reviewTitle.trim(),
+          text: reviewText.trim(),
+          photos: reviewPhotos,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      if (!response.ok) {
+        setReviewError(data?.error ?? "Не удалось отправить отзыв");
+        return;
+      }
+      loadReviews();
+      onNavigate?.("reviews");
+    } finally {
+      setReviewBusy(false);
     }
   };
 
@@ -780,6 +943,9 @@ export function AccountPage({
   const needsPhone =
     addressMethod === "carrier" &&
     (addressCarrier === "yandex" || addressCarrier === "ozon");
+  // Товар формы отзыва: берём из списка «можно оценить»
+  const reviewProduct =
+    reviewsData?.pending.find((item) => item.id === productId) ?? null;
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
@@ -812,7 +978,25 @@ export function AccountPage({
               Аккаунт
             </button>
             <span aria-hidden="true">/</span>
-            {view === "addresses" || view === "about" || view === "address-form" ? (
+            {view === "reviews" || view === "review" ? (
+              <>
+                {view === "review" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate?.("reviews")}
+                      className="transition-colors hover:text-[#CC0000]"
+                    >
+                      Отзывы
+                    </button>
+                    <span aria-hidden="true">/</span>
+                    <span className="font-semibold text-gray-900">Новый отзыв</span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-gray-900">Отзывы</span>
+                )}
+              </>
+            ) : view === "addresses" || view === "about" || view === "address-form" ? (
               <>
                 <button
                   type="button"
@@ -856,7 +1040,11 @@ export function AccountPage({
                     ? addressEditing
                       ? "Изменить адрес"
                       : "Новый адрес"
-                    : "Настройки"}
+                    : view === "reviews"
+                      ? "Отзывы"
+                      : view === "review"
+                        ? "Новый отзыв"
+                        : "Настройки"}
             </h1>
             {view === "addresses" ? (
               <button
@@ -1694,6 +1882,262 @@ export function AccountPage({
   </div>
 ) : null}
       </div>
+      {view === "reviews" ? (
+  <div className="space-y-6 lg:col-span-2">
+    {reviewsError ? (
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-gray-300 px-5 py-8 text-base text-gray-500">
+        Не удалось загрузить отзывы.
+        <button
+          type="button"
+          onClick={loadReviews}
+          className="font-semibold text-[#CC0000] underline underline-offset-2"
+        >
+          Повторить
+        </button>
+      </div>
+    ) : reviewsData === null ? (
+      <p className="text-base text-gray-400">Загружаем…</p>
+    ) : (
+      <>
+        <section aria-label="Товары для отзыва">
+          <h2 className="text-lg font-extrabold text-gray-900">Можно оценить</h2>
+          {reviewsData.pending.length === 0 ? (
+            <p className="mt-2 text-base text-gray-500">
+              Все купленные товары уже оценены.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {reviewsData.pending.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4"
+                >
+                  <Image
+                    src={item.image}
+                    alt=""
+                    width={56}
+                    height={56}
+                    unoptimized
+                    className="size-14 rounded-md object-contain"
+                  />
+                  <p className="min-w-0 flex-1 text-base font-semibold text-gray-900">
+                    {item.name}
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={() => onNavigate?.("review", item.id)}
+                    className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+                  >
+                    Написать отзыв
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-label="Мои отзывы">
+          <h2 className="text-lg font-extrabold text-gray-900">Мои отзывы</h2>
+          {reviewsData.reviews.length === 0 ? (
+            <p className="mt-2 text-base text-gray-500">Отзывов пока нет.</p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {reviewsData.reviews.map((review) => (
+                <li
+                  key={review.id}
+                  className="rounded-xl border border-gray-200 bg-white p-5"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StarsRow rating={review.rating} />
+                    <span className="text-sm text-gray-500">
+                      {new Date(review.createdAt).toLocaleDateString("ru-RU")}
+                    </span>
+                    <span className="text-sm font-semibold text-emerald-700">
+                      Подтверждённая покупка
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm text-gray-500">{review.product.name}</p>
+                  {review.title ? (
+                    <p className="mt-1 text-base font-bold text-gray-900">
+                      {review.title}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 whitespace-pre-line text-base text-gray-700">
+                    {review.text}
+                  </p>
+                  {review.photos.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {review.photos.map((photo) => (
+                        <Image
+                          key={photo}
+                          src={photo}
+                          alt="Фото отзыва"
+                          width={96}
+                          height={96}
+                          unoptimized
+                          className="size-24 rounded-md border border-gray-200 object-cover"
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </>
+    )}
+  </div>
+) : null}
+      {view === "review" ? (
+  <div className="lg:col-span-2">
+    <form
+      onSubmit={(event) => void submitReview(event)}
+      className="max-w-3xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6"
+    >
+      {reviewProduct ? (
+        <div className="flex items-center gap-4 border-b border-gray-100 pb-4">
+          <Image
+            src={reviewProduct.image}
+            alt=""
+            width={64}
+            height={64}
+            unoptimized
+            className="size-16 rounded-md object-contain"
+          />
+          <p className="text-base font-bold text-gray-900">{reviewProduct.name}</p>
+        </div>
+      ) : reviewsData !== null ? (
+        <p className="text-base text-gray-500">
+          Этот товар недоступен для отзыва: он не куплен или уже оценён.
+        </p>
+      ) : null}
+
+      <fieldset>
+        <legend className="text-sm font-semibold text-gray-700">Оценка *</legend>
+        <div className="mt-1 flex items-center gap-1">
+          {[1, 2, 3, 4, 5].map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setReviewRating(value)}
+              aria-label={`${value} из 5`}
+              aria-pressed={reviewRating === value}
+              className="rounded-sm p-0.5"
+            >
+              <Star
+                className={`size-8 transition-colors ${
+                  value <= reviewRating
+                    ? "fill-[#CC0000] text-[#CC0000]"
+                    : "text-gray-300"
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <AddressField label="Заголовок (необязательно)" htmlFor="review-title">
+        <Input
+          id="review-title"
+          value={reviewTitle}
+          onChange={(event) => setReviewTitle(event.target.value)}
+          maxLength={120}
+          className="h-11"
+        />
+      </AddressField>
+
+      <AddressField label="Ваш отзыв *" htmlFor="review-text">
+        <Textarea
+          id="review-text"
+          value={reviewText}
+          onChange={(event) => setReviewText(event.target.value)}
+          maxLength={4000}
+          rows={5}
+          placeholder="Что понравилось или не понравилось"
+          className="mt-2"
+        />
+      </AddressField>
+
+      <div>
+        <p className="text-sm font-semibold text-gray-700">Фото (до 6)</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {reviewPhotos.map((photo) => (
+            <div key={photo} className="relative">
+              <Image
+                src={photo}
+                alt=""
+                width={80}
+                height={80}
+                unoptimized
+                className="size-20 rounded-md border border-gray-200 object-cover"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setReviewPhotos((current) => current.filter((item) => item !== photo))
+                }
+                aria-label="Удалить фото"
+                className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-gray-900 text-white"
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+          {reviewPhotos.length < 6 ? (
+            <label
+              className={`flex size-20 cursor-pointer items-center justify-center rounded-md border border-dashed border-gray-300 text-gray-400 transition-colors hover:border-[#CC0000] hover:text-[#CC0000] ${
+                photoBusy ? "opacity-50" : ""
+              }`}
+            >
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                multiple
+                disabled={photoBusy}
+                onChange={(event) => {
+                  void uploadReviewPhotos(event.target.files);
+                  event.target.value = "";
+                }}
+                className="sr-only"
+              />
+              {photoBusy ? (
+                <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Plus className="size-5" aria-hidden="true" />
+              )}
+            </label>
+          ) : null}
+        </div>
+      </div>
+
+      {reviewError ? (
+        <p role="alert" className="text-sm text-[#A80000]">
+          {reviewError}
+        </p>
+      ) : null}
+
+      <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onNavigate?.("reviews")}
+          className="h-11 flex-1 rounded-full"
+        >
+          Отмена
+        </Button>
+        <Button
+          type="submit"
+          disabled={reviewBusy || photoBusy || !reviewProduct}
+          className="h-11 flex-1 rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+        >
+          Отправить отзыв
+        </Button>
+      </div>
+    </form>
+  </div>
+) : null}
       {view === "overview" ? (
         <div className="mt-6">
           <h2 className="text-lg font-extrabold text-gray-900">Мой аккаунт</h2>
@@ -1709,6 +2153,19 @@ export function AccountPage({
                 <span className="block text-sm text-gray-500">Профиль, пароль, адреса</span>
               </span>
               <span className="shrink-0 text-base font-semibold text-gray-800 underline">Изменить</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate?.("reviews")}
+              className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
+            >
+              <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-bold text-gray-900">Отзывы</span>
+                <span className="block text-sm text-gray-500">Оценки купленных товаров</span>
+              </span>
+              <span className="shrink-0 text-base font-semibold text-gray-800 underline">Открыть</span>
             </button>
 
             {/* Предпочтения ещё не реализованы - заглушка */}

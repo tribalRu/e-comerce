@@ -136,7 +136,7 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     !routeCatalog &&
-    ["1", "settings", "addresses", "about", "address-form"].includes(
+    ["1", "settings", "addresses", "about", "address-form", "reviews", "review"].includes(
       searchParams.get("account") ?? "",
     );
 
@@ -647,23 +647,36 @@ function Storefront() {
                     ? "about"
                     : searchParams.get("account") === "address-form"
                       ? "address-form"
-                      : "overview"
+                      : searchParams.get("account") === "reviews"
+                        ? "reviews"
+                        : searchParams.get("account") === "review"
+                          ? "review"
+                          : "overview"
             }
             addressId={
               searchParams.get("account") === "address-form"
                 ? Number.parseInt(searchParams.get("address") ?? "", 10) || null
                 : null
             }
-            onNavigate={(next, addressId) =>
+            productId={
+              searchParams.get("account") === "review"
+                ? Number.parseInt(searchParams.get("item") ?? "", 10) || null
+                : null
+            }
+            onNavigate={(next, id) =>
               next === "overview"
                 ? router.push("/?account=1")
                 : next === "address-form"
                   ? router.push(
-                      addressId
-                        ? `/?account=address-form&address=${addressId}`
+                      id
+                        ? `/?account=address-form&address=${id}`
                         : "/?account=address-form",
                     )
-                  : router.push(`/?account=${next}`)
+                  : next === "review"
+                    ? router.push(
+                        id ? `/?account=review&item=${id}` : "/?account=review",
+                      )
+                    : router.push(`/?account=${next}`)
             }
             onContinue={() => router.push("/")}
           />

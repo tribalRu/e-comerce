@@ -54,6 +54,7 @@ model Product {
   cartItems    CartItem[]
   orderItems   OrderItem[]
   listEntries  ProductListEntry[]
+  reviews      Review[]
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @default(now()) @updatedAt
 
@@ -236,6 +237,7 @@ model User {
   addresses     Address[]
   listEntries   ProductListEntry[]
   orders        Order[]
+  reviews       Review[]
 
   @@unique([email])
   @@map("user")
@@ -342,6 +344,25 @@ model OzonPoint {
   updatedAt     DateTime @updatedAt
 
   @@index([city])
+}
+
+// Отзыв покупателя о купленном товаре: один отзыв на товар.
+// Рейтинг 1..5, текст, заголовок и до 6 фото (JSON-массив путей).
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  rating    Int
+  title     String   @default("")
+  text      String
+  // JSON-массив путей /images/uploads/<файл>
+  photos    String   @default("[]")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([productId, createdAt])
 }
 
 // Списки покупателя (избранное, «купить позже»): после входа хранятся в аккаунте,

@@ -61,6 +61,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "./product-card";
+import { ProductReviews } from "./product-reviews";
 import { QuantityStepper } from "./quantity-stepper";
 import { SectionHeader } from "./section-header";
 import { Stars } from "./stars";
@@ -408,6 +409,8 @@ export function ProductPage({
 
       <div className="pb-6">
         <AboutItemSection product={product} />
+
+        <ProductReviews productId={product.id} />
 
         {related.length > 0 && (
           <section className="shop-container mt-10 sm:mt-14" aria-label="Похожие товары">
