@@ -44,13 +44,14 @@ describe("telegram-link", () => {
     expect((await db.user.findUnique({ where: { id: user.id } }))?.telegramChatId).toBe("chat-2");
   });
 
-  it("просроченный токен → expired, ничего не меняется", async () => {
+  it("просроченный токен → expired, токен очищается", async () => {
     await createUser({
       telegramLinkToken: "token-c",
       telegramLinkExpiresAt: new Date(Date.now() - 60_000),
     });
     expect(await linkTelegramChat({ token: "token-c", chatId: "chat-3", username: "" })).toBe("expired");
     expect(await db.user.findFirst({ where: { telegramChatId: "chat-3" } })).toBeNull();
+    expect(await db.user.findFirst({ where: { telegramLinkToken: "token-c" } })).toBeNull();
   });
 
   it("/stop выключает уведомления, привязка остаётся", async () => {

@@ -4,7 +4,7 @@
 // карточка заказа и смена статуса. Уведомление покупателю в Телеграм
 // отправляет API при смене статуса (не UI).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,18 +90,26 @@ export function OrdersTab() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus>("all");
   const [selected, setSelected] = useState<AdminOrder | null>(null);
-  const [draftStatus, setDraftStatus] = useState<OrderStatus>("new");
+  // Статус в карточке: строка, а не OrderStatus, чтобы показать легаси-значение
+  const [draftStatus, setDraftStatus] = useState<string>("new");
   const [saving, setSaving] = useState(false);
+  // Номер последнего запроса: медленный старый ответ не перезапишет новый фильтр
+  const requestSeq = useRef(0);
 
   const load = useCallback(() => {
+    const seq = ++requestSeq.current;
     setError(false);
     const params = new URLSearchParams();
     if (statusFilter !== "all") params.set("status", statusFilter);
     if (search) params.set("q", search);
     fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { orders: AdminOrder[] }) => setOrders(data.orders))
-      .catch(() => setError(true));
+      .then((data: { orders: AdminOrder[] }) => {
+        if (seq === requestSeq.current) setOrders(data.orders);
+      })
+      .catch(() => {
+        if (seq === requestSeq.current) setError(true);
+      });
   }, [statusFilter, search]);
 
   useEffect(() => {
@@ -110,7 +118,7 @@ export function OrdersTab() {
 
   const openOrder = (order: AdminOrder) => {
     setSelected(order);
-    setDraftStatus(isOrderStatus(order.status) ? order.status : "new");
+    setDraftStatus(order.status);
   };
 
   const saveStatus = async () => {
@@ -131,9 +139,15 @@ export function OrdersTab() {
         });
         return;
       }
-      toast({ title: `Статус: ${ORDER_STATUS_LABELS[draftStatus]}` });
+      toast({ title: `Статус: ${orderStatusLabel(draftStatus)}` });
       setSelected(null);
       load();
+    } catch {
+      toast({
+        title: "Сервер недоступен",
+        description: "Статус не сохранён — попробуйте ещё раз",
+        variant: "destructive",
+      });
     } finally {
       setSaving(false);
     }
@@ -208,6 +222,7 @@ export function OrdersTab() {
                 <TableHead>Дата</TableHead>
                 <TableHead>Покупатель</TableHead>
                 <TableHead>Сумма</TableHead>
+                <TableHead>Позиций</TableHead>
                 <TableHead>Доставка</TableHead>
                 <TableHead>Статус</TableHead>
               </TableRow>
@@ -219,13 +234,23 @@ export function OrdersTab() {
                   className="cursor-pointer"
                   onClick={() => openOrder(order)}
                 >
-                  <TableCell className="font-semibold">{order.number}</TableCell>
+                  <TableCell>
+                    {/* Кнопка вместо tabIndex на строке: клавиатура и скринридеры */}
+                    <button
+                      type="button"
+                      onClick={() => openOrder(order)}
+                      className="font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC0000]"
+                    >
+                      {order.number}
+                    </button>
+                  </TableCell>
                   <TableCell>{new Date(order.createdAt).toLocaleDateString("ru-RU")}</TableCell>
                   <TableCell>
                     <span className="block">{order.customerName}</span>
                     <span className="text-xs text-gray-500">{order.phone}</span>
                   </TableCell>
                   <TableCell className="tabular-nums">{formatPrice(order.total)}</TableCell>
+                  <TableCell>{order.items.length}</TableCell>
                   <TableCell>{DELIVERY_LABELS[order.delivery] ?? order.delivery}</TableCell>
                   <TableCell>
                     <span
@@ -294,10 +319,7 @@ export function OrdersTab() {
                   Итого: {formatPrice(selected.total)}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 border-t border-gray-100 pt-3">
-                  <Select
-                    value={draftStatus}
-                    onValueChange={(value) => setDraftStatus(value as OrderStatus)}
-                  >
+                  <Select value={draftStatus} onValueChange={setDraftStatus}>
                     <SelectTrigger
                       className="h-10 w-52 rounded-full"
                       aria-label="Новый статус заказа"
@@ -305,6 +327,11 @@ export function OrdersTab() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+                      {!isOrderStatus(selected.status) ? (
+                        <SelectItem value={selected.status} disabled>
+                          {selected.status} (устаревший)
+                        </SelectItem>
+                      ) : null}
                       {ORDER_STATUSES.map((status) => (
                         <SelectItem key={status} value={status}>
                           {ORDER_STATUS_LABELS[status]}
@@ -314,7 +341,9 @@ export function OrdersTab() {
                   </Select>
                   <Button
                     type="button"
-                    disabled={saving || draftStatus === selected.status}
+                    disabled={
+                      saving || !isOrderStatus(draftStatus) || draftStatus === selected.status
+                    }
                     onClick={() => void saveStatus()}
                     className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
                   >

@@ -13,6 +13,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { telegramBotUsername } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const userId = await currentUserId(request);
   if (!userId) return unauthorized();
-  const botUsername = process.env.TELEGRAM_BOT_USERNAME;
+  const botUsername = telegramBotUsername();
   if (!botUsername) {
     return NextResponse.json({ error: "Телеграм не настроен" }, { status: 503 });
   }

@@ -5,6 +5,7 @@ import {
   orderStatusMessage,
   parseTelegramCommand,
   sendTelegramMessage,
+  telegramBotUsername,
   telegramConfigured,
 } from "@/lib/telegram";
 
@@ -44,6 +45,14 @@ describe("telegram", () => {
     expect(parseTelegramCommand("/stop")).toEqual({ command: "stop" });
     expect(parseTelegramCommand("привет")).toEqual({ command: "unknown" });
     expect(parseTelegramCommand("")).toEqual({ command: "unknown" });
+  });
+
+  it("username бота нормализуется без @ и пробелов", () => {
+    const previous = process.env.TELEGRAM_BOT_USERNAME;
+    process.env.TELEGRAM_BOT_USERNAME = " @kukla_bot ";
+    expect(telegramBotUsername()).toBe("kukla_bot");
+    if (previous === undefined) delete process.env.TELEGRAM_BOT_USERNAME;
+    else process.env.TELEGRAM_BOT_USERNAME = previous;
   });
 
   it("без токена бота отправка не выполняется", async () => {

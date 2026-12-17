@@ -13,6 +13,11 @@ export function telegramConfigured(): boolean {
   return Boolean(process.env.TELEGRAM_BOT_TOKEN);
 }
 
+/** Username бота без @ и пробелов — для ссылки t.me/... в ЛК. */
+export function telegramBotUsername(): string {
+  return (process.env.TELEGRAM_BOT_USERNAME ?? "").trim().replace(/^@/, "");
+}
+
 export async function sendTelegramMessage(chatId: string, text: string): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;

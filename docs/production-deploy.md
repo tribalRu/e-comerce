@@ -19,6 +19,7 @@ nginx → проверка → откат.
 | Фото в `public/images`, добавленные **после** старта сервера (импорт, загрузка в CMS) | `PUBLIC_DIR` сайта = `/var/lib/catalog/public`, `LOCAL_UPLOAD_DIR` importer'а = `/var/lib/catalog/public/images/uploads` — один каталог на оба сервиса |
 | Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
 | YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
+| Telegram-поля у `User` и бот `catalog-telegram-bot` | `prisma migrate deploy` для БД сайта; `TELEGRAM_*` в `/etc/catalog/site.env`; новый systemd-юнит (§6.1) |
 
 Миграции обратно не откатываются: `ProductSource` — новая таблица, её
 наличие не мешает старому коду (см. §9).

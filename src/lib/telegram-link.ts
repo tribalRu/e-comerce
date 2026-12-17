@@ -18,13 +18,18 @@ export async function linkTelegramChat(input: {
   username: string;
 }): Promise<LinkTelegramResult> {
   const user = await db.user.findFirst({
-    where: {
-      telegramLinkToken: input.token,
-      telegramLinkExpiresAt: { gt: new Date() },
-    },
-    select: { id: true },
+    where: { telegramLinkToken: input.token },
+    select: { id: true, telegramLinkExpiresAt: true },
   });
   if (!user) return "expired";
+  // Просроченный токен больше не нужен: чистим, чтобы не висел в БД
+  if (!user.telegramLinkExpiresAt || user.telegramLinkExpiresAt <= new Date()) {
+    await db.user.update({
+      where: { id: user.id },
+      data: { telegramLinkToken: "", telegramLinkExpiresAt: null },
+    });
+    return "expired";
+  }
 
   await db.$transaction([
     db.user.updateMany({
