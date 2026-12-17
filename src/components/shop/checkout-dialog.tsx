@@ -13,6 +13,7 @@ import {
   CreditCard,
   Home,
   Loader2,
+  Plus,
   ReceiptText,
   ShoppingCart,
   Store,
@@ -118,9 +119,9 @@ export function CheckoutDialog({
       .catch(() => {});
     return () => controller.abort();
   }, [open, session]);
-  // Способ получения выбирается в корзине (или на странице товара) и
-  // приходит сюда параметром ?delivery=; в оформлении он только показывается
-  const [delivery] = useState<Delivery>(initialDelivery ?? "courier");
+  // Способ получения приходит из корзины (?delivery=) и меняется здесь
+  // кнопкой «Изменить» в карточке корзины
+  const [delivery, setDelivery] = useState<Delivery>(initialDelivery ?? "courier");
   const [payment, setPayment] = useState<Payment>("card");
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -230,6 +231,43 @@ export function CheckoutDialog({
               {formatPrice(cart.subtotal)} · {cart.count}{" "}
               {pluralize(cart.count, "товар", "товара", "товаров")}
             </p>
+            {cart.items.length > 0 ? (
+              <div className="mt-3 border-b border-gray-100 pb-3">
+                {delivery === "pickup" ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-sm">
+                      <Store className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                      <span className="font-semibold text-gray-900">Самовывоз в Москве</span>
+                      <span className="text-xs text-gray-500">со следующего дня</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDelivery("courier")}
+                      className="h-8 rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50"
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2">
+                      <Truck className="mt-0.5 size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-gray-900">Хотите получить быстрее?</p>
+                        <p className="mt-0.5 text-sm text-gray-600">Оформите самовывоз в Москве.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDelivery("pickup")}
+                      className="h-8 rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50"
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : null}
             {cart.items.length === 0 ? (
               <p className="mt-3 rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-sm text-gray-600">
                 Корзина пуста — добавьте товары из каталога.
@@ -263,32 +301,11 @@ export function CheckoutDialog({
                 ))}
               </ul>
             )}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4">
-              <span className="flex items-center gap-2 text-sm">
-                {delivery === "pickup" ? (
-                  <Store className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                ) : (
-                  <Truck className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                )}
-                <span className="font-semibold text-gray-900">
-                  {delivery === "pickup" ? "Самовывоз" : "Транспортной компанией"}
-                </span>
-                <span className="text-xs text-gray-500">
-                  {delivery === "pickup" ? "со следующего дня" : "2–4 дня"}
-                </span>
-              </span>
-              <a
-                href="/?cart=1"
-                className="text-sm font-semibold text-gray-700 underline-offset-2 hover:text-[#CC0000] hover:underline"
-              >
-                Изменить
-              </a>
-            </div>
           </CheckoutCard>
 
           <CheckoutCard icon={Home} title="Получатель и адрес">
             <div className="space-y-4">
-              {savedAddresses.length > 0 && (
+              {delivery === "courier" && savedAddresses.length > 0 && (
                 <Field label="Сохранённый адрес">
                   <select
                     value={selectedAddressId !== null ? String(selectedAddressId) : ""}
@@ -358,18 +375,53 @@ export function CheckoutDialog({
               </Field>
 
               {delivery === "courier" ? (
-                <Field label="Адрес доставки" required error={errors.address}>
-                  <Textarea
-                    value={form.address}
-                    onChange={set("address")}
-                    placeholder="Город, улица, дом, квартира"
-                    rows={2}
-                    className="resize-none"
-                  />
-                </Field>
+                session ? (
+                  // Адрес не редактируется вручную: показываем выбранный адрес
+                  // из адресной книги, без адреса - уводим на добавление нового
+                  form.address.trim() ? (
+                    <div className="rounded-xl border border-gray-200 px-4 py-3">
+                      <p className="text-sm text-gray-900">{form.address}</p>
+                      {savedAddresses.find((address) => address.id === selectedAddressId)?.isDefault ? (
+                        <span className="mt-2 inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                          Основной адрес
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <>
+                      <a
+                        href="/?account=address-form"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Plus className="size-4" aria-hidden="true" />
+                          Добавить адрес доставки
+                        </span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                      {errors.address ? (
+                        <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+                          {errors.address}
+                        </p>
+                      ) : null}
+                    </>
+                  )
+                ) : (
+                  // Гостю адресная книга недоступна (нужен вход) - оставляем ручной ввод
+                  <Field label="Адрес доставки" required error={errors.address}>
+                    <Textarea
+                      value={form.address}
+                      onChange={set("address")}
+                      placeholder="Город, улица, дом, квартира"
+                      rows={2}
+                      className="resize-none"
+                    />
+                  </Field>
+                )
               ) : (
                 <p className="rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-xs text-gray-600">
-                  Пункт выдачи согласуем при подтверждении заказа.
+                  Самовывоз: Москва, ул. Кукольная, 7. Пункт выдачи согласуем при подтверждении
+                  заказа.
                 </p>
               )}
             </div>
