@@ -1087,9 +1087,9 @@ function ShippingBlock({ product }: { product: Product }) {
             <Truck className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-bold text-gray-900">Доставка курьером</p>
+            <p className="text-sm font-bold text-gray-900">Доставка транспортной компанией</p>
             <p className="mt-0.5 text-[13px] leading-relaxed text-gray-600">
-              Бесплатно при заказе от 3 000 ₽ · 1–2 рабочих дня
+              Бесплатно при заказе от 3 000 ₽ · 2–4 дня
             </p>
           </div>
         </li>
@@ -1142,7 +1142,7 @@ function QaBlock({ product }: { product: Product }) {
       question: "Товар точно есть в наличии?",
       answer:
         product.stock > 0
-          ? `Да, сейчас на складе ${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}. Доставим курьером за 1–2 рабочих дня или подготовим к самовывозу уже через 2 часа.`
+          ? `Да, сейчас на складе ${product.stock} ${pluralize(product.stock, "штука", "штуки", "штук")}. Доставим транспортной компанией за 2–4 дня или подготовим к самовывозу уже через 2 часа.`
           : "Сейчас товар распродан. Загляните в похожие товары ниже — возможно, там есть похожая модель.",
     },
   ];

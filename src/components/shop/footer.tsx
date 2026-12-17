@@ -9,7 +9,7 @@ import { ShopLogo } from "./logo";
 import type { CategoryWithCount } from "./types";
 
 const BUYER_INFO = [
-  { title: "Доставка", text: "Курьером по России 2–4 дня, бесплатно от 3 000 ₽" },
+  { title: "Доставка", text: "Транспортной компанией по России 2–4 дня, бесплатно от 3 000 ₽" },
   { title: "Оплата", text: "Картой онлайн или при получении" },
   { title: "Гарантия", text: "Все куклы сертифицированы" },
 ];

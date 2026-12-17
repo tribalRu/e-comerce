@@ -1,10 +1,23 @@
 ﻿"use client";
 
 // Оформление заказа: форма с валидацией + экран успеха с номером заказа
+// Страница ?checkout=1 повторяет структуру референса Target Checkout:
+// слева карточки-секции (корзина, получатель/адрес, оплата), справа сводка.
 
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
-import { Banknote, CheckCircle2, CreditCard, Loader2, Store, Truck } from "lucide-react";
+import Image from "next/image";
+import {
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Home,
+  Loader2,
+  ReceiptText,
+  ShoppingCart,
+  Store,
+  Truck,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   Dialog,
@@ -17,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { FREE_DELIVERY_FROM, formatPrice } from "./utils";
+import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
 import type { OrderInfo } from "./types";
@@ -121,10 +134,18 @@ export function CheckoutDialog({
   // Бесплатная доставка от порога действует только при включённой фиче
   // (админка → «Прогресс до бесплатной доставки»); выключена - всегда тариф.
   const deliveryFee =
-    delivery === "courier" && (!freeDeliveryEnabled || cart.subtotal < FREE_DELIVERY_FROM)
+    cart.items.length > 0 &&
+    delivery === "courier" &&
+    (!freeDeliveryEnabled || cart.subtotal < FREE_DELIVERY_FROM)
       ? DELIVERY_FEE
       : 0;
   const total = cart.subtotal + deliveryFee;
+  // Надбавка за транспортные коробки: цена за штуку × число коробок в корзине
+  const shipperTotal =
+    (cart.shipperSurcharge ?? 0) *
+    cart.items.reduce((sum, item) => sum + (item.withShipper ? item.quantity : 0), 0);
+  // Подтверждение уйдёт на email из формы, иначе на email аккаунта
+  const summaryEmail = form.email.trim() || session?.user.email || "";
 
   const set =
     (key: keyof FormState) =>
@@ -186,75 +207,83 @@ export function CheckoutDialog({
     }
   }
 
-  const content = (
-    <>
-        {order ? (
-          <SuccessView order={order} onClose={() => onOpenChange(false)} />
-        ) : (
-          <form onSubmit={submit} noValidate>
-            {/* В page-режиме заголовок уже есть снаружи; DialogTitle требует Dialog */}
-            {page ? null : (
-              <DialogHeader className="text-left">
-                <DialogTitle className="text-xl font-extrabold text-gray-900">Оформление заказа</DialogTitle>
-                <DialogDescription className="text-sm text-gray-500">
-                  Заполните данные — мы перезвоним для подтверждения
-                </DialogDescription>
-              </DialogHeader>
+  const formView = (
+    <form onSubmit={submit} noValidate>
+      <div className={cn("grid items-start gap-6", page && "lg:grid-cols-[1fr_360px]")}>
+        <div className="min-w-0 space-y-4">
+          <CheckoutCard
+            icon={ShoppingCart}
+            title="Корзина"
+            action={
+              <a
+                href="/?cart=1"
+                aria-label="Изменить состав корзины"
+                className="text-sm font-semibold text-gray-700 underline-offset-2 hover:text-[#CC0000] hover:underline"
+              >
+                Изменить
+              </a>
+            }
+          >
+            <p className="text-sm text-gray-500">
+              {formatPrice(cart.subtotal)} · {cart.count}{" "}
+              {pluralize(cart.count, "товар", "товара", "товаров")}
+            </p>
+            {cart.items.length === 0 ? (
+              <p className="mt-3 rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-sm text-gray-600">
+                Корзина пуста — добавьте товары из каталога.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-gray-100">
+                {cart.items.map((item) => (
+                  <li key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60">
+                      <Image
+                        src={item.product.image}
+                        alt={item.product.name}
+                        fill
+                        sizes="64px"
+                        unoptimized
+                        className="object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">
+                        {item.product.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-gray-500">
+                        {item.quantity} шт. × {formatPrice(item.product.price)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-gray-900">
+                      {formatPrice(item.product.price * item.quantity)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
-
-            <div className="mt-5 space-y-4">
-              <Field label="Имя и фамилия" required error={errors.name}>
-                <Input
-                  value={form.name}
-                  onChange={set("name")}
-                  placeholder="Мария Иванова"
-                  autoComplete="name"
-                  className="h-11"
+            <fieldset className="mt-4 border-t border-gray-100 pt-4">
+              <legend className="text-sm font-semibold text-gray-900">Способ получения</legend>
+              <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <RadioCard
+                  active={delivery === "courier"}
+                  onClick={() => setDelivery("courier")}
+                  icon={Truck}
+                  title="Транспортной компанией"
+                  subtitle="2–4 дня"
                 />
-              </Field>
-
-              <Field label="Телефон" required error={errors.phone}>
-                <Input
-                  value={form.phone}
-                  onChange={set("phone")}
-                  type="tel"
-                  placeholder="+7 (999) 123-45-67"
-                  autoComplete="tel"
-                  className="h-11"
+                <RadioCard
+                  active={delivery === "pickup"}
+                  onClick={() => setDelivery("pickup")}
+                  icon={Store}
+                  title="Самовывоз"
+                  subtitle="Со следующего дня"
                 />
-              </Field>
+              </div>
+            </fieldset>
+          </CheckoutCard>
 
-              <Field label="Email" hint="Необязательно — пришлём статус заказа">
-                <Input
-                  value={form.email}
-                  onChange={set("email")}
-                  type="email"
-                  placeholder="maria@example.ru"
-                  autoComplete="email"
-                  className="h-11"
-                />
-              </Field>
-
-              <fieldset>
-                <legend className="text-sm font-semibold text-gray-900">Способ получения</legend>
-                <div className="mt-2 grid grid-cols-2 gap-3">
-                  <RadioCard
-                    active={delivery === "courier"}
-                    onClick={() => setDelivery("courier")}
-                    icon={Truck}
-                    title="Курьером"
-                    subtitle="2–4 дня"
-                  />
-                  <RadioCard
-                    active={delivery === "pickup"}
-                    onClick={() => setDelivery("pickup")}
-                    icon={Store}
-                    title="Самовывоз"
-                    subtitle="Со следующего дня"
-                  />
-                </div>
-              </fieldset>
-
+          <CheckoutCard icon={Home} title="Получатель и адрес">
+            <div className="space-y-4">
               {savedAddresses.length > 0 && (
                 <Field label="Сохранённый адрес">
                   <select
@@ -291,7 +320,40 @@ export function CheckoutDialog({
                   </select>
                 </Field>
               )}
-              {delivery === "courier" && (
+
+              <Field label="Имя и фамилия" required error={errors.name}>
+                <Input
+                  value={form.name}
+                  onChange={set("name")}
+                  placeholder="Мария Иванова"
+                  autoComplete="name"
+                  className="h-11"
+                />
+              </Field>
+
+              <Field label="Телефон" required error={errors.phone}>
+                <Input
+                  value={form.phone}
+                  onChange={set("phone")}
+                  type="tel"
+                  placeholder="+7 (999) 123-45-67"
+                  autoComplete="tel"
+                  className="h-11"
+                />
+              </Field>
+
+              <Field label="Email" hint="Необязательно — пришлём статус заказа">
+                <Input
+                  value={form.email}
+                  onChange={set("email")}
+                  type="email"
+                  placeholder="maria@example.ru"
+                  autoComplete="email"
+                  className="h-11"
+                />
+              </Field>
+
+              {delivery === "courier" ? (
                 <Field label="Адрес доставки" required error={errors.address}>
                   <Textarea
                     value={form.address}
@@ -301,28 +363,32 @@ export function CheckoutDialog({
                     className="resize-none"
                   />
                 </Field>
+              ) : (
+                <p className="rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-xs text-gray-600">
+                  Пункт выдачи согласуем при подтверждении заказа.
+                </p>
               )}
+            </div>
+          </CheckoutCard>
 
-              <fieldset>
-                <legend className="text-sm font-semibold text-gray-900">Оплата</legend>
-                <div className="mt-2 grid grid-cols-2 gap-3">
-                  <RadioCard
-                    active={payment === "card"}
-                    onClick={() => setPayment("card")}
-                    icon={CreditCard}
-                    title="Картой онлайн"
-                    subtitle="Visa, Mastercard, Мир"
-                  />
-                  <RadioCard
-                    active={payment === "cash"}
-                    onClick={() => setPayment("cash")}
-                    icon={Banknote}
-                    title="При получении"
-                    subtitle="Наличными или картой"
-                  />
-                </div>
-              </fieldset>
-
+          <CheckoutCard icon={CreditCard} title="Оплата">
+            <div role="radiogroup" aria-label="Способ оплаты" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <RadioCard
+                active={payment === "card"}
+                onClick={() => setPayment("card")}
+                icon={CreditCard}
+                title="Картой онлайн"
+                subtitle="Visa, Mastercard, Мир"
+              />
+              <RadioCard
+                active={payment === "cash"}
+                onClick={() => setPayment("cash")}
+                icon={Banknote}
+                title="При получении"
+                subtitle="Наличными или картой"
+              />
+            </div>
+            <div className="mt-4">
               <Field label="Комментарий" hint="Необязательно">
                 <Textarea
                   value={form.comment}
@@ -332,71 +398,107 @@ export function CheckoutDialog({
                   className="resize-none"
                 />
               </Field>
+            </div>
+          </CheckoutCard>
+        </div>
 
-              <div className="rounded-xl bg-[#F7F7F7] p-4 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Товары ({cart.count})</span>
-                  <span className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</span>
+        <aside className="lg:sticky lg:top-24" aria-label="Сводка заказа">
+          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="flex items-center gap-3 border-b border-gray-100 pb-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-[#CC0000]">
+                <ReceiptText className="size-5" aria-hidden="true" />
+              </span>
+              <h2 className="text-lg font-extrabold text-gray-900">Сводка заказа</h2>
+            </div>
+
+            <dl className="space-y-2 pt-4 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-600">Товары ({cart.count})</dt>
+                <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
+              </div>
+              {shipperTotal > 0 ? (
+                <div className="flex justify-between gap-3 text-xs text-gray-500">
+                  <dt>из них транспортные коробки</dt>
+                  <dd className="tabular-nums">{formatPrice(shipperTotal)}</dd>
                 </div>
-                {cart.items.some((item) => item.withShipper) ? (
-                  <div className="mt-1 flex justify-between text-xs text-gray-500">
-                    <span>из них транспортные коробки</span>
-                    <span className="tabular-nums">
-                      {formatPrice(
-                        (cart.shipperSurcharge ?? 0) *
-                          cart.items.reduce(
-                            (sum, item) => sum + (item.withShipper ? item.quantity : 0),
-                            0,
-                          ),
-                      )}
-                    </span>
-                  </div>
-                ) : null}
-                <div className="mt-1.5 flex justify-between">
-                  <span className="text-gray-600">Доставка</span>
-                  <span className={cn("font-semibold", deliveryFee === 0 ? "text-emerald-600" : "text-gray-900")}>
+              ) : null}
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-600">{delivery === "pickup" ? "Самовывоз" : "Доставка"}</dt>
+                <dd className="text-right">
+                  <span
+                    className={cn(
+                      "font-semibold",
+                      deliveryFee === 0 ? "text-emerald-600" : "text-gray-900",
+                    )}
+                  >
                     {deliveryFee === 0 ? "Бесплатно" : formatPrice(deliveryFee)}
                   </span>
-                </div>
-                {deliveryInfo ? (
-                  <p className="mt-0.5 text-xs text-gray-500">{deliveryInfo}</p>
-                ) : null}
-                <div className="mt-2.5 flex justify-between border-t border-gray-200 pt-2.5 text-base font-extrabold text-gray-900">
-                  <span>Итого</span>
-                  <span className="tabular-nums">{formatPrice(total)}</span>
-                </div>
+                  {delivery === "courier" && deliveryInfo ? (
+                    <span className="block text-xs font-normal text-gray-500">{deliveryInfo}</span>
+                  ) : null}
+                </dd>
               </div>
+              <div className="flex justify-between gap-3 border-t border-gray-200 pt-3 text-base font-extrabold text-gray-900">
+                <dt>Итого</dt>
+                <dd className="tabular-nums">{formatPrice(total)}</dd>
+              </div>
+            </dl>
 
-              <button
-                type="submit"
-                disabled={submitting || cart.items.length === 0}
-                className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:opacity-60"
-              >
-                {submitting ? (
-                  <Loader2 className="mx-auto size-5 animate-spin" aria-label="Оформляем заказ" />
-                ) : (
-                  `Подтвердить заказ · ${formatPrice(total)}`
-                )}
-              </button>
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm">
+              <span className="flex min-w-0 items-center gap-2 text-gray-700">
+                <CreditCard className="size-4 shrink-0 text-gray-500" aria-hidden="true" />
+                <span className="truncate">
+                  {payment === "card" ? "Картой онлайн" : "При получении"}
+                </span>
+              </span>
+              <span className="font-bold tabular-nums text-gray-900">{formatPrice(total)}</span>
             </div>
-          </form>
-        )}
-    </>
+
+            <p className="mt-3 text-xs leading-relaxed text-gray-500">
+              Оформляя заказ, вы соглашаетесь с условиями обслуживания и политикой
+              конфиденциальности.
+            </p>
+
+            <button
+              type="submit"
+              disabled={submitting || cart.items.length === 0}
+              className="mt-4 h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {submitting ? (
+                <Loader2 className="mx-auto size-5 animate-spin" aria-label="Оформляем заказ" />
+              ) : (
+                `Подтвердить заказ · ${formatPrice(total)}`
+              )}
+            </button>
+
+            {summaryEmail ? (
+              <p className="mt-3 text-center text-xs leading-relaxed text-gray-500">
+                Подтверждение заказа и обновления статуса придут на {summaryEmail}
+              </p>
+            ) : null}
+          </div>
+        </aside>
+      </div>
+    </form>
   );
 
-  // Страница оформления (?checkout=1): та же форма, но без узкой модалки.
+  // Страница оформления (?checkout=1): широкий макет в две колонки, как в референсе.
   if (page) {
     return (
-      <div className="shop-container max-w-3xl pb-10 pt-6 sm:pt-8">
+      <div className="shop-container pb-10 pt-6 sm:pt-8">
         <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
           Оформление заказа
         </h1>
         <p className="mt-1 text-sm text-gray-500">
           Заполните данные — мы перезвоним для подтверждения
         </p>
-        <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
-          {content}
-        </div>
+        {order ? (
+          <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
+            <SuccessView order={order} onClose={() => onOpenChange(false)} />
+          </div>
+        ) : (
+          <div className="mt-5">{formView}</div>
+        )}
       </div>
     );
   }
@@ -404,9 +506,51 @@ export function CheckoutDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent className="thin-scrollbar max-h-[92vh] max-w-lg overflow-y-auto sm:rounded-2xl">
-        {content}
+        {order ? (
+          <SuccessView order={order} onClose={() => onOpenChange(false)} />
+        ) : (
+          <>
+            <DialogHeader className="text-left">
+              <DialogTitle className="text-xl font-extrabold text-gray-900">
+                Оформление заказа
+              </DialogTitle>
+              <DialogDescription className="text-sm text-gray-500">
+                Заполните данные — мы перезвоним для подтверждения
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-5">{formView}</div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Карточка-секция оформления: иконка в рамке, заголовок, действие справа. */
+function CheckoutCard({
+  icon: Icon,
+  title,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-[#CC0000]">
+          <Icon className="size-5" aria-hidden="true" />
+        </span>
+        <h2 className="min-w-0 flex-1 truncate text-base font-extrabold text-gray-900 sm:text-lg">
+          {title}
+        </h2>
+        {action}
+      </div>
+      <div className="mt-4 border-t border-gray-100 pt-4">{children}</div>
+    </section>
   );
 }
 
