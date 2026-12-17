@@ -118,6 +118,9 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `IMPORTER_LONG_TIMEOUT_MS` | нет | `180000` — таймаут долгих операций (перевод, фото). Держите **выше** `TRANSLATE_TOTAL_TIMEOUT_MS` importer'а |
 | `PUBLIC_STORAGE_URL` | да (для S3) | `<S3_PUBLIC_URL>/<S3_BUCKET>` — **ровно** тот префикс, который собирает importer, без завершающего `/`. Без неё сайт отвергает абсолютные URL фото как «чужой файл» |
 | `PUBLIC_DIR` | да (prod) | `/var/lib/catalog/public` — каталог публичных файлов сайта (фото товаров, постеры баннера). Next 16 перечисляет `public/` один раз при старте, поэтому файлы, добавленные позже, отдаёт route handler `GET /images/<path>`, читающий этот каталог. Без переменной сайт берёт `public/` рядом с приложением (dev) |
+| `TELEGRAM_BOT_TOKEN` | для уведомлений | токен бота от @BotFather. Без него уведомления и привязка в ЛК молчат (заказы работают) |
+| `TELEGRAM_BOT_USERNAME` | для привязки | username бота без `@` — из него собирается ссылка `t.me/<bot>` в личном кабинете |
+| `TELEGRAM_ADMIN_CHAT_ID` | нет | чат администратора для уведомлений о новых заказах; свой id бот пришлёт в ответ на `/start` |
 
 ### 3.2 Importer — `/etc/catalog/importer.env`
 
@@ -321,6 +324,34 @@ systemctl daemon-reload
 systemctl enable --now catalog-site catalog-importer catalog-worker
 systemctl status catalog-site catalog-importer catalog-worker
 ```
+
+`/etc/systemd/system/catalog-telegram-bot.service` — бот уведомлений и привязки Telegram:
+
+```ini
+[Unit]
+Description=KuklaMarket Telegram bot
+After=network.target
+
+[Service]
+Type=simple
+User=catalog
+WorkingDirectory=/opt/catalog
+EnvironmentFile=/etc/catalog/site.env
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/bun run telegram:bot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload
+systemctl enable --now catalog-telegram-bot
+```
+
+Тот же `TELEGRAM_BOT_TOKEN` нельзя запускать одновременно в dev и prod: Telegram отдаёт обновления только одному получателю. Для разработки создайте отдельного бота.
 
 ### 6.2 Тонкости standalone и хранилища
 
