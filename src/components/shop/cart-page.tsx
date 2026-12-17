@@ -13,6 +13,7 @@ import { ShoppingBag, Truck, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
+import { termHeadline } from "@/lib/delivery-term";
 import type { CartApi } from "./use-cart";
 import { useProductLists } from "./product-lists";
 import { ProductCard } from "./product-card";
@@ -50,19 +51,24 @@ export function CartPage({
     }))
     .filter((group) => group.items.length > 0);
 
-  // Срок доставки из сохранённого адреса покупателя (виджет ТК записал его)
+  // Срок доставки из сохранённого адреса покупателя (виджет ТК записал его);
+  // основной адрес важнее первого в списке, единственный - считается основным
   const [deliveryInfo, setDeliveryInfo] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/account/addresses", { signal: controller.signal, cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { addresses: { deliveryInfo: string }[] }) => {
-        const first = data.addresses?.[0];
-        if (first?.deliveryInfo) setDeliveryInfo(first.deliveryInfo);
+      .then((data: { addresses: { deliveryInfo: string; isDefault?: boolean }[] }) => {
+        const preferred =
+          data.addresses?.find((address) => address.isDefault) ?? data.addresses?.[0];
+        if (preferred?.deliveryInfo) setDeliveryInfo(preferred.deliveryInfo);
       })
       .catch(() => {});
     return () => controller.abort();
   }, []);
+  // Подписи срока под способом получения: доставка - срок адреса, самовывоз - готовность магазина
+  const deliveryTerm = termHeadline("carrier", deliveryInfo);
+  const pickupTerm = termHeadline("pickup", "");
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
 
@@ -125,9 +131,6 @@ export function CartPage({
                   <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 text-sm font-bold text-gray-900">
                     <Truck className="size-4 text-[#CC0000]" aria-hidden="true" />
                     {group.method === "pickup" ? "Самовывоз" : "Доставка"}
-                  {group.method === "delivery" && deliveryInfo ? (
-                    <span className="text-xs font-normal text-gray-500">· {deliveryInfo}</span>
-                  ) : null}
                   </div>
                   <ul className="divide-y divide-gray-100">
               {group.items.map((item) => (
@@ -209,7 +212,9 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Доставка</span>
-                          <span className="text-gray-500">По тарифам ТК</span>
+                          <span className={deliveryTerm ? "block text-emerald-600" : "text-gray-500"}>
+                            {deliveryTerm || "По тарифам ТК"}
+                          </span>
                         </span>
                       </label>
                       <label className="flex cursor-pointer items-start gap-1.5">
@@ -222,7 +227,7 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Самовывоз</span>
-                          <span className="text-gray-500">Бесплатно</span>
+                          <span className="block text-emerald-600">{pickupTerm}</span>
                         </span>
                       </label>
                     </div>
@@ -240,7 +245,9 @@ export function CartPage({
                       />
                       <span>
                         <span className="block font-semibold text-gray-900">Доставка</span>
-                        <span className="text-gray-500">По тарифам ТК</span>
+                        <span className={deliveryTerm ? "block text-emerald-600" : "text-gray-500"}>
+                          {deliveryTerm || "По тарифам ТК"}
+                        </span>
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-start gap-2">
@@ -253,7 +260,7 @@ export function CartPage({
                       />
                       <span>
                         <span className="block font-semibold text-gray-900">Самовывоз</span>
-                        <span className="text-gray-500">Бесплатно, из магазина</span>
+                        <span className="block text-emerald-600">{pickupTerm}</span>
                       </span>
                     </label>
                   </div>
@@ -284,9 +291,6 @@ export function CartPage({
                         {group.items.length}{" "}
                         {pluralize(group.items.length, "товар", "товара", "товаров")} ·{" "}
                         {group.method === "pickup" ? "Самовывоз" : "Доставка"}
-                  {group.method === "delivery" && deliveryInfo ? (
-                    <span className="text-xs font-normal text-gray-500">· {deliveryInfo}</span>
-                  ) : null}
                       </p>
                       <button
                         type="button"

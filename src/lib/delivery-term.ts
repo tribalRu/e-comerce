@@ -50,3 +50,10 @@ export async function waitForTerm(
 export function addressTermLabel(method: AddressMethod, deliveryInfo: string): string {
   return method === "pickup" ? PICKUP_TERM : deliveryInfo;
 }
+
+/** Готовая подпись срока: «Прибудет к 23 декабря» / «Готово к выдаче от 3 часов». */
+export function termHeadline(method: AddressMethod, deliveryInfo: string): string {
+  const term = addressTermLabel(method, deliveryInfo);
+  if (!term) return "";
+  return method === "pickup" ? `Готово к выдаче ${term}` : `Прибудет ${term}`;
+}

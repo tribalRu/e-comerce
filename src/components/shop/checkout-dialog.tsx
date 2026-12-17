@@ -32,7 +32,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
-import { PICKUP_TERM } from "@/lib/delivery-term";
+import { termHeadline } from "@/lib/delivery-term";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
 import type { OrderInfo } from "./types";
@@ -154,7 +154,7 @@ export function CheckoutDialog({
   const selectedAddress =
     savedAddresses.find((address) => address.id === selectedAddressId) ?? savedAddresses[0] ?? null;
   // Срок доставки: у самовывоза - готовность магазина, иначе срок адреса
-  const term = delivery === "pickup" ? PICKUP_TERM : deliveryInfo;
+  const term = termHeadline(delivery === "pickup" ? "pickup" : "carrier", deliveryInfo);
 
   const set =
     (key: keyof FormState) =>
@@ -264,9 +264,7 @@ export function CheckoutDialog({
               </div>
             ) : null}
             {term ? (
-              <p className="mt-3 text-sm font-semibold text-emerald-600">
-                {delivery === "pickup" ? `Готово к выдаче ${term}` : `Прибудет ${term}`}
-              </p>
+              <p className="mt-3 text-sm font-semibold text-emerald-600">{term}</p>
             ) : null}
             {cart.items.length === 0 ? (
               <p className="mt-3 rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-sm text-gray-600">
