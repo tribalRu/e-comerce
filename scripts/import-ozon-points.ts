@@ -53,7 +53,11 @@ if (provider === "yandex" && !yandexKey) {
   process.exit(1);
 }
 
-function geocodeQueries(row: SheetRow): string[] {
+function normalize(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function geocodeQueries(row: OzonSheetRow): string[] {
   // В адресе иногда уже есть «Россия ...»: убираем, чтобы не дублировать
   const address = normalize(row.address).replace(/^Россия[\s,]*/i, "");
   // Чем точнее известен контекст, тем меньше шансов на неоднозначность
