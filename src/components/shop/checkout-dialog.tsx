@@ -118,7 +118,9 @@ export function CheckoutDialog({
       .catch(() => {});
     return () => controller.abort();
   }, [open, session]);
-  const [delivery, setDelivery] = useState<Delivery>(initialDelivery ?? "courier");
+  // Способ получения выбирается в корзине (или на странице товара) и
+  // приходит сюда параметром ?delivery=; в оформлении он только показывается
+  const [delivery] = useState<Delivery>(initialDelivery ?? "courier");
   const [payment, setPayment] = useState<Payment>("card");
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -261,25 +263,27 @@ export function CheckoutDialog({
                 ))}
               </ul>
             )}
-            <fieldset className="mt-4 border-t border-gray-100 pt-4">
-              <legend className="text-sm font-semibold text-gray-900">Способ получения</legend>
-              <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <RadioCard
-                  active={delivery === "courier"}
-                  onClick={() => setDelivery("courier")}
-                  icon={Truck}
-                  title="Транспортной компанией"
-                  subtitle="2–4 дня"
-                />
-                <RadioCard
-                  active={delivery === "pickup"}
-                  onClick={() => setDelivery("pickup")}
-                  icon={Store}
-                  title="Самовывоз"
-                  subtitle="Со следующего дня"
-                />
-              </div>
-            </fieldset>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4">
+              <span className="flex items-center gap-2 text-sm">
+                {delivery === "pickup" ? (
+                  <Store className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                ) : (
+                  <Truck className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                )}
+                <span className="font-semibold text-gray-900">
+                  {delivery === "pickup" ? "Самовывоз" : "Транспортной компанией"}
+                </span>
+                <span className="text-xs text-gray-500">
+                  {delivery === "pickup" ? "со следующего дня" : "2–4 дня"}
+                </span>
+              </span>
+              <a
+                href="/?cart=1"
+                className="text-sm font-semibold text-gray-700 underline-offset-2 hover:text-[#CC0000] hover:underline"
+              >
+                Изменить
+              </a>
+            </div>
           </CheckoutCard>
 
           <CheckoutCard icon={Home} title="Получатель и адрес">
