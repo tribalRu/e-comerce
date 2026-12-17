@@ -11,6 +11,7 @@ import { Stars } from "./stars";
 import { BADGE_LABELS, formatPrice } from "./utils";
 import { effectiveBadge } from "@/lib/product-badges";
 import { useFavorites } from "./use-favorites";
+import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import type { Product } from "./types";
 
 const BADGE_STYLES: Record<string, string> = {
@@ -40,6 +41,8 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
   // Избранное пока локальное (ЛК ещё нет), сердечко на карточке
   const favorites = useFavorites();
   const favorite = favorites.ids.has(product.id);
+  // Срок доставки основного адреса: подпись под ценой, как «Shipping arrives» у Target
+  const deliveryInfo = useDefaultDeliveryInfo();
 
   return (
     <article className="group flex h-full w-full max-w-[242px] flex-col">
@@ -146,7 +149,12 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
             Ликвидация
           </span>
         ) : null}
-        {/* TODO(доставка): прогнозируемый срок доставки появится здесь. */}
+        {deliveryInfo ? (
+          <p className="mt-1.5 text-xs text-gray-600">
+            Доставка:{" "}
+            <span className="font-semibold text-emerald-600">{deliveryInfo}</span>
+          </p>
+        ) : null}
         <div className="mt-auto flex w-full items-center gap-2 pt-2">
           {canAdd && (
             <button
