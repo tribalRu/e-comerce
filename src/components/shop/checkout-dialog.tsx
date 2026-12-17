@@ -16,7 +16,6 @@ import {
   Plus,
   ReceiptText,
   ShoppingCart,
-  Store,
   Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -239,24 +238,14 @@ export function CheckoutDialog({
               </a>
             }
           >
-            {cart.items.length > 0 ? (
+            {cart.items.length > 0 && delivery === "courier" ? (
               <div className="border-b border-gray-100 pb-4 text-center">
-                {delivery === "pickup" ? (
-                  <>
-                    <Store className="mx-auto size-5 text-[#CC0000]" aria-hidden="true" />
-                    <p className="mt-1 text-sm font-bold text-gray-900">Самовывоз в Москве</p>
-                    <p className="mt-0.5 text-sm text-gray-600">Москва, ул. Кукольная, 7</p>
-                  </>
-                ) : (
-                  <>
-                    <Zap className="mx-auto size-5 text-[#CC0000]" aria-hidden="true" />
-                    <p className="mt-1 text-sm font-bold text-gray-900">Хотите получить быстрее?</p>
-                    <p className="mt-0.5 text-sm text-gray-600">Оформите самовывоз в Москве.</p>
-                  </>
-                )}
+                <Zap className="mx-auto size-5 text-[#CC0000]" aria-hidden="true" />
+                <p className="mt-1 text-sm font-bold text-gray-900">Хотите получить быстрее?</p>
+                <p className="mt-0.5 text-sm text-gray-600">Оформите самовывоз в Москве.</p>
                 <button
                   type="button"
-                  onClick={() => setDelivery(delivery === "pickup" ? "courier" : "pickup")}
+                  onClick={() => setDelivery("pickup")}
                   className="mt-2 h-8 rounded-full border border-gray-300 px-4 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50"
                 >
                   Изменить
