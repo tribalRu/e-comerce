@@ -305,70 +305,45 @@ export function CheckoutDialog({
             }
           >
             <div className="space-y-4">
-              <Field label="Имя и фамилия" required error={errors.name}>
-                <Input
-                  value={form.name}
-                  onChange={set("name")}
-                  placeholder="Мария Иванова"
-                  autoComplete="name"
-                  className="h-11"
-                />
-              </Field>
-
-              <Field label="Телефон" required error={errors.phone}>
-                <Input
-                  value={form.phone}
-                  onChange={set("phone")}
-                  type="tel"
-                  placeholder="+7 (999) 123-45-67"
-                  autoComplete="tel"
-                  className="h-11"
-                />
-              </Field>
-
-              <Field label="Email" hint="Необязательно — пришлём статус заказа">
-                <Input
-                  value={form.email}
-                  onChange={set("email")}
-                  type="email"
-                  placeholder="maria@example.ru"
-                  autoComplete="email"
-                  className="h-11"
-                />
-              </Field>
-
               {delivery === "courier" ? (
-                session ? (
-                  // Адрес не редактируется вручную: показываем выбранный адрес
-                  // из адресной книги, без адреса - уводим на добавление нового
-                  form.address.trim() ? (
-                    <div className="rounded-xl border border-gray-200 px-4 py-3">
-                      <p className="text-sm text-gray-900">{form.address}</p>
-                      {selectedAddress && (selectedAddress.isDefault || savedAddresses.length === 1) ? (
-                        <span className="mt-2 inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                          Основной адрес
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <>
-                      <a
-                        href="/?account=address-form"
-                        className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Plus className="size-4" aria-hidden="true" />
-                          Добавить адрес доставки
-                        </span>
-                        <span aria-hidden="true">→</span>
-                      </a>
-                      {errors.address ? (
-                        <p className="mt-1 text-xs font-medium text-red-600" role="alert">
-                          {errors.address}
-                        </p>
-                      ) : null}
-                    </>
-                  )
+                selectedAddress ? (
+                  // Сводка адреса как в референсе: текст, а не поля ввода;
+                  // правится в адресной книге (ссылка «Изменить» в шапке)
+                  <div className="rounded-xl border border-gray-200 px-4 py-3">
+                    {selectedAddress.recipient ? (
+                      <p className="text-sm font-semibold text-gray-900">
+                        {selectedAddress.recipient}
+                      </p>
+                    ) : null}
+                    <p className="text-sm text-gray-900">{form.address}</p>
+                    {selectedAddress.phone ? (
+                      <p className="text-sm text-gray-600">{selectedAddress.phone}</p>
+                    ) : null}
+                    {selectedAddress.isDefault || savedAddresses.length === 1 ? (
+                      <span className="mt-2 inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                        Основной адрес
+                      </span>
+                    ) : null}
+                  </div>
+                ) : session ? (
+                  // Адреса нет - уводим на добавление нового
+                  <>
+                    <a
+                      href="/?account=address-form"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Plus className="size-4" aria-hidden="true" />
+                        Добавить адрес доставки
+                      </span>
+                      <span aria-hidden="true">→</span>
+                    </a>
+                    {errors.address ? (
+                      <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+                        {errors.address}
+                      </p>
+                    ) : null}
+                  </>
                 ) : (
                   // Гостю адресная книга недоступна (нужен вход) - оставляем ручной ввод
                   <Field label="Адрес доставки" required error={errors.address}>
@@ -387,6 +362,45 @@ export function CheckoutDialog({
                   заказа.
                 </p>
               )}
+
+              {/* Контакты: поля остаются только для того, чего нет в сводке адреса */}
+              {!selectedAddress || !form.name.trim() ? (
+                <Field label="Имя и фамилия" required error={errors.name}>
+                  <Input
+                    value={form.name}
+                    onChange={set("name")}
+                    placeholder="Мария Иванова"
+                    autoComplete="name"
+                    className="h-11"
+                  />
+                </Field>
+              ) : null}
+
+              {!selectedAddress || !form.phone.trim() ? (
+                <Field label="Телефон" required error={errors.phone}>
+                  <Input
+                    value={form.phone}
+                    onChange={set("phone")}
+                    type="tel"
+                    placeholder="+7 (999) 123-45-67"
+                    autoComplete="tel"
+                    className="h-11"
+                  />
+                </Field>
+              ) : null}
+
+              {!selectedAddress ? (
+                <Field label="Email" hint="Необязательно — пришлём статус заказа">
+                  <Input
+                    value={form.email}
+                    onChange={set("email")}
+                    type="email"
+                    placeholder="maria@example.ru"
+                    autoComplete="email"
+                    className="h-11"
+                  />
+                </Field>
+              ) : null}
             </div>
           </CheckoutCard>
 
