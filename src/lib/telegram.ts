@@ -19,16 +19,20 @@ export function telegramBotUsername(): string {
 }
 
 // Один вызов Bot API: без токена молчим, ошибки сети/API только в лог.
-// Таймаут 5 с: зависший Telegram не должен держать ответ админского запроса.
-async function telegramApi(method: string, payload: Record<string, unknown>): Promise<boolean> {
+// Таймаут по умолчанию 5 с: зависший Telegram не должен держать ответ.
+async function telegramRequest(
+  method: string,
+  body: BodyInit,
+  options: { headers?: Record<string, string>; timeoutMs?: number } = {},
+): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000),
+      headers: options.headers,
+      body,
+      signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
     });
     if (!response.ok) {
       console.error(`Telegram ${method}: HTTP ${response.status}`);
@@ -48,8 +52,33 @@ async function telegramApi(method: string, payload: Record<string, unknown>): Pr
   }
 }
 
+function telegramApi(method: string, payload: Record<string, unknown>): Promise<boolean> {
+  return telegramRequest(method, JSON.stringify(payload), {
+    headers: { "content-type": "application/json" },
+  });
+}
+
+// Подпись к фото в Telegram ограничена 1024 символами
+function captionText(text: string): string {
+  return text.length > 1000 ? `${text.slice(0, 1000)}…` : text;
+}
+
 export async function sendTelegramMessage(chatId: string, text: string): Promise<boolean> {
   return telegramApi("sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
+}
+
+/** Фото файлом (multipart): коллаж собирается на сервере, хостинг картинки не нужен. */
+export async function sendTelegramPhoto(
+  chatId: string,
+  photo: Uint8Array,
+  caption: string,
+): Promise<boolean> {
+  const form = new FormData();
+  form.set("chat_id", chatId);
+  form.set("caption", captionText(caption));
+  form.set("photo", new Blob([photo as unknown as BlobPart], { type: "image/jpeg" }), "order.jpg");
+  // Загрузка фото дольше текста: 10 с вместо 5
+  return telegramRequest("sendPhoto", form, { timeoutMs: 10_000 });
 }
 
 /**
@@ -62,28 +91,32 @@ export async function sendTelegramNotice(
   photoUrl: string | null,
 ): Promise<boolean> {
   if (photoUrl) {
-    // Подпись к фото в Telegram ограничена 1024 символами
-    const caption = text.length > 1000 ? `${text.slice(0, 1000)}…` : text;
-    if (await telegramApi("sendPhoto", { chat_id: chatId, photo: photoUrl, caption })) {
+    if (await telegramApi("sendPhoto", { chat_id: chatId, photo: photoUrl, caption: captionText(text) })) {
       return true;
     }
   }
   return telegramApi("sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
 }
 
-/** Публичный URL картинки для Telegram: абсолютный как есть, локальный — от сайта. */
-export function publicImageUrl(image: string): string | null {
+/** URL картинки, который может скачать сервер сайта (коллаж): localhost тоже годится. */
+export function serverImageUrl(image: string): string | null {
   const value = image.trim();
   if (!value) return null;
   if (/^https?:\/\//i.test(value)) return value;
   if (!value.startsWith("/")) return null;
-  // Telegram скачивает фото со своих серверов: localhost ему недоступен
   const base = (process.env.BETTER_AUTH_URL ?? "").replace(/\/+$/, "");
-  if (!/^https:\/\//i.test(base)) return null;
+  return base ? `${base}${value}` : null;
+}
+
+/** Публичный URL картинки для Telegram: абсолютный https, локальный — от сайта. */
+export function publicImageUrl(image: string): string | null {
+  const url = serverImageUrl(image);
+  if (!url || !/^https:\/\//i.test(url)) return null;
   try {
-    const host = new URL(base).hostname;
+    const host = new URL(url).hostname;
+    // Telegram скачивает фото со своих серверов: localhost ему недоступен
     if (host === "localhost" || host === "127.0.0.1") return null;
-    return `${base}${value}`;
+    return url;
   } catch {
     return null;
   }

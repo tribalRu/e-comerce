@@ -6,6 +6,7 @@ import {
   parseTelegramCommand,
   publicImageUrl,
   sendTelegramMessage,
+  serverImageUrl,
   telegramBotUsername,
   telegramConfigured,
 } from "@/lib/telegram";
@@ -56,6 +57,18 @@ describe("telegram", () => {
     // localhost недоступен Telegram из интернета: лучше текст, чем упавшее фото
     expect(publicImageUrl("/images/uploads/a.webp")).toBeNull();
     expect(publicImageUrl("")).toBeNull();
+    if (previous === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previous;
+  });
+
+  it("URL картинки для сервера: локальный адрес тоже годится (коллаж собирает сам сервер)", () => {
+    const previous = process.env.BETTER_AUTH_URL;
+    process.env.BETTER_AUTH_URL = "http://localhost:3000";
+    expect(serverImageUrl("/images/uploads/a.webp")).toBe(
+      "http://localhost:3000/images/uploads/a.webp",
+    );
+    expect(serverImageUrl("https://cdn.example/x.webp")).toBe("https://cdn.example/x.webp");
+    expect(serverImageUrl("")).toBeNull();
     if (previous === undefined) delete process.env.BETTER_AUTH_URL;
     else process.env.BETTER_AUTH_URL = previous;
   });

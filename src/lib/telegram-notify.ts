@@ -10,11 +10,14 @@ import {
   orderStatusMessage,
   publicImageUrl,
   sendTelegramNotice,
+  sendTelegramPhoto,
+  serverImageUrl,
   type TelegramOrderItem,
 } from "@/lib/telegram";
+import { collageFromImages } from "@/lib/telegram-collage";
 import type { OrderStatus } from "@/lib/order-status";
 
-// Первая позиция с публичной картинкой: она станет миниатюрой уведомления.
+// Первая позиция с публичной картинкой: запасной вариант, если коллаж не собрался.
 // В dev (localhost) публичного URL нет - уйдёт обычный текст.
 function firstImage(items: TelegramOrderItem[]): string | null {
   for (const item of items) {
@@ -22,6 +25,23 @@ function firstImage(items: TelegramOrderItem[]): string | null {
     if (url) return url;
   }
   return null;
+}
+
+// Одно уведомление: коллаж миниатюр файлом, иначе фото по URL, иначе текст.
+// Ни один вариант не бросает - картинка не критична, текст уходит всегда.
+async function sendOrderNotice(
+  chatId: string,
+  text: string,
+  items: TelegramOrderItem[],
+): Promise<boolean> {
+  const urls = items
+    .map((item) => serverImageUrl(item.image))
+    .filter((url): url is string => url !== null);
+  if (urls.length > 0) {
+    const collage = await collageFromImages(urls);
+    if (collage && (await sendTelegramPhoto(chatId, collage, text))) return true;
+  }
+  return sendTelegramNotice(chatId, text, firstImage(items));
 }
 
 /** Покупатель: сообщение только если Telegram привязан и уведомления включены. */
@@ -42,10 +62,10 @@ export async function notifyCustomerOrderStatus(
       select: { telegramChatId: true, telegramNotifications: true },
     });
     if (!user?.telegramChatId || !user.telegramNotifications) return false;
-    return sendTelegramNotice(
+    return sendOrderNotice(
       user.telegramChatId,
       orderStatusMessage(order, status),
-      firstImage(order.items),
+      order.items,
     );
   } catch (error) {
     console.error("Telegram notify customer:", error);
@@ -64,5 +84,5 @@ export async function notifyAdminNewOrder(order: {
 }): Promise<boolean> {
   const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
   if (!chatId) return false;
-  return sendTelegramNotice(chatId, adminNewOrderMessage(order), firstImage(order.items));
+  return sendOrderNotice(chatId, adminNewOrderMessage(order), order.items);
 }
