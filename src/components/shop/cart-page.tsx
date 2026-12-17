@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
+import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import type { CartApi } from "./use-cart";
 import { useProductLists } from "./product-lists";
 import { ProductCard } from "./product-card";
@@ -51,22 +52,9 @@ export function CartPage({
     }))
     .filter((group) => group.items.length > 0);
 
-  // Срок доставки из сохранённого адреса покупателя (виджет ТК записал его);
-  // основной адрес важнее первого в списке, единственный - считается основным
-  const [deliveryInfo, setDeliveryInfo] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/account/addresses", { signal: controller.signal, cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { addresses: { deliveryInfo: string; isDefault?: boolean }[] }) => {
-        const preferred =
-          data.addresses?.find((address) => address.isDefault) ?? data.addresses?.[0];
-        if (preferred?.deliveryInfo) setDeliveryInfo(preferred.deliveryInfo);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-  // Подписи срока под способом получения: доставка - срок адреса, самовывоз - готовность магазина
+  // Подписи срока под способом получения: доставка - срок адреса по умолчанию,
+  // самовывоз - готовность магазина
+  const deliveryInfo = useDefaultDeliveryInfo();
   const deliveryTerm = termHeadline("carrier", deliveryInfo);
   const pickupTerm = termHeadline("pickup", "");
   const lists = useProductLists();

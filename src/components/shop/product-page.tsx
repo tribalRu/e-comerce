@@ -21,6 +21,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { termHeadline } from "@/lib/delivery-term";
+import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import {
   ChevronDown,
   ChevronUp,
@@ -662,6 +664,8 @@ function ProductInfo({
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
   // Способ получения на странице (окончательный выбор - при оформлении)
   const [deliveryMethod, setDeliveryMethod] = useState<"pickup" | "courier">("pickup");
+  // Срок доставки основного адреса - подпись под способом получения
+  const deliveryInfo = useDefaultDeliveryInfo();
   // Бейдж с учётом таймера «Новинки» (newUntil)
   const badge = effectiveBadge(product);
   const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
@@ -737,6 +741,7 @@ function ProductInfo({
         {(["pickup", "courier"] as const).map((method) => {
           const active = deliveryMethod === method;
           const Icon = method === "pickup" ? MapPin : Truck;
+          const term = termHeadline(method === "pickup" ? "pickup" : "carrier", deliveryInfo);
           return (
             <button
               key={method}
@@ -754,8 +759,8 @@ function ProductInfo({
                 <Icon className="size-4 text-[#CC0000]" aria-hidden="true" />
                 {method === "pickup" ? "Самовывоз" : "Доставка"}
               </span>
-              <span className="mt-0.5 block text-xs text-gray-500">
-                {method === "pickup" ? "Бесплатно" : "По тарифам ТК"}
+              <span className={cn("mt-0.5 block text-xs", term ? "text-emerald-600" : "text-gray-500")}>
+                {term || "По тарифам ТК"}
               </span>
             </button>
           );
