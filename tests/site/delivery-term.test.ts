@@ -1,50 +1,65 @@
-// Предварительный срок доставки: формат срока из виджета Яндекса,
-// подпись самовывоза и срока в карточке адреса.
+// Предварительный срок доставки: абсолютная дата из виджета Яндекса,
+// опрос кэша виджета и подпись самовывоза/срока в карточке адреса.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addressTermLabel,
   formatYandexTerm,
   offerTerm,
   PICKUP_TERM,
+  waitForTerm,
 } from "@/lib/delivery-term";
 
-// Локальные даты: тест не зависит от часового пояса машины
-const NOW = new Date(2026, 11, 17, 12, 0); // 17 декабря 2026
 const iso = (date: Date) => date.toISOString();
+const TARGET = iso(new Date(2026, 11, 23, 3)); // 23 декабря 2026
 
 describe("formatYandexTerm", () => {
-  it("через 6 дней: от 6 дней и дата", () => {
-    expect(formatYandexTerm(iso(new Date(2026, 11, 23, 3)), NOW)).toBe(
-      "от 6 дней, к 23 декабря",
-    );
-  });
-
-  it("сегодня и завтра словами", () => {
-    expect(formatYandexTerm(iso(new Date(2026, 11, 17, 23)), NOW)).toBe("сегодня");
-    expect(formatYandexTerm(iso(new Date(2026, 11, 18, 10)), NOW)).toBe("завтра");
-  });
-
-  it("прошедшая дата не бывает отрицательной", () => {
-    expect(formatYandexTerm(iso(new Date(2026, 11, 10)), NOW)).toBe("сегодня");
+  it("абсолютная дата: не устаревает со временем", () => {
+    expect(formatYandexTerm(TARGET)).toBe("к 23 декабря");
   });
 
   it("пустое и битое значение", () => {
-    expect(formatYandexTerm("", NOW)).toBe("");
-    expect(formatYandexTerm("not-a-date", NOW)).toBe("");
+    expect(formatYandexTerm("")).toBe("");
+    expect(formatYandexTerm("not-a-date")).toBe("");
   });
 });
 
 describe("offerTerm", () => {
   it("берёт дату из offer", () => {
-    expect(
-      offerTerm({ delivery_interval_min: iso(new Date(2026, 11, 23, 3)) }, NOW),
-    ).toBe("от 6 дней, к 23 декабря");
+    expect(offerTerm({ delivery_interval_min: TARGET })).toBe("к 23 декабря");
   });
 
   it("нет offer или даты - пусто", () => {
-    expect(offerTerm(undefined, NOW)).toBe("");
-    expect(offerTerm({}, NOW)).toBe("");
+    expect(offerTerm(undefined)).toBe("");
+    expect(offerTerm({})).toBe("");
+  });
+});
+
+describe("waitForTerm", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("offer уже в кэше - отвечает сразу", async () => {
+    await expect(
+      waitForTerm(() => ({ delivery_interval_min: TARGET })),
+    ).resolves.toBe("к 23 декабря");
+  });
+
+  it("offer появился позже - дожидается", async () => {
+    vi.useFakeTimers();
+    let offer: { delivery_interval_min?: string } | undefined;
+    const promise = waitForTerm(() => offer);
+    offer = { delivery_interval_min: TARGET };
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(promise).resolves.toBe("к 23 декабря");
+  });
+
+  it("срока нет - пусто по таймауту", async () => {
+    vi.useFakeTimers();
+    const promise = waitForTerm(() => undefined);
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(promise).resolves.toBe("");
   });
 });
 
@@ -54,9 +69,7 @@ describe("addressTermLabel", () => {
   });
 
   it("перевозчик показывает сохранённый срок", () => {
-    expect(addressTermLabel("carrier", "от 6 дней, к 23 декабря")).toBe(
-      "от 6 дней, к 23 декабря",
-    );
+    expect(addressTermLabel("carrier", "к 23 декабря")).toBe("к 23 декабря");
     expect(addressTermLabel("carrier", "")).toBe("");
   });
 });

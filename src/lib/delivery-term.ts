@@ -10,33 +10,43 @@ export const YANDEX_SOURCE_STATION_ID = "ab4ddcb8-1abd-4aac-9277-2e4bd755efeb";
 /** База самовывоза: заказ готов в магазине от 3 часов. */
 export const PICKUP_TERM = "от 3 часов";
 
+export type AddressMethod = "pickup" | "carrier";
+
 export interface YandexOffer {
   /** Дата готовности заказа в ПВЗ (ISO, UTC) */
   delivery_interval_min?: string;
 }
 
-function dayStart(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-/** «от 6 дней, к 23 декабря»; сегодня/завтра словами; пусто для битой даты. */
-export function formatYandexTerm(iso: string, now: Date = new Date()): string {
+/**
+ * Абсолютная дата «к 23 декабря»: относительное «от N дней» со временем
+ * врало бы, поэтому в адресе храним именно дату.
+ */
+export function formatYandexTerm(iso: string): string {
   if (!iso) return "";
   const target = new Date(iso);
   if (Number.isNaN(target.getTime())) return "";
-  // Календарные дни по локальному времени, а не миллисекунды: DST и UTC-сдвиг
-  const days = Math.round((dayStart(target) - dayStart(now)) / 86_400_000);
-  if (days <= 0) return "сегодня";
-  if (days === 1) return "завтра";
-  const date = target.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
-  return `от ${days} дней, к ${date}`;
+  return `к ${target.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
 }
 
-export function offerTerm(offer: YandexOffer | undefined, now: Date = new Date()): string {
-  return formatYandexTerm(offer?.delivery_interval_min ?? "", now);
+export function offerTerm(offer: YandexOffer | undefined): string {
+  return formatYandexTerm(offer?.delivery_interval_min ?? "");
+}
+
+/** Опрос кэша виджета: срок считается асинхронно, ждём до ~3 с. */
+export async function waitForTerm(
+  getOffer: () => YandexOffer | undefined,
+  timeoutMs = 3000,
+  stepMs = 250,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const term = offerTerm(getOffer());
+    if (term || Date.now() >= deadline) return term;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
 }
 
 /** Подпись срока для карточки и формы: самовывоз - всегда база магазина. */
-export function addressTermLabel(method: string, deliveryInfo: string): string {
+export function addressTermLabel(method: AddressMethod, deliveryInfo: string): string {
   return method === "pickup" ? PICKUP_TERM : deliveryInfo;
 }

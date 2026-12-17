@@ -84,7 +84,7 @@ interface AccountAddress {
   label: string;
   text: string;
   /** pickup - самовывоз; carrier - транспортная компания */
-  method: string;
+  method: "pickup" | "carrier";
   /** post | yandex | ozon при method=carrier */
   carrier: string;
   /** id ПВЗ/отделения из виджета перевозчика */
@@ -1993,6 +1993,16 @@ export function AccountPage({
                 } else {
                   setAddressMethod("carrier");
                   setAddressCarrier(value as "post" | "yandex" | "ozon");
+                }
+                // Данные ПВЗ старой службы к новой не относятся: набранный
+                // вручную адрес не трогаем, заполненный виджетом - очищаем
+                if (addressPointId) {
+                  setAddressPointId("");
+                  setAddressText("");
+                  setAddressRegion("");
+                  setAddressCity("");
+                  setAddressLine2("");
+                  setAddressPostalCode("");
                 }
                 setAddressDeliveryInfo(""); // срок старой службы к новой не относится
                 setAddressMapOpen(false);

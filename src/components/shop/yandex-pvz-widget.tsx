@@ -12,7 +12,7 @@
 import { useEffect, useRef } from "react";
 import {
   DELIVERY_PARCEL,
-  offerTerm,
+  waitForTerm,
   YANDEX_SOURCE_STATION_ID,
   type YandexOffer,
 } from "@/lib/delivery-term";
@@ -32,22 +32,6 @@ interface YaDeliveryApi {
   }) => void;
   /** Срок/цена по точке, которые виджет считает сам (offers/create) */
   pointOfferMap?: Record<string, YandexOffer>;
-}
-
-// Срок виджет считает асинхронно и кэширует в pointOfferMap:
-// опрашиваем до ~3 с; при неудаче - пусто, адрес сохранится без срока.
-// shortcut: внутренний API виджета, обновить при смене виджета v2
-async function waitForTerm(
-  pointId: string,
-  timeoutMs = 3000,
-  stepMs = 250,
-): Promise<string> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const term = offerTerm(window.YaDelivery?.pointOfferMap?.[pointId]);
-    if (term || Date.now() >= deadline) return term;
-    await new Promise((resolve) => setTimeout(resolve, stepMs));
-  }
 }
 
 declare global {
@@ -118,7 +102,8 @@ export function YandexPvzWidget({
       const id = typeof point.id === "string" ? point.id : "";
       const address = point.address?.full_address ?? "";
       const current = ++selection;
-      void waitForTerm(id).then((term) => {
+      // shortcut: внутренний API виджета (pointOfferMap), обновить при смене виджета v2
+      void waitForTerm(() => window.YaDelivery?.pointOfferMap?.[id]).then((term) => {
         // Модалка закрыта, служба сменена или выбрана другая точка - ответ устарел
         if (!cancelled && current === selection) {
           onSelectRef.current({ id, address, term });
