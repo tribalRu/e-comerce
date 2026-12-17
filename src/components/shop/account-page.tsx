@@ -56,6 +56,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
+import { useToast } from "@/hooks/use-toast";
 import { formatPrice } from "./utils";
 import { useRecentlyViewed } from "./recently-viewed";
 import type { Product } from "./types";
@@ -128,6 +129,23 @@ interface AccountReview {
 function formatBirthday(value: string): string {
   const [year, month, day] = value.split("-");
   return year && month && day ? `${day}.${month}.${year}` : "";
+}
+
+interface TelegramState {
+  linked: boolean;
+  username: string;
+  notifications: boolean;
+}
+
+// Состояние Telegram-привязки из API (null - запрос не удался)
+async function fetchTelegramState(): Promise<TelegramState | null> {
+  try {
+    const response = await fetch("/api/account/telegram", { cache: "no-store" });
+    if (!response.ok) return null;
+    return (await response.json()) as TelegramState;
+  } catch {
+    return null;
+  }
 }
 
 // Строка настроек как в референсе: крупная иконка, заголовок с описанием,
@@ -310,6 +328,7 @@ export function AccountPage({
   ) => void;
 }) {
   const { data: session, isPending } = authClient.useSession();
+  const { toast } = useToast();
   const [authOpen, setAuthOpen] = useState(false);
   // Настройки: строки открывают формы в диалогах
   const [settingsDialog, setSettingsDialog] = useState<
@@ -403,13 +422,31 @@ export function AccountPage({
 
   const loadTelegram = useCallback(() => {
     setTelegramError(null);
-    fetch("/api/account/telegram", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { linked: boolean; username: string; notifications: boolean }) =>
-        setTelegram(data),
-      )
-      .catch(() => setTelegramError("Не удалось загрузить Телеграм"));
+    void fetchTelegramState().then((data) => {
+      if (data) setTelegram(data);
+      else setTelegramError("Не удалось загрузить Телеграм");
+    });
   }, []);
+
+  // «Проверить»: успех закрывает модалку, неуспех - отдельный тост с ошибкой
+  const checkTelegram = async () => {
+    const data = await fetchTelegramState();
+    if (!data) {
+      toast({ title: "Не удалось проверить подключение", variant: "destructive" });
+      return;
+    }
+    setTelegram(data);
+    if (data.linked) {
+      setSettingsDialog(null);
+      toast({ title: "Телеграм подключён" });
+    } else {
+      toast({
+        title: "Телеграм ещё не подключён",
+        description: "Нажмите Start в боте и попробуйте снова",
+        variant: "destructive",
+      });
+    }
+  };
 
   useEffect(() => {
     if (!session) return;
@@ -1510,7 +1547,7 @@ export function AccountPage({
               variant="outline"
               size="sm"
               disabled={telegramBusy}
-              onClick={loadTelegram}
+              onClick={() => void checkTelegram()}
               className="rounded-full"
             >
               Проверить
