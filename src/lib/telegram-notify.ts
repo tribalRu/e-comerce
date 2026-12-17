@@ -13,13 +13,19 @@ export async function notifyCustomerOrderStatus(
   order: { userId: string | null; number: string; total: number },
   status: OrderStatus,
 ): Promise<boolean> {
-  if (!order.userId) return false;
-  const user = await db.user.findUnique({
-    where: { id: order.userId },
-    select: { telegramChatId: true, telegramNotifications: true },
-  });
-  if (!user?.telegramChatId || !user.telegramNotifications) return false;
-  return sendTelegramMessage(user.telegramChatId, orderStatusMessage(order, status));
+  // Мягкий сбой: статус уже сохранён, ошибка БД/сети не должна превращаться в 500
+  try {
+    if (!order.userId) return false;
+    const user = await db.user.findUnique({
+      where: { id: order.userId },
+      select: { telegramChatId: true, telegramNotifications: true },
+    });
+    if (!user?.telegramChatId || !user.telegramNotifications) return false;
+    return sendTelegramMessage(user.telegramChatId, orderStatusMessage(order, status));
+  } catch (error) {
+    console.error("Telegram notify customer:", error);
+    return false;
+  }
 }
 
 /** Администратор: чат из TELEGRAM_ADMIN_CHAT_ID (не задан — молчим). */

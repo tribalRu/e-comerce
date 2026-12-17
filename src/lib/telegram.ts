@@ -21,6 +21,8 @@ export async function sendTelegramMessage(chatId: string, text: string): Promise
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+      // 5 секунд: зависший Telegram не должен держать ответ админского запроса
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
       console.error(`Telegram sendMessage: HTTP ${response.status}`);
