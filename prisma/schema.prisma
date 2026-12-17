@@ -230,6 +230,12 @@ model User {
   phone         String    @default("")
   // День рождения (YYYY-MM-DD), пусто - не указан
   birthday      String    @default("")
+  // Telegram: привязка и уведомления (пишет только сервер)
+  telegramChatId        String?   @unique
+  telegramUsername      String    @default("")
+  telegramNotifications Boolean   @default(false)
+  telegramLinkToken     String    @default("")
+  telegramLinkExpiresAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
