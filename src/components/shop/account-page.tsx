@@ -67,6 +67,7 @@ import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { splitCityAddress } from "@/lib/address";
+import { addressTermLabel } from "@/lib/delivery-term";
 
 interface AccountOrder {
   id: string;
@@ -210,6 +211,7 @@ function AddressCard({
 }) {
   const actionClass =
     "flex w-full items-center gap-2 border-t border-gray-200 px-5 py-3 text-left text-base font-semibold text-gray-900 transition-colors hover:bg-gray-50";
+  const term = addressTermLabel(address.method, address.deliveryInfo);
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div className="p-5">
@@ -221,7 +223,7 @@ function AddressCard({
           {address.method === "carrier"
             ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
             : "Самовывоз"}
-          {address.deliveryInfo ? ` · ${address.deliveryInfo}` : ""}
+          {term ? ` · ${term}` : ""}
         </p>
         {address.phone || address.postalCode ? (
           <p className="text-sm text-gray-600">
@@ -1992,6 +1994,7 @@ export function AccountPage({
                   setAddressMethod("carrier");
                   setAddressCarrier(value as "post" | "yandex" | "ozon");
                 }
+                setAddressDeliveryInfo(""); // срок старой службы к новой не относится
                 setAddressMapOpen(false);
               }}
               className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
@@ -2003,6 +2006,13 @@ export function AccountPage({
               <option value="ozon">OZON Доставка</option>
             </select>
           </AddressField>
+
+          {addressTermLabel(addressMethod, addressDeliveryInfo) ? (
+            <p className="-mt-2 text-sm text-gray-600">
+              Предварительный срок доставки:{" "}
+              {addressTermLabel(addressMethod, addressDeliveryInfo)}
+            </p>
+          ) : null}
 
           <AddressField label="Название (необязательно)" htmlFor="address-label">
             <Input
@@ -2072,6 +2082,8 @@ export function AccountPage({
                   setAddressText(parsed.address || point.address);
                   setAddressLine2(parsed.extra);
                   setAddressPointId(point.id);
+                  // Всегда перезаписываем: срок относится к выбранной точке, а не к прошлой
+                  setAddressDeliveryInfo(point.term);
                   setAddressMapOpen(false);
                   void lookupAddress(point.address, parsed.city);
                 }}
