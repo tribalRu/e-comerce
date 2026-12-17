@@ -31,7 +31,8 @@
     "ozon:import": "bun scripts/import-ozon-points.ts",
     "ozon:watch": "bun scripts/watch-ozon-points.ts",
     "ozon:status": "bun scripts/ozon-points-status.ts",
-    "ozon:export": "bun scripts/transfer-ozon-points.ts export ozon-points.json"
+    "ozon:export": "bun scripts/transfer-ozon-points.ts export ozon-points.json",
+    "telegram:bot": "bun scripts/telegram-bot.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
