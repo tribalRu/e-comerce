@@ -12,8 +12,8 @@
 // но у бесплатного тарифа 1000 запросов в день, поэтому бюджет ограничен.
 
 import { PrismaClient } from "@prisma/client";
-import * as XLSX from "xlsx";
 import { geocodeYandexAddress } from "../src/lib/yandex-geocoder";
+import { readOzonRows, type OzonSheetRow } from "./lib/ozon-xlsx";
 
 const db = new PrismaClient();
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
@@ -21,15 +21,6 @@ const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const USER_AGENT = "Zetashop-PVZ-Import/1.0 (mail@notification.zetashop.top)";
 const NOMINATIM_DELAY_MS = 1100;
 const YANDEX_DELAY_MS = 150;
-
-interface SheetRow {
-  type: string;
-  region: string;
-  city: string;
-  address: string;
-  technicalName: string;
-  hours: string;
-}
 
 interface GeocodeResult {
   lat: number;
@@ -60,40 +51,6 @@ if (!file) {
 if (provider === "yandex" && !yandexKey) {
   console.error("Нет YANDEX_GEOCODER_API_KEY в окружении (.env)");
   process.exit(1);
-}
-
-/** Строки ПВЗ с первого листа: заголовок ищется по «Адрес пункта». */
-function readRows(path: string): SheetRow[] {
-  const workbook = XLSX.readFile(path);
-  const sheet = workbook.Sheets[workbook.SheetNames[0] ?? ""];
-  if (!sheet) throw new Error("В файле нет листов");
-  const table = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
-  const headerIndex = table.findIndex((row) => row.includes("Адрес пункта"));
-  if (headerIndex < 0) throw new Error("Не найдена строка заголовков «Адрес пункта»");
-  const header = table[headerIndex].map((cell) => String(cell));
-  const value = (row: unknown[], name: string): string => {
-    const index = header.indexOf(name);
-    return index >= 0 ? String(row[index] ?? "").trim() : "";
-  };
-  return table.slice(headerIndex + 1).flatMap((row) => {
-    const address = value(row, "Адрес пункта");
-    const technicalName = value(row, "Техническое название");
-    if (!address || !technicalName) return [];
-    return [
-      {
-        type: value(row, "Тип точки"),
-        region: value(row, "Регион"),
-        city: value(row, "Город"),
-        address,
-        technicalName,
-        hours: value(row, "Время приёмки"),
-      },
-    ];
-  });
-}
-
-function normalize(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
 }
 
 function geocodeQueries(row: SheetRow): string[] {
@@ -134,7 +91,7 @@ async function geocodeYandex(query: string): Promise<GeocodeResult | null> {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main(): Promise<void> {
-  const rows = readRows(file as string);
+  const rows = readOzonRows(file as string);
   console.log(`Точек в файле: ${rows.length}, провайдер: ${provider}`);
 
   let done = 0;
