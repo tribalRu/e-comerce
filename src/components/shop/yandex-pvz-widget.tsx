@@ -72,6 +72,8 @@ export function YandexPvzWidget({
 
   useEffect(() => {
     let cancelled = false;
+    // Только последний выбор применяется к форме: ответ опроса асинхронный
+    let selection = 0;
 
     const start = () => {
       if (cancelled || !window.YaDelivery) return;
@@ -115,7 +117,13 @@ export function YandexPvzWidget({
       const point = (event as CustomEvent<YandexWidgetPoint>).detail ?? {};
       const id = typeof point.id === "string" ? point.id : "";
       const address = point.address?.full_address ?? "";
-      void waitForTerm(id).then((term) => onSelectRef.current({ id, address, term }));
+      const current = ++selection;
+      void waitForTerm(id).then((term) => {
+        // Модалка закрыта, служба сменена или выбрана другая точка - ответ устарел
+        if (!cancelled && current === selection) {
+          onSelectRef.current({ id, address, term });
+        }
+      });
     };
     document.addEventListener("YaNddWidgetPointSelected", handleSelected);
 
