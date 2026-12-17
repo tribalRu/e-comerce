@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { db } from "@/lib/db";
+import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
+import { GET } from "@/app/api/admin/orders/route";
+import { PATCH } from "@/app/api/admin/orders/[id]/route";
+
+const ADMIN_HEADERS = {
+  origin: "http://localhost:3000",
+  host: "localhost:3000",
+  cookie: `${ADMIN_COOKIE}=${createAdminSessionToken()}`,
+};
+
+async function createOrder(): Promise<string> {
+  const order = await db.order.create({
+    data: {
+      number: `КМ-${Math.floor(100000 + Math.random() * 900000)}`,
+      cartId: "test-cart",
+      customerName: "Иван",
+      phone: "+7 999 123-45-67",
+      total: 4990,
+    },
+    select: { id: true },
+  });
+  return order.id;
+}
+
+function patchRequest(id: string, body: unknown, headers: Record<string, string>): NextRequest {
+  return new NextRequest(`http://localhost:3000/api/admin/orders/${id}`, {
+    method: "PATCH",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("админка заказов API", () => {
+  it("PATCH меняет статус", async () => {
+    const id = await createOrder();
+    const response = await PATCH(patchRequest(id, { status: "shipped" }, ADMIN_HEADERS), {
+      params: Promise.resolve({ id }),
+    });
+    expect(response.status).toBe(200);
+    expect((await db.order.findUnique({ where: { id } }))?.status).toBe("shipped");
+  });
+
+  it("PATCH: неизвестный статус → 400", async () => {
+    const id = await createOrder();
+    const response = await PATCH(patchRequest(id, { status: "delivered" }, ADMIN_HEADERS), {
+      params: Promise.resolve({ id }),
+    });
+    expect(response.status).toBe(400);
+    expect((await db.order.findUnique({ where: { id } }))?.status).toBe("new");
+  });
+
+  it("PATCH без админской cookie → 401", async () => {
+    const id = await createOrder();
+    const response = await PATCH(
+      patchRequest(id, { status: "paid" }, { origin: "http://localhost:3000", host: "localhost:3000" }),
+      { params: Promise.resolve({ id }) },
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("GET отдаёт список заказов с позициями", async () => {
+    const id = await createOrder();
+    const request = new NextRequest("http://localhost:3000/api/admin/orders", {
+      headers: ADMIN_HEADERS,
+    });
+    const response = await GET(request);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { orders: { id: string; items: unknown[] }[] };
+    const found = body.orders.find((order) => order.id === id);
+    expect(found).toBeTruthy();
+    expect(Array.isArray(found?.items)).toBe(true);
+  });
+});
