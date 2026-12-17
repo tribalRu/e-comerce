@@ -49,6 +49,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
   TooltipContent,
@@ -312,7 +313,7 @@ export function AccountPage({
   const [authOpen, setAuthOpen] = useState(false);
   // Настройки: строки открывают формы в диалогах
   const [settingsDialog, setSettingsDialog] = useState<
-    "about" | "security" | "phone" | "email" | "birthday" | null
+    "about" | "security" | "phone" | "email" | "birthday" | "telegram" | null
   >(null);
   // Адреса: форма добавления/правки в диалоге
   // null - добавление, иначе редактируемый адрес
@@ -367,6 +368,17 @@ export function AccountPage({
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
+  // Телеграм: привязка через бота и уведомления (chatId живёт только на сервере)
+  const [telegram, setTelegram] = useState<{
+    linked: boolean;
+    username: string;
+    notifications: boolean;
+  } | null>(null);
+  const [telegramUrl, setTelegramUrl] = useState("");
+  const [telegramBusy, setTelegramBusy] = useState(false);
+  const [telegramMessage, setTelegramMessage] = useState<string | null>(null);
+  const [telegramError, setTelegramError] = useState<string | null>(null);
+
   // Отзывы: доступные к оценке товары, мои отзывы и форма
   const [reviewsData, setReviewsData] = useState<{
     pending: ReviewProduct[];
@@ -387,6 +399,16 @@ export function AccountPage({
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: { addresses: AccountAddress[] }) => setAddresses(data.addresses))
       .catch(() => setAddressesError(true));
+  }, []);
+
+  const loadTelegram = useCallback(() => {
+    setTelegramError(null);
+    fetch("/api/account/telegram", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { linked: boolean; username: string; notifications: boolean }) =>
+        setTelegram(data),
+      )
+      .catch(() => setTelegramError("Не удалось загрузить Телеграм"));
   }, []);
 
   useEffect(() => {
@@ -814,6 +836,71 @@ export function AccountPage({
     }
   };
 
+  const connectTelegram = async () => {
+    setTelegramMessage(null);
+    setTelegramError(null);
+    setTelegramBusy(true);
+    try {
+      const response = await fetch("/api/account/telegram", { method: "POST" });
+      const data = (await response.json().catch(() => null)) as
+        | { url?: string; error?: string }
+        | null;
+      if (!response.ok || !data?.url) {
+        setTelegramError(data?.error ?? "Не удалось создать ссылку");
+        return;
+      }
+      setTelegramUrl(data.url);
+      window.open(data.url, "_blank", "noopener");
+    } catch {
+      setTelegramError("Сервер недоступен — попробуйте ещё раз");
+    } finally {
+      setTelegramBusy(false);
+    }
+  };
+
+  const toggleTelegramNotifications = async (enabled: boolean) => {
+    setTelegramMessage(null);
+    setTelegramError(null);
+    setTelegramBusy(true);
+    try {
+      const response = await fetch("/api/account/telegram", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifications: enabled }),
+      });
+      if (!response.ok) {
+        setTelegramError("Не удалось сохранить настройку");
+        return;
+      }
+      setTelegram((current) => (current ? { ...current, notifications: enabled } : current));
+      setTelegramMessage(enabled ? "Уведомления включены" : "Уведомления выключены");
+    } catch {
+      setTelegramError("Сервер недоступен — попробуйте ещё раз");
+    } finally {
+      setTelegramBusy(false);
+    }
+  };
+
+  const unlinkTelegram = async () => {
+    setTelegramMessage(null);
+    setTelegramError(null);
+    setTelegramBusy(true);
+    try {
+      const response = await fetch("/api/account/telegram", { method: "DELETE" });
+      if (!response.ok) {
+        setTelegramError("Не удалось отвязать Телеграм");
+        return;
+      }
+      setTelegram({ linked: false, username: "", notifications: false });
+      setTelegramUrl("");
+      setTelegramMessage("Телеграм отвязан");
+    } catch {
+      setTelegramError("Сервер недоступен — попробуйте ещё раз");
+    } finally {
+      setTelegramBusy(false);
+    }
+  };
+
   const changePassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setProfileMessage(null);
@@ -884,7 +971,7 @@ export function AccountPage({
 
   // Открыть диалог настроек с чистыми полями и сообщениями
   const openSettingsDialog = (
-    dialog: "about" | "security" | "phone" | "email" | "birthday",
+    dialog: "about" | "security" | "phone" | "email" | "birthday" | "telegram",
   ) => {
     setProfileMessage(null);
     setProfileError(null);
@@ -892,6 +979,12 @@ export function AccountPage({
     if (dialog === "phone") setProfilePhone(session?.user?.phone ?? "");
     if (dialog === "email") setProfileEmail(session?.user?.email ?? "");
     if (dialog === "birthday") setProfileBirthday(session?.user?.birthday ?? "");
+    if (dialog === "telegram") {
+      setTelegramUrl("");
+      setTelegramMessage(null);
+      setTelegramError(null);
+      loadTelegram();
+    }
     if (dialog === "security") {
       setCurrentPassword("");
       setNewPassword("");
@@ -1349,6 +1442,94 @@ export function AccountPage({
       </DialogContent>
     </Dialog>
 
+    {/* Телеграм: привязка через бота и уведомления о заказах */}
+    <Dialog
+      open={settingsDialog === "telegram"}
+      onOpenChange={(open) => setSettingsDialog(open ? "telegram" : null)}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Телеграм</DialogTitle>
+          <DialogDescription>
+            Уведомления о заказах приходят от нашего бота.
+          </DialogDescription>
+        </DialogHeader>
+        {telegram?.linked ? (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Подключён{telegram.username ? `: @${telegram.username}` : ""}
+            </p>
+            <label className="flex items-center justify-between gap-3 text-sm font-semibold text-gray-900">
+              Уведомления о заказах
+              <Switch
+                checked={telegram.notifications}
+                disabled={telegramBusy}
+                onCheckedChange={(checked) => void toggleTelegramNotifications(checked)}
+                aria-label="Уведомления о заказах в Телеграм"
+              />
+            </label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={telegramBusy}
+              onClick={() => void unlinkTelegram()}
+              className="w-fit rounded-full text-sm text-gray-500 hover:text-[#CC0000]"
+            >
+              Отвязать Телеграм
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <Button
+              type="button"
+              disabled={telegramBusy}
+              onClick={() => void connectTelegram()}
+              className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              Подключить Телеграм
+            </Button>
+            {telegramUrl ? (
+              <p className="text-sm text-gray-600">
+                Открылся бот: нажмите «Start», затем «Проверить». Если бот не открылся —{" "}
+                <a
+                  href={telegramUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-[#CC0000] underline underline-offset-2"
+                >
+                  ссылка на подключение
+                </a>
+                .
+              </p>
+            ) : (
+              <p className="text-sm text-gray-500">Ссылка для привязки действует 15 минут.</p>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={telegramBusy}
+              onClick={loadTelegram}
+              className="rounded-full"
+            >
+              Проверить
+            </Button>
+          </div>
+        )}
+        {telegramMessage ? (
+          <p role="status" className="text-sm font-semibold text-emerald-700">
+            {telegramMessage}
+          </p>
+        ) : null}
+        {telegramError ? (
+          <p role="alert" className="text-sm font-semibold text-[#A80000]">
+            {telegramError}
+          </p>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+
     {/* Обо мне: строки как в референсе */}
 {view === "about" ? (
   <div className="lg:col-span-2">
@@ -1390,8 +1571,17 @@ export function AccountPage({
       <SettingsRow
         icon={<Send className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
         title="Телеграм"
-        description="Уведомления о заказах через бота — скоро."
-        actionLabel="Скоро"
+        description={
+          telegram === null
+            ? "Уведомления о заказах через бота."
+            : telegram.linked
+              ? `${telegram.username ? `@${telegram.username} · ` : ""}уведомления ${
+                  telegram.notifications ? "включены" : "выключены"
+                }`
+              : "Не подключён."
+        }
+        actionLabel={telegram?.linked ? "Изменить" : "Подключить"}
+        onAction={() => openSettingsDialog("telegram")}
       />
     </div>
   </div>
