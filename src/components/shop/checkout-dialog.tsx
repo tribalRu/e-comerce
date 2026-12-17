@@ -17,7 +17,7 @@ import {
   ReceiptText,
   ShoppingCart,
   Store,
-  Truck,
+  Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -32,6 +32,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
+import { PICKUP_TERM } from "@/lib/delivery-term";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
 import type { OrderInfo } from "./types";
@@ -149,6 +150,11 @@ export function CheckoutDialog({
     cart.items.reduce((sum, item) => sum + (item.withShipper ? item.quantity : 0), 0);
   // Подтверждение уйдёт на email из формы, иначе на email аккаунта
   const summaryEmail = form.email.trim() || session?.user.email || "";
+  // Адрес по умолчанию: единственный адрес считается основным
+  const selectedAddress =
+    savedAddresses.find((address) => address.id === selectedAddressId) ?? savedAddresses[0] ?? null;
+  // Срок доставки: у самовывоза - готовность магазина, иначе срок адреса
+  const term = delivery === "pickup" ? PICKUP_TERM : deliveryInfo;
 
   const set =
     (key: keyof FormState) =>
@@ -217,6 +223,12 @@ export function CheckoutDialog({
           <CheckoutCard
             icon={ShoppingCart}
             title="Корзина"
+            subtitle={
+              <>
+                {formatPrice(cart.subtotal)} · {cart.count}{" "}
+                {pluralize(cart.count, "товар", "товара", "товаров")}
+              </>
+            }
             action={
               <a
                 href="/?cart=1"
@@ -227,46 +239,34 @@ export function CheckoutDialog({
               </a>
             }
           >
-            <p className="text-sm text-gray-500">
-              {formatPrice(cart.subtotal)} · {cart.count}{" "}
-              {pluralize(cart.count, "товар", "товара", "товаров")}
-            </p>
             {cart.items.length > 0 ? (
-              <div className="mt-3 border-b border-gray-100 pb-3">
+              <div className="border-b border-gray-100 pb-4 text-center">
                 {delivery === "pickup" ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 text-sm">
-                      <Store className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                      <span className="font-semibold text-gray-900">Самовывоз в Москве</span>
-                      <span className="text-xs text-gray-500">со следующего дня</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setDelivery("courier")}
-                      className="h-8 rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50"
-                    >
-                      Изменить
-                    </button>
-                  </div>
+                  <>
+                    <Store className="mx-auto size-5 text-[#CC0000]" aria-hidden="true" />
+                    <p className="mt-1 text-sm font-bold text-gray-900">Самовывоз в Москве</p>
+                    <p className="mt-0.5 text-sm text-gray-600">Москва, ул. Кукольная, 7</p>
+                  </>
                 ) : (
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-start gap-2">
-                      <Truck className="mt-0.5 size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-900">Хотите получить быстрее?</p>
-                        <p className="mt-0.5 text-sm text-gray-600">Оформите самовывоз в Москве.</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDelivery("pickup")}
-                      className="h-8 rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50"
-                    >
-                      Изменить
-                    </button>
-                  </div>
+                  <>
+                    <Zap className="mx-auto size-5 text-[#CC0000]" aria-hidden="true" />
+                    <p className="mt-1 text-sm font-bold text-gray-900">Хотите получить быстрее?</p>
+                    <p className="mt-0.5 text-sm text-gray-600">Оформите самовывоз в Москве.</p>
+                  </>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setDelivery(delivery === "pickup" ? "courier" : "pickup")}
+                  className="mt-2 h-8 rounded-full border border-gray-300 px-4 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50"
+                >
+                  Изменить
+                </button>
               </div>
+            ) : null}
+            {term ? (
+              <p className="mt-3 text-sm font-semibold text-emerald-600">
+                {delivery === "pickup" ? `Готово к выдаче ${term}` : `Прибудет ${term}`}
+              </p>
             ) : null}
             {cart.items.length === 0 ? (
               <p className="mt-3 rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-sm text-gray-600">
@@ -303,45 +303,21 @@ export function CheckoutDialog({
             )}
           </CheckoutCard>
 
-          <CheckoutCard icon={Home} title="Получатель и адрес">
+          <CheckoutCard
+            icon={Home}
+            title="Получатель и адрес"
+            action={
+              delivery === "courier" && selectedAddress ? (
+                <a
+                  href="/?account=addresses"
+                  className="text-sm font-semibold text-gray-700 underline-offset-2 hover:text-[#CC0000] hover:underline"
+                >
+                  Изменить
+                </a>
+              ) : null
+            }
+          >
             <div className="space-y-4">
-              {delivery === "courier" && savedAddresses.length > 0 && (
-                <Field label="Сохранённый адрес">
-                  <select
-                    value={selectedAddressId !== null ? String(selectedAddressId) : ""}
-                    onChange={(event) => {
-                      const address = savedAddresses.find(
-                        (item) => item.id === Number(event.target.value),
-                      );
-                      if (!address) return;
-                      setSelectedAddressId(address.id);
-                      // Индекс добавляем к адресу, если его ещё нет в строке
-                      const line =
-                        address.postalCode && !address.text.includes(address.postalCode)
-                          ? `${address.text}, индекс ${address.postalCode}`
-                          : address.text;
-                      setForm((current) => ({
-                        ...current,
-                        address: line,
-                        ...(address.recipient ? { name: address.recipient } : {}),
-                        ...(address.phone ? { phone: address.phone } : {}),
-                      }));
-                      setPointId(address.pointId);
-                      setDeliveryInfo(address.deliveryInfo);
-                    }}
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
-                  >
-                    <option value="">Выберите адрес</option>
-                    {savedAddresses.map((address) => (
-                      <option key={address.id} value={String(address.id)}>
-                        {(address.label ? `${address.label}: ` : "") + address.text}
-                        {address.isDefault ? " (основной)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-
               <Field label="Имя и фамилия" required error={errors.name}>
                 <Input
                   value={form.name}
@@ -381,7 +357,7 @@ export function CheckoutDialog({
                   form.address.trim() ? (
                     <div className="rounded-xl border border-gray-200 px-4 py-3">
                       <p className="text-sm text-gray-900">{form.address}</p>
-                      {savedAddresses.find((address) => address.id === selectedAddressId)?.isDefault ? (
+                      {selectedAddress && (selectedAddress.isDefault || savedAddresses.length === 1) ? (
                         <span className="mt-2 inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                           Основной адрес
                         </span>
@@ -480,18 +456,13 @@ export function CheckoutDialog({
               ) : null}
               <div className="flex justify-between gap-3">
                 <dt className="text-gray-600">{delivery === "pickup" ? "Самовывоз" : "Доставка"}</dt>
-                <dd className="text-right">
-                  <span
-                    className={cn(
-                      "font-semibold",
-                      deliveryFee === 0 ? "text-emerald-600" : "text-gray-900",
-                    )}
-                  >
-                    {deliveryFee === 0 ? "Бесплатно" : formatPrice(deliveryFee)}
-                  </span>
-                  {delivery === "courier" && deliveryInfo ? (
-                    <span className="block text-xs font-normal text-gray-500">{deliveryInfo}</span>
-                  ) : null}
+                <dd
+                  className={cn(
+                    "font-semibold",
+                    deliveryFee === 0 ? "text-emerald-600" : "text-gray-900",
+                  )}
+                >
+                  {deliveryFee === 0 ? "Бесплатно" : formatPrice(deliveryFee)}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 border-t border-gray-200 pt-3 text-base font-extrabold text-gray-900">
@@ -586,11 +557,13 @@ export function CheckoutDialog({
 function CheckoutCard({
   icon: Icon,
   title,
+  subtitle,
   action,
   children,
 }: {
   icon: LucideIcon;
   title: string;
+  subtitle?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -600,9 +573,10 @@ function CheckoutCard({
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-[#CC0000]">
           <Icon className="size-5" aria-hidden="true" />
         </span>
-        <h2 className="min-w-0 flex-1 truncate text-base font-extrabold text-gray-900 sm:text-lg">
-          {title}
-        </h2>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-extrabold text-gray-900 sm:text-lg">{title}</h2>
+          {subtitle ? <div className="text-sm text-gray-500">{subtitle}</div> : null}
+        </div>
         {action}
       </div>
       <div className="mt-4 border-t border-gray-100 pt-4">{children}</div>
