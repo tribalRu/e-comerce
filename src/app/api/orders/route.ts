@@ -14,6 +14,7 @@ import { readCartId } from "../cart/_state";
 import { auth } from "@/lib/auth";
 import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
+import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
 
 type OrderBody = {
   customerName?: unknown;
@@ -184,6 +185,22 @@ export async function POST(request: NextRequest) {
       await tx.cartItem.deleteMany({ where: { cartId } });
       return created;
     });
+
+    // Уведомления в Telegram не задерживают ответ и не ломают заказ (soft-fail)
+    void Promise.allSettled([
+      notifyCustomerOrderStatus(
+        { userId, number: order.number, total: order.total },
+        "new",
+      ),
+      notifyAdminNewOrder({
+        number: order.number,
+        total: order.total,
+        customerName,
+        phone,
+        delivery,
+        itemsCount: count,
+      }),
+    ]);
 
     return NextResponse.json(
       {
