@@ -187,9 +187,14 @@ export async function POST(request: NextRequest) {
     });
 
     // Уведомления в Telegram не задерживают ответ и не ломают заказ (soft-fail)
+    const notifyItems = cartItems.map((item) => ({
+      name: item.product.name,
+      quantity: item.quantity,
+      image: item.product.image,
+    }));
     void Promise.allSettled([
       notifyCustomerOrderStatus(
-        { userId, number: order.number, total: order.total },
+        { userId, number: order.number, total: order.total, items: notifyItems },
         "new",
       ),
       notifyAdminNewOrder({
@@ -198,7 +203,7 @@ export async function POST(request: NextRequest) {
         customerName,
         phone,
         delivery,
-        itemsCount: count,
+        items: notifyItems,
       }),
     ]);
 

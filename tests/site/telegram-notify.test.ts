@@ -17,14 +17,14 @@ async function createUser(overrides: Record<string, unknown> = {}) {
 describe("telegram-notify", () => {
   it("гостевой заказ → false без обращения к сети", async () => {
     await expect(
-      notifyCustomerOrderStatus({ userId: null, number: "КМ-1", total: 100 }, "new"),
+      notifyCustomerOrderStatus({ userId: null, number: "КМ-1", total: 100, items: [{ name: "Кукла", quantity: 1, image: "/images/a.webp" }] }, "new"),
     ).resolves.toBe(false);
   });
 
   it("привязан, но уведомления выключены → false", async () => {
     const user = await createUser({ telegramChatId: "chat-off", telegramNotifications: false });
     await expect(
-      notifyCustomerOrderStatus({ userId: user.id, number: "КМ-1", total: 100 }, "new"),
+      notifyCustomerOrderStatus({ userId: user.id, number: "КМ-1", total: 100, items: [{ name: "Кукла", quantity: 1, image: "/images/a.webp" }] }, "new"),
     ).resolves.toBe(false);
   });
 
@@ -34,7 +34,7 @@ describe("telegram-notify", () => {
     delete process.env.TELEGRAM_BOT_TOKEN;
     const user = await createUser({ telegramChatId: "chat-on", telegramNotifications: true });
     await expect(
-      notifyCustomerOrderStatus({ userId: user.id, number: "КМ-1", total: 100 }, "new"),
+      notifyCustomerOrderStatus({ userId: user.id, number: "КМ-1", total: 100, items: [{ name: "Кукла", quantity: 1, image: "/images/a.webp" }] }, "new"),
     ).resolves.toBe(false);
     if (previous !== undefined) process.env.TELEGRAM_BOT_TOKEN = previous;
   });

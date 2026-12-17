@@ -4,10 +4,16 @@ import {
   formatRub,
   orderStatusMessage,
   parseTelegramCommand,
+  publicImageUrl,
   sendTelegramMessage,
   telegramBotUsername,
   telegramConfigured,
 } from "@/lib/telegram";
+
+const ITEMS = [
+  { name: "Кукла Барби", quantity: 2, image: "/images/uploads/a.webp" },
+  { name: "Домик", quantity: 1, image: "" },
+];
 
 describe("telegram", () => {
   it("сумма в рублях с разделителями ru-RU", () => {
@@ -15,11 +21,13 @@ describe("telegram", () => {
     expect(formatRub(4990)).toMatch(/^4\s990\s₽$/u);
   });
 
-  it("сообщение покупателю содержит номер, статус и сумму", () => {
-    const text = orderStatusMessage({ number: "КМ-123456", total: 4990 }, "shipped");
+  it("сообщение покупателю содержит номер, статус, сумму и позиции", () => {
+    const text = orderStatusMessage({ number: "КМ-123456", total: 4990, items: ITEMS }, "shipped");
     expect(text).toContain("КМ-123456");
     expect(text).toContain("Отправлен");
     expect(text).toContain(formatRub(4990));
+    expect(text).toContain("Кукла Барби ×2");
+    expect(text).toContain("Домик ×1");
   });
 
   it("сообщение админу о новом заказе: покупатель, телефон, доставка, позиции", () => {
@@ -29,13 +37,27 @@ describe("telegram", () => {
       customerName: "Иван",
       phone: "+7 999 123-45-67",
       delivery: "pickup",
-      itemsCount: 3,
+      items: ITEMS,
     });
     expect(text).toContain("КМ-123456");
     expect(text).toContain("Иван");
     expect(text).toContain("+7 999 123-45-67");
     expect(text).toContain("самовывоз");
-    expect(text).toContain("3");
+    expect(text).toContain("Кукла Барби ×2");
+    expect(text).toContain("Домик ×1");
+  });
+
+  it("публичный URL картинки: относительный от сайта, абсолютный как есть, localhost - null", () => {
+    const previous = process.env.BETTER_AUTH_URL;
+    process.env.BETTER_AUTH_URL = "https://shop.example";
+    expect(publicImageUrl("/images/uploads/a.webp")).toBe("https://shop.example/images/uploads/a.webp");
+    expect(publicImageUrl("https://cdn.example/x.webp")).toBe("https://cdn.example/x.webp");
+    process.env.BETTER_AUTH_URL = "http://localhost:3000";
+    // localhost недоступен Telegram из интернета: лучше текст, чем упавшее фото
+    expect(publicImageUrl("/images/uploads/a.webp")).toBeNull();
+    expect(publicImageUrl("")).toBeNull();
+    if (previous === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previous;
   });
 
   it("разбор команд /start и /stop", () => {

@@ -27,7 +27,10 @@ export async function PATCH(
     return NextResponse.json({ error: "Неизвестный статус заказа" }, { status: 400 });
   }
 
-  const order = await db.order.findUnique({ where: { id } });
+  const order = await db.order.findUnique({
+    where: { id },
+    include: { items: { select: { name: true, quantity: true, image: true } } },
+  });
   if (!order) {
     return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
   }
@@ -39,7 +42,12 @@ export async function PATCH(
 
   if (order.status !== updated.status) {
     await notifyCustomerOrderStatus(
-      { userId: updated.userId, number: updated.number, total: updated.total },
+      {
+        userId: updated.userId,
+        number: updated.number,
+        total: updated.total,
+        items: order.items,
+      },
       parsed.data.status,
     );
   }
