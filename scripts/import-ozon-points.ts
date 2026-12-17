@@ -36,6 +36,8 @@ const retryFailed = args.includes("--retry-failed");
 const retryApprox = args.includes("--retry-approx");
 // Только улучшать уже импортированные точки (для Геокодера с дневной квотой)
 const upgradeOnly = args.includes("--upgrade-only");
+// Брать точки к уточнению из БД, а не из файла (XLSX уже может быть удалён)
+const fromDb = args.includes("--from-db");
 const limitArg = args.find((arg) => arg.startsWith("--limit="));
 const limit = limitArg
   ? Number.parseInt(limitArg.split("=")[1] ?? "", 10)
@@ -44,7 +46,7 @@ const budgetArg = args.find((arg) => arg.startsWith("--yandex-budget="));
 let yandexBudget = budgetArg ? Number.parseInt(budgetArg.split("=")[1] ?? "", 10) : 900;
 const yandexKey = process.env.YANDEX_GEOCODER_API_KEY ?? "";
 
-if (!file) {
+if (!file && !fromDb) {
   console.error('Укажите путь к XLSX: bun scripts/import-ozon-points.ts "<файл.xlsx>"');
   process.exit(1);
 }
@@ -95,8 +97,23 @@ async function geocodeYandex(query: string): Promise<GeocodeResult | null> {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main(): Promise<void> {
-  const rows = readOzonRows(file as string);
-  console.log(`Точек в файле: ${rows.length}, провайдер: ${provider}`);
+  const rows = fromDb
+    ? await db.ozonPoint.findMany({
+        where: { OR: [{ approx: true }, { geocodeFailed: true }] },
+        orderBy: { id: "asc" },
+        select: {
+          type: true,
+          region: true,
+          city: true,
+          address: true,
+          technicalName: true,
+          hours: true,
+        },
+      })
+    : readOzonRows(file as string);
+  console.log(
+    `${fromDb ? "Точек к уточнению" : "Точек в файле"}: ${rows.length}, провайдер: ${provider}`,
+  );
 
   let done = 0;
   let imported = 0;
@@ -108,7 +125,9 @@ async function main(): Promise<void> {
   for (const row of rows) {
     if (done >= limit) break;
     if (provider === "yandex" && yandexBudget <= 0) {
-      console.log("Дневной лимит Геокодера исчерпан — продолжите завтра тем же файлом.");
+      console.log(
+        `Дневной лимит Геокодера исчерпан — продолжите завтра ${fromDb ? "тем же запуском" : "тем же файлом"}.`,
+      );
       break;
     }
     done += 1;
@@ -131,7 +150,7 @@ async function main(): Promise<void> {
       }
       // Неточные и ненайденные повторяем только по явному запросу
       // (или при смене провайдера на более точный Яндекс)
-      const retry = provider === "yandex" || retryFailed || retryApprox;
+      const retry = fromDb || provider === "yandex" || retryFailed || retryApprox;
       if ((approx || failed) && !retry) {
         skipped += 1;
         continue;
