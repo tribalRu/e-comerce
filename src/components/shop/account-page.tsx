@@ -22,6 +22,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
@@ -29,7 +30,9 @@ import {
   Smartphone,
   Star,
   Trash2,
+  Undo2,
   UserRound,
+  Wrench,
   X,
   XCircle,
 } from "lucide-react";
@@ -598,6 +601,21 @@ export function AccountPage({
       addressId ? addresses?.find((item) => item.id === addressId) : undefined,
     );
   }, [view, addressId, addresses, openAddressForm]);
+
+  // «Купить снова» в панели позиции: кладём товар в корзину через API
+  const buyAgain = async (productId: number) => {
+    try {
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, quantity: 1 }),
+      });
+      if (!res.ok) throw new Error();
+      toast({ title: "Товар добавлен в корзину" });
+    } catch {
+      toast({ title: "Не удалось добавить товар", variant: "destructive" });
+    }
+  };
 
   const saveAddress = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -2654,47 +2672,74 @@ export function AccountPage({
                   if (!open) setItemDetails(null);
                 }}
               >
-                <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-sm">
-                  <SheetHeader>
+                <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-sm">
+                  <SheetHeader className="border-b border-gray-200 px-5 py-4">
                     <SheetTitle>Детали позиции</SheetTitle>
                   </SheetHeader>
                   {itemDetails ? (
-                    <div className="px-4 pb-6">
-                      <div className="flex gap-3">
+                    <div className="px-5 py-4">
+                      {/* Товар: фото слева, данные и ссылка на карточку справа */}
+                      <div className="flex gap-4">
                         {itemDetails.image ? (
                           <Image
                             src={itemDetails.image}
                             alt=""
-                            width={80}
-                            height={80}
+                            width={96}
+                            height={96}
                             unoptimized
-                            className="size-20 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
+                            className="size-24 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
                           />
                         ) : null}
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-gray-900">
-                            {itemDetails.name}
-                          </p>
-                          <p className="mt-0.5 text-xs text-gray-500">
+                          <p className="text-sm font-bold text-gray-900">{itemDetails.name}</p>
+                          <p className="mt-1 text-sm text-gray-700">
                             {formatPrice(itemDetails.price)} за штуку
                           </p>
-                          <p className="text-xs text-gray-500">
-                            Кол-во: {itemDetails.quantity}
-                          </p>
+                          <p className="text-sm text-gray-700">Кол-во: {itemDetails.quantity}</p>
+                          <a
+                            href={`/?product=${itemDetails.productId}`}
+                            className="mt-1 inline-block text-sm text-gray-700 underline underline-offset-2 transition-colors hover:text-[#CC0000]"
+                          >
+                            Детали
+                          </a>
                         </div>
                       </div>
+
+                      {/* Действия строками, как в референсе */}
                       <div className="mt-5 space-y-2">
-                        <a
-                          href={`/?product=${itemDetails.productId}`}
-                          className="flex h-11 w-full items-center justify-center rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                        <button
+                          type="button"
+                          onClick={() => void buyAgain(itemDetails.productId)}
+                          className="flex w-full items-center gap-3 rounded-md bg-[#F7F7F7] px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100"
                         >
-                          Детали
-                        </a>
+                          <RotateCcw className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                          Купить снова
+                        </button>
                         <a
                           href={`/?account=review&item=${itemDetails.productId}`}
-                          className="flex h-11 w-full items-center justify-center rounded-full border border-gray-300 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                          className="flex w-full items-center gap-3 rounded-md bg-[#F7F7F7] px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100"
                         >
+                          <Star
+                            className="size-5 shrink-0 fill-amber-400 text-amber-400"
+                            aria-hidden="true"
+                          />
                           Написать отзыв
+                        </a>
+                        <a
+                          href="mailto:mail@zetashop.top"
+                          className="flex w-full items-center gap-3 rounded-md bg-[#F7F7F7] px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100"
+                        >
+                          <Wrench className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                          Проблема с заказом
+                        </a>
+                        <a
+                          href={`mailto:mail@zetashop.top?subject=${encodeURIComponent(
+                            `Возврат по заказу № ${orderDetails?.number ?? ""}`,
+                          )}`}
+                          className="flex w-full items-center gap-3 rounded-md bg-[#F7F7F7] px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100"
+                        >
+                          <Undo2 className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                          Оформить возврат
                         </a>
                       </div>
                     </div>
