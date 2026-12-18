@@ -329,6 +329,28 @@ export default function OrdersAdminPage() {
     padding: 16,
     color: p.text,
   };
+  // Блок карточки заказа: отдельная рамка с заголовком, как карточки на сайте
+  const block: React.CSSProperties = {
+    border: `1px solid ${p.border}`,
+    borderRadius: 10,
+    padding: "12px 14px",
+    display: "grid",
+    gap: 6,
+  };
+  const blockTitle: React.CSSProperties = {
+    margin: 0,
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: p.muted,
+  };
+  const iconRow: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    color: p.muted,
+  };
   const input: React.CSSProperties = {
     height: 38,
     padding: "0 12px",
@@ -580,149 +602,158 @@ export default function OrdersAdminPage() {
             onClick={(event) => event.stopPropagation()}
             style={{ ...card, width: "100%", maxWidth: 640, marginTop: 40, marginBottom: 40 }}
           >
-          {/* 1. Сводка заказа */}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Заказ {selected.number}</h2>
             <button type="button" onClick={() => setSelected(null)} style={secondary}>
               Закрыть
             </button>
           </div>
-          <p style={{ color: p.muted, margin: "8px 0 0" }}>
-            {new Date(selected.createdAt).toLocaleDateString("ru-RU")} в{" "}
-            {new Date(selected.createdAt).toLocaleTimeString("ru-RU", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}{" "}
-            · {DELIVERY_LABELS[selected.delivery] ?? selected.delivery} ·{" "}
-            {PAYMENT_LABELS[selected.payment] ?? selected.payment}
-          </p>
 
-          {/* 2. Покупатель */}
-          <div style={{ marginTop: 14, display: "grid", gap: 6 }}>
-            <strong style={{ fontSize: 15 }}>{selected.customerName}</strong>
-            {selected.email ? (
-              <span style={{ display: "flex", alignItems: "center", gap: 6, color: p.muted }}>
-                <MailIcon /> {selected.email}
-              </span>
-            ) : null}
-            <span style={{ display: "flex", alignItems: "center", gap: 6, color: p.muted }}>
-              <PhoneIcon /> {selected.phone}
-            </span>
-          </div>
-
-          {/* 3. Адрес */}
-          {selected.address ? (
-            <div style={{ marginTop: 14 }}>
-              <p
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  margin: 0,
-                  fontWeight: 700,
-                }}
-              >
-                <PinIcon /> Адрес:
+          <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
+            {/* 1. Сводка заказа */}
+            <section style={block}>
+              <h3 style={blockTitle}>Заказ</h3>
+              <p style={{ margin: 0 }}>
+                {new Date(selected.createdAt).toLocaleDateString("ru-RU")} в{" "}
+                {new Date(selected.createdAt).toLocaleTimeString("ru-RU", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}{" "}
+                · {DELIVERY_LABELS[selected.delivery] ?? selected.delivery} ·{" "}
+                {PAYMENT_LABELS[selected.payment] ?? selected.payment}
               </p>
-              {/* Хранится одной строкой из оформления: показываем построчно,
-                  без разбора на область/индекс/город */}
-              <p style={{ margin: "4px 0 0", color: p.muted, whiteSpace: "pre-line" }}>
-                {selected.address
-                  .split(",")
-                  .map((part) => part.trim())
-                  .filter(Boolean)
-                  .join("\n")}
-              </p>
-            </div>
-          ) : null}
-
-          {selected.comment ? (
-            <p style={{ margin: "10px 0 0", color: p.muted }}>Комментарий: {selected.comment}</p>
-          ) : null}
-
-          {/* 4. Содержимое заказа */}
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }} aria-label="Постер" />
-                <th style={{ padding: 6 }}>Название</th>
-                <th style={{ padding: 6 }}>Код</th>
-                <th style={{ padding: 6 }}>Кол-во</th>
-                <th style={{ padding: 6, textAlign: "right" }}>Стоимость</th>
-              </tr>
-            </thead>
-            <tbody>
-              {selected.items.map((item) => (
-                <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6, width: 52 }}>
-                    <ItemThumb src={item.image} border={p.border} />
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    {item.nameOriginal ? (
-                      <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                        {item.nameOriginal}
-                      </span>
-                    ) : null}
-                    <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
-                  </td>
-                  <td style={{ padding: 6, color: p.muted, whiteSpace: "nowrap" }}>
-                    {parseSourceCodes(item.sourceCodes).length === 0 ? (
-                      `#${item.productId}`
-                    ) : (
-                      <span style={{ display: "grid", gap: 2 }}>
-                        {parseSourceCodes(item.sourceCodes).map(([label, code]) => (
-                          <span key={label} style={{ fontSize: 12 }}>
-                            {label}: {code}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </td>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>×{item.quantity}</td>
-                  <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>
-                    {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ display: "grid", justifyItems: "end", gap: 4, marginTop: 8 }}>
-            <span>Доставка: {formatRub(deliveryCost)}</span>
-            <span style={{ fontWeight: 800, fontSize: 16 }}>
-              Итого: {formatRub(selected.total)}
-            </span>
-          </div>
-          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            <select
-              value={draftStatus}
-              onChange={(event) => setDraftStatus(event.target.value)}
-              aria-label="Новый статус заказа"
-              style={input}
-            >
-              {!STATUS_LABELS[selected.status] ? (
-                <option value={selected.status} disabled>
-                  {selected.status} (устаревший)
-                </option>
+              {selected.comment ? (
+                <p style={{ margin: 0, color: p.muted }}>Комментарий: {selected.comment}</p>
               ) : null}
-              {STATUSES.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]}
-              onClick={() => void saveStatus()}
-              style={{ ...button, opacity: saving ? 0.6 : 1 }}
-            >
-              Сохранить статус
-            </button>
+            </section>
+
+            {/* 2. Покупатель */}
+            <section style={block}>
+              <h3 style={blockTitle}>Покупатель</h3>
+              <strong style={{ fontSize: 15 }}>{selected.customerName}</strong>
+              {selected.email ? (
+                <span style={iconRow}>
+                  <MailIcon /> {selected.email}
+                </span>
+              ) : null}
+              <span style={iconRow}>
+                <PhoneIcon /> {selected.phone}
+              </span>
+            </section>
+
+            {/* 3. Адрес */}
+            {selected.address ? (
+              <section style={block}>
+                <h3 style={blockTitle}>Адрес</h3>
+                <div style={{ ...iconRow, alignItems: "flex-start" }}>
+                  <span style={{ marginTop: 2 }}>
+                    <PinIcon />
+                  </span>
+                  {/* Хранится одной строкой из оформления: показываем построчно,
+                      без разбора на область/индекс/город */}
+                  <span style={{ whiteSpace: "pre-line", color: p.muted }}>
+                    {selected.address
+                      .split(",")
+                      .map((part) => part.trim())
+                      .filter(Boolean)
+                      .join("\n")}
+                  </span>
+                </div>
+              </section>
+            ) : null}
+
+            {/* 4. Содержимое заказа */}
+            <section style={block}>
+              <h3 style={blockTitle}>Содержимое заказа</h3>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                <thead>
+                  <tr style={{ textAlign: "left", color: p.muted }}>
+                    <th style={{ padding: 6 }} aria-label="Постер" />
+                    <th style={{ padding: 6 }}>Название</th>
+                    <th style={{ padding: 6 }}>Код</th>
+                    <th style={{ padding: 6 }}>Кол-во</th>
+                    <th style={{ padding: 6, textAlign: "right" }}>Стоимость</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selected.items.map((item) => (
+                    <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
+                      <td style={{ padding: 6, width: 52 }}>
+                        <ItemThumb src={item.image} border={p.border} />
+                      </td>
+                      <td style={{ padding: 6 }}>
+                        {item.nameOriginal ? (
+                          <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
+                            {item.nameOriginal}
+                          </span>
+                        ) : null}
+                        <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
+                      </td>
+                      <td style={{ padding: 6, color: p.muted, whiteSpace: "nowrap" }}>
+                        {parseSourceCodes(item.sourceCodes).length === 0 ? (
+                          `#${item.productId}`
+                        ) : (
+                          <span style={{ display: "grid", gap: 2 }}>
+                            {parseSourceCodes(item.sourceCodes).map(([label, code]) => (
+                              <span key={label} style={{ fontSize: 12 }}>
+                                {label}: {code}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ padding: 6, whiteSpace: "nowrap" }}>×{item.quantity}</td>
+                      <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>
+                        {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{ display: "grid", justifyItems: "end", gap: 4, marginTop: 4 }}>
+                <span>Доставка: {formatRub(deliveryCost)}</span>
+                <span style={{ fontWeight: 800, fontSize: 16 }}>
+                  Итого: {formatRub(selected.total)}
+                </span>
+              </div>
+            </section>
+
+            {/* 5. Статус */}
+            <section style={block}>
+              <h3 style={blockTitle}>Статус</h3>
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <select
+                  value={draftStatus}
+                  onChange={(event) => setDraftStatus(event.target.value)}
+                  aria-label="Новый статус заказа"
+                  style={input}
+                >
+                  {!STATUS_LABELS[selected.status] ? (
+                    <option value={selected.status} disabled>
+                      {selected.status} (устаревший)
+                    </option>
+                  ) : null}
+                  {STATUSES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]}
+                  onClick={() => void saveStatus()}
+                  style={{ ...button, opacity: saving ? 0.6 : 1 }}
+                >
+                  Сохранить статус
+                </button>
+              </div>
+              <p style={{ color: p.muted, fontSize: 12, margin: 0 }}>
+                При смене статуса покупатель получит уведомление в Телеграм, если он подключён.
+              </p>
+            </section>
           </div>
-          <p style={{ color: p.muted, fontSize: 12, margin: "8px 0 0" }}>
-            При смене статуса покупатель получит уведомление в Телеграм, если он подключён.
-          </p>
-          </section>
+        </section>
         </div>
       ) : null}
     </main>
