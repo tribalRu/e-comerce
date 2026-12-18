@@ -30,7 +30,6 @@ import {
   Smartphone,
   Star,
   Trash2,
-  Undo2,
   UserRound,
   Wrench,
   X,
@@ -2731,15 +2730,6 @@ export function AccountPage({
                         >
                           <Wrench className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
                           Проблема с заказом
-                        </a>
-                        <a
-                          href={`mailto:mail@zetashop.top?subject=${encodeURIComponent(
-                            `Возврат по заказу № ${orderDetails?.number ?? ""}`,
-                          )}`}
-                          className="flex w-full items-center gap-3 rounded-md bg-[#F7F7F7] px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100"
-                        >
-                          <Undo2 className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                          Оформить возврат
                         </a>
                       </div>
                     </div>
