@@ -200,6 +200,7 @@ e-comerce/
 
 ## Production (Debian)
 
+- Все команды на сервере выполняются от сервисного пользователя `catalog`: `sudo -u catalog -H bash -lc '<команда>'` (он владеет `/opt/catalog` и `/etc/catalog/*.env`) — не от root и не от своего пользователя.
 - Production-сборка (`bun run build`) выполняется **на самом Debian-сервере**: только там есть нативный движок Prisma для `debian-openssl-3.0.x`, который должен попасть в `.next/standalone`. Перенос `.next` с Windows не поддерживается.
 - `bun run start` запускает `.next/standalone/server.js`, беря `PORT` и `HOSTNAME` из окружения (по умолчанию `3000` и `127.0.0.1`).
 - Порты 3000 (сайт) и 3001 (importer) наружу не открывать; публикация — только через nginx.

@@ -66,11 +66,17 @@ supervised systemd
 
 ## 2. Обновление кода
 
+Все команды на сервере выполняются от сервисного пользователя `catalog`:
+он владеет каталогом установки и `/etc/catalog/*.env` (root и личный пользователь
+не подходят).
+
 ```bash
-cd /opt/catalog            # каталог установки (свой путь)
-git fetch origin
-git checkout main
-git pull --ff-only origin main
+sudo -u catalog -H bash -lc '
+  cd /opt/catalog            # каталог установки (свой путь)
+  git fetch origin
+  git checkout main
+  git pull --ff-only origin main
+'
 ```
 
 Первый раз (клона):
@@ -83,10 +89,12 @@ git clone https://github.com/tribalRu/e-comerce.git /opt/catalog
 `next/package.json`):
 
 ```bash
-cd /opt/catalog
-bun install --linker=hoisted
-bun run db:generate                                # Prisma-клиент сайта
-cd mini-services/importer && bun run db:generate  # Prisma-клиент importer'а
+sudo -u catalog -H bash -lc '
+  cd /opt/catalog
+  bun install --linker=hoisted
+  bun run db:generate                                # Prisma-клиент сайта
+  cd mini-services/importer && bun run db:generate   # Prisma-клиент importer'а
+'
 ```
 
 `bun install --production` **не подходит**: воркер запускается через `tsx`
@@ -237,6 +245,8 @@ sudo systemctl start catalog-orders catalog-site
 Сборка выполняется **на самом Debian-сервере**: только там есть нативный
 движок Prisma `debian-openssl-3.0.x`, который должен попасть в
 `.next/standalone`. Перенос `.next` с Windows не поддерживается.
+Все команды — от пользователя `catalog` (см. §2), иначе не прочитаются
+`/etc/catalog/*.env` с правами `600`.
 
 ```bash
 cd /opt/catalog
