@@ -1,0 +1,31 @@
+{
+  "name": "@kuklamarket/orders",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Модуль учёта заказов «КуклаМаркет»: своя БД, админка и внутренний API",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3002",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3002",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "postinstall": "prisma generate",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.2",
+    "next": "^16.1.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "prisma": "6.19.2",
+    "typescript": "^5",
+    "vitest": "^4.0.0"
+  }
+}

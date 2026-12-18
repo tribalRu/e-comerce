@@ -1,0 +1,65 @@
+// Схема собственной БД системы заказов.
+//
+// orders владеет только заказами: каталог, пользователи, корзина и Telegram
+// живут на сайте и доступны через подписанный внутренний API. Поэтому внешних
+// ключей на Product/User здесь нет: позиции заказа хранят снапшоты, а userId
+// это просто строка.
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("ORDERS_DATABASE_URL")
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  // Покупатель сайта (без FK: таблица user живёт в БД сайта)
+  userId         String?
+  number         String      @unique
+  cartId         String
+  customerName   String
+  phone          String
+  email          String?
+  address        String?
+  pointId        String?
+  delivery       String      @default("courier") // courier | pickup
+  payment        String      @default("card") // card | cash
+  comment        String?
+  total          Int
+  status         String      @default("new")
+  // Ключ идемпотентности оформления: повтор запроса возвращает этот же заказ
+  idempotencyKey String?     @unique
+  createdAt      DateTime    @default(now())
+  items          OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  // Товар каталога сайта (без FK: Product живёт в БД сайта)
+  productId   Int
+  name        String
+  price       Int
+  image       String
+  quantity    Int
+  withShipper Boolean @default(false)
+  shipperFee  Int     @default(0)
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// Атомарные счётчики сквозной нумерации (номера заказов)
+model Counter {
+  name  String @id
+  value Int
+}

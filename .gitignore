@@ -82,6 +82,7 @@ server.log
 # Importer database and generated Prisma client
 mini-services/importer/prisma/importer.db
 mini-services/importer/src/generated/prisma/
+mini-services/orders/src/generated/prisma/
 
 # Runtime state (PID-файлы redis-ctl и т.п.)
 .run/
