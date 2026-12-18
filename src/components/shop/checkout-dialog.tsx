@@ -39,6 +39,15 @@ import type { OrderInfo } from "./types";
 type Delivery = "courier" | "pickup";
 type Payment = "card" | "cash";
 
+// Ключ идемпотентности оформления. crypto.randomUUID есть только в secure
+// context (https/localhost), а магазин открывают и по http://<LAN-IP> -
+// тогда собираем 32 hex-символа из getRandomValues (он доступен всегда).
+function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 interface CheckoutDialogProps {
   cart: CartApi;
   open: boolean;
@@ -74,7 +83,7 @@ export function CheckoutDialog({
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   // Ключ идемпотентности оформления: живёт до успешного заказа, чтобы повтор
   // после таймаута вернул тот же заказ, а не создал второй.
-  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
+  const idempotencyKeyRef = useRef<string>(newIdempotencyKey());
   // Введённые в аккаунте имя/email подставляются, если поля не заполнены
   const { data: session } = authClient.useSession();
   // id ПВЗ выбранного сохранённого адреса - уходит в заказ
@@ -201,7 +210,7 @@ export function CheckoutDialog({
         setOrder({ ...data.order, deliveryFee });
         setForm(EMPTY_FORM);
         // Следующий заказ - новый ключ, иначе сервис вернёт предыдущий заказ
-        idempotencyKeyRef.current = crypto.randomUUID();
+        idempotencyKeyRef.current = newIdempotencyKey();
         void cart.refresh();
       } else {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
