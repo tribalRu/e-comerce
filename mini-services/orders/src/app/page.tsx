@@ -3,6 +3,7 @@
 // Админка заказов orders: вход по паролю админки (cookie km_admin),
 // список с фильтром и поиском, карточка заказа и смена статуса.
 // При смене статуса API best-effort уведомляет сайт (Telegram).
+// Тема (светлая/тёмная) хранится в localStorage.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -50,6 +51,53 @@ const STATUS_COLORS: Record<string, string> = {
 const DELIVERY_LABELS: Record<string, string> = { pickup: "Самовывоз", courier: "Доставка" };
 const PAYMENT_LABELS: Record<string, string> = { card: "Картой", cash: "При получении" };
 
+const THEME_KEY = "orders-admin-theme";
+
+interface Palette {
+  page: string;
+  text: string;
+  muted: string;
+  card: string;
+  border: string;
+  inputBg: string;
+  inputBorder: string;
+  inputText: string;
+  secondaryBg: string;
+  secondaryText: string;
+  accent: string;
+  rowBorder: string;
+}
+
+const LIGHT: Palette = {
+  page: "#f7f7f7",
+  text: "#1f1f1f",
+  muted: "#666",
+  card: "#ffffff",
+  border: "#e5e5e5",
+  inputBg: "#ffffff",
+  inputBorder: "#d4d4d4",
+  inputText: "#1f1f1f",
+  secondaryBg: "#ffffff",
+  secondaryText: "#333333",
+  accent: "#CC0000",
+  rowBorder: "#eeeeee",
+};
+
+const DARK: Palette = {
+  page: "#121212",
+  text: "#f0f0f0",
+  muted: "#9a9a9a",
+  card: "#1c1c1c",
+  border: "#333333",
+  inputBg: "#242424",
+  inputBorder: "#444444",
+  inputText: "#f0f0f0",
+  secondaryBg: "#1c1c1c",
+  secondaryText: "#dddddd",
+  accent: "#ff6b6b",
+  rowBorder: "#2e2e2e",
+};
+
 function formatRub(value: number): string {
   return `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
 }
@@ -58,35 +106,8 @@ function statusLabel(value: string): string {
   return STATUS_LABELS[value] ?? value;
 }
 
-const card: React.CSSProperties = {
-  background: "#fff",
-  border: "1px solid #e5e5e5",
-  borderRadius: 12,
-  padding: 16,
-};
-
-const input: React.CSSProperties = {
-  height: 38,
-  padding: "0 12px",
-  border: "1px solid #d4d4d4",
-  borderRadius: 8,
-  fontSize: 14,
-  background: "#fff",
-};
-
-const button: React.CSSProperties = {
-  height: 38,
-  padding: "0 16px",
-  border: "none",
-  borderRadius: 8,
-  background: "#CC0000",
-  color: "#fff",
-  fontWeight: 600,
-  fontSize: 14,
-  cursor: "pointer",
-};
-
 export default function OrdersAdminPage() {
+  const [dark, setDark] = useState(false);
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -99,6 +120,28 @@ export default function OrdersAdminPage() {
   const [selected, setSelected] = useState<AdminOrder | null>(null);
   const [draftStatus, setDraftStatus] = useState("new");
   const [saving, setSaving] = useState(false);
+
+  const p = dark ? DARK : LIGHT;
+
+  useEffect(() => {
+    try {
+      setDark(window.localStorage.getItem(THEME_KEY) === "dark");
+    } catch {
+      /* localStorage недоступен - остаёмся на светлой */
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    setDark((value) => {
+      const next = !value;
+      try {
+        window.localStorage.setItem(THEME_KEY, next ? "dark" : "light");
+      } catch {
+        /* игнорируем */
+      }
+      return next;
+    });
+  };
 
   const load = useCallback(() => {
     setError(false);
@@ -171,12 +214,73 @@ export default function OrdersAdminPage() {
     }
   };
 
-  if (admin === null) return <main style={{ padding: 24 }}>Загружаем…</main>;
+  // Общие стили текущей палитры
+  const card: React.CSSProperties = {
+    background: p.card,
+    border: `1px solid ${p.border}`,
+    borderRadius: 12,
+    padding: 16,
+    color: p.text,
+  };
+  const input: React.CSSProperties = {
+    height: 38,
+    padding: "0 12px",
+    border: `1px solid ${p.inputBorder}`,
+    borderRadius: 8,
+    fontSize: 14,
+    background: p.inputBg,
+    color: p.inputText,
+  };
+  const button: React.CSSProperties = {
+    height: 38,
+    padding: "0 16px",
+    border: "none",
+    borderRadius: 8,
+    background: "#CC0000",
+    color: "#fff",
+    fontWeight: 600,
+    fontSize: 14,
+    cursor: "pointer",
+  };
+  const secondary: React.CSSProperties = {
+    ...button,
+    background: p.secondaryBg,
+    color: p.secondaryText,
+    border: `1px solid ${p.inputBorder}`,
+  };
+  const themeButton: React.CSSProperties = {
+    ...secondary,
+    width: 38,
+    padding: 0,
+    fontSize: 16,
+  };
+
+  if (admin === null) {
+    return (
+      <main style={{ padding: 24, minHeight: "100vh", background: p.page, color: p.text }}>
+        Загружаем…
+      </main>
+    );
+  }
 
   if (!admin) {
     return (
-      <main style={{ padding: 24, maxWidth: 360 }}>
-        <h1 style={{ fontSize: 22, marginTop: 0 }}>Заказы — вход</h1>
+      <main
+        style={{
+          padding: 24,
+          maxWidth: 360,
+          minHeight: "100vh",
+          boxSizing: "border-box",
+          background: p.page,
+          color: p.text,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h1 style={{ fontSize: 22, marginTop: 0 }}>Заказы — вход</h1>
+          <button type="button" onClick={toggleTheme} style={themeButton} aria-label="Переключить тему">
+            {dark ? "☀️" : "🌙"}
+          </button>
+        </div>
         <form onSubmit={(event) => void login(event)} style={{ ...card, display: "grid", gap: 12 }}>
           <label htmlFor="admin-password" style={{ fontSize: 14, fontWeight: 600 }}>
             Пароль администратора
@@ -199,7 +303,17 @@ export default function OrdersAdminPage() {
   }
 
   return (
-    <main style={{ padding: 24, display: "grid", gap: 16 }}>
+    <main
+      style={{
+        padding: 24,
+        display: "grid",
+        gap: 16,
+        minHeight: "100vh",
+        boxSizing: "border-box",
+        background: p.page,
+        color: p.text,
+      }}
+    >
       <header style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
         <h1 style={{ fontSize: 22, margin: 0 }}>
           Заказы{" "}
@@ -217,11 +331,10 @@ export default function OrdersAdminPage() {
             </span>
           ) : null}
         </h1>
-        <button
-          type="button"
-          onClick={() => void logout()}
-          style={{ ...button, background: "#fff", color: "#333", border: "1px solid #d4d4d4" }}
-        >
+        <button type="button" onClick={toggleTheme} style={themeButton} aria-label="Переключить тему">
+          {dark ? "☀️" : "🌙"}
+        </button>
+        <button type="button" onClick={() => void logout()} style={secondary}>
           Выйти
         </button>
       </header>
@@ -241,7 +354,7 @@ export default function OrdersAdminPage() {
             aria-label="Поиск заказов"
             style={{ ...input, width: 240 }}
           />
-          <button type="submit" style={{ ...button, background: "#333" }}>
+          <button type="submit" style={{ ...button, background: p.secondaryBg, color: p.secondaryText, border: `1px solid ${p.inputBorder}` }}>
             Найти
           </button>
         </form>
@@ -269,13 +382,13 @@ export default function OrdersAdminPage() {
             </button>
           </p>
         ) : orders === null ? (
-          <p style={{ margin: 0, color: "#666" }}>Загружаем…</p>
+          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
         ) : orders.length === 0 ? (
-          <p style={{ margin: 0, color: "#666" }}>Заказов нет.</p>
+          <p style={{ margin: 0, color: p.muted }}>Заказов нет.</p>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
-              <tr style={{ textAlign: "left", color: "#666" }}>
+              <tr style={{ textAlign: "left", color: p.muted }}>
                 <th style={{ padding: 6 }}>Номер</th>
                 <th style={{ padding: 6 }}>Дата</th>
                 <th style={{ padding: 6 }}>Покупатель</th>
@@ -286,7 +399,7 @@ export default function OrdersAdminPage() {
             </thead>
             <tbody>
               {orders.map((order) => (
-                <tr key={order.id} style={{ borderTop: "1px solid #eee" }}>
+                <tr key={order.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
                   <td style={{ padding: 6 }}>
                     <button
                       type="button"
@@ -297,7 +410,7 @@ export default function OrdersAdminPage() {
                         padding: 0,
                         font: "inherit",
                         fontWeight: 700,
-                        color: "#CC0000",
+                        color: p.accent,
                         cursor: "pointer",
                         textDecoration: "underline",
                       }}
@@ -311,12 +424,12 @@ export default function OrdersAdminPage() {
                   <td style={{ padding: 6 }}>
                     {order.customerName}
                     <br />
-                    <span style={{ color: "#777", fontSize: 12 }}>{order.phone}</span>
+                    <span style={{ color: p.muted, fontSize: 12 }}>{order.phone}</span>
                   </td>
                   <td style={{ padding: 6, whiteSpace: "nowrap" }}>{formatRub(order.total)}</td>
                   <td style={{ padding: 6 }}>{DELIVERY_LABELS[order.delivery] ?? order.delivery}</td>
                   <td style={{ padding: 6 }}>
-                    <span style={{ color: STATUS_COLORS[order.status] ?? "#333", fontWeight: 600 }}>
+                    <span style={{ color: STATUS_COLORS[order.status] ?? p.text, fontWeight: 600 }}>
                       {statusLabel(order.status)}
                     </span>
                   </td>
@@ -331,15 +444,11 @@ export default function OrdersAdminPage() {
         <section style={card}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Заказ {selected.number}</h2>
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              style={{ ...button, background: "#fff", color: "#333", border: "1px solid #d4d4d4" }}
-            >
+            <button type="button" onClick={() => setSelected(null)} style={secondary}>
               Закрыть
             </button>
           </div>
-          <p style={{ color: "#555", margin: "8px 0" }}>
+          <p style={{ color: p.muted, margin: "8px 0" }}>
             {new Date(selected.createdAt).toLocaleString("ru-RU")} ·{" "}
             {DELIVERY_LABELS[selected.delivery] ?? selected.delivery} ·{" "}
             {PAYMENT_LABELS[selected.payment] ?? selected.payment}
@@ -350,7 +459,7 @@ export default function OrdersAdminPage() {
           </p>
           {selected.address ? <p style={{ margin: "4px 0" }}>Адрес: {selected.address}</p> : null}
           {selected.comment ? (
-            <p style={{ margin: "4px 0", color: "#555" }}>Комментарий: {selected.comment}</p>
+            <p style={{ margin: "4px 0", color: p.muted }}>Комментарий: {selected.comment}</p>
           ) : null}
           <ul style={{ listStyle: "none", padding: 0, margin: "12px 0", display: "grid", gap: 6 }}>
             {selected.items.map((item) => (
@@ -360,12 +469,12 @@ export default function OrdersAdminPage() {
                   display: "flex",
                   justifyContent: "space-between",
                   gap: 12,
-                  borderBottom: "1px solid #eee",
+                  borderBottom: `1px solid ${p.rowBorder}`,
                   paddingBottom: 6,
                 }}
               >
                 <span>
-                  {item.name} <span style={{ color: "#777" }}>×{item.quantity}</span>
+                  {item.name} <span style={{ color: p.muted }}>×{item.quantity}</span>
                 </span>
                 <span style={{ whiteSpace: "nowrap" }}>{formatRub(item.price * item.quantity)}</span>
               </li>
@@ -401,7 +510,7 @@ export default function OrdersAdminPage() {
               Сохранить статус
             </button>
           </div>
-          <p style={{ color: "#777", fontSize: 12, margin: "8px 0 0" }}>
+          <p style={{ color: p.muted, fontSize: 12, margin: "8px 0 0" }}>
             При смене статуса покупатель получит уведомление в Телеграм, если он подключён.
           </p>
         </section>
