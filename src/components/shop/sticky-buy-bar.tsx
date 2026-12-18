@@ -73,7 +73,7 @@ export function StickyBuyBar({ product, visible, onAdd, onGoCategory }: StickyBu
           <button
             type="button"
             onClick={() => onGoCategory(product.category.slug)}
-            className="hidden max-w-full truncate rounded-sm text-xs font-medium text-gray-500 transition-colors hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 sm:block"
+            className="hidden max-w-full truncate rounded-sm text-left text-xs font-medium text-gray-500 transition-colors hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 sm:block"
           >
             Все товары: {product.category.name}
           </button>
