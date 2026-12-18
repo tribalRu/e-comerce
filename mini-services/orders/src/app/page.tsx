@@ -308,6 +308,9 @@ export default function OrdersAdminPage() {
         padding: 24,
         display: "grid",
         gap: 16,
+        // Без этого грид растягивает auto-строки на всю высоту (100vh):
+        // карточки получали огромные пустые поля
+        alignContent: "start",
         minHeight: "100vh",
         boxSizing: "border-box",
         background: p.page,
