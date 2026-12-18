@@ -1,16 +1,33 @@
 // Отзывы: только на купленный товар, один на товар, рейтинг пересчитывается.
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { GET as ACCOUNT_GET, POST } from "@/app/api/account/reviews/route";
 import { GET as PRODUCT_GET } from "@/app/api/products/[id]/reviews/route";
+import { startFakeOrders, type FakeOrders } from "./helpers/fake-orders";
 
 const ORIGIN = "http://localhost:3000";
 const createdEmails: string[] = [];
 const productIds: number[] = [];
 const categoryIds: number[] = [];
+// Купленные товары по userId: отвечает фейковый сервис заказов
+const purchases = new Map<string, number[]>();
+let fake: FakeOrders | null = null;
+let previousOrdersUrl: string | undefined;
+
+beforeAll(async () => {
+  fake = await startFakeOrders((request) => {
+    const url = new URL(request.path, "http://localhost");
+    if (url.pathname === "/api/internal/orders/purchased") {
+      return { body: { productIds: purchases.get(url.searchParams.get("userId") ?? "") ?? [] } };
+    }
+    return { status: 404, body: { error: "not found" } };
+  });
+  previousOrdersUrl = process.env.ORDERS_URL;
+  process.env.ORDERS_URL = fake.url;
+});
 
 async function sessionCookie(): Promise<{ cookie: string; userId: string }> {
   const email = `reviews-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
@@ -49,20 +66,9 @@ async function createProduct(): Promise<number> {
   return product.id;
 }
 
-async function createOrder(userId: string, productId: number): Promise<void> {
-  await db.order.create({
-    data: {
-      userId,
-      number: `KM-TEST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      cartId: "test-cart",
-      customerName: "Тест",
-      phone: "+7 (999) 000-00-00",
-      total: 100,
-      items: {
-        create: { productId, name: "Товар отзывов", price: 100, image: "", quantity: 1 },
-      },
-    },
-  });
+// Покупка товара: заказы живут в отдельном сервисе, его и эмулируем
+function markPurchased(userId: string, productId: number): void {
+  purchases.set(userId, [...(purchases.get(userId) ?? []), productId]);
 }
 
 function jsonRequest(path: string, method: string, cookie: string, body?: unknown) {
@@ -88,7 +94,9 @@ async function userIdByCookie(cookie: string): Promise<string> {
 }
 
 afterAll(async () => {
-  await db.order.deleteMany({ where: { customerName: "Тест" } });
+  fake?.close();
+  if (previousOrdersUrl === undefined) delete process.env.ORDERS_URL;
+  else process.env.ORDERS_URL = previousOrdersUrl;
   await db.user.deleteMany({ where: { email: { in: createdEmails } } });
   await db.product.deleteMany({ where: { id: { in: productIds } } });
   await db.category.deleteMany({ where: { id: { in: categoryIds } } });
@@ -115,7 +123,7 @@ describe("/api/account/reviews", () => {
   it("создание, дубль, рейтинг товара и чтение", async () => {
     const { cookie, userId } = await sessionCookie();
     const productId = await createProduct();
-    await createOrder(userId, productId);
+    markPurchased(userId, productId);
 
     const created = await POST(
       jsonRequest("/api/account/reviews", "POST", cookie, {
@@ -167,7 +175,7 @@ describe("/api/account/reviews", () => {
   it("невалидные оценка и фото → 400", async () => {
     const { cookie, userId } = await sessionCookie();
     const productId = await createProduct();
-    await createOrder(userId, productId);
+    markPurchased(userId, productId);
 
     expect(
       (

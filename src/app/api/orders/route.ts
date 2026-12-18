@@ -15,7 +15,7 @@ import { auth } from "@/lib/auth";
 import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
-import { nextOrderNumber } from "@/lib/order-number";
+import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
 
 type OrderBody = {
   customerName?: unknown;
@@ -26,6 +26,7 @@ type OrderBody = {
   delivery?: unknown;
   payment?: unknown;
   comment?: unknown;
+  idempotencyKey?: unknown;
 };
 
 export async function POST(request: NextRequest) {
@@ -136,6 +137,16 @@ export async function POST(request: NextRequest) {
         ? data.comment.trim()
         : null;
 
+    // Ключ идемпотентности: повтор после таймаута не создаст второй заказ
+    const idempotencyKey =
+      typeof data.idempotencyKey === "string" ? data.idempotencyKey.trim() : "";
+    if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
+      return NextResponse.json(
+        { error: "Некорректный ключ оформления — обновите страницу" },
+        { status: 400 }
+      );
+    }
+
     // Заказ привязывается к покупателю, если он вошёл (гость - без userId).
     const session = await auth.api.getSession({ headers: request.headers });
     const userId = session?.user.id ?? null;
@@ -152,41 +163,33 @@ export async function POST(request: NextRequest) {
     );
     const subtotal = pricing.total;
 
-    // Создание заказа со снапшотом позиций + сквозной номер + очистка корзины
-    // выполняются атомарно: счётчик номера не разойдётся с заказом.
-    const order = await db.$transaction(async (tx) => {
-      const number = await nextOrderNumber(tx);
-      const created = await tx.order.create({
-        data: {
-          number,
-          cartId,
-          userId,
-          customerName,
-          phone,
-          email,
-          address: address.length > 0 ? address : null,
-          pointId,
-          delivery,
-          payment,
-          comment,
-          total: subtotal,
-          items: {
-            create: cartItems.map((item, index) => ({
-              productId: item.productId,
-              name: item.product.name,
-              price: item.product.price,
-              image: item.product.image,
-              quantity: item.quantity,
-              // Снапшот шиппера на момент заказа (нормализованный признак + надбавка)
-              withShipper: pricing.items[index]?.withShipper ?? false,
-              shipperFee: pricing.items[index]?.shipperFee ?? 0,
-            })),
-          },
-        },
-      });
-      await tx.cartItem.deleteMany({ where: { cartId } });
-      return created;
+    // Заказ создаётся в отдельном сервисе orders (своя БД): сюда пишем только
+    // очистку корзины и после успеха. Повтор с тем же ключом вернёт тот же заказ.
+    const order = await createOrderInOrders({
+      idempotencyKey,
+      userId,
+      cartId,
+      customerName,
+      phone,
+      email,
+      address: address.length > 0 ? address : null,
+      pointId,
+      delivery,
+      payment,
+      comment,
+      total: subtotal,
+      items: cartItems.map((item, index) => ({
+        productId: item.productId,
+        name: item.product.name,
+        price: item.product.price,
+        image: item.product.image,
+        quantity: item.quantity,
+        // Снапшот шиппера на момент заказа (нормализованный признак + надбавка)
+        withShipper: pricing.items[index]?.withShipper ?? false,
+        shipperFee: pricing.items[index]?.shipperFee ?? 0,
+      })),
     });
+    await db.cartItem.deleteMany({ where: { cartId } });
 
     // Уведомления в Telegram не задерживают ответ и не ломают заказ (soft-fail)
     const notifyItems = cartItems.map((item) => ({
@@ -228,6 +231,13 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    // Сервис заказов лёг: корзина не тронута, покупатель может повторить
+    if (error instanceof OrdersUnavailableError) {
+      return NextResponse.json(
+        { error: "Сервис заказов временно недоступен — попробуйте ещё раз через минуту" },
+        { status: 502 },
+      );
+    }
     console.error("POST /api/orders:", error);
     return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });
   }

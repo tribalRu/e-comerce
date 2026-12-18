@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { createAdminSessionToken } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
 import { ensureImportedCategory, createDraftProduct } from "./helpers/db-helpers";
+import { startFakeOrders, type FakeOrders } from "./helpers/fake-orders";
 import { GET as productsList } from "@/app/api/products/route";
 import { GET as productGet } from "@/app/api/products/[id]/route";
 import { GET as categoriesList } from "@/app/api/categories/route";
@@ -30,6 +31,25 @@ vi.mock("next/headers", () => ({
 
 beforeEach(() => {
   cookieJar.clear();
+});
+
+// Сервис заказов фейковый: оформление больше не пишет в БД сайта
+let fakeOrders: FakeOrders | null = null;
+let previousOrdersUrl: string | undefined;
+beforeAll(async () => {
+  fakeOrders = await startFakeOrders(() => ({
+    status: 201,
+    body: {
+      order: { id: "vis-order", number: "КМ-900001", total: 20, createdAt: new Date().toISOString() },
+    },
+  }));
+  previousOrdersUrl = process.env.ORDERS_URL;
+  process.env.ORDERS_URL = fakeOrders.url;
+});
+afterAll(() => {
+  fakeOrders?.close();
+  if (previousOrdersUrl === undefined) delete process.env.ORDERS_URL;
+  else process.env.ORDERS_URL = previousOrdersUrl;
 });
 
 type NextRequestInit = NonNullable<ConstructorParameters<typeof NextRequest>[1]>;
@@ -168,6 +188,7 @@ describe("видимость черновиков (Этап 8b, Часть B)", 
         method: "POST",
         headers: { cookie: `km_cart=${cartCookieValue!}`, "content-type": "application/json" },
         body: JSON.stringify({
+          idempotencyKey: crypto.randomUUID(),
           customerName: "Иван",
           phone: "+79990000000",
           address: "Тестовая улица 1",
@@ -198,6 +219,7 @@ describe("видимость черновиков (Этап 8b, Часть B)", 
         method: "POST",
         headers: { cookie: `km_cart=${cookie2!}`, "content-type": "application/json" },
         body: JSON.stringify({
+          idempotencyKey: crypto.randomUUID(),
           customerName: "Иван",
           phone: "+79990000000",
           address: "Тестовая улица 1",

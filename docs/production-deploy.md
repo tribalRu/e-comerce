@@ -20,6 +20,7 @@ nginx → проверка → откат.
 | Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
 | YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
 | Telegram-поля у `User` и бот `catalog-telegram-bot` | `prisma migrate deploy` для БД сайта; `TELEGRAM_*` в `/etc/catalog/site.env`; новый systemd-юнит (§6.1) |
+| Сервис заказов `orders` (своя БД, админка на 3002) | новый юнит `catalog-orders` (§6.1), `/etc/catalog/orders.env` (§3.3), перенос заказов `scripts/move-orders.ts` (§4.1), `ORDERS_URL` в `site.env` |
 
 Миграции обратно не откатываются: `ProductSource` — новая таблица, её
 наличие не мешает старому коду (см. §9).
@@ -157,7 +158,22 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 
 Полный шаблон с комментариями: `mini-services/importer/.env.example`.
 
-### 3.3 Python-сайдкар YouLoveIt
+### 3.3 Сервис заказов — `/etc/catalog/orders.env`
+
+```bash
+install -m 600 -o catalog -g catalog /dev/null /etc/catalog/orders.env
+```
+
+| Переменная | Обязательна | Значение / комментарий |
+|---|---|---|
+| `NODE_ENV` | да | `production` |
+| `ORDERS_DATABASE_URL` | да | `file:/var/lib/catalog/orders.db` — абсолютный путь |
+| `INTERNAL_API_SECRET` | да | тот же, что у сайта (HMAC) |
+| `SITE_INTERNAL_URL` | да | `http://127.0.0.1:3000` — сюда orders шлёт уведомления о статусах |
+| `ADMIN_PASSWORD` | да | тот же пароль админки |
+| `ADMIN_SESSION_SECRET` | да | тот же секрет cookie `km_admin` |
+
+### 3.4 Python-сайдкар YouLoveIt
 
 ```bash
 cd /opt/catalog/services/youloveit-scraper
@@ -199,6 +215,20 @@ importer. Старый importer без новых полей совместим 
 (SQLite: `database is locked`), `DATABASE_URL` берётся из `/etc/catalog/site.env`. Каталоги БД должны быть доступны на
 запись пользователю сервиса; SQLite работает в режиме WAL — файлы `*.db-wal`
 и `*.db-shm` лежат рядом с базой, резервируйте место.
+
+### 4.1 Перенос заказов в orders (один раз, сайт остановлен)
+
+```bash
+sudo systemctl stop catalog-site
+cd /opt/catalog
+sudo -u catalog -H bash -lc 'set -a && . /etc/catalog/site.env && . /etc/catalog/orders.env && set +a && bunx prisma migrate deploy --schema=mini-services/orders/prisma/schema.prisma && bun scripts/move-orders.ts'
+sudo systemctl start catalog-orders catalog-site
+```
+
+`move-orders` печатает состояние целевой БД до/после и безопасен при повторе:
+заказы вставляются по id, счётчик номера только растёт. После проверки (заказы в
+админке orders и в ЛК совпадают) модели `Order`/`OrderItem` можно удалить из
+схемы сайта отдельной миграцией.
 
 ---
 
@@ -353,6 +383,35 @@ systemctl enable --now catalog-telegram-bot
 ```
 
 Тот же `TELEGRAM_BOT_TOKEN` нельзя запускать одновременно в dev и prod: Telegram отдаёт обновления только одному получателю. Для разработки создайте отдельного бота.
+
+`/etc/systemd/system/catalog-orders.service` — сервис заказов (своя БД, админка на 3002):
+
+```ini
+[Unit]
+Description=KuklaMarket orders
+After=network.target
+
+[Service]
+Type=simple
+User=catalog
+WorkingDirectory=/opt/catalog/mini-services/orders
+EnvironmentFile=/etc/catalog/orders.env
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/bun run start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload
+systemctl enable --now catalog-orders
+```
+
+Порт 3002 наружу не публикуется: админка заказов открывается из LAN
+(`http://<ip-сервера>:3002`), вход — по паролю админки.
 
 ### 6.2 Тонкости standalone и хранилища
 

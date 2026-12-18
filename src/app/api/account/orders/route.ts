@@ -1,11 +1,12 @@
 // GET /api/account/orders - история заказов текущего покупателя.
 //
-// Заказы привязываются к аккаунту при оформлении (Order.userId из сессии).
-// Гостевые заказы сюда не попадают: у них нет владельца.
+// Заказы живут в отдельном сервисе orders (своя БД): сайт проксирует запрос
+// с подписью и userId из сессии. Гостевые заказы сюда не попадают: у них нет
+// владельца.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { fetchAccountOrders, OrdersUnavailableError } from "@/lib/orders-client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,29 +17,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
   }
 
-  const orders = await db.order.findMany({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-    select: {
-      id: true,
-      number: true,
-      total: true,
-      status: true,
-      delivery: true,
-      createdAt: true,
-      items: {
-        select: {
-          name: true,
-          quantity: true,
-          price: true,
-          image: true,
-          withShipper: true,
-          shipperFee: true,
-        },
-      },
-    },
-  });
-
-  return NextResponse.json({ orders }, { headers: { "cache-control": "no-store" } });
+  try {
+    const data = await fetchAccountOrders(session.user.id);
+    return NextResponse.json(data, { headers: { "cache-control": "no-store" } });
+  } catch (error) {
+    if (error instanceof OrdersUnavailableError) {
+      return NextResponse.json(
+        { error: "История заказов временно недоступна" },
+        { status: 502 },
+      );
+    }
+    throw error;
+  }
 }

@@ -1,0 +1,117 @@
+// Клиент сервиса заказов (mini-services/orders): подписанные HMAC-запросы,
+// тот же контракт, что importer↔сайт (см. src/lib/internal-auth.ts).
+//
+// Сервис заказов может быть недоступен: вызывающий код получает
+// OrdersUnavailableError и решает, что показать пользователю.
+
+import { createHash, createHmac } from "node:crypto";
+
+const TIMEOUT_MS = 10_000;
+
+export class OrdersUnavailableError extends Error {}
+
+export interface OrdersOrderItem {
+  productId: number;
+  name: string;
+  price: number;
+  image: string;
+  quantity: number;
+  withShipper: boolean;
+  shipperFee: number;
+}
+
+export interface CreatedOrder {
+  id: string;
+  number: string;
+  total: number;
+  createdAt: string;
+}
+
+export interface ServiceOrder extends CreatedOrder {
+  userId: string | null;
+  status: string;
+  delivery: string;
+  payment: string;
+  customerName: string;
+  phone: string;
+  email: string | null;
+  address: string | null;
+  comment: string | null;
+  items: (Omit<OrdersOrderItem, "productId"> & { id: string; productId: number })[];
+}
+
+function ordersUrl(): string {
+  return (process.env.ORDERS_URL ?? "http://127.0.0.1:3002").replace(/\/+$/, "");
+}
+
+async function callOrders<T>(method: string, path: string, payload?: unknown): Promise<T> {
+  const secret = process.env.INTERNAL_API_SECRET;
+  if (!secret) throw new OrdersUnavailableError("INTERNAL_API_SECRET не задан");
+
+  const body = payload === undefined ? "" : JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const hash = createHash("sha256").update(body).digest("hex");
+  const signature = createHmac("sha256", secret)
+    .update(`${timestamp}.${method}.${path}.${hash}`)
+    .digest("hex");
+
+  let response: Response;
+  try {
+    response = await fetch(`${ordersUrl()}${path}`, {
+      method,
+      headers: {
+        ...(body ? { "content-type": "application/json" } : {}),
+        "x-internal-timestamp": timestamp,
+        "x-internal-signature": signature,
+      },
+      body: body || undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+  } catch (error) {
+    console.error("Orders service:", error);
+    throw new OrdersUnavailableError("Сервис заказов недоступен");
+  }
+  if (!response.ok) {
+    console.error(`Orders ${method} ${path}: HTTP ${response.status}`);
+    throw new OrdersUnavailableError(`Сервис заказов ответил ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+/** Создать заказ. Повтор с тем же idempotencyKey вернёт тот же заказ. */
+export async function createOrderInOrders(input: {
+  idempotencyKey: string;
+  userId: string | null;
+  cartId: string;
+  customerName: string;
+  phone: string;
+  email: string | null;
+  address: string | null;
+  pointId: string | null;
+  delivery: string;
+  payment: string;
+  comment: string | null;
+  total: number;
+  items: OrdersOrderItem[];
+}): Promise<CreatedOrder> {
+  const data = await callOrders<{ order: CreatedOrder }>("POST", "/api/internal/orders", input);
+  return data.order;
+}
+
+/** История заказов покупателя для ЛК. */
+export async function fetchAccountOrders(userId: string): Promise<{ orders: ServiceOrder[] }> {
+  return callOrders<{ orders: ServiceOrder[] }>(
+    "GET",
+    `/api/internal/orders?userId=${encodeURIComponent(userId)}`,
+  );
+}
+
+/** Уникальные товары из заказов покупателя (для отзывов). */
+export async function fetchPurchasedProductIds(userId: string): Promise<number[]> {
+  const data = await callOrders<{ productIds: number[] }>(
+    "GET",
+    `/api/internal/orders/purchased?userId=${encodeURIComponent(userId)}`,
+  );
+  return data.productIds;
+}

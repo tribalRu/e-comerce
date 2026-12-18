@@ -64,7 +64,6 @@ import { CollectionsTab } from "./collections-tab";
 import { TemplateTab } from "./template-tab";
 import { ProductEditPage } from "./product-edit-page";
 import { ImportsTab } from "./imports-tab";
-import { OrdersTab } from "./orders-tab";
 import { formatOriginalPrice } from "./import-status";
 import { SpecAliasesTab } from "./spec-aliases-tab";
 import { SpecDictionaryTab } from "./spec-dictionary-tab";
@@ -125,8 +124,6 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const [categories, setCategories] = useState<CategoryWithCount[] | null>(null);
   const [collections, setCollections] = useState<CollectionWithCount[] | null>(null);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
-  // Число новых заказов для бейджа на вкладке «Заказы»
-  const [newOrdersCount, setNewOrdersCount] = useState(0);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
   const [deleting, setDeleting] = useState<Product | null>(null);
@@ -146,18 +143,6 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
       if (!wasDark) root.classList.remove("dark");
     };
   }, [dark]);
-
-  // Число новых заказов для бейджа вкладки «Заказы» (обновляется после смены статуса)
-  const loadNewOrdersCount = useCallback(() => {
-    fetch("/api/admin/orders?count=1", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { count?: number }) => setNewOrdersCount(data.count ?? 0))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    loadNewOrdersCount();
-  }, [loadNewOrdersCount]);
 
   const loadProducts = useCallback(() => {
     // includeDrafts=1 — админ видит и черновики импорта (витрина их не получает)
@@ -353,17 +338,6 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
                   Товары
-                </TabsTrigger>
-                <TabsTrigger
-                  value="orders"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Заказы
-                  {newOrdersCount > 0 ? (
-                    <span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-[#CC0000] px-1.5 text-[11px] font-bold leading-5 text-white">
-                      {newOrdersCount}
-                    </span>
-                  ) : null}
                 </TabsTrigger>
                 <TabsTrigger
                   value="import"
@@ -657,11 +631,6 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                     · изменения сразу видны на витрине
                   </p>
                 </div>
-              </TabsContent>
-
-              {/* ============ Заказы ============ */}
-              <TabsContent value="orders" className="mt-5">
-                <OrdersTab onChanged={loadNewOrdersCount} />
               </TabsContent>
 
               {/* ============ Импорт ============ */}

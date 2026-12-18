@@ -4,7 +4,7 @@
 // Страница ?checkout=1 повторяет структуру референса Target Checkout:
 // слева карточки-секции (корзина, получатель/адрес, оплата), справа сводка.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import Image from "next/image";
 import {
@@ -72,6 +72,9 @@ export function CheckoutDialog({
 }: CheckoutDialogProps) {
   const { toast } = useToast();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  // Ключ идемпотентности оформления: живёт до успешного заказа, чтобы повтор
+  // после таймаута вернул тот же заказ, а не создал второй.
+  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
   // Введённые в аккаунте имя/email подставляются, если поля не заполнены
   const { data: session } = authClient.useSession();
   // id ПВЗ выбранного сохранённого адреса - уходит в заказ
@@ -181,6 +184,8 @@ export function CheckoutDialog({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          // Один ключ на попытку: повтор после таймаута не создаст второй заказ
+          idempotencyKey: idempotencyKeyRef.current,
           customerName: form.name.trim() || session?.user.name?.trim() || "",
           phone: form.phone.trim(),
           email: form.email.trim() || session?.user.email || undefined,
@@ -195,6 +200,8 @@ export function CheckoutDialog({
         const data = (await res.json()) as { order: OrderInfo };
         setOrder({ ...data.order, deliveryFee });
         setForm(EMPTY_FORM);
+        // Следующий заказ - новый ключ, иначе сервис вернёт предыдущий заказ
+        idempotencyKeyRef.current = crypto.randomUUID();
         void cart.refresh();
       } else {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;

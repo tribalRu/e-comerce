@@ -3,14 +3,16 @@
 // GET  /api/account/reviews - купленные товары без отзыва и мои отзывы;
 // POST /api/account/reviews - { productId, rating 1-5, title?, text, photos? }.
 //
-// Отзыв можно оставить только на купленный товар (OrderItem с userId
-// заказа) и только один на товар. Рейтинг товара пересчитывается из отзывов.
+// Отзыв можно оставить только на купленный товар и только один на товар.
+// Покупки живут в сервисе orders: сайт спрашивает у него список купленных
+// productId. Рейтинг товара пересчитывается из отзывов.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isSameOrigin } from "@/lib/admin-auth";
+import { fetchPurchasedProductIds, OrdersUnavailableError } from "@/lib/orders-client";
 import { MAX_REVIEW_PHOTOS, REVIEW_PHOTO_PATH, parseReviewPhotos } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
@@ -35,28 +37,35 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
   }
 
-  const [reviews, orderItems] = await Promise.all([
+  let purchasedIds: number[];
+  try {
+    purchasedIds = await fetchPurchasedProductIds(userId);
+  } catch (error) {
+    if (error instanceof OrdersUnavailableError) {
+      return NextResponse.json(
+        { error: "Сервис заказов временно недоступен" },
+        { status: 502 },
+      );
+    }
+    throw error;
+  }
+
+  const [reviews, products] = await Promise.all([
     db.review.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
       include: { product: { select: { id: true, name: true, slug: true, image: true } } },
     }),
-    // Все купленные товары: по ним проверяем, что ещё не оценено
-    db.orderItem.findMany({
-      where: { order: { userId } },
-      select: {
-        productId: true,
-        product: { select: { id: true, name: true, slug: true, image: true } },
-      },
-    }),
+    purchasedIds.length > 0
+      ? db.product.findMany({
+          where: { id: { in: purchasedIds } },
+          select: { id: true, name: true, slug: true, image: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const reviewed = new Set(reviews.map((review) => review.productId));
-  const pending = new Map<number, { id: number; name: string; slug: string; image: string }>();
-  for (const item of orderItems) {
-    if (reviewed.has(item.productId) || pending.has(item.productId)) continue;
-    pending.set(item.productId, item.product);
-  }
+  const pending = products.filter((product) => !reviewed.has(product.id));
 
   return NextResponse.json(
     {
@@ -106,12 +115,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Товар не найден" }, { status: 404 });
   }
 
-  // Отзыв только о купленном товаре
-  const purchased = await db.orderItem.findFirst({
-    where: { productId, order: { userId } },
-    select: { id: true },
-  });
-  if (!purchased) {
+  // Отзыв только о купленном товаре (покупки - в сервисе orders)
+  let purchasedIds: number[];
+  try {
+    purchasedIds = await fetchPurchasedProductIds(userId);
+  } catch (error) {
+    if (error instanceof OrdersUnavailableError) {
+      return NextResponse.json(
+        { error: "Не удалось проверить покупку: сервис заказов недоступен" },
+        { status: 502 },
+      );
+    }
+    throw error;
+  }
+  if (!purchasedIds.includes(productId)) {
     return NextResponse.json(
       { error: "Отзыв можно оставить только на купленный товар" },
       { status: 403 },
