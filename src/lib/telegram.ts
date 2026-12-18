@@ -34,15 +34,13 @@ async function telegramRequest(
       body,
       signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
     });
-    if (!response.ok) {
-      console.error(`Telegram ${method}: HTTP ${response.status}`);
-      return false;
-    }
+    // Тело читаем всегда: даже при HTTP 400 Telegram присылает точную причину
+    // (chat not found, wrong file identifier и т.п.) в description
     const data = (await response.json().catch(() => null)) as
       | { ok?: boolean; description?: string }
       | null;
-    if (!data?.ok) {
-      console.error(`Telegram ${method}: ${data?.description ?? "ответ не ok"}`);
+    if (!response.ok || !data?.ok) {
+      console.error(`Telegram ${method}: ${data?.description ?? `HTTP ${response.status}`}`);
       return false;
     }
     return true;
