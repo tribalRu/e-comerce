@@ -10,6 +10,7 @@ import { z } from "zod";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
 import { isOrderStatus } from "@/lib/order-status";
 import { notifyCustomerOrderStatus } from "@/lib/telegram-notify";
+import { orderStatusEmail, sendEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,6 +20,8 @@ const notifySchema = z.object({
   number: z.string().min(1).max(50),
   total: z.number().int().min(0),
   status: z.string().max(30),
+  // Почта покупателя из заказа: письмо о статусе (если указана)
+  email: z.string().max(200).nullable().optional(),
   items: z
     .array(
       z.object({
@@ -48,7 +51,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const data = parsed.data;
 
   // Неизвестный (легаси) статус не уведомляем, но и не считаем ошибкой
-  const notified = isOrderStatus(data.status)
+  const status = isOrderStatus(data.status) ? data.status : null;
+  const notified = status
     ? await notifyCustomerOrderStatus(
         {
           userId: data.userId ?? null,
@@ -56,9 +60,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           total: data.total,
           items: data.items,
         },
-        data.status,
+        status,
       )
     : false;
 
-  return NextResponse.json({ ok: true, notified }, { headers: { "cache-control": "no-store" } });
+  // Письмо о статусе на почту покупателя (best-effort, как и Telegram)
+  const emailed =
+    status && data.email
+      ? await sendEmail({
+          to: data.email,
+          ...orderStatusEmail(
+            { number: data.number, total: data.total, status },
+            data.items,
+          ),
+        })
+      : false;
+
+  return NextResponse.json(
+    { ok: true, notified, emailed },
+    { headers: { "cache-control": "no-store" } },
+  );
 }

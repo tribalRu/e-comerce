@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cake,
+  CheckCircle2,
   ChevronRight,
   Heart,
   Home,
@@ -29,6 +30,7 @@ import {
   Trash2,
   UserRound,
   X,
+  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -78,8 +80,11 @@ interface AccountOrder {
   total: number;
   status: string;
   delivery: string;
+  payment: string;
+  address: string | null;
+  comment: string | null;
   createdAt: string;
-  items: { name: string; quantity: number }[];
+  items: { name: string; quantity: number; price: number; image: string }[];
 }
 
 interface AccountAddress {
@@ -358,6 +363,8 @@ export function AccountPage({
   const [ordersPeriod, setOrdersPeriod] = useState<"all" | "30" | "90" | "365">("all");
   // Сколько заказов показано («Показать ещё»)
   const [ordersShown, setOrdersShown] = useState(5);
+  // Раскрытый заказ: детали оплаты и адреса
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [addressLabel, setAddressLabel] = useState("");
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
@@ -2310,6 +2317,31 @@ export function AccountPage({
             </select>
           </div>
 
+          {recentProducts.length > 0 ? (
+            <section aria-label="Недавно смотрели">
+              <h2 className="text-base font-bold text-gray-900">Недавно смотрели</h2>
+              <div className="thin-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+                {recentProducts.slice(0, 8).map((product) => (
+                  <a
+                    key={product.id}
+                    href={`/?product=${product.id}`}
+                    aria-label={product.name}
+                    className="block h-16 w-12 shrink-0 transition-opacity hover:opacity-80"
+                  >
+                    <Image
+                      src={product.image}
+                      alt=""
+                      width={48}
+                      height={64}
+                      unoptimized
+                      className="size-full object-contain"
+                    />
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           {ordersError ? (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-gray-300 px-5 py-8 text-base text-gray-500">
               Не удалось загрузить заказы.
@@ -2345,23 +2377,72 @@ export function AccountPage({
                       <li key={order.id} className="px-5 py-4">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <p className="text-sm text-gray-500">№ {order.number}</p>
-                          <p className="text-base font-extrabold tabular-nums text-gray-900">
-                            {formatPrice(order.total)}
-                          </p>
+                          <div className="flex items-baseline gap-4">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedOrderId((current) =>
+                                  current === order.id ? null : order.id,
+                                )
+                              }
+                              aria-expanded={expandedOrderId === order.id}
+                              className="text-sm font-semibold text-gray-700 underline-offset-2 hover:text-[#CC0000] hover:underline"
+                            >
+                              Детали заказа
+                            </button>
+                            <p className="text-base font-extrabold tabular-nums text-gray-900">
+                              {formatPrice(order.total)}
+                            </p>
+                          </div>
                         </div>
                         <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-gray-900">
-                          <span
-                            className={`size-2 shrink-0 rounded-full ${
-                              order.status === "cancelled" ? "bg-[#CC0000]" : "bg-emerald-500"
-                            }`}
-                            aria-hidden="true"
-                          />
+                          {order.status === "cancelled" ? (
+                            <XCircle className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                          ) : (
+                            <CheckCircle2
+                              className="size-4 shrink-0 text-emerald-600"
+                              aria-hidden="true"
+                            />
+                          )}
                           {orderStatusLabel(order.status)} ·{" "}
                           {order.delivery === "pickup" ? "Самовывоз" : "Доставка ТК"}
                         </p>
-                        <p className="mt-1 text-sm text-gray-500">
-                          {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
-                        </p>
+                        {order.items.length > 0 ? (
+                          <ul className="mt-2 space-y-2">
+                            {order.items.map((item, index) => (
+                              <li key={index} className="flex items-center gap-3">
+                                {item.image ? (
+                                  <Image
+                                    src={item.image}
+                                    alt=""
+                                    width={48}
+                                    height={48}
+                                    unoptimized
+                                    className="size-12 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
+                                  />
+                                ) : null}
+                                <span className="min-w-0 flex-1 text-sm text-gray-700">
+                                  {item.name}
+                                </span>
+                                <span className="shrink-0 text-xs text-gray-500">
+                                  {item.quantity} шт.
+                                </span>
+                                <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">
+                                  {formatPrice(item.price * item.quantity)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        {expandedOrderId === order.id ? (
+                          <div className="mt-2 space-y-0.5 rounded-lg bg-[#F7F7F7] px-3 py-2 text-sm text-gray-600">
+                            <p>
+                              Оплата: {order.payment === "cash" ? "при получении" : "картой онлайн"}
+                            </p>
+                            {order.address ? <p>Адрес: {order.address}</p> : null}
+                            {order.comment ? <p>Комментарий: {order.comment}</p> : null}
+                          </div>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

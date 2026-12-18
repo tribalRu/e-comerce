@@ -47,6 +47,7 @@ export async function PATCH(
       number: updated.number,
       total: updated.total,
       status: parsed.data.status,
+      email: updated.email,
       items: order.items.map((item) => ({
         name: item.name,
         quantity: item.quantity,

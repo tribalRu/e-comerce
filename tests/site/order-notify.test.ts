@@ -44,17 +44,17 @@ describe("/api/internal/order-notify", () => {
     expect((await POST(request)).status).toBe(401);
   });
 
-  it("с подписью → 200, уведомление мягкое", async () => {
-    const response = await POST(signed(payload()));
+  it("с подписью → 200, уведомления мягкие", async () => {
+    const response = await POST(signed(payload({ email: "buyer@example.com" })));
     expect(response.status).toBe(200);
-    // Пользователя нет / бот не настроен - это не ошибка запроса
-    expect(await response.json()).toEqual({ ok: true, notified: false });
+    // Пользователя нет / бот и почта не настроены - это не ошибка запроса
+    expect(await response.json()).toEqual({ ok: true, notified: false, emailed: false });
   });
 
-  it("неизвестный (легаси) статус → 200, notified false", async () => {
+  it("неизвестный (легаси) статус → 200, уведомления не шлются", async () => {
     const response = await POST(signed(payload({ status: "legacy" })));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, notified: false });
+    expect(await response.json()).toEqual({ ok: true, notified: false, emailed: false });
   });
 
   it("неверное тело → 400", async () => {

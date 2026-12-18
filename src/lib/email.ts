@@ -9,6 +9,8 @@
 // ошибка только в лог (пароль по-прежнему нельзя сбросить без письма - это
 // увидит пользователь по отсутствию ссылки).
 
+import { orderStatusLabel } from "./order-status";
+
 interface EmailInput {
   to: string;
   subject: string;
@@ -52,12 +54,14 @@ export async function sendEmail(input: EmailInput): Promise<boolean> {
 }
 
 /** Общий каркас письма в стиле магазина. */
-function layout(title: string, body: string, action: { url: string; label: string }): string {
+function layout(title: string, body: string, action?: { url: string; label: string }): string {
   return [
     '<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1f2937">',
     `<h1 style="font-size:20px;margin:0 0 12px">${title}</h1>`,
     `<p style="font-size:15px;line-height:1.6;margin:0 0 20px">${body}</p>`,
-    `<p style="margin:0 0 24px"><a href="${action.url}" style="display:inline-block;background:#CC0000;color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px">${action.label}</a></p>`,
+    action
+      ? `<p style="margin:0 0 24px"><a href="${action.url}" style="display:inline-block;background:#CC0000;color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px">${action.label}</a></p>`
+      : "",
     '<p style="font-size:12px;color:#6b7280;margin:0">Если вы не запрашивали это письмо, просто проигнорируйте его.</p>',
     '<p style="font-size:12px;color:#9ca3af;margin:16px 0 0">Zetashop · zetashop.top</p>',
     "</div>",
@@ -100,6 +104,39 @@ export function changeEmailEmail(
       "Смена email",
       `${name ? `${name}, ` : ""}запрошена смена адреса на ${newEmail}. Если это вы, подтвердите смену — на новый адрес придёт ещё одно письмо.`,
       { url, label: "Подтвердить смену" },
+    ),
+  };
+}
+
+/** Уведомление о смене пароля (после успешной смены, без кнопки). */
+export function passwordChangedEmail(name: string): { subject: string; html: string } {
+  return {
+    subject: "Пароль в Zetashop изменён",
+    html: layout(
+      "Пароль изменён",
+      `${name ? `${name}, ` : ""}пароль от вашего аккаунта был изменён. Если это сделали не вы, сбросьте пароль и свяжитесь с магазином.`,
+    ),
+  };
+}
+
+/** Письмо о статусе заказа: оформлен, оплачен, отправлен и т.д. */
+export function orderStatusEmail(
+  order: { number: string; total: number; status: string },
+  items: { name: string; quantity: number }[],
+): { subject: string; html: string } {
+  const label = orderStatusLabel(order.status);
+  const itemLines = items
+    .map((item) => `${item.name} ×${item.quantity}`)
+    .join("<br>");
+  return {
+    subject: `Заказ ${order.number}: ${label}`,
+    html: layout(
+      `Заказ ${order.number}`,
+      [
+        `Статус: <b>${label}</b>`,
+        `Сумма: ${new Intl.NumberFormat("ru-RU").format(order.total)} ₽`,
+        itemLines ? `<br><br>${itemLines}` : "",
+      ].join("<br>"),
     ),
   };
 }

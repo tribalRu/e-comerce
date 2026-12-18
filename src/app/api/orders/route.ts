@@ -16,6 +16,7 @@ import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
 import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
+import { orderStatusEmail, sendEmail } from "@/lib/email";
 
 // Снапшот картинки должен открываться из админки orders (другой порт),
 // поэтому локальный путь /images/... делаем абсолютным от публичного адреса сайта.
@@ -224,6 +225,17 @@ export async function POST(request: NextRequest) {
         items: notifyItems,
       }),
     ]);
+
+    // Письмо-подтверждение заказа на почту из формы (best-effort)
+    if (email) {
+      void sendEmail({
+        to: email,
+        ...orderStatusEmail(
+          { number: order.number, total: order.total, status: "new" },
+          notifyItems,
+        ),
+      });
+    }
 
     return NextResponse.json(
       {

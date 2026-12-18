@@ -13,7 +13,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { weakPasswordReason } from "@/lib/password-strength";
-import { resetPasswordEmail, sendEmail, verifyEmail, changeEmailEmail } from "@/lib/email";
+import { changeEmailEmail, passwordChangedEmail, resetPasswordEmail, sendEmail, verifyEmail } from "@/lib/email";
 import { db } from "@/lib/db";
 
 export const auth = betterAuth({
@@ -43,6 +43,8 @@ export const auth = betterAuth({
       const mail = verifyEmail(user.name ?? "", url);
       await sendEmail({ to: user.email, ...mail });
     },
+    // Письмо подтверждения уходит сразу после регистрации
+    sendOnSignUp: true,
   },
   // Дополнительные поля профиля (колонки модели user)
   user: {
@@ -102,6 +104,15 @@ export const auth = betterAuth({
       if (reason) {
         throw new APIError("BAD_REQUEST", { message: reason });
       }
+    }),
+    // После успешной смены пароля - уведомление на почту аккаунта
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/change-password") return;
+      if (ctx.context.returned instanceof APIError) return;
+      const session = ctx.context.session;
+      if (!session) return;
+      const mail = passwordChangedEmail(session.user.name ?? "");
+      void sendEmail({ to: session.user.email, ...mail });
     }),
   },
   // Секрет и публичный адрес берутся из BETTER_AUTH_SECRET/BETTER_AUTH_URL;

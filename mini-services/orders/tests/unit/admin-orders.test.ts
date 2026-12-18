@@ -139,7 +139,7 @@ describe("админка orders API", () => {
     const previous = process.env.SITE_INTERNAL_URL;
     process.env.SITE_INTERNAL_URL = `http://127.0.0.1:${port}`;
     try {
-      const order = await createOrder({ status: "new" });
+      const order = await createOrder({ status: "new", email: "buyer@example.com" });
       const response = await PATCH(patchRequest(order.id, { status: "shipped" }), {
         params: Promise.resolve({ id: order.id }),
       });
@@ -151,6 +151,7 @@ describe("админка orders API", () => {
         userId: "user-1",
         status: "shipped",
         number: order.number,
+        email: "buyer@example.com",
       });
       expect(received[0].signature).toMatch(/^[a-f0-9]{64}$/);
     } finally {

@@ -39,15 +39,16 @@ export async function callSiteApi(
   }
 }
 
-/** Уведомить сайт о смене статуса заказа (Telegram отправляет сайт). */
+/** Уведомить сайт о смене статуса заказа (Telegram и почту отправляет сайт). */
 export async function notifySiteOrderStatus(order: {
   userId: string | null;
   number: string;
   total: number;
   status: string;
+  email: string | null;
   items: { name: string; quantity: number; image: string }[];
 }): Promise<boolean> {
-  // Гостевому заказу уведомлять некого (у него нет Telegram-привязки)
+  // Гостевому заказу уведомлять некого: нет ни Telegram-привязки, ни владельца
   if (!order.userId) return false;
   const result = await callSiteApi("/api/internal/order-notify", order);
   return result.ok;
