@@ -265,6 +265,11 @@
   .border-gray-200 {
     border-color: oklch(0.82 0 0);
   }
+  /* Стек как у Target: фирменный «Helvetica for Target» проприетарный и
+     недоступен, поэтому берём его запасные шрифты из разбора сайта */
+  .font-helvetica {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
 }
 
 @layer base {
