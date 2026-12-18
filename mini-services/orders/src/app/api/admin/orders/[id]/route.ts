@@ -12,7 +12,11 @@ import { notifySiteOrderStatus } from "@/lib/site-client";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const patchSchema = z.object({ status: z.enum(ORDER_STATUSES) });
+const patchSchema = z.object({
+  status: z.enum(ORDER_STATUSES),
+  // Отправлять ли уведомление покупателю (чекбокс в админке, по умолчанию да)
+  notifyTelegram: z.boolean().default(true),
+});
 
 export async function PATCH(
   request: NextRequest,
@@ -37,7 +41,7 @@ export async function PATCH(
       ? order
       : await db.order.update({ where: { id }, data: { status: parsed.data.status } });
 
-  if (order.status !== updated.status) {
+  if (order.status !== updated.status && parsed.data.notifyTelegram) {
     await notifySiteOrderStatus({
       userId: updated.userId,
       number: updated.number,

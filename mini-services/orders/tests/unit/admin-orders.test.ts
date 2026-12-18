@@ -44,6 +44,31 @@ function patchRequest(
   });
 }
 
+// Фейковый сайт: принимает уведомления о статусе и записывает их
+async function startSiteServer(): Promise<{
+  received: { path: string; body: string; signature?: string }[];
+  url: string;
+  close: () => void;
+}> {
+  const received: { path: string; body: string; signature?: string }[] = [];
+  const server = http.createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += String(chunk)));
+    request.on("end", () => {
+      received.push({
+        path: request.url ?? "",
+        body,
+        signature: request.headers["x-internal-signature"] as string | undefined,
+      });
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return { received, url: `http://127.0.0.1:${port}`, close: () => server.close() };
+}
+
 beforeEach(async () => {
   await db.orderItem.deleteMany();
   await db.order.deleteMany();
@@ -130,6 +155,26 @@ describe("админка orders API", () => {
       expect(received[0].signature).toMatch(/^[a-f0-9]{64}$/);
     } finally {
       server.close();
+      if (previous === undefined) delete process.env.SITE_INTERNAL_URL;
+      else process.env.SITE_INTERNAL_URL = previous;
+    }
+  });
+
+  it("notifyTelegram: false - сайт не уведомляется", async () => {
+    const site = await startSiteServer();
+    const previous = process.env.SITE_INTERNAL_URL;
+    process.env.SITE_INTERNAL_URL = site.url;
+    try {
+      const order = await createOrder({ status: "new" });
+      const response = await PATCH(
+        patchRequest(order.id, { status: "paid", notifyTelegram: false }),
+        { params: Promise.resolve({ id: order.id }) },
+      );
+      expect(response.status).toBe(200);
+      expect((await db.order.findUnique({ where: { id: order.id } }))?.status).toBe("paid");
+      expect(site.received).toHaveLength(0);
+    } finally {
+      site.close();
       if (previous === undefined) delete process.env.SITE_INTERNAL_URL;
       else process.env.SITE_INTERNAL_URL = previous;
     }

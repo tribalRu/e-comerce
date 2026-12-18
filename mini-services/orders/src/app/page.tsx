@@ -76,7 +76,7 @@ interface Palette {
 const LIGHT: Palette = {
   page: "#f7f7f7",
   text: "#1f1f1f",
-  muted: "#666",
+  muted: "#555555",
   card: "#ffffff",
   border: "#e5e5e5",
   inputBg: "#ffffff",
@@ -91,7 +91,7 @@ const LIGHT: Palette = {
 const DARK: Palette = {
   page: "#121212",
   text: "#f0f0f0",
-  muted: "#9a9a9a",
+  muted: "#b3b3b3",
   card: "#1c1c1c",
   border: "#333333",
   inputBg: "#242424",
@@ -120,6 +120,41 @@ const SOURCE_CODE_LABELS: Record<string, string> = {
   upc: "UPC/EAN",
 };
 
+// Бейдж статуса в шапке карточки: цвет фона и текста по статусу
+const STATUS_BADGE_STYLES: Record<string, { background: string; color: string }> = {
+  new: { background: "#FCE8E8", color: "#CC0000" },
+  paid: { background: "#E7F6EC", color: "#0f7b3f" },
+  shipped: { background: "#E8EFFD", color: "#1d4ed8" },
+  ready: { background: "#FDF1E2", color: "#b45309" },
+  cancelled: { background: "#ECECEC", color: "#6b7280" },
+};
+
+// Копирование в буфер: clipboard API есть только в secure context, поэтому
+// по HTTP (LAN) - fallback через execCommand.
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // переходим к fallback
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 // sourceCodes хранится JSON-строкой из админки каталога; битый/пустой - []
 function parseSourceCodes(value: string): [string, string][] {
   if (!value) return [];
@@ -133,53 +168,143 @@ function parseSourceCodes(value: string): [string, string][] {
   }
 }
 
-// Минипостер позиции: битая/относительная картинка (старые заказы) - заглушка
+// Минипостер позиции: нет/битая картинка (старые заказы) - иконка товара
 function ItemThumb({ src, border }: { src: string; border: string }) {
   const [failed, setFailed] = useState(false);
   const box: React.CSSProperties = {
-    display: "inline-block",
-    width: 40,
-    height: 40,
-    borderRadius: 6,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 56,
+    height: 56,
+    borderRadius: 8,
     border: `1px solid ${border}`,
+    background: "rgba(128, 128, 128, 0.15)",
+    color: "#888",
+    overflow: "hidden",
+    flexShrink: 0,
   };
-  if (!src || failed) return <span style={{ ...box, background: "rgba(128, 128, 128, 0.25)" }} />;
+  if (!src || failed) {
+    return (
+      <span style={box}>
+        <ProductIcon />
+      </span>
+    );
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt=""
-      width={40}
-      height={40}
+      width={56}
+      height={56}
       onError={() => setFailed(true)}
-      style={{ ...box, objectFit: "cover" }}
+      style={{ ...box, objectFit: "cover", background: "none" }}
     />
+  );
+}
+
+// Базовая SVG-обёртка иконок (без внешних зависимостей)
+function IconBase({ children, size = 16 }: { children: React.ReactNode; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      {children}
+    </svg>
   );
 }
 
 function MailIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <IconBase>
       <rect x="2" y="4" width="20" height="16" rx="2" />
       <path d="m22 7-10 6L2 7" />
-    </svg>
+    </IconBase>
   );
 }
 
 function PhoneIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <IconBase>
       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
-    </svg>
+    </IconBase>
   );
 }
 
 function PinIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <IconBase>
       <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
       <circle cx="12" cy="10" r="3" />
-    </svg>
+    </IconBase>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <IconBase>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </IconBase>
+  );
+}
+
+function PackageIcon() {
+  return (
+    <IconBase>
+      <path d="m7.5 4.27 9 5.15" />
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+      <path d="m3.3 7 8.7 5 8.7-5" />
+      <path d="M12 22V12" />
+    </IconBase>
+  );
+}
+
+function CardIcon() {
+  return (
+    <IconBase>
+      <rect width="20" height="14" x="2" y="5" rx="2" />
+      <line x1="2" x2="22" y1="10" y2="10" />
+    </IconBase>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <IconBase>
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </IconBase>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <IconBase>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </IconBase>
+  );
+}
+
+function ProductIcon() {
+  return (
+    <IconBase size={22}>
+      <path d="m7.5 4.27 9 5.15" />
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+      <path d="m3.3 7 8.7 5 8.7-5" />
+      <path d="M12 22V12" />
+    </IconBase>
   );
 }
 
@@ -197,6 +322,9 @@ export default function OrdersAdminPage() {
   const [newCount, setNewCount] = useState(0);
   const [selected, setSelected] = useState<AdminOrder | null>(null);
   const [draftStatus, setDraftStatus] = useState("new");
+  // Чекбокс «Уведомить в Telegram»: по умолчанию да, менеджер может отключить
+  const [notifyTelegram, setNotifyTelegram] = useState(true);
+  const [copied, setCopied] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const p = dark ? DARK : LIGHT;
@@ -302,6 +430,8 @@ export default function OrdersAdminPage() {
   const openOrder = (order: AdminOrder) => {
     setSelected(order);
     setDraftStatus(order.status);
+    setNotifyTelegram(true);
+    setCopied(null);
   };
 
   const saveStatus = async () => {
@@ -311,7 +441,7 @@ export default function OrdersAdminPage() {
       const response = await fetch(`/api/admin/orders/${selected.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: draftStatus }),
+        body: JSON.stringify({ status: draftStatus, notifyTelegram }),
       });
       if (!response.ok) return;
       setSelected(null);
@@ -319,6 +449,12 @@ export default function OrdersAdminPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const copyContact = async (value: string) => {
+    if (!(await copyText(value))) return;
+    setCopied(value);
+    window.setTimeout(() => setCopied((current) => (current === value ? null : current)), 1500);
   };
 
   // Общие стили текущей палитры
@@ -350,6 +486,34 @@ export default function OrdersAdminPage() {
     alignItems: "center",
     gap: 6,
     color: p.muted,
+  };
+  const chip: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "4px 10px",
+    borderRadius: 999,
+    border: `1px solid ${p.border}`,
+    fontSize: 13,
+    color: p.muted,
+  };
+  const contactLink: React.CSSProperties = {
+    color: "inherit",
+    textDecoration: "underline",
+    overflowWrap: "anywhere",
+  };
+  const copyButton: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 22,
+    height: 22,
+    padding: 0,
+    border: "none",
+    borderRadius: 6,
+    background: "none",
+    color: "inherit",
+    cursor: "pointer",
   };
   const input: React.CSSProperties = {
     height: 38,
@@ -600,160 +764,326 @@ export default function OrdersAdminPage() {
         >
           <section
             onClick={(event) => event.stopPropagation()}
-            style={{ ...card, width: "100%", maxWidth: 640, marginTop: 40, marginBottom: 40 }}
+            style={{
+              ...card,
+              width: "100%",
+              maxWidth: 860,
+              marginTop: 40,
+              marginBottom: 40,
+              padding: 0,
+              display: "flex",
+              flexDirection: "column",
+              maxHeight: "calc(100vh - 80px)",
+              overflow: "hidden",
+            }}
           >
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 18 }}>Заказ {selected.number}</h2>
-            <button type="button" onClick={() => setSelected(null)} style={secondary}>
-              Закрыть
-            </button>
-          </div>
+            {/* Копирование контактов: иконка появляется при наведении и фокусе */}
+            <style>{`
+              .contact-copy { opacity: 0; transition: opacity 120ms; }
+              .contact-row:hover .contact-copy, .contact-copy:focus-visible { opacity: 1; }
+            `}</style>
 
-          <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
-            {/* 1. Сводка заказа */}
-            <section style={block}>
-              <h3 style={blockTitle}>Заказ</h3>
-              <p style={{ margin: 0 }}>
-                {new Date(selected.createdAt).toLocaleDateString("ru-RU")} в{" "}
-                {new Date(selected.createdAt).toLocaleTimeString("ru-RU", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}{" "}
-                · {DELIVERY_LABELS[selected.delivery] ?? selected.delivery} ·{" "}
-                {PAYMENT_LABELS[selected.payment] ?? selected.payment}
-              </p>
+            {/* Шапка: номер, текущий статус и закрытие */}
+            <header
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "16px 24px",
+                borderBottom: `1px solid ${p.border}`,
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: 18 }}>Заказ {selected.number}</h2>
+              <span
+                style={{
+                  padding: "2px 10px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  ...(STATUS_BADGE_STYLES[selected.status] ?? {
+                    background: "rgba(128, 128, 128, 0.2)",
+                    color: p.text,
+                  }),
+                }}
+              >
+                {statusLabel(selected.status)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                aria-label="Закрыть"
+                style={{
+                  marginLeft: "auto",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: `1px solid ${p.inputBorder}`,
+                  background: "none",
+                  color: p.text,
+                  cursor: "pointer",
+                }}
+              >
+                <CloseIcon />
+              </button>
+            </header>
+
+            {/* Прокручиваемое содержимое: панель действий остаётся внизу */}
+            <div style={{ padding: "16px 24px", overflowY: "auto", display: "grid", gap: 16 }}>
+              {/* Метаданные чипами */}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <span style={chip}>
+                  <ClockIcon />
+                  {new Date(selected.createdAt).toLocaleDateString("ru-RU")}{" "}
+                  {new Date(selected.createdAt).toLocaleTimeString("ru-RU", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+                <span style={chip}>
+                  <PackageIcon /> {DELIVERY_LABELS[selected.delivery] ?? selected.delivery}
+                </span>
+                <span style={chip}>
+                  <CardIcon /> {PAYMENT_LABELS[selected.payment] ?? selected.payment}
+                </span>
+              </div>
+
               {selected.comment ? (
                 <p style={{ margin: 0, color: p.muted }}>Комментарий: {selected.comment}</p>
               ) : null}
-            </section>
 
-            {/* 2. Покупатель */}
-            <section style={block}>
-              <h3 style={blockTitle}>Покупатель</h3>
-              <strong style={{ fontSize: 15 }}>{selected.customerName}</strong>
-              {selected.email ? (
-                <span style={iconRow}>
-                  <MailIcon /> {selected.email}
-                </span>
-              ) : null}
-              <span style={iconRow}>
-                <PhoneIcon /> {selected.phone}
-              </span>
-            </section>
+              {/* Покупатель и адрес в две колонки (на узком экране - в одну) */}
+              <div
+                style={{
+                  display: "grid",
+                  gap: 16,
+                  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                }}
+              >
+                <section style={block}>
+                  <h3 style={blockTitle}>Покупатель</h3>
+                  <strong style={{ fontSize: 15 }}>{selected.customerName}</strong>
+                  {selected.email ? (
+                    <span className="contact-row" style={iconRow}>
+                      <MailIcon />
+                      <a href={`mailto:${selected.email}`} style={contactLink}>
+                        {selected.email}
+                      </a>
+                      <button
+                        type="button"
+                        className="contact-copy"
+                        onClick={() => void copyContact(selected.email ?? "")}
+                        style={copyButton}
+                        aria-label="Скопировать почту"
+                      >
+                        {copied === selected.email ? "✓" : <CopyIcon />}
+                      </button>
+                    </span>
+                  ) : null}
+                  <span className="contact-row" style={iconRow}>
+                    <PhoneIcon />
+                    <a href={`tel:${selected.phone.replace(/[^\d+]/g, "")}`} style={contactLink}>
+                      {selected.phone}
+                    </a>
+                    <button
+                      type="button"
+                      className="contact-copy"
+                      onClick={() => void copyContact(selected.phone)}
+                      style={copyButton}
+                      aria-label="Скопировать телефон"
+                    >
+                      {copied === selected.phone ? "✓" : <CopyIcon />}
+                    </button>
+                  </span>
+                </section>
 
-            {/* 3. Адрес */}
-            {selected.address ? (
+                {selected.address ? (
+                  <section style={block}>
+                    <h3 style={blockTitle}>
+                      Адрес{selected.delivery === "pickup" ? " покупателя (для справки)" : ""}
+                    </h3>
+                    <div style={{ ...iconRow, alignItems: "flex-start" }}>
+                      <span style={{ marginTop: 2 }}>
+                        <PinIcon />
+                      </span>
+                      <span style={{ overflowWrap: "anywhere" }}>{selected.address}</span>
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+
+              {/* Товары */}
               <section style={block}>
-                <h3 style={blockTitle}>Адрес</h3>
-                <div style={{ ...iconRow, alignItems: "flex-start" }}>
-                  <span style={{ marginTop: 2 }}>
-                    <PinIcon />
-                  </span>
-                  {/* Хранится одной строкой из оформления: показываем построчно,
-                      без разбора на область/индекс/город */}
-                  <span style={{ whiteSpace: "pre-line", color: p.muted }}>
-                    {selected.address
-                      .split(",")
-                      .map((part) => part.trim())
-                      .filter(Boolean)
-                      .join("\n")}
-                  </span>
+                <h3 style={blockTitle}>Товары</h3>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                  <tbody>
+                    {selected.items.map((item) => (
+                      <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
+                        <td style={{ padding: "8px 6px", width: 68 }}>
+                          <ItemThumb src={item.image} border={p.border} />
+                        </td>
+                        <td style={{ padding: "8px 6px" }}>
+                          <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
+                          {item.nameOriginal ? (
+                            <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
+                              {item.nameOriginal}
+                            </span>
+                          ) : null}
+                          <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
+                            #{item.productId}
+                            {parseSourceCodes(item.sourceCodes)
+                              .map(([label, code]) => ` · ${label}: ${code}`)
+                              .join("")}
+                          </span>
+                        </td>
+                        <td
+                          style={{
+                            padding: "8px 6px",
+                            textAlign: "right",
+                            whiteSpace: "nowrap",
+                            color: p.muted,
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          ×{item.quantity}
+                        </td>
+                        <td
+                          style={{
+                            padding: "8px 6px",
+                            textAlign: "right",
+                            whiteSpace: "nowrap",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* Итоги отдельной карточкой справа */}
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                  <div
+                    style={{
+                      minWidth: 260,
+                      display: "grid",
+                      gap: 6,
+                      padding: "12px 14px",
+                      borderRadius: 10,
+                      background: dark ? "#242424" : "#f3f3f3",
+                      border: `1px solid ${p.border}`,
+                    }}
+                  >
+                    <span style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+                      <span style={{ color: p.muted }}>Товары</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {formatRub(itemsSum)}
+                      </span>
+                    </span>
+                    <span style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+                      <span style={{ color: p.muted }}>Доставка</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {deliveryCost === 0 ? "Бесплатно" : formatRub(deliveryCost)}
+                      </span>
+                    </span>
+                    <span
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 16,
+                        borderTop: `1px solid ${p.border}`,
+                        paddingTop: 8,
+                        fontWeight: 800,
+                        fontSize: 16,
+                      }}
+                    >
+                      <span>Итого</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {formatRub(selected.total)}
+                      </span>
+                    </span>
+                  </div>
                 </div>
               </section>
-            ) : null}
+            </div>
 
-            {/* 4. Содержимое заказа */}
-            <section style={block}>
-              <h3 style={blockTitle}>Содержимое заказа</h3>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-                <thead>
-                  <tr style={{ textAlign: "left", color: p.muted }}>
-                    <th style={{ padding: 6 }} aria-label="Постер" />
-                    <th style={{ padding: 6 }}>Название</th>
-                    <th style={{ padding: 6 }}>Код</th>
-                    <th style={{ padding: 6 }}>Кол-во</th>
-                    <th style={{ padding: 6, textAlign: "right" }}>Стоимость</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selected.items.map((item) => (
-                    <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                      <td style={{ padding: 6, width: 52 }}>
-                        <ItemThumb src={item.image} border={p.border} />
-                      </td>
-                      <td style={{ padding: 6 }}>
-                        {item.nameOriginal ? (
-                          <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                            {item.nameOriginal}
-                          </span>
-                        ) : null}
-                        <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
-                      </td>
-                      <td style={{ padding: 6, color: p.muted, whiteSpace: "nowrap" }}>
-                        {parseSourceCodes(item.sourceCodes).length === 0 ? (
-                          `#${item.productId}`
-                        ) : (
-                          <span style={{ display: "grid", gap: 2 }}>
-                            {parseSourceCodes(item.sourceCodes).map(([label, code]) => (
-                              <span key={label} style={{ fontSize: 12 }}>
-                                {label}: {code}
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: 6, whiteSpace: "nowrap" }}>×{item.quantity}</td>
-                      <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>
-                        {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div style={{ display: "grid", justifyItems: "end", gap: 4, marginTop: 4 }}>
-                <span>Доставка: {formatRub(deliveryCost)}</span>
-                <span style={{ fontWeight: 800, fontSize: 16 }}>
-                  Итого: {formatRub(selected.total)}
-                </span>
-              </div>
-            </section>
-
-            {/* 5. Статус */}
-            <section style={block}>
-              <h3 style={blockTitle}>Статус</h3>
-              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-                <select
-                  value={draftStatus}
-                  onChange={(event) => setDraftStatus(event.target.value)}
-                  aria-label="Новый статус заказа"
-                  style={input}
-                >
-                  {!STATUS_LABELS[selected.status] ? (
-                    <option value={selected.status} disabled>
-                      {selected.status} (устаревший)
-                    </option>
-                  ) : null}
-                  {STATUSES.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]}
-                  onClick={() => void saveStatus()}
-                  style={{ ...button, opacity: saving ? 0.6 : 1 }}
-                >
-                  Сохранить статус
-                </button>
-              </div>
-              <p style={{ color: p.muted, fontSize: 12, margin: 0 }}>
-                При смене статуса покупатель получит уведомление в Телеграм, если он подключён.
-              </p>
-            </section>
-          </div>
-        </section>
+            {/* Панель действий прижата к низу карточки */}
+            <footer
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 16,
+                flexWrap: "wrap",
+                padding: "12px 24px",
+                borderTop: `1px solid ${p.border}`,
+              }}
+            >
+              <select
+                value={draftStatus}
+                onChange={(event) => setDraftStatus(event.target.value)}
+                aria-label="Новый статус заказа"
+                style={input}
+              >
+                {!STATUS_LABELS[selected.status] ? (
+                  <option value={selected.status} disabled>
+                    {selected.status} (устаревший)
+                  </option>
+                ) : null}
+                {STATUSES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontSize: 13,
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={notifyTelegram}
+                  onChange={(event) => setNotifyTelegram(event.target.checked)}
+                />
+                Уведомить покупателя в Telegram
+              </label>
+              <button
+                type="button"
+                disabled={
+                  saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]
+                }
+                onClick={() => void saveStatus()}
+                style={{
+                  ...button,
+                  marginLeft: "auto",
+                  background:
+                    saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]
+                      ? dark
+                        ? "#3a3a3a"
+                        : "#dcdcdc"
+                      : "#CC0000",
+                  color:
+                    saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]
+                      ? p.muted
+                      : "#fff",
+                  cursor:
+                    saving || draftStatus === selected.status || !STATUS_LABELS[draftStatus]
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity: saving ? 0.6 : 1,
+                }}
+              >
+                Сохранить
+              </button>
+            </footer>
+          </section>
         </div>
       ) : null}
     </main>
