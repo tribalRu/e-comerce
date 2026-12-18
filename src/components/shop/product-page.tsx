@@ -681,7 +681,7 @@ function ProductInfo({
         Все товары: {product.category.name}
       </button>
 
-      <h1 className="mt-1.5 text-2xl font-extrabold leading-tight tracking-tight text-gray-900 sm:text-3xl">
+      <h1 className="mt-1.5 text-2xl font-bold leading-tight tracking-tight text-gray-900 sm:text-3xl">
         {product.name}
       </h1>
 
@@ -769,7 +769,7 @@ function ProductInfo({
         <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span
             className={cn(
-              "text-4xl font-extrabold tracking-tight",
+              "text-4xl font-semibold tracking-tight",
               product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
             )}
           >
