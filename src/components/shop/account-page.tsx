@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cake,
+  ChevronRight,
   Heart,
   Home,
   Link2,
@@ -19,6 +20,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Search,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -68,6 +70,7 @@ import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { splitCityAddress } from "@/lib/address";
 import { addressTermLabel } from "@/lib/delivery-term";
+import { orderStatusLabel } from "@/lib/order-status";
 
 interface AccountOrder {
   id: string;
@@ -317,15 +320,15 @@ export function AccountPage({
 }: {
   onContinue: () => void;
   /** Экран кабинета: обзор, настройки, адреса, «Обо мне», форма адреса,
-   *  отзывы или форма отзыва */
-  view?: "overview" | "settings" | "addresses" | "about" | "address-form" | "reviews" | "review";
+   *  отзывы, форма отзыва или история покупок */
+  view?: "overview" | "settings" | "addresses" | "about" | "address-form" | "reviews" | "review" | "orders";
   /** id редактируемого адреса (address-form) или товара (review) */
   addressId?: number | null;
   /** Товар для формы отзыва */
   productId?: number | null;
   /** Переход между экранами кабинета (второй аргумент - id адреса/товара) */
   onNavigate?: (
-    view: "overview" | "settings" | "addresses" | "about" | "address-form" | "reviews" | "review",
+    view: "overview" | "settings" | "addresses" | "about" | "address-form" | "reviews" | "review" | "orders",
     id?: number,
   ) => void;
 }) {
@@ -349,6 +352,12 @@ export function AccountPage({
   const [ordersError, setOrdersError] = useState(false);
   // Повторная загрузка истории заказов по кнопке
   const [ordersKey, setOrdersKey] = useState(0);
+  // История покупок: поиск, тип получения и период
+  const [ordersQuery, setOrdersQuery] = useState("");
+  const [ordersType, setOrdersType] = useState<"all" | "delivery" | "pickup">("all");
+  const [ordersPeriod, setOrdersPeriod] = useState<"all" | "30" | "90" | "365">("all");
+  // Сколько заказов показано («Показать ещё»)
+  const [ordersShown, setOrdersShown] = useState(5);
   const [addressLabel, setAddressLabel] = useState("");
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
@@ -1070,6 +1079,35 @@ export function AccountPage({
   }
 
   const card = "rounded-xl border border-gray-200 bg-white p-5";
+  // История покупок: фильтры по типу получения, периоду и поиску
+  // (по номеру заказа, статусу или названию товара)
+  const periodDays = ordersPeriod === "all" ? 0 : Number(ordersPeriod);
+  const ordersList = (orders ?? []).filter((order) => {
+    if (ordersType !== "all" && (ordersType === "pickup") !== (order.delivery === "pickup")) {
+      return false;
+    }
+    if (periodDays > 0 && Date.now() - new Date(order.createdAt).getTime() > periodDays * 86_400_000) {
+      return false;
+    }
+    const query = ordersQuery.trim().toLowerCase();
+    if (!query) return true;
+    return [order.number, order.status, ...order.items.map((item) => item.name)]
+      .join(" ")
+      .toLowerCase()
+      .includes(query);
+  });
+  // Группировка по дате заказа, как в референсе
+  const orderGroups: { date: string; orders: AccountOrder[] }[] = [];
+  for (const order of ordersList.slice(0, ordersShown)) {
+    const date = new Date(order.createdAt).toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    const group = orderGroups.find((entry) => entry.date === date);
+    if (group) group.orders.push(order);
+    else orderGroups.push({ date, orders: [order] });
+  }
   // Обязательность полей формы адреса зависит от способа получения
   const isPost = addressMethod === "carrier" && addressCarrier === "post";
   const needsPhone =
@@ -1158,6 +1196,8 @@ export function AccountPage({
                   </span>
                 )}
               </>
+            ) : view === "orders" ? (
+              <span className="font-semibold text-gray-900">История покупок</span>
             ) : (
               <span className="font-semibold text-gray-900">Настройки</span>
             )}
@@ -1176,7 +1216,9 @@ export function AccountPage({
                       ? "Отзывы"
                       : view === "review"
                         ? "Новый отзыв"
-                        : "Настройки"}
+                        : view === "orders"
+                          ? "История покупок"
+                          : "Настройки"}
             </h1>
             {view === "addresses" ? (
               <button
@@ -1629,47 +1671,27 @@ export function AccountPage({
 {view === "overview" ? (
           <>
         <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">История покупок</h2>
-        <section className={card} aria-label="Заказы">
-          <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
-            <ShoppingBag className="size-4 text-[#CC0000]" aria-hidden="true" />
-            Мои заказы
-          </h2>
-          {ordersError ? (
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-base text-gray-500">
-              Не удалось загрузить заказы.
-              <button
-                type="button"
-                onClick={() => setOrdersKey((key) => key + 1)}
-                className="font-semibold text-[#CC0000] underline underline-offset-2"
-              >
-                Повторить
-              </button>
-            </div>
-          ) : orders === null ? (
-            <p className="mt-2 text-base text-gray-400">Загружаем…</p>
-          ) : orders.length === 0 ? (
-            <p className="mt-2 text-base text-gray-500">Заказов пока нет.</p>
-          ) : (
-            <ul className="mt-2 divide-y divide-gray-100">
-              {orders.map((order) => (
-                <li key={order.id} className="py-2.5 text-base">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-bold text-gray-900">№ {order.number}</span>
-                    <span className="font-extrabold tabular-nums text-gray-900">
-                      {formatPrice(order.total)}
-                    </span>
-                  </div>
-                  <p className="text-sm text-gray-500">
-                    {new Date(order.createdAt).toLocaleDateString("ru-RU")} ·{" "}
-                    {order.delivery === "pickup" ? "самовывоз" : "доставка"} · {order.status}
-                  </p>
-                  <p className="mt-0.5 line-clamp-2 text-sm text-gray-500">
-                    {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
+        <section className={card} aria-label="История покупок">
+          <button
+            type="button"
+            onClick={() => onNavigate?.("orders")}
+            className="flex w-full items-center gap-3 text-left"
+          >
+            <ShoppingBag className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold text-gray-900">Мои заказы</span>
+              <span className="block text-sm text-gray-500">
+                {ordersError
+                  ? "История заказов временно недоступна"
+                  : orders === null
+                    ? "Загружаем…"
+                    : orders.length === 0
+                      ? "Заказов пока нет"
+                      : `Заказов: ${orders.length} · поиск и фильтры`}
+              </span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-gray-400" aria-hidden="true" />
+          </button>
         </section>
           </>
 ) : null}
@@ -2238,6 +2260,126 @@ export function AccountPage({
     )}
   </div>
 ) : null}
+      {view === "orders" ? (
+        <div className="space-y-5 lg:col-span-2">
+          {/* Поиск и фильтры, как на странице истории покупок Target */}
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-4">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Поиск по истории покупок</span>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={ordersQuery}
+                onChange={(event) => {
+                  setOrdersQuery(event.target.value);
+                  setOrdersShown(5);
+                }}
+                placeholder="Поиск по номеру заказа или товару"
+                className="h-10 w-full rounded-full border border-gray-300 bg-white pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
+              />
+            </label>
+            <select
+              value={ordersPeriod}
+              onChange={(event) => {
+                setOrdersPeriod(event.target.value as "all" | "30" | "90" | "365");
+                setOrdersShown(5);
+              }}
+              aria-label="Период покупки"
+              className="h-10 rounded-full border border-gray-300 bg-white px-3 text-sm"
+            >
+              <option value="all">За всё время</option>
+              <option value="30">30 дней</option>
+              <option value="90">3 месяца</option>
+              <option value="365">Год</option>
+            </select>
+            <select
+              value={ordersType}
+              onChange={(event) => {
+                setOrdersType(event.target.value as "all" | "delivery" | "pickup");
+                setOrdersShown(5);
+              }}
+              aria-label="Тип получения"
+              className="h-10 rounded-full border border-gray-300 bg-white px-3 text-sm"
+            >
+              <option value="all">Все заказы</option>
+              <option value="delivery">Доставка</option>
+              <option value="pickup">Самовывоз</option>
+            </select>
+          </div>
+
+          {ordersError ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-gray-300 px-5 py-8 text-base text-gray-500">
+              Не удалось загрузить заказы.
+              <button
+                type="button"
+                onClick={() => setOrdersKey((key) => key + 1)}
+                className="font-semibold text-[#CC0000] underline underline-offset-2"
+              >
+                Повторить
+              </button>
+            </div>
+          ) : orders === null ? (
+            <p className="text-base text-gray-400">Загружаем…</p>
+          ) : orderGroups.length === 0 ? (
+            <p className="text-base text-gray-500">
+              {orders.length === 0
+                ? "Заказов пока нет."
+                : "По выбранным условиям ничего не нашлось."}
+            </p>
+          ) : (
+            <>
+              {orderGroups.map((group) => (
+                <section
+                  key={group.date}
+                  aria-label={group.date}
+                  className="overflow-hidden rounded-xl border border-gray-200 bg-white"
+                >
+                  <h2 className="border-b border-gray-100 px-5 py-3 text-base font-bold text-gray-900">
+                    {group.date}
+                  </h2>
+                  <ul className="divide-y divide-gray-100">
+                    {group.orders.map((order) => (
+                      <li key={order.id} className="px-5 py-4">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="text-sm text-gray-500">№ {order.number}</p>
+                          <p className="text-base font-extrabold tabular-nums text-gray-900">
+                            {formatPrice(order.total)}
+                          </p>
+                        </div>
+                        <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-gray-900">
+                          <span
+                            className={`size-2 shrink-0 rounded-full ${
+                              order.status === "cancelled" ? "bg-[#CC0000]" : "bg-emerald-500"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {orderStatusLabel(order.status)} ·{" "}
+                          {order.delivery === "pickup" ? "Самовывоз" : "Доставка ТК"}
+                        </p>
+                        <p className="mt-1 text-sm text-gray-500">
+                          {order.items.map((item) => `${item.name} ×${item.quantity}`).join(", ")}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {ordersList.length > ordersShown ? (
+                <button
+                  type="button"
+                  onClick={() => setOrdersShown((count) => count + 5)}
+                  className="mx-auto block h-11 rounded-full border border-gray-300 px-6 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                >
+                  Показать ещё заказы
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
       {view === "review" ? (
   <div className="lg:col-span-2">
     <form

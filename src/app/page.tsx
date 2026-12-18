@@ -136,7 +136,7 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     !routeCatalog &&
-    ["1", "settings", "addresses", "about", "address-form", "reviews", "review"].includes(
+    ["1", "settings", "addresses", "about", "address-form", "reviews", "review", "orders"].includes(
       searchParams.get("account") ?? "",
     );
 
@@ -651,7 +651,9 @@ function Storefront() {
                         ? "reviews"
                         : searchParams.get("account") === "review"
                           ? "review"
-                          : "overview"
+                          : searchParams.get("account") === "orders"
+                            ? "orders"
+                            : "overview"
             }
             addressId={
               searchParams.get("account") === "address-form"
