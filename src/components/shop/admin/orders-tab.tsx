@@ -81,7 +81,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   cash: "При получении",
 };
 
-export function OrdersTab() {
+export function OrdersTab({ onChanged }: { onChanged?: () => void }) {
   const { toast } = useToast();
   const [orders, setOrders] = useState<AdminOrder[] | null>(null);
   const [error, setError] = useState(false);
@@ -142,6 +142,7 @@ export function OrdersTab() {
       toast({ title: `Статус: ${orderStatusLabel(draftStatus)}` });
       setSelected(null);
       load();
+      onChanged?.();
     } catch {
       toast({
         title: "Сервер недоступен",

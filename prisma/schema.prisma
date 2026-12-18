@@ -218,6 +218,12 @@ model OrderItem {
   @@index([orderId])
 }
 
+// Атомарные счётчики сквозной нумерации (номер заказа и т.п.)
+model Counter {
+  name  String @id
+  value Int
+}
+
 // Покупатель сайта (Better Auth): вход по email+пароль, сессии и аккаунты.
 // Схему генерирует CLI Better Auth; поля менять синхронно с библиотекой.
 model User {

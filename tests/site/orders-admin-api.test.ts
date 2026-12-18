@@ -92,6 +92,17 @@ describe("админка заказов API", () => {
     expect(response.status).toBe(401);
   });
 
+  it("GET ?count=1 отдаёт число новых заказов", async () => {
+    await createOrder();
+    const request = new NextRequest("http://localhost:3000/api/admin/orders?count=1", {
+      headers: ADMIN_COOKIE_HEADERS,
+    });
+    const response = await GET(request);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { count: number };
+    expect(body.count).toBeGreaterThanOrEqual(1);
+  });
+
   it("поиск по имени не зависит от регистра (кириллица)", async () => {
     const id = await createOrder();
     const { orders } = await list("?q=иван");

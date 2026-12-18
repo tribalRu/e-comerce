@@ -24,6 +24,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const status = request.nextUrl.searchParams.get("status");
   const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
 
+  // Лёгкий режим для бейджа вкладки: только число новых заказов
+  if (request.nextUrl.searchParams.get("count") === "1") {
+    const count = await db.order.count({ where: { status: "new" } });
+    return NextResponse.json({ count }, { headers: { "cache-control": "no-store" } });
+  }
+
   const rows = await db.order.findMany({
     where: isOrderStatus(status) ? { status } : {},
     orderBy: { createdAt: "desc" },

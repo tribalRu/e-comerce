@@ -15,6 +15,7 @@ import { auth } from "@/lib/auth";
 import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
+import { nextOrderNumber } from "@/lib/order-number";
 
 type OrderBody = {
   customerName?: unknown;
@@ -150,10 +151,11 @@ export async function POST(request: NextRequest) {
       shipperSettings?.shipperSurcharge ?? 0,
     );
     const subtotal = pricing.total;
-    const number = `КМ-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Создание заказа со снапшотом позиций + очистка корзины — атомарно
+    // Создание заказа со снапшотом позиций + сквозной номер + очистка корзины
+    // выполняются атомарно: счётчик номера не разойдётся с заказом.
     const order = await db.$transaction(async (tx) => {
+      const number = await nextOrderNumber(tx);
       const created = await tx.order.create({
         data: {
           number,
