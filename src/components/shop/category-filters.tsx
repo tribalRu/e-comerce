@@ -13,15 +13,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Sheet,
@@ -254,6 +246,9 @@ export function CategoryFilterBar({
 }: CategoryFilterBarProps) {
   const isMobile = useIsMobile();
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Поиск в длинных списках панелей фильтров (бренды, коллекции)
+  const [brandQuery, setBrandQuery] = useState("");
+  const [collectionQuery, setCollectionQuery] = useState("");
   const facets = useMemo(() => buildFacets(allProducts), [allProducts]);
 
   // Есть ли товары в категории: сортировка и фасетные группы имеют смысл
@@ -381,26 +376,79 @@ export function CategoryFilterBar({
     </FilterSection>
   );
 
-  // Секции общие для поповеров и большой панели «Фильтры»
+  // Секции общие для панели «Фильтры» и панелей отдельных групп
+  const priceControl = (
+    <PriceRangeControl facets={facets} filters={filters} onFiltersChange={onFiltersChange} />
+  );
   const priceSection = showPrice ? (
     <FilterSection title="Цена" active={priceActive} onReset={() => setFilters({ priceMin: null, priceMax: null })}>
-      <PriceRangeControl facets={facets} filters={filters} onFiltersChange={onFiltersChange} />
+      {priceControl}
     </FilterSection>
   ) : null;
 
-  const brandSection = showBrands ? (
-    <FilterSection title="Бренд" active={brandsActive} onReset={() => setFilters({ brands: [] })}>
-      <div className="max-h-64 overflow-y-auto">
-        {facets.brands.map((option) => (
-          <CheckRow
+  // Строки списков: одни и те же элементы идут в общую панель и в панель группы
+  const brandRowsFor = (options: Facets["brands"]) =>
+    options.map((option) => (
+      <CheckRow
+        key={option.value}
+        label={option.label}
+        count={option.count}
+        checked={filters.brands.includes(option.value)}
+        onToggle={() => toggleBrand(option.value)}
+      />
+    ));
+  const collectionRowsFor = (options: Facets["collections"]) =>
+    options.map((option) => (
+      <CheckRow
+        key={option.value}
+        label={option.label}
+        count={option.count}
+        checked={filters.collections.includes(option.value)}
+        onToggle={() => toggleCollection(option.value)}
+      />
+    ));
+  const ageRows = facets.ages.map((option) => (
+    <CheckRow
+      key={option.value}
+      label={option.label}
+      count={option.count}
+      checked={filters.ages.includes(option.value)}
+      onToggle={() => toggleAge(option.value)}
+    />
+  ));
+  const ratingRows = (
+    <RadioGroup
+      value={String(filters.minRating)}
+      onValueChange={(value) => setFilters({ minRating: Number(value) })}
+      className="gap-0"
+    >
+      <RatingRow value="0" label="Любой" count={facets.total} />
+      {facets.ratings
+        .filter((option) => option.count > 0)
+        .map((option) => (
+          <RatingRow
             key={option.value}
-            label={option.label}
+            value={String(option.value)}
+            label={`от ${formatRating(option.value)}`}
+            stars={option.value}
             count={option.count}
-            checked={filters.brands.includes(option.value)}
-            onToggle={() => toggleBrand(option.value)}
           />
         ))}
-      </div>
+    </RadioGroup>
+  );
+  const offerRows = facets.offers.map((option) => (
+    <CheckRow
+      key={option.value}
+      label={option.label}
+      count={option.count}
+      checked={filters.offers.includes(option.value)}
+      onToggle={() => toggleOffer(option.value)}
+    />
+  ));
+
+  const brandSection = showBrands ? (
+    <FilterSection title="Бренд" active={brandsActive} onReset={() => setFilters({ brands: [] })}>
+      {brandRowsFor(facets.brands)}
     </FilterSection>
   ) : null;
 
@@ -411,70 +459,35 @@ export function CategoryFilterBar({
       active={collectionsActive}
       onReset={() => setFilters({ collections: [] })}
     >
-      {facets.collections.map((option) => (
-        <CheckRow
-          key={option.value}
-          label={option.label}
-          count={option.count}
-          checked={filters.collections.includes(option.value)}
-          onToggle={() => toggleCollection(option.value)}
-        />
-      ))}
+      {collectionRowsFor(facets.collections)}
     </FilterSection>
   ) : null;
 
   const ageSection = showAges ? (
     <FilterSection title="Возраст" active={agesActive} onReset={() => setFilters({ ages: [] })}>
-      {facets.ages.map((option) => (
-        <CheckRow
-          key={option.value}
-          label={option.label}
-          count={option.count}
-          checked={filters.ages.includes(option.value)}
-          onToggle={() => toggleAge(option.value)}
-        />
-      ))}
+      {ageRows}
     </FilterSection>
   ) : null;
 
   const ratingSection = showRating ? (
     <FilterSection title="Рейтинг" active={ratingActive} onReset={() => setFilters({ minRating: 0 })}>
-      <RadioGroup
-        value={String(filters.minRating)}
-        onValueChange={(value) => setFilters({ minRating: Number(value) })}
-        className="gap-0"
-      >
-        <RatingRow value="0" label="Любой" count={facets.total} />
-        {facets.ratings
-          .filter((option) => option.count > 0)
-          .map((option) => (
-            <RatingRow
-              key={option.value}
-              value={String(option.value)}
-              label={`от ${formatRating(option.value)}`}
-              stars={option.value}
-              count={option.count}
-            />
-          ))}
-      </RadioGroup>
+      {ratingRows}
     </FilterSection>
   ) : null;
 
   const offerSection = showOffers ? (
     <FilterSection title="Предложения" active={offersActive} onReset={() => setFilters({ offers: [] })}>
-      {facets.offers.map((option) => (
-        <CheckRow
-          key={option.value}
-          label={option.label}
-          count={option.count}
-          checked={filters.offers.includes(option.value)}
-          onToggle={() => toggleOffer(option.value)}
-        />
-      ))}
+      {offerRows}
     </FilterSection>
   ) : null;
 
-  const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Популярные";
+  // Отфильтрованные поиском списки для панелей групп
+  const brandOptions = facets.brands.filter((option) =>
+    option.label.toLowerCase().includes(brandQuery.trim().toLowerCase()),
+  );
+  const collectionOptions = facets.collections.filter((option) =>
+    option.label.toLowerCase().includes(collectionQuery.trim().toLowerCase()),
+  );
 
   return (
     <div role="group" aria-label="Фильтры и сортировка товаров">
@@ -533,78 +546,89 @@ export function CategoryFilterBar({
         </Sheet>
 
         {/* Сортировка имеет смысл, только когда в категории есть товары */}
-        {hasProducts && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={pillClass(sort !== "popular")} aria-label="Сортировка товаров">
-                <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">Сортировка: {sortLabel}</span>
-                <ChevronDown className="size-3.5 shrink-0 text-gray-400" aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-60">
-              <DropdownMenuRadioGroup value={sort} onValueChange={onSortChange}>
-                {SORT_OPTIONS.map((option) => (
-                  <DropdownMenuRadioItem key={option.value} value={option.value} className="cursor-pointer">
-                    {option.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        {hasProducts && <SortSheet sort={sort} onSortChange={onSortChange} />}
 
         {priceSection && (
-          <FilterPopover
+          <FilterSheet
             label="Цена"
             title="Цена"
             active={priceActive}
-            section={priceSection}
-          />
+            onClear={() => setFilters({ priceMin: null, priceMax: null })}
+          >
+            {priceControl}
+          </FilterSheet>
         )}
         {brandSection && (
-          <FilterPopover
+          <FilterSheet
             label="Бренд"
             title="Бренд"
             active={brandsActive}
             badge={filters.brands.length}
-            section={brandSection}
-          />
+            onClear={() => setFilters({ brands: [] })}
+            search={
+              <Input
+                value={brandQuery}
+                onChange={(event) => setBrandQuery(event.target.value)}
+                placeholder="Поиск брендов"
+                aria-label="Поиск брендов"
+                className="h-10"
+              />
+            }
+          >
+            {brandRowsFor(brandOptions)}
+          </FilterSheet>
         )}
         {collectionSection && (
-          <FilterPopover
+          <FilterSheet
             label="Коллекция"
             title="Коллекция"
             active={collectionsActive}
             badge={filters.collections.length}
-            section={collectionSection}
-          />
+            onClear={() => setFilters({ collections: [] })}
+            search={
+              <Input
+                value={collectionQuery}
+                onChange={(event) => setCollectionQuery(event.target.value)}
+                placeholder="Поиск коллекций"
+                aria-label="Поиск коллекций"
+                className="h-10"
+              />
+            }
+          >
+            {collectionRowsFor(collectionOptions)}
+          </FilterSheet>
         )}
         {ageSection && (
-          <FilterPopover
+          <FilterSheet
             label="Возраст"
             title="Возраст"
             active={agesActive}
             badge={filters.ages.length}
-            section={ageSection}
-          />
+            onClear={() => setFilters({ ages: [] })}
+          >
+            {ageRows}
+          </FilterSheet>
         )}
         {ratingSection && (
-          <FilterPopover
+          <FilterSheet
             label="Рейтинг"
             title="Рейтинг"
             active={ratingActive}
-            section={ratingSection}
-          />
+            onClear={() => setFilters({ minRating: 0 })}
+          >
+            {ratingRows}
+          </FilterSheet>
         )}
         {offerSection && (
-          <FilterPopover
+          <FilterSheet
             label="Предложения"
             title="Предложения"
             active={offersActive}
             badge={filters.offers.length}
-            section={offerSection}
-          />
+            onClear={() => setFilters({ offers: [] })}
+          >
+            {offerRows}
+          </FilterSheet>
         )}
       </div>
 
@@ -639,43 +663,125 @@ export function CategoryFilterBar({
 // ---------------------------------------------------------------------------
 // Переиспользуемые элементы
 
-/** Пилюля-фильтр с поповером: секция группы + кнопка «Готово» */
-function FilterPopover({
+/** Пилюля-фильтр: открывает боковую панель группы (как на референсе Target) */
+function FilterSheet({
   label,
   title,
   active,
   badge,
-  section,
+  search,
+  onClear,
+  children,
 }: {
   label: string;
   title: string;
   active: boolean;
   badge?: number;
-  section: ReactNode;
+  /** Поле поиска по длинному списку (бренды, коллекции) */
+  search?: ReactNode;
+  /** Сброс группы кнопкой «Очистить» в футере */
+  onClear: () => void;
+  children: ReactNode;
 }) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
         <button type="button" className={pillClass(active)} aria-label={`Фильтр «${title}»`}>
           <span className="truncate">{label}</span>
           {badge != null && badge > 0 && <span className={pillBadgeClass}>{badge}</span>}
           <ChevronDown className="size-3.5 shrink-0 text-gray-400" aria-hidden="true" />
         </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-2">
-        <div className="max-h-80 overflow-y-auto">{section}</div>
-        <div className="mt-1.5 border-t border-gray-100 pt-2.5">
+      </SheetTrigger>
+      <SheetContent
+        side={isMobile ? "bottom" : "right"}
+        className={cn("flex flex-col gap-0 p-0", isMobile ? "max-h-[85vh]" : "sm:max-w-sm")}
+      >
+        <SheetHeader className="border-b border-gray-200 px-5 py-4">
+          <SheetTitle className="text-left text-lg font-extrabold text-gray-900">{title}</SheetTitle>
+        </SheetHeader>
+        {search ? <div className="border-b border-gray-100 px-5 py-3">{search}</div> : null}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5">{children}</div>
+        <SheetFooter className="flex-row gap-3 border-t border-gray-200 p-4">
+          <button type="button" onClick={onClear} className={sheetClearClass}>
+            Очистить
+          </button>
+          <button type="button" onClick={() => setOpen(false)} className={sheetApplyClass}>
+            Применить
+          </button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Сортировка: панель с радиосписком и черновиком до «Применить» */
+function SortSheet({
+  sort,
+  onSortChange,
+}: {
+  sort: string;
+  onSortChange: (sort: string) => void;
+}) {
+  const isMobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(sort);
+  const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Популярные";
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setDraft(sort);
+      }}
+    >
+      <SheetTrigger asChild>
+        <button type="button" className={pillClass(sort !== "popular")} aria-label="Сортировка товаров">
+          <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">Сортировка: {sortLabel}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+        </button>
+      </SheetTrigger>
+      <SheetContent
+        side={isMobile ? "bottom" : "right"}
+        className={cn("flex flex-col gap-0 p-0", isMobile ? "max-h-[85vh]" : "sm:max-w-sm")}
+      >
+        <SheetHeader className="border-b border-gray-200 px-5 py-4">
+          <SheetTitle className="text-left text-lg font-extrabold text-gray-900">
+            Сортировка
+          </SheetTitle>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5">
+          <RadioGroup value={draft} onValueChange={setDraft} className="gap-0">
+            {SORT_OPTIONS.map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer select-none items-center gap-3 border-b border-gray-100 py-3.5 last:border-b-0"
+              >
+                <RadioGroupItem value={option.value} aria-label={option.label} />
+                <span className="text-sm text-gray-900">{option.label}</span>
+              </label>
+            ))}
+          </RadioGroup>
+        </div>
+        <SheetFooter className="flex-row gap-3 border-t border-gray-200 p-4">
+          <button type="button" onClick={() => setOpen(false)} className={sheetClearClass}>
+            Отмена
+          </button>
           <button
             type="button"
-            onClick={() => setOpen(false)}
-            className="h-9 w-full rounded-full bg-gray-100 px-4 text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
+            onClick={() => {
+              onSortChange(draft);
+              setOpen(false);
+            }}
+            className={sheetApplyClass}
           >
-            Готово
+            Применить
           </button>
-        </div>
-      </PopoverContent>
-    </Popover>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -724,9 +830,9 @@ function CheckRow({
   onToggle: () => void;
 }) {
   return (
-    <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-gray-50">
+    <label className="flex cursor-pointer select-none items-center gap-3 border-b border-gray-100 py-3 transition-colors last:border-b-0 hover:bg-gray-50">
       <Checkbox checked={checked} onCheckedChange={() => onToggle()} aria-label={label} />
-      <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{label}</span>
       <span className="shrink-0 text-xs tabular-nums text-gray-400">{count}</span>
     </label>
   );
@@ -745,10 +851,10 @@ function RatingRow({
   count: number;
 }) {
   return (
-    <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-gray-50">
+    <label className="flex cursor-pointer select-none items-center gap-3 border-b border-gray-100 py-3 transition-colors last:border-b-0 hover:bg-gray-50">
       <RadioGroupItem value={value} aria-label={stars != null ? `Рейтинг ${label}` : "Любой рейтинг"} />
       {stars != null && <Stars rating={stars} />}
-      <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{label}</span>
       <span className="shrink-0 text-xs tabular-nums text-gray-400">{count}</span>
     </label>
   );
@@ -896,3 +1002,10 @@ function pillClass(active: boolean) {
 
 const pillBadgeClass =
   "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#CC0000] px-1 text-[11px] font-bold leading-none text-white tabular-nums";
+
+// Кнопки футера панелей фильтров: серая слева, красная справа (как в референсе)
+const sheetClearClass =
+  "h-11 flex-1 rounded-full bg-gray-200 text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-300";
+
+const sheetApplyClass =
+  "h-11 flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]";
