@@ -2,7 +2,7 @@
 
 // Шапка в стиле Target (референс — скриншот 2025-редизайна):
 // тонкая красная полоса сверху → белый бар: логотип, ссылки
-// «Категории ▾ / Акции / Доставка», серая пилюля поиска с
+// «Категории ▾ / Каталог / Акции», серая пилюля поиска с
 // микрофоном и лупой, кнопка ИИ «Спроси у Zeta», аккаунт, корзина.
 // ИИ-функции, голосовой поиск, самовывоз и аккаунт — заглушки «В разработке».
 
@@ -132,7 +132,7 @@ export function Header({
           <ShopLogo className="h-[92px] w-auto sm:h-[108px]" />
         </button>
 
-        {/* Навигация: Категории (дропдаун) · Акции · Доставка (заглушка) */}
+        {/* Навигация: Категории (дропдаун) · Каталог · Акции */}
         <nav aria-label="Основная навигация" className="hidden items-center gap-5 md:flex">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -177,14 +177,6 @@ export function Header({
 
           <button type="button" onClick={onGoDeals} className={navLinkClass}>
             Акции
-          </button>
-
-          <button
-            type="button"
-            onClick={() => comingSoon("Самовывоз и доставка")}
-            className={cn(navLinkClass, "hidden xl:block")}
-          >
-            Доставка
           </button>
         </nav>
 
