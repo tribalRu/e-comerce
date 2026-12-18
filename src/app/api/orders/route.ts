@@ -17,6 +17,14 @@ import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
 import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
 
+// Снапшот картинки должен открываться из админки orders (другой порт),
+// поэтому локальный путь /images/... делаем абсолютным от публичного адреса сайта.
+function snapshotImageUrl(image: string): string {
+  if (!image.startsWith("/")) return image;
+  const base = (process.env.BETTER_AUTH_URL ?? "").replace(/\/+$/, "");
+  return base ? `${base}${image}` : image;
+}
+
 type OrderBody = {
   customerName?: unknown;
   phone?: unknown;
@@ -181,8 +189,11 @@ export async function POST(request: NextRequest) {
       items: cartItems.map((item, index) => ({
         productId: item.productId,
         name: item.product.name,
+        // EN-оригинал для админки заказов (у товара без источника - пусто)
+        nameOriginal: item.product.sourceName ?? "",
+        // Абсолютный URL: картинку открывает админка orders на другом порту
+        image: snapshotImageUrl(item.product.image),
         price: item.product.price,
-        image: item.product.image,
         quantity: item.quantity,
         // Снапшот шиппера на момент заказа (нормализованный признак + надбавка)
         withShipper: pricing.items[index]?.withShipper ?? false,

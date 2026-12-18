@@ -47,6 +47,8 @@ model OrderItem {
   // Товар каталога сайта (без FK: Product живёт в БД сайта)
   productId   Int
   name        String
+  // Название в написании источника (EN); пусто - источник его не дал
+  nameOriginal String @default("")
   price       Int
   image       String
   quantity    Int

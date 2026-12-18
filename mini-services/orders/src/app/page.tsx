@@ -9,9 +9,13 @@ import { useCallback, useEffect, useState } from "react";
 
 interface AdminOrderItem {
   id: string;
+  productId: number;
   name: string;
+  nameOriginal: string;
   price: number;
   quantity: number;
+  shipperFee: number;
+  image: string;
 }
 
 interface AdminOrder {
@@ -106,6 +110,56 @@ function statusLabel(value: string): string {
   return STATUS_LABELS[value] ?? value;
 }
 
+// Минипостер позиции: битая/относительная картинка (старые заказы) - заглушка
+function ItemThumb({ src, border }: { src: string; border: string }) {
+  const [failed, setFailed] = useState(false);
+  const box: React.CSSProperties = {
+    display: "inline-block",
+    width: 40,
+    height: 40,
+    borderRadius: 6,
+    border: `1px solid ${border}`,
+  };
+  if (!src || failed) return <span style={{ ...box, background: "rgba(128, 128, 128, 0.25)" }} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      width={40}
+      height={40}
+      onError={() => setFailed(true)}
+      style={{ ...box, objectFit: "cover" }}
+    />
+  );
+}
+
+function MailIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-10 6L2 7" />
+    </svg>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  );
+}
+
 export default function OrdersAdminPage() {
   const [dark, setDark] = useState(false);
   const [admin, setAdmin] = useState<boolean | null>(null);
@@ -123,6 +177,15 @@ export default function OrdersAdminPage() {
   const [saving, setSaving] = useState(false);
 
   const p = dark ? DARK : LIGHT;
+
+  // Сумма позиций и стоимость доставки: total заказа включает доставку,
+  // отдельного поля нет - восстанавливаем вычитанием.
+  const itemsSum =
+    selected?.items.reduce(
+      (sum, item) => sum + item.price * item.quantity + item.shipperFee * item.quantity,
+      0,
+    ) ?? 0;
+  const deliveryCost = selected ? Math.max(0, selected.total - itemsSum) : 0;
 
   useEffect(() => {
     try {
@@ -494,47 +557,108 @@ export default function OrdersAdminPage() {
             onClick={(event) => event.stopPropagation()}
             style={{ ...card, width: "100%", maxWidth: 640, marginTop: 40, marginBottom: 40 }}
           >
+          {/* 1. Сводка заказа */}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Заказ {selected.number}</h2>
             <button type="button" onClick={() => setSelected(null)} style={secondary}>
               Закрыть
             </button>
           </div>
-          <p style={{ color: p.muted, margin: "8px 0" }}>
-            {new Date(selected.createdAt).toLocaleString("ru-RU")} ·{" "}
-            {DELIVERY_LABELS[selected.delivery] ?? selected.delivery} ·{" "}
+          <p style={{ color: p.muted, margin: "8px 0 0" }}>
+            {new Date(selected.createdAt).toLocaleDateString("ru-RU")} в{" "}
+            {new Date(selected.createdAt).toLocaleTimeString("ru-RU", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            · {DELIVERY_LABELS[selected.delivery] ?? selected.delivery} ·{" "}
             {PAYMENT_LABELS[selected.payment] ?? selected.payment}
           </p>
-          <p style={{ margin: "4px 0" }}>
-            <strong>{selected.customerName}</strong> · {selected.phone}
-            {selected.email ? ` · ${selected.email}` : ""}
-          </p>
-          {selected.address ? <p style={{ margin: "4px 0" }}>Адрес: {selected.address}</p> : null}
-          {selected.comment ? (
-            <p style={{ margin: "4px 0", color: p.muted }}>Комментарий: {selected.comment}</p>
-          ) : null}
-          <ul style={{ listStyle: "none", padding: 0, margin: "12px 0", display: "grid", gap: 6 }}>
-            {selected.items.map((item) => (
-              <li
-                key={item.id}
+
+          {/* 2. Покупатель */}
+          <div style={{ marginTop: 14, display: "grid", gap: 6 }}>
+            <strong style={{ fontSize: 15 }}>{selected.customerName}</strong>
+            {selected.email ? (
+              <span style={{ display: "flex", alignItems: "center", gap: 6, color: p.muted }}>
+                <MailIcon /> {selected.email}
+              </span>
+            ) : null}
+            <span style={{ display: "flex", alignItems: "center", gap: 6, color: p.muted }}>
+              <PhoneIcon /> {selected.phone}
+            </span>
+          </div>
+
+          {/* 3. Адрес */}
+          {selected.address ? (
+            <div style={{ marginTop: 14 }}>
+              <p
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  borderBottom: `1px solid ${p.rowBorder}`,
-                  paddingBottom: 6,
+                  alignItems: "center",
+                  gap: 6,
+                  margin: 0,
+                  fontWeight: 700,
                 }}
               >
-                <span>
-                  {item.name} <span style={{ color: p.muted }}>×{item.quantity}</span>
-                </span>
-                <span style={{ whiteSpace: "nowrap" }}>{formatRub(item.price * item.quantity)}</span>
-              </li>
-            ))}
-          </ul>
-          <p style={{ textAlign: "right", fontWeight: 800, margin: "8px 0" }}>
-            Итого: {formatRub(selected.total)}
-          </p>
+                <PinIcon /> Адрес:
+              </p>
+              {/* Хранится одной строкой из оформления: показываем построчно,
+                  без разбора на область/индекс/город */}
+              <p style={{ margin: "4px 0 0", color: p.muted, whiteSpace: "pre-line" }}>
+                {selected.address
+                  .split(",")
+                  .map((part) => part.trim())
+                  .filter(Boolean)
+                  .join("\n")}
+              </p>
+            </div>
+          ) : null}
+
+          {selected.comment ? (
+            <p style={{ margin: "10px 0 0", color: p.muted }}>Комментарий: {selected.comment}</p>
+          ) : null}
+
+          {/* 4. Содержимое заказа */}
+          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16, fontSize: 14 }}>
+            <thead>
+              <tr style={{ textAlign: "left", color: p.muted }}>
+                <th style={{ padding: 6 }} aria-label="Постер" />
+                <th style={{ padding: 6 }}>Название</th>
+                <th style={{ padding: 6 }}>Код</th>
+                <th style={{ padding: 6 }}>Кол-во</th>
+                <th style={{ padding: 6, textAlign: "right" }}>Стоимость</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selected.items.map((item) => (
+                <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
+                  <td style={{ padding: 6, width: 52 }}>
+                    <ItemThumb src={item.image} border={p.border} />
+                  </td>
+                  <td style={{ padding: 6 }}>
+                    {item.nameOriginal ? (
+                      <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
+                        {item.nameOriginal}
+                      </span>
+                    ) : null}
+                    <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
+                  </td>
+                  <td style={{ padding: 6, color: p.muted, whiteSpace: "nowrap" }}>
+                    #{item.productId}
+                  </td>
+                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>×{item.quantity}</td>
+                  <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>
+                    {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ display: "grid", justifyItems: "end", gap: 4, marginTop: 8 }}>
+            <span>Доставка: {formatRub(deliveryCost)}</span>
+            <span style={{ fontWeight: 800, fontSize: 16 }}>
+              Итого: {formatRub(selected.total)}
+            </span>
+          </div>
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
             <select
               value={draftStatus}

@@ -18,6 +18,7 @@ export const runtime = "nodejs";
 const itemSchema = z.object({
   productId: z.number().int().positive(),
   name: z.string().min(1).max(300),
+  nameOriginal: z.string().max(300).default(""),
   price: z.number().int().min(0),
   image: z.string().max(500).default(""),
   quantity: z.number().int().positive(),
