@@ -44,6 +44,10 @@ export interface CategoryFilters {
   ages: number[];
   /** Предложения: «discounted» (есть oldPrice) и/или ключи бейджа hit/new/deal */
   offers: string[];
+  /** Только товары в наличии (stock > 0) */
+  availableOnly: boolean;
+  /** Можно заказать при отсутствии на складе */
+  orderableOnly: boolean;
   /** Минимальный рейтинг (0 — любой) */
   minRating: number;
   /** Границы цены (null — не ограничивать) */
@@ -56,6 +60,8 @@ export const EMPTY_CATEGORY_FILTERS: CategoryFilters = {
   collections: [],
   ages: [],
   offers: [],
+  availableOnly: false,
+  orderableOnly: false,
   minRating: 0,
   priceMin: null,
   priceMax: null,
@@ -67,6 +73,8 @@ export function isCategoryFiltersActive(filters: CategoryFilters): boolean {
     filters.collections.length > 0 ||
     filters.ages.length > 0 ||
     filters.offers.length > 0 ||
+    filters.availableOnly ||
+    filters.orderableOnly ||
     filters.minRating > 0 ||
     filters.priceMin != null ||
     filters.priceMax != null
@@ -91,6 +99,8 @@ export function applyCategoryFilters(
     }
     if (filters.ages.length > 0 && !filters.ages.includes(product.ageMin)) return false;
     if (filters.offers.length > 0 && !matchesOffers(product, filters.offers)) return false;
+    if (filters.availableOnly && product.stock <= 0) return false;
+    if (filters.orderableOnly && !product.orderable) return false;
     if (filters.minRating > 0 && product.rating < filters.minRating) return false;
     if (filters.priceMin != null && product.price < filters.priceMin) return false;
     if (filters.priceMax != null && product.price > filters.priceMax) return false;
@@ -281,6 +291,9 @@ export function CategoryFilterBar({
   const showOffers = facets.offers.some((option) => meaningful(option.count));
   const showRating = facets.ratings.some((option) => meaningful(option.count));
   const showPrice = new Set(allProducts.map((product) => product.price)).size >= 2;
+  // Наличие: те же фильтры, что раньше жили отдельными чекбоксами в каталоге
+  const inStockCount = allProducts.filter((product) => product.stock > 0).length;
+  const orderableCount = allProducts.filter((product) => product.orderable).length;
 
   // Группа активна — пилюля подсвечивается, показываем число выбранных значений
   const priceActive = filters.priceMin != null || filters.priceMax != null;
@@ -289,6 +302,7 @@ export function CategoryFilterBar({
   const agesActive = filters.ages.length > 0;
   const ratingActive = filters.minRating > 0;
   const offersActive = filters.offers.length > 0;
+  const availabilityActive = filters.availableOnly || filters.orderableOnly;
 
   // Чипы активных фильтров: каждый можно снять точечно
   const chips: { key: string; group: string; label: string; remove: () => void }[] = [];
@@ -324,6 +338,22 @@ export function CategoryFilterBar({
       group: "Предложения",
       label: OFFER_LABELS[offer] ?? offer,
       remove: () => setFilters({ offers: filters.offers.filter((item) => item !== offer) }),
+    });
+  }
+  if (filters.availableOnly) {
+    chips.push({
+      key: "available",
+      group: "Наличие",
+      label: "В наличии",
+      remove: () => setFilters({ availableOnly: false }),
+    });
+  }
+  if (filters.orderableOnly) {
+    chips.push({
+      key: "orderable",
+      group: "Наличие",
+      label: "Под заказ",
+      remove: () => setFilters({ orderableOnly: false }),
     });
   }
   if (filters.minRating > 0) {
@@ -445,6 +475,22 @@ export function CategoryFilterBar({
       onToggle={() => toggleOffer(option.value)}
     />
   ));
+  const availabilityRows = (
+    <>
+      <CheckRow
+        label="Только в наличии"
+        count={inStockCount}
+        checked={filters.availableOnly}
+        onToggle={() => setFilters({ availableOnly: !filters.availableOnly })}
+      />
+      <CheckRow
+        label="Под заказ"
+        count={orderableCount}
+        checked={filters.orderableOnly}
+        onToggle={() => setFilters({ orderableOnly: !filters.orderableOnly })}
+      />
+    </>
+  );
 
   const brandSection = showBrands ? (
     <FilterSection title="Бренд" active={brandsActive} onReset={() => setFilters({ brands: [] })}>
@@ -478,6 +524,16 @@ export function CategoryFilterBar({
   const offerSection = showOffers ? (
     <FilterSection title="Предложения" active={offersActive} onReset={() => setFilters({ offers: [] })}>
       {offerRows}
+    </FilterSection>
+  ) : null;
+
+  const availabilitySection = hasProducts ? (
+    <FilterSection
+      title="Наличие"
+      active={availabilityActive}
+      onReset={() => setFilters({ availableOnly: false, orderableOnly: false })}
+    >
+      {availabilityRows}
     </FilterSection>
   ) : null;
 
@@ -522,6 +578,7 @@ export function CategoryFilterBar({
               {ageSection}
               {ratingSection}
               {offerSection}
+              {availabilitySection}
             </div>
             <SheetFooter className="flex-row gap-2 border-t border-gray-100">
               <button
@@ -628,6 +685,17 @@ export function CategoryFilterBar({
             onClear={() => setFilters({ offers: [] })}
           >
             {offerRows}
+          </FilterSheet>
+        )}
+        {availabilitySection && (
+          <FilterSheet
+            label="Наличие"
+            title="Наличие"
+            active={availabilityActive}
+            badge={(filters.availableOnly ? 1 : 0) + (filters.orderableOnly ? 1 : 0)}
+            onClear={() => setFilters({ availableOnly: false, orderableOnly: false })}
+          >
+            {availabilityRows}
           </FilterSheet>
         )}
       </div>

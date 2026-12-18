@@ -19,13 +19,6 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -33,6 +26,12 @@ import { cn } from "@/lib/utils";
 import { AddedToCartDrawer } from "@/components/shop/added-to-cart";
 import { AdminGate } from "@/components/shop/admin/admin-gate";
 import { CartDrawer } from "@/components/shop/cart-drawer";
+import {
+  CategoryFilterBar,
+  EMPTY_CATEGORY_FILTERS,
+  applyCategoryFilters,
+  sortCategoryProducts,
+} from "@/components/shop/category-filters";
 import { CategoryPage } from "@/components/shop/category-page";
 import { CategoryTiles } from "@/components/shop/category-tiles";
 import { CheckoutDialog } from "@/components/shop/checkout-dialog";
@@ -49,7 +48,7 @@ import { ProductCard } from "@/components/shop/product-card";
 import { ProductPage } from "@/components/shop/product-page";
 import { SectionHeader } from "@/components/shop/section-header";
 import { useCart } from "@/components/shop/use-cart";
-import { SORT_OPTIONS, pluralize } from "@/components/shop/utils";
+import { pluralize } from "@/components/shop/utils";
 import { brandBarHref, DEFAULT_SITE_FEATURES, normalizeBrandBar, normalizeCollectionRibbons, normalizeHeroBanners, normalizeHomeTemplate } from "@/components/shop/types";
 import type {
   BrandBarItem,
@@ -160,11 +159,8 @@ function Storefront() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [sort, setSort] = useState("popular");
-  // Расширенные фильтры каталога
-  const [priceMin, setPriceMin] = useState("");
-  const [priceMax, setPriceMax] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [orderableOnly, setOrderableOnly] = useState(false);
+  // Фильтры каталога: та же модель и панель, что на страницах категорий
+  const [catalogFilters, setCatalogFilters] = useState(EMPTY_CATEGORY_FILTERS);
   const [cartOpen, setCartOpen] = useState(false);
   const [addedProduct, setAddedProduct] = useState<Product | null>(null);
   const [addedQuantity, setAddedQuantity] = useState(1);
@@ -209,13 +205,9 @@ function Storefront() {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
-      const params = new URLSearchParams({ sort });
+      const params = new URLSearchParams();
       if (category !== "all") params.set("category", category);
       if (search) params.set("search", search);
-      if (priceMin.trim() !== "") params.set("priceMin", priceMin.trim());
-      if (priceMax.trim() !== "") params.set("priceMax", priceMax.trim());
-      if (availableOnly) params.set("available", "1");
-      if (orderableOnly) params.set("orderable", "1");
       fetch(`/api/products?${params.toString()}`, { signal: controller.signal })
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
         .then((data: Product[]) => {
@@ -231,7 +223,7 @@ function Storefront() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [category, search, sort, priceMin, priceMax, availableOnly, orderableOnly, isAdmin]);
+  }, [category, search, isAdmin]);
 
   const scrollTo = useCallback((id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -381,9 +373,13 @@ function Storefront() {
     [handleAdd],
   );
 
-  const totalProducts = categories.reduce((sum, item) => sum + item.count, 0);
   const activeCategoryName =
     category === "all" ? null : (categories.find((item) => item.slug === category)?.name ?? null);
+  // Каталог: фильтры и сортировка те же, что на странице категории
+  const catalogProducts = sortCategoryProducts(
+    applyCategoryFilters(products, catalogFilters),
+    sort,
+  );
   const features = siteSettings?.features ?? DEFAULT_SITE_FEATURES;
   const heroBanners = normalizeHeroBanners(siteSettings);
 
@@ -492,82 +488,21 @@ function Storefront() {
                 }
               />
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setCategory("all")}
-                    className={chipClass(category === "all")}
-                  >
-                    Все товары
-                    <span className={countClass(category === "all")}>{totalProducts}</span>
-                  </button>
-                  {categories.map((item) => (
-                    <button
-                      key={item.slug}
-                      type="button"
-                      onClick={() => setCategory(item.slug)}
-                      className={chipClass(category === item.slug)}
-                    >
-                      {item.name}
-                      <span className={countClass(category === item.slug)}>{item.count}</span>
-                    </button>
-                  ))}
-                </div>
-
-                <Select value={sort} onValueChange={setSort}>
-                  <SelectTrigger aria-label="Сортировка" className="h-10 w-[190px] shrink-0 rounded-full bg-white text-sm">
-                    <SelectValue placeholder="Сортировка" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SORT_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="flex shrink-0 items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    value={priceMin}
-                    onChange={(event) => setPriceMin(event.target.value)}
-                    placeholder="Цена от"
-                    aria-label="Цена от"
-                    className="h-10 w-28 rounded-full border border-gray-200 bg-white px-3 text-sm"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    value={priceMax}
-                    onChange={(event) => setPriceMax(event.target.value)}
-                    placeholder="до"
-                    aria-label="Цена до"
-                    className="h-10 w-24 rounded-full border border-gray-200 bg-white px-3 text-sm"
-                  />
-                </div>
+              <div className="mt-5">
+                <CategoryFilterBar
+                  allProducts={products}
+                  categories={categories}
+                  currentCategory={category}
+                  onSelectCategory={setCategory}
+                  filters={catalogFilters}
+                  onFiltersChange={setCatalogFilters}
+                  sort={sort}
+                  onSortChange={setSort}
+                  resultCount={catalogProducts.length}
+                />
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <label className="flex cursor-pointer items-center gap-1.5 text-sm text-gray-600">
-                  <input
-                    type="checkbox"
-                    checked={availableOnly}
-                    onChange={(event) => setAvailableOnly(event.target.checked)}
-                    className="size-4 accent-[#CC0000]"
-                  />
-                  Только в наличии
-                </label>
-                <label className="flex cursor-pointer items-center gap-1.5 text-sm text-gray-600">
-                  <input
-                    type="checkbox"
-                    checked={orderableOnly}
-                    onChange={(event) => setOrderableOnly(event.target.checked)}
-                    className="size-4 accent-[#CC0000]"
-                  />
-                  Под заказ
-                </label>
                 {search && (
                   <button
                     type="button"
@@ -581,7 +516,7 @@ function Storefront() {
                 <p className="text-sm text-gray-500" aria-live="polite">
                   {loading
                     ? "Загружаем каталог…"
-                    : `${products.length} ${pluralize(products.length, "товар", "товара", "товаров")}`}
+                    : `${catalogProducts.length} ${pluralize(catalogProducts.length, "товар", "товара", "товаров")}`}
                 </p>
               </div>
 
@@ -595,7 +530,7 @@ function Storefront() {
                     </div>
                   ))}
                 </div>
-              ) : products.length === 0 ? (
+              ) : catalogProducts.length === 0 ? (
                 <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gray-300 py-16 text-center">
                   <SearchX className="size-12 text-gray-300" aria-hidden="true" />
                   <p className="text-base font-bold text-gray-900">Ничего не нашлось</p>
@@ -609,6 +544,8 @@ function Storefront() {
                     onClick={() => {
                       clearSearch();
                       setCategory("all");
+                      setCatalogFilters({ ...EMPTY_CATEGORY_FILTERS });
+                      setSort("popular");
                     }}
                     className="mt-1 rounded-full bg-[#CC0000] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
                   >
@@ -617,7 +554,7 @@ function Storefront() {
                 </div>
               ) : (
                 <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                  {products.map((product) => (
+                  {catalogProducts.map((product) => (
                     <ProductCard
                       key={product.id}
                       product={product}
@@ -799,13 +736,3 @@ function parseAdminEdit(value: string | null): "new" | number | null {
   return null;
 }
 
-function chipClass(active: boolean) {
-  return cn(
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors",
-    active ? "bg-[#CC0000] text-white" : "bg-gray-100 text-gray-800 hover:bg-gray-200",
-  );
-}
-
-function countClass(active: boolean) {
-  return cn("text-xs tabular-nums", active ? "text-white/75" : "text-gray-400");
-}
