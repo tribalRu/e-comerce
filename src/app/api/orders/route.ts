@@ -191,6 +191,8 @@ export async function POST(request: NextRequest) {
         name: item.product.name,
         // EN-оригинал для админки заказов (у товара без источника - пусто)
         nameOriginal: item.product.sourceName ?? "",
+        // Коды производителя для будущих закупок - снимаем в момент покупки
+        sourceCodes: item.product.sourceCodes ?? "",
         // Абсолютный URL: картинку открывает админка orders на другом порту
         image: snapshotImageUrl(item.product.image),
         price: item.product.price,

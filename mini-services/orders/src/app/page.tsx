@@ -12,6 +12,7 @@ interface AdminOrderItem {
   productId: number;
   name: string;
   nameOriginal: string;
+  sourceCodes: string;
   price: number;
   quantity: number;
   shipperFee: number;
@@ -108,6 +109,28 @@ function formatRub(value: number): string {
 
 function statusLabel(value: string): string {
   return STATUS_LABELS[value] ?? value;
+}
+
+const SOURCE_CODE_LABELS: Record<string, string> = {
+  amazon: "Amazon",
+  target: "Target",
+  walmart: "Walmart",
+  mattel: "Mattel",
+  sku: "SKU",
+  upc: "UPC/EAN",
+};
+
+// sourceCodes хранится JSON-строкой из админки каталога; битый/пустой - []
+function parseSourceCodes(value: string): [string, string][] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Object.entries(SOURCE_CODE_LABELS).flatMap(([key, label]) =>
+      typeof parsed[key] === "string" && parsed[key] ? [[label, parsed[key] as string]] : [],
+    );
+  } catch {
+    return [];
+  }
 }
 
 // Минипостер позиции: битая/относительная картинка (старые заказы) - заглушка
@@ -643,7 +666,17 @@ export default function OrdersAdminPage() {
                     <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
                   </td>
                   <td style={{ padding: 6, color: p.muted, whiteSpace: "nowrap" }}>
-                    #{item.productId}
+                    {parseSourceCodes(item.sourceCodes).length === 0 ? (
+                      `#${item.productId}`
+                    ) : (
+                      <span style={{ display: "grid", gap: 2 }}>
+                        {parseSourceCodes(item.sourceCodes).map(([label, code]) => (
+                          <span key={label} style={{ fontSize: 12 }}>
+                            {label}: {code}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </td>
                   <td style={{ padding: 6, whiteSpace: "nowrap" }}>×{item.quantity}</td>
                   <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>

@@ -49,6 +49,8 @@ model OrderItem {
   name        String
   // Название в написании источника (EN); пусто - источник его не дал
   nameOriginal String @default("")
+  // Коды производителя/площадок (JSON: mattel, sku, amazon, ...) для закупок
+  sourceCodes String @default("")
   price       Int
   image       String
   quantity    Int

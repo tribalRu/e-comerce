@@ -75,6 +75,29 @@ describe("POST /api/internal/orders", () => {
     expect(second.order?.number).toBe("КМ-000002");
   });
 
+  it("сохраняет коды производителя из снапшота заказа", async () => {
+    await create(
+      orderBody({
+        items: [
+          {
+            productId: 11,
+            name: "Кукла Барби",
+            nameOriginal: "Barbie Doll",
+            price: 2000,
+            image: "",
+            quantity: 2,
+            withShipper: false,
+            shipperFee: 0,
+            sourceCodes: JSON.stringify({ mattel: "HKT36", sku: "DL023A" }),
+          },
+        ],
+      }),
+    );
+    const item = await db.orderItem.findFirst({ where: { productId: 11 } });
+    expect(item?.nameOriginal).toBe("Barbie Doll");
+    expect(item?.sourceCodes).toBe('{"mattel":"HKT36","sku":"DL023A"}');
+  });
+
   it("повтор с тем же idempotencyKey возвращает тот же заказ", async () => {
     const body = orderBody({ idempotencyKey: "repeat-key-1" });
     const first = await create(body);
