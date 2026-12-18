@@ -256,7 +256,7 @@ export function Header({
             aria-label={session ? "Аккаунт - меню" : "Аккаунт - войти или зарегистрироваться"}
           >
             <CircleUserRound className="size-6" aria-hidden="true" />
-            <span className="hidden xl:inline">
+            <span>
               {session ? `Привет, ${session.user.name || "покупатель"}` : "Привет, гость"}
             </span>
           </button>
