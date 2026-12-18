@@ -385,8 +385,7 @@ export function ProductPage({
         <StickyBuyBar
           product={product}
           visible={barVisible}
-          quantity={quantity}
-          onQuantityChange={changeQuantity}
+          onAdd={() => onAdd(product, quantity)}
           onGoCategory={onGoCategory}
         />
       )}
