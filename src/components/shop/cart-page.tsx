@@ -9,9 +9,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { ShoppingBag, Truck, X } from "lucide-react";
+import { Truck, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
+import { SectionHeader } from "./section-header";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
@@ -79,6 +80,13 @@ export function CartPage({
     () => (allProducts ?? []).filter((product) => lists.favoriteIds.has(product.id)),
     [allProducts, lists.favoriteIds],
   );
+  // Рекомендации для пустой корзины (как «Based on your recent browsing»):
+  // хиты продаж, а если их нет - просто первые товары каталога
+  const recommendedProducts = useMemo(() => {
+    const list = allProducts ?? [];
+    const featured = list.filter((product) => product.featured);
+    return (featured.length > 0 ? featured : list).slice(0, 10);
+  }, [allProducts]);
 
   /** Из корзины в «Купить позже»: сначала запоминаем, потом убираем позицию. */
   const saveForLater = async (productId: number, itemId: string) => {
@@ -95,24 +103,50 @@ export function CartPage({
           : "Пока пусто"}
       </p>
 
-      <div className="mt-5 grid items-start gap-8 lg:grid-cols-[1fr_360px]">
-        <section aria-label="Товары в корзине">
-          {cart.items.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">
-              <ShoppingBag className="size-12 text-gray-300" aria-hidden="true" />
-              <p className="text-lg font-bold text-gray-900">Корзина пуста</p>
-              <p className="max-w-xs text-sm text-gray-500">
-                Загляните в каталог — там куклы на любой вкус.
-              </p>
-              <button
-                type="button"
-                onClick={onContinue}
-                className="mt-1 rounded-full bg-[#CC0000] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
-              >
-                В каталог
-              </button>
-            </div>
-          ) : (
+      {cart.items.length === 0 ? (
+        <>
+          {/* Пустая корзина как в референсе: промо-баннер и рекомендации */}
+          <section className="mt-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#CC0000] to-[#8A0000] px-6 py-10 text-center text-white sm:py-14">
+            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Ваша корзина ждёт
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-white/90 sm:text-base">
+              Найдите идеальную куклу — от первых пупсов до коллекционного фарфора.
+            </p>
+            <button
+              type="button"
+              onClick={onContinue}
+              className="mt-5 h-11 rounded-full bg-white px-8 text-sm font-bold text-[#CC0000] transition-colors hover:bg-white/90"
+            >
+              Начать покупки
+            </button>
+          </section>
+
+          {recommendedProducts.length > 0 ? (
+            <section className="mt-8" aria-label="Хиты продаж">
+              <SectionHeader
+                title="Хиты продаж"
+                subtitle="Любимцы покупателей — проверены тысячами маленьких хозяек"
+              />
+              <div className="thin-scrollbar mt-4 flex snap-x gap-3 overflow-x-auto pb-1 sm:gap-4">
+                {recommendedProducts.map((product) => (
+                  <div key={product.id} className="w-[220px] shrink-0 snap-start sm:w-[242px]">
+                    <ProductCard
+                      product={product}
+                      onOpen={() => {
+                        window.location.href = `/?product=${product.id}`;
+                      }}
+                      onAdd={(item) => void cart.addToCart(item.id)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : (
+        <div className="mt-5 grid items-start gap-8 lg:grid-cols-[1fr_360px]">
+          <section aria-label="Товары в корзине">
             <>
                                       {groups.map((group) => (
                 <div key={group.method} className="rounded-xl border border-gray-200 bg-white">
@@ -292,10 +326,9 @@ export function CartPage({
                 </div>
               ))}
             </>
-          )}
-        </section>
+          </section>
 
-        <aside className="lg:sticky lg:top-24" aria-label="Итог заказа">
+          <aside className="lg:sticky lg:top-24" aria-label="Итог заказа">
           <div className="rounded-xl border border-gray-200 bg-white p-5">
             <p className="text-center text-base font-extrabold text-gray-900">
               Итого: {formatPrice(cart.subtotal)}
@@ -356,7 +389,8 @@ export function CartPage({
             </div>
           </div>
         </aside>
-      </div>
+        </div>
+      )}
 
       <ListSection
         title="Купить позже"
