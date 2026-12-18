@@ -276,20 +276,36 @@ function Storefront() {
     [router],
   );
 
-  // Вернуться на витрину (лого, хлебные крошки «Главная», «Товар не найден»)
+  // Вернуться на витрину (лого, хлебные крошки «Главная», «Товар не найден»).
+  // Логотип всегда ведёт на главную, с какой бы страницы ни кликнули
   const goHome = useCallback(() => {
     if (
       routeProductId != null ||
       routeCategory != null ||
       routeCollection != null ||
       routeLine != null ||
-      routeCatalog
+      routeCatalog ||
+      routeCart ||
+      routeCheckout ||
+      routeAccount ||
+      routeFavorites
     ) {
       router.push("/");
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [routeProductId, routeCategory, routeCollection, routeLine, routeCatalog, router]);
+  }, [
+    routeProductId,
+    routeCategory,
+    routeCollection,
+    routeLine,
+    routeCatalog,
+    routeCart,
+    routeCheckout,
+    routeAccount,
+    routeFavorites,
+    router,
+  ]);
 
   // Клик по баннеру: переход на настроенную цель (товар/категория/коллекция),
   // без цели — к каталогу (старое поведение)

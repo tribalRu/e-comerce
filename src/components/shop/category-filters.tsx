@@ -10,8 +10,15 @@
 // держит все товары категории в памяти, поэтому счётчики не «плывут»
 // при комбинировании фильтров, а интерфейс отвечает без перезагрузки.
 
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowUpDown, ChevronDown, SlidersHorizontal, X } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowUpDown,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -259,6 +266,35 @@ export function CategoryFilterBar({
   // Поиск в длинных списках панелей фильтров (бренды, коллекции)
   const [brandQuery, setBrandQuery] = useState("");
   const [collectionQuery, setCollectionQuery] = useState("");
+  // Ряд пилюль не переносится: при нехватке ширины появляются стрелки прокрутки
+  const filterRowRef = useRef<HTMLDivElement>(null);
+  const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  useLayoutEffect(() => {
+    const element = filterRowRef.current;
+    if (!element) return;
+    const update = () => {
+      setCanScroll((prev) => {
+        const next = {
+          left: element.scrollLeft > 4,
+          right: element.scrollLeft + element.clientWidth < element.scrollWidth - 4,
+        };
+        return prev.left === next.left && prev.right === next.right ? prev : next;
+      });
+    };
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  });
+  const scrollFilters = (direction: -1 | 1) => {
+    const element = filterRowRef.current;
+    if (!element) return;
+    element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: "smooth" });
+  };
   const facets = useMemo(() => buildFacets(allProducts), [allProducts]);
 
   // Есть ли товары в категории: сортировка и фасетные группы имеют смысл
@@ -547,8 +583,23 @@ export function CategoryFilterBar({
 
   return (
     <div role="group" aria-label="Фильтры и сортировка товаров">
-      {/* Ряд пилюль: Фильтры / Сортировка / группы фильтров */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Ряд пилюль: Фильтры / Сортировка / группы фильтров. Без переноса:
+          при нехватке ширины появляются стрелки прокрутки */}
+      <div className="flex items-center gap-1.5">
+        {canScroll.left ? (
+          <button
+            type="button"
+            onClick={() => scrollFilters(-1)}
+            aria-label="Прокрутить фильтры влево"
+            className={filterArrowClass}
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </button>
+        ) : null}
+        <div
+          ref={filterRowRef}
+          className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar"
+        >
         {/* Панель «Фильтры» показываем всегда: внутри — навигация по
             категориям, отдельной строки чипов на странице больше нет */}
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
@@ -698,6 +749,17 @@ export function CategoryFilterBar({
             {availabilityRows}
           </FilterSheet>
         )}
+        </div>
+        {canScroll.right ? (
+          <button
+            type="button"
+            onClick={() => scrollFilters(1)}
+            aria-label="Прокрутить фильтры вправо"
+            className={filterArrowClass}
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       {/* Активные фильтры — чипы с точечным снятием */}
@@ -1077,3 +1139,7 @@ const sheetClearClass =
 
 const sheetApplyClass =
   "h-11 flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]";
+
+// Стрелки прокрутки ряда пилюль (появляются, когда ряд не влезает)
+const filterArrowClass =
+  "flex size-8 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50";
