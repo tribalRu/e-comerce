@@ -1744,15 +1744,18 @@ export function AccountPage({
 ) : null}
       {view === "overview" ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
-          {/* Оценки ещё не реализованы - заглушка, как в референсе */}
-          <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left opacity-70">
+          <button
+            type="button"
+            onClick={() => onNavigate?.("reviews")}
+            className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
+          >
             <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block text-base font-bold text-gray-900">Оценить</span>
               <span className="block text-sm text-gray-500">Отзывы и оценки покупок</span>
             </span>
-            <span className="shrink-0 text-sm font-semibold text-gray-400">Скоро</span>
-          </div>
+            <ChevronRight className="size-5 shrink-0 text-gray-400" aria-hidden="true" />
+          </button>
         </div>
       ) : null}
 {view === "overview" ? (
