@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   CircleUserRound,
+  LogOut,
   Mic,
   Search,
   ShoppingCart,
@@ -19,6 +20,12 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { AuthDialog } from "./auth-dialog";
 import { authClient } from "@/lib/auth-client";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,6 +81,8 @@ export function Header({
   // Сессия покупателя (Better Auth): гость видит модалку входа
   const { data: session } = authClient.useSession();
   const [authOpen, setAuthOpen] = useState(false);
+  // Меню аккаунта (боковая панель) для вошедшего покупателя
+  const [accountOpen, setAccountOpen] = useState(false);
   const { toast } = useToast();
   const totalProducts = categories.reduce((sum, item) => sum + item.count, 0);
   // Скрытые бренды остаются в настройках, но на полосе не показываются
@@ -87,6 +96,17 @@ export function Header({
       description: `${feature} появится совсем скоро — оставайтесь с нами!`,
     });
   };
+
+  // Выход из аккаунта: закрываем меню и возвращаемся на витрину
+  const signOut = async () => {
+    await authClient.signOut();
+    setAccountOpen(false);
+    window.location.assign("/");
+  };
+
+  // Строка меню аккаунта: слева раздел, справа серое действие (как в референсе)
+  const accountRowClass =
+    "flex w-full items-center justify-between gap-3 border-b border-gray-100 px-5 py-3.5 text-left transition-colors last:border-b-0 hover:bg-gray-50";
 
   const navLinkClass =
     "whitespace-nowrap text-[15px] font-semibold text-[#333] transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 focus-visible:ring-offset-2 rounded-sm";
@@ -231,9 +251,9 @@ export function Header({
         {features.account && (
           <button
             type="button"
-            onClick={() => (session ? onGoAccount() : setAuthOpen(true))}
+            onClick={() => (session ? setAccountOpen(true) : setAuthOpen(true))}
             className="hidden items-center gap-1.5 rounded-full px-1.5 py-1.5 text-[13px] font-semibold text-[#333] transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 lg:flex"
-            aria-label={session ? "Аккаунт - личный кабинет" : "Аккаунт - войти или зарегистрироваться"}
+            aria-label={session ? "Аккаунт - меню" : "Аккаунт - войти или зарегистрироваться"}
           >
             <CircleUserRound className="size-6" aria-hidden="true" />
             <span className="hidden xl:inline">
@@ -295,6 +315,63 @@ export function Header({
           </nav>
         </div>
       )}
+      {/* Меню аккаунта: боковая панель со ссылками по разделам кабинета */}
+      <Sheet open={accountOpen} onOpenChange={setAccountOpen}>
+        <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-sm">
+          <SheetHeader className="px-5 py-4">
+            <SheetTitle className="text-left text-xl font-extrabold text-gray-900">
+              Привет, {session?.user.name || "покупатель"}
+            </SheetTitle>
+          </SheetHeader>
+          <nav aria-label="Меню аккаунта" className="border-t border-gray-200">
+            <button
+              type="button"
+              onClick={() => {
+                setAccountOpen(false);
+                onGoAccount();
+              }}
+              className={accountRowClass}
+            >
+              <span className="font-semibold text-gray-900">Мой аккаунт</span>
+              <span className="text-sm text-gray-500">Управление аккаунтом</span>
+            </button>
+            <a href="/?account=orders" className={accountRowClass}>
+              <span className="font-semibold text-gray-900">История покупок</span>
+              <span className="text-sm text-gray-500">Заказы и статусы</span>
+            </a>
+            <a href="/?account=addresses" className={accountRowClass}>
+              <span className="font-semibold text-gray-900">Адреса</span>
+              <span className="text-sm text-gray-500">Доставка и самовывоз</span>
+            </a>
+            <a href="/?account=reviews" className={accountRowClass}>
+              <span className="font-semibold text-gray-900">Отзывы</span>
+              <span className="text-sm text-gray-500">Оценить покупки</span>
+            </a>
+            <a href="/?catalog=1" className={accountRowClass}>
+              <span className="font-semibold text-gray-900">Продолжить покупки</span>
+              <span className="text-sm text-gray-500">Смотреть товары</span>
+            </a>
+            <a href="/?favorites=1" className={accountRowClass}>
+              <span className="font-semibold text-gray-900">Списки и избранное</span>
+              <span className="text-sm text-gray-500">Создать + управлять</span>
+            </a>
+            <a href="mailto:mail@zetashop.top" className={accountRowClass}>
+              <span className="font-semibold text-gray-900">Обратная связь</span>
+              <span className="text-sm text-gray-500">Напишите нам</span>
+            </a>
+          </nav>
+          <div className="mt-2 border-t border-gray-200">
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="flex w-full items-center gap-3 px-5 py-3.5 text-left font-semibold text-gray-900 transition-colors hover:bg-gray-50"
+            >
+              <LogOut className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+              Выйти
+            </button>
+          </div>
+        </SheetContent>
+      </Sheet>
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
     </header>
   );
