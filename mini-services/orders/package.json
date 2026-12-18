@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3002",
     "build": "next build",
-    "start": "next start -H 127.0.0.1 -p 3002",
+    "start": "next start -H 0.0.0.0 -p 3002",
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
