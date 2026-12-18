@@ -136,7 +136,7 @@ function Storefront() {
     routeCollection == null &&
     routeLine == null &&
     !routeCatalog &&
-    ["1", "settings", "addresses", "about", "address-form", "reviews", "review", "orders"].includes(
+    ["1", "settings", "addresses", "about", "address-form", "reviews", "review", "orders", "order"].includes(
       searchParams.get("account") ?? "",
     );
 
@@ -653,7 +653,9 @@ function Storefront() {
                           ? "review"
                           : searchParams.get("account") === "orders"
                             ? "orders"
-                            : "overview"
+                            : searchParams.get("account") === "order"
+                              ? "order"
+                              : "overview"
             }
             addressId={
               searchParams.get("account") === "address-form"
@@ -664,6 +666,9 @@ function Storefront() {
               searchParams.get("account") === "review"
                 ? Number.parseInt(searchParams.get("item") ?? "", 10) || null
                 : null
+            }
+            orderId={
+              searchParams.get("account") === "order" ? searchParams.get("order") : null
             }
             onNavigate={(next, id) =>
               next === "overview"
