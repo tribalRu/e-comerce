@@ -11,6 +11,7 @@ import {
   Cake,
   CheckCircle2,
   ChevronRight,
+  CreditCard,
   Heart,
   Home,
   Link2,
@@ -55,6 +56,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -86,7 +93,7 @@ interface AccountOrder {
   customerName: string;
   phone: string;
   createdAt: string;
-  items: { name: string; quantity: number; price: number; image: string }[];
+  items: { productId: number; name: string; quantity: number; price: number; image: string }[];
 }
 
 interface AccountAddress {
@@ -368,6 +375,8 @@ export function AccountPage({
   const [ordersPeriod, setOrdersPeriod] = useState<"all" | "30" | "90" | "365">("all");
   // Сколько заказов показано («Показать ещё»)
   const [ordersShown, setOrdersShown] = useState(5);
+  // Позиция заказа, открытая в боковой панели
+  const [itemDetails, setItemDetails] = useState<AccountOrder["items"][number] | null>(null);
   const [addressLabel, setAddressLabel] = useState("");
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
@@ -1106,18 +1115,6 @@ export function AccountPage({
       .toLowerCase()
       .includes(query);
   });
-  // Группировка по дате заказа, как в референсе
-  const orderGroups: { date: string; orders: AccountOrder[] }[] = [];
-  for (const order of ordersList.slice(0, ordersShown)) {
-    const date = new Date(order.createdAt).toLocaleDateString("ru-RU", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-    const group = orderGroups.find((entry) => entry.date === date);
-    if (group) group.orders.push(order);
-    else orderGroups.push({ date, orders: [order] });
-  }
   // Детали выбранного заказа: данные уже загружены в историю
   const orderDetails = orderId ? (orders ?? []).find((order) => order.id === orderId) ?? null : null;
   const orderItemsSum = orderDetails
@@ -2381,7 +2378,7 @@ export function AccountPage({
             </div>
           ) : orders === null ? (
             <p className="text-base text-gray-400">Загружаем…</p>
-          ) : orderGroups.length === 0 ? (
+          ) : ordersList.length === 0 ? (
             <p className="text-base text-gray-500">
               {orders.length === 0
                 ? "Заказов пока нет."
@@ -2389,68 +2386,66 @@ export function AccountPage({
             </p>
           ) : (
             <>
-              {orderGroups.map((group) => (
-                <section
-                  key={group.date}
-                  aria-label={group.date}
-                  className="overflow-hidden rounded-xl border border-gray-200 bg-white"
-                >
-                  <h2 className="border-b border-gray-100 px-5 py-3 text-base font-bold text-gray-900">
-                    {group.date}
-                  </h2>
-                  <ul className="divide-y divide-gray-100">
-                    {group.orders.map((order) => (
-                      <li key={order.id}>
-                        <a
-                          href={`/?account=order&order=${encodeURIComponent(order.id)}`}
-                          className="block px-5 py-4 transition-colors hover:bg-gray-50"
-                        >
-                          <span className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-sm text-gray-500">№ {order.number}</span>
-                            <span className="text-sm font-semibold text-gray-700 underline-offset-2">
-                              Просмотр покупки
-                            </span>
+              {/* Каждый заказ - отдельная карточка, как в референсе */}
+              <div className="space-y-4">
+                {ordersList.slice(0, ordersShown).map((order) => (
+                  <a
+                    key={order.id}
+                    href={`/?account=order&order=${encodeURIComponent(order.id)}`}
+                    className="block rounded-xl border border-gray-200 bg-white px-5 py-4 transition-shadow hover:shadow-sm"
+                  >
+                    <span className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-base font-bold text-gray-900">
+                        {new Date(order.createdAt).toLocaleDateString("ru-RU", {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </span>
+                      <span className="text-sm text-gray-600 underline-offset-2">
+                        Просмотр покупки
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-base font-semibold tabular-nums text-gray-900">
+                      {formatPrice(order.total)}
+                    </span>
+                    <span className="block text-sm text-gray-500">№ {order.number}</span>
+                    <span className="mt-2 flex items-center gap-2 text-sm font-semibold text-gray-900">
+                      {order.status === "cancelled" ? (
+                        <XCircle className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2
+                          className="size-4 shrink-0 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {orderStatusLabel(order.status)}
+                    </span>
+                    {order.items.length > 0 ? (
+                      <span className="mt-2 flex items-center gap-1.5">
+                        {order.items.slice(0, 6).map((item, index) =>
+                          item.image ? (
+                            <Image
+                              key={index}
+                              src={item.image}
+                              alt=""
+                              width={32}
+                              height={40}
+                              unoptimized
+                              className="h-10 w-8 rounded border border-gray-200 bg-white object-contain"
+                            />
+                          ) : null,
+                        )}
+                        {order.items.length > 6 ? (
+                          <span className="text-xs text-gray-500">
+                            +{order.items.length - 6}
                           </span>
-                          <span className="mt-1 flex items-center gap-2 text-sm font-semibold text-gray-900">
-                            {order.status === "cancelled" ? (
-                              <XCircle className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                            ) : (
-                              <CheckCircle2
-                                className="size-4 shrink-0 text-emerald-600"
-                                aria-hidden="true"
-                              />
-                            )}
-                            {orderStatusLabel(order.status)} ·{" "}
-                            {order.delivery === "pickup" ? "Самовывоз" : "Доставка ТК"}
-                          </span>
-                          {order.items.length > 0 ? (
-                            <span className="mt-2 flex items-center gap-1.5">
-                              {order.items.slice(0, 6).map((item, index) =>
-                                item.image ? (
-                                  <Image
-                                    key={index}
-                                    src={item.image}
-                                    alt=""
-                                    width={32}
-                                    height={40}
-                                    unoptimized
-                                    className="h-10 w-8 rounded border border-gray-200 bg-white object-contain"
-                                  />
-                                ) : null,
-                              )}
-                              {order.items.length > 6 ? (
-                                <span className="text-xs text-gray-500">
-                                  +{order.items.length - 6}
-                                </span>
-                              ) : null}
-                            </span>
-                          ) : null}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </a>
+                ))}
+              </div>
               {ordersList.length > ordersShown ? (
                 <button
                   type="button"
@@ -2479,125 +2474,234 @@ export function AccountPage({
               </a>
             </div>
           ) : (
-            <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
-              <div className="space-y-4">
+            <>
+              <div>
+                <p className="text-sm font-semibold text-gray-900">№ {orderDetails.number}</p>
+                <p className="text-sm text-gray-500">
+                  Оформлен{" "}
+                  {new Date(orderDetails.createdAt).toLocaleString("ru-RU", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </p>
+              </div>
+
+              {/* Быстрые действия, как в референсе */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <a
+                  href="/?account=reviews"
+                  className="rounded-lg bg-[#F7F7F7] px-4 py-3 transition-colors hover:bg-gray-100"
+                >
+                  <Star className="size-5 text-[#CC0000]" aria-hidden="true" />
+                  <span className="mt-1 block text-sm font-bold text-gray-900">
+                    Оценить покупки
+                  </span>
+                  <span className="block text-xs text-gray-500">Отзывы о купленных товарах</span>
+                </a>
+                <a
+                  href="mailto:mail@zetashop.top"
+                  className="rounded-lg bg-[#F7F7F7] px-4 py-3 transition-colors hover:bg-gray-100"
+                >
+                  <Mail className="size-5 text-[#CC0000]" aria-hidden="true" />
+                  <span className="mt-1 block text-sm font-bold text-gray-900">Помощь</span>
+                  <span className="block text-xs text-gray-500">Напишите нам</span>
+                </a>
+              </div>
+
+              <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
                 {/* Статус и позиции заказа */}
-                <section className="rounded-xl border border-gray-200 bg-white p-5">
-                  <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
+                <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                  <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
                     {orderDetails.status === "cancelled" ? (
                       <XCircle className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
                     ) : (
                       <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-hidden="true" />
                     )}
-                    {orderStatusLabel(orderDetails.status)}
-                    <span className="text-sm font-normal text-gray-500">
-                      · {orderDetails.delivery === "pickup" ? "Самовывоз" : "Доставка ТК"}
-                    </span>
-                  </h2>
-                  <p className="mt-1 text-sm text-gray-500">
-                    № {orderDetails.number} · оформлен{" "}
-                    {new Date(orderDetails.createdAt).toLocaleString("ru-RU", {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </p>
-                  {orderDetails.items.length > 0 ? (
-                    <ul className="mt-4 divide-y divide-gray-100">
-                      {orderDetails.items.map((item, index) => (
-                        <li key={index} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                          {item.image ? (
-                            <Image
-                              src={item.image}
-                              alt=""
-                              width={56}
-                              height={56}
-                              unoptimized
-                              className="size-14 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
-                            />
-                          ) : null}
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-semibold text-gray-900">
-                              {item.name}
-                            </span>
-                            <span className="block text-xs text-gray-500">
-                              {formatPrice(item.price)} × {item.quantity}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-sm font-bold tabular-nums text-gray-900">
-                            {formatPrice(item.price * item.quantity)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                    <h2 className="text-base font-bold text-gray-900">
+                      {orderStatusLabel(orderDetails.status)}
+                    </h2>
+                  </div>
+                  <div className="grid gap-5 p-5 sm:grid-cols-[1fr_200px]">
+                    {orderDetails.items.length > 0 ? (
+                      <ul className="divide-y divide-gray-100">
+                        {orderDetails.items.map((item, index) => (
+                          <li key={index} className="py-3 first:pt-0 last:pb-0">
+                            {/* Клик по позиции - карточка товара в боковой панели */}
+                            <button
+                              type="button"
+                              onClick={() => setItemDetails(item)}
+                              className="flex w-full items-center gap-3 text-left"
+                            >
+                              {item.image ? (
+                                <Image
+                                  src={item.image}
+                                  alt=""
+                                  width={56}
+                                  height={56}
+                                  unoptimized
+                                  className="size-14 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
+                                />
+                              ) : null}
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-gray-900">
+                                  {item.name}
+                                </span>
+                                <span className="block text-xs text-gray-500">
+                                  {formatPrice(item.price)} за штуку
+                                </span>
+                                <span className="block text-xs text-gray-500">
+                                  Кол-во: {item.quantity}
+                                </span>
+                              </span>
+                              <ChevronRight
+                                className="size-5 shrink-0 text-gray-400"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-gray-500">Позиции не сохранены.</p>
+                    )}
+
+                    <div className="border-t border-gray-100 pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+                      <h3 className="text-sm font-bold text-gray-900">
+                        {orderDetails.delivery === "pickup" ? "Самовывоз" : "Доставка"}
+                      </h3>
+                      {orderDetails.customerName ? (
+                        <p className="mt-1 text-sm text-gray-600">{orderDetails.customerName}</p>
+                      ) : null}
+                      <p className="text-sm text-gray-600">
+                        {orderDetails.address
+                          ? orderDetails.address
+                          : orderDetails.delivery === "pickup"
+                            ? "Москва, ул. Кукольная, 7"
+                            : "Адрес не указан"}
+                      </p>
+                      {orderDetails.phone ? (
+                        <p className="text-sm text-gray-600">{orderDetails.phone}</p>
+                      ) : null}
+                      {orderDetails.comment ? (
+                        <p className="mt-2 text-sm text-gray-600">
+                          Комментарий: {orderDetails.comment}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
                 </section>
 
-                {/* Получатель и доставка */}
-                <section className="rounded-xl border border-gray-200 bg-white p-5">
-                  <h2 className="text-base font-bold text-gray-900">
-                    {orderDetails.delivery === "pickup" ? "Самовывоз" : "Доставка"}
-                  </h2>
-                  {orderDetails.customerName ? (
-                    <p className="mt-2 text-sm font-semibold text-gray-900">
-                      {orderDetails.customerName}
+                <aside className="space-y-4">
+                  {/* Стоимость заказа */}
+                  <div className="rounded-xl border border-gray-200 bg-white p-5">
+                    <p className="flex items-center justify-between gap-3 text-lg font-extrabold text-gray-900">
+                      <span className="tabular-nums">{formatPrice(orderDetails.total)}</span>
+                      <CreditCard className="size-5 text-gray-500" aria-hidden="true" />
                     </p>
-                  ) : null}
-                  <p className="text-sm text-gray-600">
-                    {orderDetails.address
-                      ? orderDetails.address
-                      : orderDetails.delivery === "pickup"
-                        ? "Москва, ул. Кукольная, 7"
-                        : "Адрес не указан"}
-                  </p>
-                  {orderDetails.phone ? (
-                    <p className="text-sm text-gray-600">{orderDetails.phone}</p>
-                  ) : null}
-                  {orderDetails.comment ? (
-                    <p className="mt-2 text-sm text-gray-600">
-                      Комментарий: {orderDetails.comment}
+                    <dl className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Товары ({orderItemsCount})</dt>
+                        <dd className="font-semibold text-gray-900">
+                          {formatPrice(orderItemsSum)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Доставка</dt>
+                        <dd className="font-semibold text-gray-900">
+                          {orderDeliveryFee > 0 ? formatPrice(orderDeliveryFee) : "Бесплатно"}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3 border-t border-gray-200 pt-2 text-base font-extrabold text-gray-900">
+                        <dt>Итого</dt>
+                        <dd className="tabular-nums">{formatPrice(orderDetails.total)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {/* Оплата */}
+                  <div
+                    className="rounded-xl border border-gray-200 bg-white p-5"
+                    aria-label="Оплата"
+                  >
+                    <h2 className="text-base font-extrabold text-gray-900">Оплата</h2>
+                    <p className="mt-3 flex items-center justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2 text-gray-700">
+                        <CreditCard className="size-4 text-gray-500" aria-hidden="true" />
+                        {orderDetails.payment === "cash" ? "При получении" : "Картой онлайн"}
+                      </span>
+                      <span className="font-semibold tabular-nums text-gray-900">
+                        {formatPrice(orderDetails.total)}
+                      </span>
                     </p>
-                  ) : null}
-                </section>
+                  </div>
+
+                  <a
+                    href="/?account=orders"
+                    className="flex h-11 w-full items-center justify-center rounded-full border border-gray-300 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                  >
+                    К истории покупок
+                  </a>
+                </aside>
               </div>
 
-              {/* Итоги заказа */}
-              <aside
-                className="rounded-xl border border-gray-200 bg-white p-5"
-                aria-label="Итоги заказа"
+              {/* Боковая панель позиции: клик по товару в заказе */}
+              <Sheet
+                open={itemDetails !== null}
+                onOpenChange={(open) => {
+                  if (!open) setItemDetails(null);
+                }}
               >
-                <h2 className="text-base font-extrabold text-gray-900">Итоги</h2>
-                <dl className="mt-3 space-y-2 text-sm">
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-gray-600">Товары ({orderItemsCount})</dt>
-                    <dd className="font-semibold text-gray-900">{formatPrice(orderItemsSum)}</dd>
-                  </div>
-                  {orderDeliveryFee > 0 ? (
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-gray-600">Доставка</dt>
-                      <dd className="font-semibold text-gray-900">
-                        {formatPrice(orderDeliveryFee)}
-                      </dd>
+                <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-sm">
+                  <SheetHeader>
+                    <SheetTitle>Детали позиции</SheetTitle>
+                  </SheetHeader>
+                  {itemDetails ? (
+                    <div className="px-4 pb-6">
+                      <div className="flex gap-3">
+                        {itemDetails.image ? (
+                          <Image
+                            src={itemDetails.image}
+                            alt=""
+                            width={80}
+                            height={80}
+                            unoptimized
+                            className="size-20 shrink-0 rounded-md border border-gray-200 bg-white object-contain"
+                          />
+                        ) : null}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-gray-900">
+                            {itemDetails.name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-gray-500">
+                            {formatPrice(itemDetails.price)} за штуку
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            Кол-во: {itemDetails.quantity}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-5 space-y-2">
+                        <a
+                          href={`/?product=${itemDetails.productId}`}
+                          className="flex h-11 w-full items-center justify-center rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                        >
+                          Детали
+                        </a>
+                        <a
+                          href={`/?account=review&item=${itemDetails.productId}`}
+                          className="flex h-11 w-full items-center justify-center rounded-full border border-gray-300 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                        >
+                          Написать отзыв
+                        </a>
+                      </div>
                     </div>
                   ) : null}
-                  <div className="flex justify-between gap-3 border-t border-gray-200 pt-2 text-base font-extrabold text-gray-900">
-                    <dt>Итого</dt>
-                    <dd className="tabular-nums">{formatPrice(orderDetails.total)}</dd>
-                  </div>
-                </dl>
-                <p className="mt-3 text-sm text-gray-600">
-                  Оплата: {orderDetails.payment === "cash" ? "при получении" : "картой онлайн"}
-                </p>
-                <a
-                  href="/?account=orders"
-                  className="mt-4 flex h-11 w-full items-center justify-center rounded-full border border-gray-300 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-                >
-                  К истории покупок
-                </a>
-              </aside>
-            </div>
+                </SheetContent>
+              </Sheet>
+            </>
           )}
         </div>
       ) : null}
