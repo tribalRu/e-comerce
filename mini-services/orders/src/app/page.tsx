@@ -112,6 +112,7 @@ export default function OrdersAdminPage() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [orders, setOrders] = useState<AdminOrder[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -143,20 +144,30 @@ export default function OrdersAdminPage() {
     });
   };
 
-  const load = useCallback(() => {
-    setError(false);
-    const params = new URLSearchParams();
-    if (statusFilter !== "all") params.set("status", statusFilter);
-    if (search) params.set("q", search);
-    fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { orders: AdminOrder[] }) => setOrders(data.orders))
-      .catch(() => setError(true));
-    fetch("/api/admin/orders?count=1", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((data: { count: number }) => setNewCount(data.count))
-      .catch(() => {});
-  }, [statusFilter, search]);
+  // offset > 0 - дозагрузка («Показать ещё») с добавлением к списку
+  const load = useCallback(
+    (offset = 0) => {
+      setError(false);
+      const params = new URLSearchParams();
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (search) params.set("q", search);
+      if (offset > 0) params.set("offset", String(offset));
+      fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+        .then((data: { orders: AdminOrder[]; total: number }) => {
+          setOrders((current) =>
+            offset > 0 && current ? [...current, ...data.orders] : data.orders,
+          );
+          setTotal(data.total);
+        })
+        .catch(() => setError(true));
+      fetch("/api/admin/orders?count=1", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+        .then((data: { count: number }) => setNewCount(data.count))
+        .catch(() => {});
+    },
+    [statusFilter, search],
+  );
 
   useEffect(() => {
     fetch("/api/admin/session", { cache: "no-store" })
@@ -168,6 +179,16 @@ export default function OrdersAdminPage() {
   useEffect(() => {
     if (admin) load();
   }, [admin, load]);
+
+  // Карточка заказа - модальная панель: Escape закрывает
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
 
   const login = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -380,7 +401,7 @@ export default function OrdersAdminPage() {
         {error ? (
           <p style={{ margin: 0, color: "#A80000" }}>
             Не удалось загрузить заказы.{" "}
-            <button type="button" onClick={load} style={{ ...button, height: 28, padding: "0 10px" }}>
+            <button type="button" onClick={() => load()} style={{ ...button, height: 28, padding: "0 10px" }}>
               Повторить
             </button>
           </p>
@@ -441,10 +462,38 @@ export default function OrdersAdminPage() {
             </tbody>
           </table>
         )}
+        {orders && orders.length > 0 && orders.length < total ? (
+          <div style={{ marginTop: 12, display: "flex", justifyContent: "center" }}>
+            <button type="button" onClick={() => load(orders.length)} style={secondary}>
+              Показать ещё ({orders.length} из {total})
+            </button>
+          </div>
+        ) : null}
       </section>
 
       {selected ? (
-        <section style={card}>
+        // Оверлей поверх страницы: карточка не уезжает вниз при длинном списке
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Заказ ${selected.number}`}
+          onClick={() => setSelected(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 50,
+            background: "rgba(0, 0, 0, 0.55)",
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            padding: 24,
+            overflowY: "auto",
+          }}
+        >
+          <section
+            onClick={(event) => event.stopPropagation()}
+            style={{ ...card, width: "100%", maxWidth: 640, marginTop: 40, marginBottom: 40 }}
+          >
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Заказ {selected.number}</h2>
             <button type="button" onClick={() => setSelected(null)} style={secondary}>
@@ -516,7 +565,8 @@ export default function OrdersAdminPage() {
           <p style={{ color: p.muted, fontSize: 12, margin: "8px 0 0" }}>
             При смене статуса покупатель получит уведомление в Телеграм, если он подключён.
           </p>
-        </section>
+          </section>
+        </div>
       ) : null}
     </main>
   );

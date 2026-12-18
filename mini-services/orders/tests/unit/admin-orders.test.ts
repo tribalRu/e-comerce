@@ -70,6 +70,30 @@ describe("админка orders API", () => {
     expect(((await countResponse.json()) as { count: number }).count).toBeGreaterThanOrEqual(1);
   });
 
+  it("поиск по имени без учёта регистра (кириллица) и пагинация", async () => {
+    await createOrder({ number: "КМ-700001", customerName: "Иван А", phone: "+7 111" });
+    await createOrder({ number: "КМ-700002", customerName: "Иван Б", phone: "+7 222" });
+    await createOrder({ number: "КМ-700003", customerName: "Пётр", phone: "+7 333" });
+
+    const found = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?q=иван`, { headers: COOKIE_HEADERS }),
+    );
+    const foundBody = (await found.json()) as { orders: { number: string }[]; total: number };
+    expect(foundBody.total).toBe(2);
+    expect(foundBody.orders.map((order) => order.number).sort()).toEqual([
+      "КМ-700001",
+      "КМ-700002",
+    ]);
+
+    // offset выбирает остаток после первой страницы (PAGE_SIZE=200)
+    const page2 = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?offset=2`, { headers: COOKIE_HEADERS }),
+    );
+    const page2Body = (await page2.json()) as { orders: unknown[]; total: number };
+    expect(page2Body.total).toBe(3);
+    expect(page2Body.orders).toHaveLength(1);
+  });
+
   it("PATCH меняет статус и уведомляет сайт подписанным запросом", async () => {
     const received: { path: string; body: string; signature?: string }[] = [];
     const server = http.createServer((request, response) => {
