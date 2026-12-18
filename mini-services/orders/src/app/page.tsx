@@ -122,7 +122,7 @@ const SOURCE_CODE_LABELS: Record<string, string> = {
 
 // Бейдж статуса в шапке карточки: цвет фона и текста по статусу
 const STATUS_BADGE_STYLES: Record<string, { background: string; color: string }> = {
-  new: { background: "#FCE8E8", color: "#CC0000" },
+  new: { background: "#E8EFFD", color: "#1d4ed8" },
   paid: { background: "#E7F6EC", color: "#0f7b3f" },
   shipped: { background: "#E8EFFD", color: "#1d4ed8" },
   ready: { background: "#FDF1E2", color: "#b45309" },
@@ -806,7 +806,7 @@ export default function OrdersAdminPage() {
                   }),
                 }}
               >
-                {statusLabel(selected.status)}
+                <span aria-hidden="true">●</span> {statusLabel(selected.status)}
               </span>
               <button
                 type="button"
@@ -902,7 +902,7 @@ export default function OrdersAdminPage() {
                 {selected.address ? (
                   <section style={block}>
                     <h3 style={blockTitle}>
-                      Адрес{selected.delivery === "pickup" ? " покупателя (для справки)" : ""}
+                      {selected.delivery === "pickup" ? "Адрес покупателя" : "Адрес доставки"}
                     </h3>
                     <div style={{ ...iconRow, alignItems: "flex-start" }}>
                       <span style={{ marginTop: 2 }}>
@@ -910,6 +910,11 @@ export default function OrdersAdminPage() {
                       </span>
                       <span style={{ overflowWrap: "anywhere" }}>{selected.address}</span>
                     </div>
+                    {selected.delivery === "pickup" ? (
+                      <span style={{ fontSize: 12, color: p.muted }}>
+                        Самовывоз: доставка не требуется
+                      </span>
+                    ) : null}
                   </section>
                 ) : null}
               </div>
@@ -918,6 +923,15 @@ export default function OrdersAdminPage() {
               <section style={block}>
                 <h3 style={blockTitle}>Товары</h3>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", color: p.muted }}>
+                      <th style={{ padding: 6 }} aria-label="Постер" />
+                      <th style={{ padding: 6 }}>Название</th>
+                      <th style={{ padding: 6 }}>Код производителя</th>
+                      <th style={{ padding: 6, textAlign: "right" }}>Кол-во</th>
+                      <th style={{ padding: 6, textAlign: "right" }}>Стоимость</th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {selected.items.map((item) => (
                       <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
@@ -925,18 +939,30 @@ export default function OrdersAdminPage() {
                           <ItemThumb src={item.image} border={p.border} />
                         </td>
                         <td style={{ padding: "8px 6px" }}>
-                          <span style={{ display: "block", fontWeight: 600 }}>{item.name}</span>
+                          {/* EN - основное название, RU - справочное мельче */}
+                          <span style={{ display: "block", fontWeight: 600 }}>
+                            {item.nameOriginal || item.name}
+                          </span>
                           {item.nameOriginal ? (
                             <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                              {item.nameOriginal}
+                              {item.name}
                             </span>
                           ) : null}
-                          <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                            #{item.productId}
-                            {parseSourceCodes(item.sourceCodes)
-                              .map(([label, code]) => ` · ${label}: ${code}`)
-                              .join("")}
-                          </span>
+                        </td>
+                        <td
+                          style={{ padding: "8px 6px", color: p.muted, whiteSpace: "nowrap" }}
+                        >
+                          {parseSourceCodes(item.sourceCodes).length === 0 ? (
+                            "—"
+                          ) : (
+                            <span style={{ display: "grid", gap: 2, fontSize: 12 }}>
+                              {parseSourceCodes(item.sourceCodes).map(([label, code]) => (
+                                <span key={label}>
+                                  {label}: {code}
+                                </span>
+                              ))}
+                            </span>
+                          )}
                         </td>
                         <td
                           style={{
@@ -1080,8 +1106,12 @@ export default function OrdersAdminPage() {
                   opacity: saving ? 0.6 : 1,
                 }}
               >
-                Сохранить
+                Сохранить статус
               </button>
+              <p style={{ flexBasis: "100%", margin: 0, color: p.muted, fontSize: 12 }}>
+                Кнопка станет активной, когда вы выберете другой статус. Уведомление придёт,
+                если покупатель подключил Telegram.
+              </p>
             </footer>
           </section>
         </div>
