@@ -1261,6 +1261,7 @@ export function AccountPage({
   // Оплачено/остаток для сводки оплаты (paidAmount считает сервис orders)
   const orderPaid = orderDetails ? (orderDetails.paidAmount ?? 0) : 0;
   const orderRemaining = orderDetails ? Math.max(0, orderDetails.total - orderPaid) : 0;
+  const orderPayments = orderDetails?.payments ?? [];
   // Обязательность полей формы адреса зависит от способа получения
   const isPost = addressMethod === "carrier" && addressCarrier === "post";
   const needsPhone =
@@ -2845,9 +2846,9 @@ export function AccountPage({
                         </p>
                       ) : null}
                       {/* Инвойсы этой доставки: строка как «View invoice» в референсе */}
-                      {orderDetails.payments && orderDetails.payments.length > 0 ? (
+                      {orderPayments.length > 0 ? (
                         <div className="mt-3 space-y-1.5">
-                          {orderDetails.payments.map((payment) => (
+                          {orderPayments.map((payment) => (
                             <button
                               key={payment.id}
                               type="button"
@@ -2865,9 +2866,9 @@ export function AccountPage({
                                 className="size-4 shrink-0 text-gray-500"
                                 aria-hidden="true"
                               />
-                              <span className="min-w-0 flex-1 truncate">Открыть инвойс</span>
-                              <span className="shrink-0 text-xs font-normal tabular-nums text-gray-500">
-                                {formatPrice(payment.amount)}
+                              <span className="min-w-0 flex-1 truncate">
+                                Инвойс
+                                {orderPayments.length > 1 ? ` ${payment.sequence}` : ""}
                               </span>
                             </button>
                           ))}
