@@ -87,6 +87,8 @@ interface AccountOrder {
   id: string;
   number: string;
   total: number;
+  // Учтено оплат по журналу платежей (orders считает из инвойсов)
+  paidAmount: number;
   status: string;
   delivery: string;
   payment: string;
@@ -114,6 +116,12 @@ interface AccountOrder {
     createdAt: string;
   }[];
 }
+
+// Инвойс (учтённый платёж) вместе с заказом, в котором он записан
+type AccountInvoice = AccountOrder["payments"][number] & {
+  orderId: string;
+  orderNumber: string;
+};
 
 interface AccountAddress {
   id: number;
@@ -171,6 +179,14 @@ interface AccountReview {
 function formatBirthday(value: string): string {
   const [year, month, day] = value.split("-");
   return year && month && day ? `${day}.${month}.${year}` : "";
+}
+
+// Тип инвойса: kind из журнала платежей orders; отрицательная сумма - сторно
+function invoiceKindLabel(amount: number, kind: string): string {
+  if (amount < 0) return "Сторно";
+  if (kind === "prepayment") return "Предоплата";
+  if (kind === "final") return "Доплата";
+  return "Оплата";
 }
 
 interface TelegramState {
@@ -401,6 +417,8 @@ export function AccountPage({
   const [ordersShown, setOrdersShown] = useState(5);
   // Позиция заказа, открытая в боковой панели
   const [itemDetails, setItemDetails] = useState<AccountOrder["items"][number] | null>(null);
+  // Инвойс, открытый в карточке (из деталей заказа или с экрана «Счета и инвойсы»)
+  const [invoiceDetails, setInvoiceDetails] = useState<AccountInvoice | null>(null);
   const [addressLabel, setAddressLabel] = useState("");
   // Способ получения адреса: самовывоз или транспортная компания (ПВЗ)
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
@@ -1228,6 +1246,10 @@ export function AccountPage({
       })),
     )
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  // Заказ открытого инвойса: способ оплаты и статус для карточки
+  const invoiceOrder = invoiceDetails
+    ? (orders ?? []).find((order) => order.id === invoiceDetails.orderId) ?? null
+    : null;
   const orderItemsSum = orderDetails
     ? orderDetails.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
     : 0;
@@ -1235,6 +1257,9 @@ export function AccountPage({
   const orderItemsCount = orderDetails
     ? orderDetails.items.reduce((sum, item) => sum + item.quantity, 0)
     : 0;
+  // Оплачено/остаток для сводки оплаты (paidAmount считает сервис orders)
+  const orderPaid = orderDetails ? (orderDetails.paidAmount ?? 0) : 0;
+  const orderRemaining = orderDetails ? Math.max(0, orderDetails.total - orderPaid) : 0;
   // Обязательность полей формы адреса зависит от способа получения
   const isPost = addressMethod === "carrier" && addressCarrier === "post";
   const needsPhone =
@@ -2684,9 +2709,13 @@ export function AccountPage({
             </div>
           ) : (
             <>
-              <div>
-                <p className="text-sm font-semibold text-gray-900">№ {orderDetails.number}</p>
-                <p className="text-sm text-gray-500">
+              {/* Шапка заказа: номер, дата и статус одной строкой */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <p className="font-semibold text-gray-900">№ {orderDetails.number}</p>
+                <span className="text-gray-300" aria-hidden="true">
+                  ·
+                </span>
+                <p className="text-gray-500">
                   Оформлен{" "}
                   {new Date(orderDetails.createdAt).toLocaleString("ru-RU", {
                     day: "numeric",
@@ -2696,6 +2725,15 @@ export function AccountPage({
                     minute: "2-digit",
                   })}
                 </p>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    orderDetails.status === "cancelled"
+                      ? "bg-red-50 text-[#A80000]"
+                      : "bg-emerald-50 text-emerald-700"
+                  }`}
+                >
+                  {orderStatusLabel(orderDetails.status)}
+                </span>
               </div>
 
               {/* Быстрые действия, как в референсе */}
@@ -2721,18 +2759,8 @@ export function AccountPage({
               </div>
 
               <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
-                {/* Статус и позиции заказа */}
+                {/* Позиции и доставка заказа */}
                 <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-                  <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-                    {orderDetails.status === "cancelled" ? (
-                      <XCircle className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                    ) : (
-                      <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-hidden="true" />
-                    )}
-                    <h2 className="text-base font-bold text-gray-900">
-                      {orderStatusLabel(orderDetails.status)}
-                    </h2>
-                  </div>
                   <div className="grid gap-5 p-5 sm:grid-cols-[1fr_200px]">
                     {orderDetails.items.length > 0 ? (
                       <ul className="divide-y divide-gray-100">
@@ -2846,37 +2874,7 @@ export function AccountPage({
                     </dl>
                   </div>
 
-                  {/* Инвойс: учтённые оплаты по заказу (из сервиса orders) */}
-                  {orderDetails.payments && orderDetails.payments.length > 0 ? (
-                    <div
-                      className="rounded-xl border border-gray-200 bg-white p-5"
-                      aria-label="Инвойс"
-                    >
-                      <h2 className="text-base font-bold text-gray-900">Инвойс</h2>
-                      <ul className="mt-2 divide-y divide-gray-100 text-sm">
-                        {orderDetails.payments.map((payment) => (
-                          <li key={payment.id} className="flex justify-between gap-3 py-2">
-                            <span className="text-gray-600">
-                              {orderDetails.number}/{payment.sequence} ·{" "}
-                              {new Date(payment.createdAt).toLocaleDateString("ru-RU")}
-                              {payment.comment ? ` · ${payment.comment}` : ""}
-                            </span>
-                            <span className="font-semibold tabular-nums">
-                              {formatPrice(payment.amount)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      <a
-                        href="/?account=invoices"
-                        className="mt-3 block rounded-full border border-gray-300 px-4 py-2 text-center text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                      >
-                        Счета и инвойсы
-                      </a>
-                    </div>
-                  ) : null}
-
-                  {/* Оплата */}
+                  {/* Сводка оплаты: способ оплаты, оплачено/остаток и инвойсы */}
                   <div
                     className="rounded-xl border border-gray-200 bg-white p-5"
                     aria-label="Оплата"
@@ -2891,6 +2889,64 @@ export function AccountPage({
                         {formatPrice(orderDetails.total)}
                       </span>
                     </p>
+                    <dl className="mt-3 space-y-1.5 border-t border-gray-200 pt-3 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Оплачено</dt>
+                        <dd className="font-semibold tabular-nums text-gray-900">
+                          {formatPrice(orderPaid)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Остаток</dt>
+                        <dd className="font-semibold tabular-nums text-gray-900">
+                          {formatPrice(orderRemaining)}
+                        </dd>
+                      </div>
+                    </dl>
+                    {orderDetails.payments && orderDetails.payments.length > 0 ? (
+                      <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-200 text-sm">
+                        {orderDetails.payments.map((payment) => (
+                          <li
+                            key={payment.id}
+                            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5"
+                          >
+                            <span className="min-w-0 text-gray-600">
+                              {orderDetails.number}/{payment.sequence} ·{" "}
+                              {new Date(payment.createdAt).toLocaleDateString("ru-RU")}
+                              {payment.comment ? (
+                                <span className="block text-xs text-gray-500">
+                                  {payment.comment}
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="flex items-center gap-2">
+                              <span className="font-semibold tabular-nums">
+                                {formatPrice(payment.amount)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setInvoiceDetails({
+                                    ...payment,
+                                    orderId: orderDetails.id,
+                                    orderNumber: orderDetails.number,
+                                  })
+                                }
+                                className="rounded-full border border-gray-300 px-2.5 py-1 text-xs font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                              >
+                                Открыть инвойс
+                              </button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <a
+                      href="/?account=invoices"
+                      className="mt-3 block rounded-full border border-gray-300 px-4 py-2 text-center text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                    >
+                      Счета и инвойсы
+                    </a>
                   </div>
 
                   <a
@@ -3206,6 +3262,13 @@ export function AccountPage({
                       >
                         Открыть заказ
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceDetails(invoice)}
+                        className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-[#CC0000] hover:text-[#CC0000]"
+                      >
+                        Открыть инвойс
+                      </button>
                     </span>
                   </li>
                 ))}
@@ -3214,6 +3277,81 @@ export function AccountPage({
           </div>
         </div>
       ) : null}
+
+      {/* Карточка инвойса: из сводки оплаты заказа и списка «Счета и инвойсы» */}
+      <Dialog
+        open={invoiceDetails !== null}
+        onOpenChange={(open) => {
+          if (!open) setInvoiceDetails(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Инвойс {invoiceDetails?.orderNumber}/{invoiceDetails?.sequence}
+            </DialogTitle>
+            <DialogDescription>Квитанция об оплате заказа</DialogDescription>
+          </DialogHeader>
+          {invoiceDetails ? (
+            <>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-600">Заказ</dt>
+                  <dd className="font-semibold text-gray-900">№ {invoiceDetails.orderNumber}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-600">Дата</dt>
+                  <dd className="font-semibold text-gray-900">
+                    {new Date(invoiceDetails.createdAt).toLocaleDateString("ru-RU")}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-600">Сумма</dt>
+                  <dd className="font-semibold tabular-nums text-gray-900">
+                    {formatPrice(invoiceDetails.amount)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-gray-600">Тип</dt>
+                  <dd className="font-semibold text-gray-900">
+                    {invoiceKindLabel(invoiceDetails.amount, invoiceDetails.kind)}
+                  </dd>
+                </div>
+                {invoiceOrder ? (
+                  <>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-gray-600">Способ оплаты</dt>
+                      <dd className="font-semibold text-gray-900">
+                        {invoiceOrder.payment === "cash" ? "При получении" : "Картой онлайн"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-gray-600">Статус заказа</dt>
+                      <dd className="font-semibold text-gray-900">
+                        {orderStatusLabel(invoiceOrder.status)}
+                      </dd>
+                    </div>
+                  </>
+                ) : null}
+                {invoiceDetails.comment ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-gray-600">Комментарий</dt>
+                    <dd className="min-w-0 text-right font-semibold text-gray-900">
+                      {invoiceDetails.comment}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              <a
+                href={`/?account=order&order=${encodeURIComponent(invoiceDetails.orderId)}`}
+                className="block rounded-full border border-gray-300 px-4 py-2 text-center text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+              >
+                Открыть заказ
+              </a>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Выход - только на обзоре и в настройках: на подстраницах (заказ,
           отзыв, форма адреса) он мешает основному действию */}
