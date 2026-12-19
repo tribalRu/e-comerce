@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { orderEmail, passwordChangedEmail } from "@/lib/email";
 
 describe("почтовые шаблоны", () => {
-  it("письмо о заказе: номер, позиции с миниатюрами, сводка и кнопка в ЛК", () => {
+  it("письмо о заказе: номер, позиции с миниатюрами, сводка и кнопка на конкретный заказ", () => {
     const mail = orderEmail({
       name: "Иван",
       order: {
+        id: "cmxulqwiw0000pmdx0gqwb4bx",
         number: "КМ-000123",
         total: 4990,
         status: "new",
@@ -32,7 +33,7 @@ describe("почтовые шаблоны", () => {
     expect(mail.html).toContain("https://shop.example/images/a.webp");
     expect(mail.html).toContain("Доставка");
     expect(mail.html).toContain("Итого");
-    expect(mail.html).toContain("?account=1");
+    expect(mail.html).toContain("account=order&order=cmxulqwiw0000pmdx0gqwb4bx");
   });
 
   it("письмо о заказе: «Бесплатно» при нулевой доставке и экранирование названия", () => {

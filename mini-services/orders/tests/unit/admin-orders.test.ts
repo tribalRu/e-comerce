@@ -149,6 +149,7 @@ describe("админка orders API", () => {
       expect(received[0].path).toBe("/api/internal/order-notify");
       expect(JSON.parse(received[0].body)).toMatchObject({
         userId: "user-1",
+        orderId: order.id,
         status: "shipped",
         number: order.number,
         email: "buyer@example.com",

@@ -44,6 +44,7 @@ export async function PATCH(
   if (order.status !== updated.status && parsed.data.notifyTelegram) {
     await notifySiteOrderStatus({
       userId: updated.userId,
+      orderId: updated.id,
       number: updated.number,
       total: updated.total,
       status: parsed.data.status,

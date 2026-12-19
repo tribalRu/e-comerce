@@ -42,6 +42,7 @@ export async function callSiteApi(
 /** Уведомить сайт о смене статуса заказа (Telegram и почту отправляет сайт). */
 export async function notifySiteOrderStatus(order: {
   userId: string | null;
+  orderId: string;
   number: string;
   total: number;
   status: string;

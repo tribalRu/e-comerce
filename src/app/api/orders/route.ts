@@ -233,6 +233,7 @@ export async function POST(request: NextRequest) {
         ...orderEmail({
           name: customerName,
           order: {
+            id: order.id,
             number: order.number,
             total: order.total,
             status: "new",

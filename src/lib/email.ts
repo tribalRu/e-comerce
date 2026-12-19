@@ -123,6 +123,8 @@ export function passwordChangedEmail(name: string): { subject: string; html: str
 export interface OrderEmailData {
   name?: string;
   order: {
+    // id заказа в orders: по нему письмо ведёт на страницу конкретного заказа
+    id?: string;
     number: string;
     total: number;
     status: string;
@@ -163,7 +165,9 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
   const subtotal = items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
   // Доставка отдельным полем не хранится: total включает её, восстанавливаем
   const delivery = Math.max(0, order.total - subtotal);
-  const accountUrl = `${(process.env.BETTER_AUTH_URL ?? "https://zetashop.top").replace(/\/+$/, "")}/?account=1`;
+  const accountUrl = order.id
+    ? `${(process.env.BETTER_AUTH_URL ?? "https://zetashop.top").replace(/\/+$/, "")}/?account=order&order=${encodeURIComponent(order.id)}`
+    : `${(process.env.BETTER_AUTH_URL ?? "https://zetashop.top").replace(/\/+$/, "")}/?account=1`;
 
   const itemRows = items
     .map((item) =>

@@ -17,6 +17,8 @@ export const runtime = "nodejs";
 const notifySchema = z.object({
   userId: z.string().max(64).nullable().optional(),
   number: z.string().min(1).max(50),
+  // id заказа в orders: ссылка на конкретный заказ в письме
+  orderId: z.string().max(64).optional(),
   total: z.number().int().min(0),
   status: z.string().max(30),
   // Почта покупателя из заказа: письмо о статусе (если указана)
@@ -71,7 +73,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ? await sendEmail({
           to: data.email,
           ...orderEmail({
-            order: { number: data.number, total: data.total, status },
+            order: { id: data.orderId, number: data.number, total: data.total, status },
             items: data.items,
           }),
         })
