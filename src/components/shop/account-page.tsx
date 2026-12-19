@@ -2814,18 +2814,16 @@ export function AccountPage({
                       {orderDetails.customerName ? (
                         <p className="mt-1 text-sm text-gray-600">{orderDetails.customerName}</p>
                       ) : null}
-                      {orderDetails.address ? (
+                      {orderDetails.delivery === "pickup" ? (
+                        <p className="mt-1 text-sm text-gray-600">Москва, ул. Кукольная, 7</p>
+                      ) : orderDetails.address ? (
                         <div className="mt-1 space-y-0.5 text-sm text-gray-600">
                           {addressLines(orderDetails.address).map((line, index) => (
                             <p key={`${index}-${line}`}>{line}</p>
                           ))}
                         </div>
                       ) : (
-                        <p className="text-sm text-gray-600">
-                          {orderDetails.delivery === "pickup"
-                            ? "Москва, ул. Кукольная, 7"
-                            : "Адрес не указан"}
-                        </p>
+                        <p className="text-sm text-gray-600">Адрес не указан</p>
                       )}
                       {orderDetails.phone ? (
                         <p className="text-sm text-gray-600">{orderDetails.phone}</p>
