@@ -25,6 +25,8 @@ export interface OrdersOrderItem {  productId: number;
   quantity: number;
   withShipper: boolean;
   shipperFee: number;
+  /** Предоплата за единицу, ₽ (0 - не требуется) */
+  prepaymentAmount: number;
 }
 
 export interface CreatedOrder {

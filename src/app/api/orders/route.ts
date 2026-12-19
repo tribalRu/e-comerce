@@ -226,6 +226,8 @@ export async function POST(request: NextRequest) {
         // Снапшот шиппера на момент заказа (нормализованный признак + надбавка)
         withShipper: pricing.items[index]?.withShipper ?? false,
         shipperFee: pricing.items[index]?.shipperFee ?? 0,
+        // Предоплата за единицу: для заказных кукол
+        prepaymentAmount: item.product.prepaymentAmount ?? 0,
       })),
     });
     await db.cartItem.deleteMany({ where: { cartId } });

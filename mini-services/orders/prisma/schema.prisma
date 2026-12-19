@@ -37,6 +37,8 @@ model Order {
   payment        String      @default("card") // card | cash
   // Транспортная компания: post | yandex | ozon (пусто - не выбрана)
   carrier        String      @default("")
+  // Ожидаемая предоплата по заказу (сумма предоплат позиций), ₽
+  prepaymentExpected Int    @default(0)
   comment        String?
   total          Int
   status         String      @default("new")
@@ -59,6 +61,8 @@ model OrderItem {
   nameOriginal String @default("")
   // Коды производителя/площадок (JSON: mattel, sku, amazon, ...) для закупок
   sourceCodes String @default("")
+  // Предоплата за единицу на момент заказа, ₽ (0 - не требовалась)
+  prepaymentAmount Int @default(0)
   price       Int
   image       String
   quantity    Int

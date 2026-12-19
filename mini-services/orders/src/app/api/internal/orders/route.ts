@@ -25,6 +25,8 @@ const itemSchema = z.object({
   quantity: z.number().int().positive(),
   withShipper: z.boolean().default(false),
   shipperFee: z.number().int().min(0).default(0),
+  // Предоплата за единицу из каталога сайта
+  prepaymentAmount: z.number().int().min(0).default(0),
 });
 
 const createSchema = z.object({
@@ -87,6 +89,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   });
   if (existing) return NextResponse.json({ order: existing, repeated: true });
 
+  // Предоплата заказа = сумма предоплат позиций (за единицу × количество)
+  const prepaymentExpected = data.items.reduce(
+    (sum, item) => sum + item.prepaymentAmount * item.quantity,
+    0,
+  );
+
   try {
     const order = await db.$transaction(async (tx) => {
       const number = await nextOrderNumber(tx);
@@ -111,6 +119,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           comment: data.comment ?? null,
           total: data.total,
           idempotencyKey: data.idempotencyKey,
+          prepaymentExpected,
           items: { create: data.items },
         },
         include: { items: true },
