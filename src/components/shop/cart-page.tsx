@@ -55,6 +55,8 @@ export function CartPage({
       items: cart.items.filter((item) => methodOf(item.id) === method),
     }))
     .filter((group) => group.items.length > 0);
+  // Вся корзина - самовывоз: доставка бесплатная
+  const allPickup = groups.length > 0 && groups.every((group) => group.method === "pickup");
 
   // Подписи срока под способом получения: доставка - срок адреса по умолчанию,
   // самовывоз - готовность магазина
@@ -375,7 +377,13 @@ export function CartPage({
               >
                 <span>Сводка заказа</span>
                 <span className="flex items-center gap-2">
-                  <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
+                  {/* Стоимость и под ней количество позиций, как в референсе */}
+                  <span className="flex flex-col items-end">
+                    <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
+                    <span className="text-xs font-normal text-gray-500">
+                      {cart.count} {pluralize(cart.count, "товар", "товара", "товаров")}
+                    </span>
+                  </span>
                   <ChevronDown
                     className={cn(
                       "size-4 shrink-0 text-gray-500 transition-transform",
@@ -392,9 +400,11 @@ export function CartPage({
                     <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
                   </div>
                   <div className="flex justify-between gap-3">
-                    <dt className="text-gray-600">Доставка</dt>
+                    <dt className="text-gray-600">{allPickup ? "Самовывоз" : "Доставка"}</dt>
                     <dd className="font-semibold text-gray-900">
-                      {deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM ? "Бесплатно" : "по тарифам при оформлении"}
+                      {allPickup || (deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM)
+                        ? "Бесплатно"
+                        : "по тарифам при оформлении"}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-bold text-gray-900">
