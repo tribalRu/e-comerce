@@ -622,8 +622,6 @@ function ProductEditPageContent({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  // Модалка «Функция в разработке» для кнопки «Авторазнесение»
-  const [devDialogOpen, setDevDialogOpen] = useState(false);
   // Импорт и публикация
   const [productStatus, setProductStatus] = useState("published");
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
@@ -2932,8 +2930,7 @@ function ProductEditPageContent({
             <CardHeader>
               <CardTitle className="text-base">Коды площадок</CardTitle>
               <CardDescription>
-                Служебные коды маркетплейсов для будущего плагина авторазнесения.
-                На витрине не показываются
+                Служебные коды маркетплейсов. На витрине не показываются
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -2989,25 +2986,6 @@ function ProductEditPageContent({
                   maxLength={32}
                 />
 
-              {/* Авторазнесение: пока заглушка «Функция в разработке» */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-gray-300 bg-[#F9F9F9] p-3.5">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-900">Авторазнесение</p>
-                  <p className="mt-0.5 text-xs leading-snug text-gray-500">
-                    Заполнит карточку автоматически по кодам площадок — после
-                    подключения плагина
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDevDialogOpen(true)}
-                  className="shrink-0 rounded-full"
-                >
-                  <Sparkles className="size-4" aria-hidden="true" />
-                  Авторазнесение
-                </Button>
-              </div>
             </CardContent>
           </Card>
 
@@ -3097,33 +3075,6 @@ function ProductEditPageContent({
       </div>
 
       {/* Мобильная липкая панель сохранения */}
-
-      {/* Модалка «Функция в разработке» (кнопка «Авторазнесение») */}
-      <Dialog open={devDialogOpen} onOpenChange={setDevDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="size-5 text-[#CC0000]" aria-hidden="true" />
-              Функция в разработке
-            </DialogTitle>
-            <DialogDescription>
-              Авторазнесение карточек по кодам площадок появится в следующем
-              обновлении. Заполните коды заранее — плагин подхватит их сразу
-              после релиза.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDevDialogOpen(false)}
-              className="rounded-full"
-            >
-              Понятно
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Подтверждение публикации черновика */}
       <AlertDialog
