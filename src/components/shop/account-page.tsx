@@ -79,7 +79,7 @@ import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
-import { splitCityAddress } from "@/lib/address";
+import { addressLines, splitCityAddress } from "@/lib/address";
 import { addressTermLabel } from "@/lib/delivery-term";
 import { orderStatusLabel } from "@/lib/order-status";
 
@@ -2595,13 +2595,19 @@ export function AccountPage({
                       {orderDetails.customerName ? (
                         <p className="mt-1 text-sm text-gray-600">{orderDetails.customerName}</p>
                       ) : null}
-                      <p className="text-sm text-gray-600">
-                        {orderDetails.address
-                          ? orderDetails.address
-                          : orderDetails.delivery === "pickup"
+                      {orderDetails.address ? (
+                        <div className="mt-1 space-y-0.5 text-sm text-gray-600">
+                          {addressLines(orderDetails.address).map((line, index) => (
+                            <p key={`${index}-${line}`}>{line}</p>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-600">
+                          {orderDetails.delivery === "pickup"
                             ? "Москва, ул. Кукольная, 7"
                             : "Адрес не указан"}
-                      </p>
+                        </p>
+                      )}
                       {orderDetails.phone ? (
                         <p className="text-sm text-gray-600">{orderDetails.phone}</p>
                       ) : null}

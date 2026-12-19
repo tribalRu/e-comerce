@@ -22,10 +22,12 @@ const ADJECTIVE_ENDINGS = {
   neuter: /(ое|ее)$/i,
 };
 
+// Маркер населённого пункта в начале части: «село Тимирязевское», «г. Томск»
+const CITY_PREFIX =
+  /^(г\.|город|п\.|пос\.|посёлок|поселок|с\.|село|д\.|деревня|рп|пгт|аул|станица|хутор)\s+/i;
+
 function stripCityPrefix(value: string): string {
-  return value
-    .replace(/^(г\.|город|п\.|пос\.|посёлок|поселок|с\.|село|д\.|деревня|рп|пгт)\s+/i, "")
-    .trim();
+  return value.replace(CITY_PREFIX, "").trim();
 }
 
 function streetGender(marker: string): keyof typeof ADJECTIVE_ENDINGS | null {
@@ -106,4 +108,40 @@ export function splitCityAddress(full: string): ParsedAddress {
 
   if (!parsed.address && !parsed.city && !parsed.region) parsed.address = clean;
   return parsed;
+}
+
+/**
+ * Строки для показа адреса: индекс, область, город/село/деревня, улица, дом.
+ * Адрес хранится одной строкой, поэтому разбор эвристический: отдельная
+ * часть ровно из 6 цифр считается индексом.
+ */
+export function addressLines(address: string): string[] {
+  const parts = address
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  let index = "";
+  const indexPart = parts.findIndex((part) => /^(индекс\s*)?\d{6}$/i.test(part));
+  if (indexPart >= 0) {
+    index = (parts[indexPart].match(/\d{6}/) ?? [""])[0];
+    parts.splice(indexPart, 1);
+  }
+
+  const region = parts.filter((part) => REGION_PART.test(part)).join(", ");
+  const rest = parts.filter((part) => !REGION_PART.test(part));
+
+  // С маркером («село …») населённый пункт показываем как есть: тип важен.
+  // Иначе разбираем общим splitCityAddress.
+  if (rest.length > 0 && CITY_PREFIX.test(rest[0])) {
+    const city = rest.shift() as string;
+    return [index, region, city, rest.join(", ")].filter(Boolean);
+  }
+  const parsed = splitCityAddress(rest.join(", "));
+  return [
+    index,
+    region,
+    parsed.city,
+    [parsed.address, parsed.extra].filter(Boolean).join(", "),
+  ].filter(Boolean);
 }
