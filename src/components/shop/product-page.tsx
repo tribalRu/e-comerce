@@ -446,6 +446,27 @@ export function ProductPage({
             </Carousel>
           </section>
         )}
+
+        {/* Похожие категории: категории товаров из ленты «Похожие товары» */}
+        {related.length > 0 && (
+          <section className="shop-container mt-10 sm:mt-14" aria-label="Похожие категории">
+            <SectionHeader title="Похожие категории" subtitle="Куда ещё заглянуть за куклами" />
+            <div className="mt-4 flex flex-wrap gap-2">
+              {[...new Map(related.map((item) => [item.category.slug, item.category])).values()].map(
+                (category) => (
+                  <button
+                    key={category.slug}
+                    type="button"
+                    onClick={() => onGoCategory(category.slug)}
+                    className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-800 transition-colors hover:border-gray-300 hover:bg-gray-50"
+                  >
+                    {category.name}
+                  </button>
+                ),
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );
@@ -789,19 +810,29 @@ function ProductInfo({
         )}
 
         {cartEnabled ? (
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <QuantityStepper
-              value={quantity}
-              onChange={onQuantityChange}
-              max={Math.max(product.stock, 1)}
-            />
+          <div className="mt-6 space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <QuantityStepper
+                value={quantity}
+                onChange={onQuantityChange}
+                max={Math.max(product.stock, 1)}
+              />
+              <button
+                type="button"
+                disabled={product.stock === 0 && !product.orderable}
+                onClick={() => onAdd(product, quantity)}
+                className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
+              >
+                В корзину
+              </button>
+            </div>
             <button
               type="button"
               disabled={product.stock === 0 && !product.orderable}
               onClick={() => onBuyNow(product, quantity, deliveryMethod)}
-              className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
+              className="h-11 w-full rounded-full border border-gray-300 bg-white text-sm font-bold text-gray-900 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
             >
-              В корзину/Оформить
+              Купить сейчас
             </button>
           </div>
         ) : (
