@@ -11,7 +11,7 @@
 // липкая нижняя панель с кнопками. Уход с несохранёнными изменениями —
 // с подтверждением (AlertDialog).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -594,6 +594,59 @@ function TriField({
 function SpecGroupTitle({ children }: { children: string }) {
   return (
     <p className="text-xs font-bold uppercase tracking-wide text-gray-400">{children}</p>
+  );
+}
+
+/** «N из M» по вложенным полям: элементы с value-строкой считаются полями. */
+function countSpecValues(children: ReactNode): string {
+  let filled = 0;
+  let total = 0;
+  const walk = (node: ReactNode): void => {
+    if (node === null || node === undefined || typeof node === "boolean") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (typeof node !== "object") return;
+    const props = (node as { props?: { value?: unknown; children?: ReactNode } }).props;
+    if (!props) return;
+    if (typeof props.value === "string") {
+      total += 1;
+      if (props.value.trim()) filled += 1;
+    }
+    if (props.children) walk(props.children);
+  };
+  walk(children);
+  return `${filled} из ${total}`;
+}
+
+/** Сворачиваемая группа характеристик со счётчиком заполненности. */
+function SpecGroup({
+  title,
+  children,
+  defaultOpen = true,
+}: {
+  title: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-xl border border-gray-200">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span className="text-xs font-bold uppercase tracking-wide text-gray-400">{title}</span>
+        <span className="flex items-center gap-2 text-xs text-gray-400">
+          {countSpecValues(children)}
+          <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        </span>
+      </button>
+      {open ? <div className="px-4 pb-4">{children}</div> : null}
+    </div>
   );
 }
 
@@ -2754,9 +2807,8 @@ function ProductEditPageContent({
               </div>
 
               {/* Внешность */}
-              <div>
-                <SpecGroupTitle>Внешность</SpecGroupTitle>
-                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+              <SpecGroup title="Внешность">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <SpecOptionField
                     id="pe-spec-haircolor"
                     label={SPEC_LABELS.hairColor}
@@ -2842,7 +2894,7 @@ function ProductEditPageContent({
                     onChange={(value) => setSpec("editionSize", value)}
                   />
                 </div>
-              </div>
+              </SpecGroup>
 
               {/* Возраст и набор */}
               <div>
