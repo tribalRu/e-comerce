@@ -433,6 +433,7 @@ function Storefront() {
             key={routeProductId}
             productId={routeProductId}
             cartEnabled={features.cart}
+            cart={cart}
             onAdd={(product, quantity) => void handleAdd(product, quantity)}
             onBuyNow={async (product, quantity, delivery) => {
               const ok = await cart.addToCart(product.id, quantity);
