@@ -375,15 +375,14 @@ export function CartPage({
                 aria-expanded={summaryOpen}
                 className="flex w-full items-center justify-between gap-3 bg-[#FAFAFA] px-3 py-2 text-sm font-bold text-gray-900 transition-colors hover:bg-gray-100"
               >
-                <span>Сводка заказа</span>
-                <span className="flex items-center gap-2">
-                  {/* Стоимость и под ней количество позиций, как в референсе */}
-                  <span className="flex flex-col items-end">
-                    <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
-                    <span className="text-xs font-normal text-gray-500">
-                      {cart.count} {pluralize(cart.count, "товар", "товара", "товаров")}
-                    </span>
+                <span className="flex flex-col items-start">
+                  <span>Сводка заказа</span>
+                  <span className="text-xs font-normal text-gray-500">
+                    {cart.count} {pluralize(cart.count, "товар", "товара", "товаров")}
                   </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
                   <ChevronDown
                     className={cn(
                       "size-4 shrink-0 text-gray-500 transition-transform",
