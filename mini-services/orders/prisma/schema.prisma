@@ -39,6 +39,8 @@ model Order {
   carrier        String      @default("")
   // Ожидаемая предоплата по заказу (сумма предоплат позиций), ₽
   prepaymentExpected Int    @default(0)
+  // Учтено оплат по журналу Payment (денормализация суммы)
+  paidAmount         Int    @default(0)
   comment        String?
   total          Int
   status         String      @default("new")
@@ -46,9 +48,27 @@ model Order {
   idempotencyKey String?     @unique
   createdAt      DateTime    @default(now())
   items          OrderItem[]
+  payments       Payment[]
 
   @@index([userId])
   @@index([status])
+}
+
+// Учтённый платёж по заказу (инвойс): предоплата, доплата или ручная сумма.
+// Сторно ошибочной оплаты - отдельная запись с отрицательной суммой.
+model Payment {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // Номер инвойса внутри заказа: 1, 2, 3... (инвойс = КМ-000123/1)
+  sequence  Int
+  amount    Int
+  // prepayment - предоплата, manual - ручная сумма, final - доплата
+  kind      String   @default("manual")
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([orderId, sequence])
 }
 
 model OrderItem {

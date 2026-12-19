@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import { recordPayment } from "@/lib/payments";
+
+beforeEach(async () => {
+  await db.payment.deleteMany();
+  await db.orderItem.deleteMany();
+  await db.order.deleteMany();
+});
+
+async function createOrder() {
+  return db.order.create({
+    data: {
+      number: `КМ-9${Math.floor(Math.random() * 1e6)}`,
+      cartId: "payments",
+      customerName: "Иван",
+      phone: "1",
+      total: 1000,
+    },
+  });
+}
+
+describe("recordPayment", () => {
+  it("пишет журнал и держит paidAmount = сумме", async () => {
+    const order = await createOrder();
+    const first = await recordPayment({ orderId: order.id, amount: 300, kind: "prepayment" });
+    const second = await recordPayment({ orderId: order.id, amount: 200 });
+    expect(first?.payment.sequence).toBe(1);
+    expect(second?.payment.sequence).toBe(2);
+    expect(second?.paidAmount).toBe(500);
+    expect((await db.order.findUnique({ where: { id: order.id } }))?.paidAmount).toBe(500);
+  });
+
+  it("сторно уменьшает оплаченное", async () => {
+    const order = await createOrder();
+    await recordPayment({ orderId: order.id, amount: 300 });
+    const reversed = await recordPayment({ orderId: order.id, amount: -300, comment: "ошибка" });
+    expect(reversed?.paidAmount).toBe(0);
+  });
+
+  it("несуществующий заказ → null", async () => {
+    expect(await recordPayment({ orderId: "missing", amount: 100 })).toBeNull();
+  });
+});

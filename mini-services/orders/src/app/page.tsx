@@ -25,6 +25,16 @@ interface AdminOrder {
   number: string;
   status: string;
   total: number;
+  prepaymentExpected: number;
+  paidAmount: number;
+  payments: {
+    id: string;
+    sequence: number;
+    amount: number;
+    kind: string;
+    comment: string;
+    createdAt: string;
+  }[];
   delivery: string;
   payment: string;
   customerName: string;
@@ -331,6 +341,8 @@ export default function OrdersAdminPage() {
   const [notifyTelegram, setNotifyTelegram] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Ручная оплата в карточке заказа
+  const [paymentAmount, setPaymentAmount] = useState("");
 
   const p = dark ? DARK : LIGHT;
 
@@ -342,6 +354,8 @@ export default function OrdersAdminPage() {
       0,
     ) ?? 0;
   const deliveryCost = selected ? Math.max(0, selected.total - itemsSum) : 0;
+  // Остаток к оплате и признак полной оплаты
+  const remaining = selected ? Math.max(0, selected.total - selected.paidAmount) : 0;
 
   // Адрес: части из заказа, если есть; иначе готовая строка
   const addressParts = selected
@@ -464,6 +478,21 @@ export default function OrdersAdminPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Ручная запись оплаты: предоплата, доплата или произвольная сумма
+  const recordOrderPayment = async (amount: number) => {
+    if (!selected || !Number.isFinite(amount) || amount === 0) return;
+    const response = await fetch(`/api/admin/orders/${selected.id}/payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount }),
+    }).catch(() => null);
+    if (!response?.ok) return;
+    const data = (await response.json()) as { order: AdminOrder };
+    setSelected(data.order);
+    setPaymentAmount("");
+    load();
   };
 
   const copyContact = async (value: string) => {
@@ -1057,6 +1086,113 @@ export default function OrdersAdminPage() {
                       </span>
                     </span>
                   </div>
+                </div>
+              </section>
+
+              {/* Оплаты: предоплата и доплата вносятся вручную */}
+              <section style={block}>
+                <h3 style={blockTitle}>Оплаты</h3>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{ fontWeight: 700 }}>
+                    Оплачено: {formatRub(selected.paidAmount)} из {formatRub(selected.total)}
+                  </span>
+                  {selected.prepaymentExpected > 0 ? (
+                    <span
+                      style={{
+                        background: "#FDF1E2",
+                        color: "#b45309",
+                        borderRadius: 999,
+                        padding: "2px 8px",
+                        fontSize: 12,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Предоплата {formatRub(selected.prepaymentExpected)}
+                    </span>
+                  ) : null}
+                  {selected.paidAmount >= selected.total && selected.total > 0 ? (
+                    <span
+                      style={{
+                        background: "#E7F6EC",
+                        color: "#0f7b3f",
+                        borderRadius: 999,
+                        padding: "2px 8px",
+                        fontSize: 12,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Полностью оплачено
+                    </span>
+                  ) : null}
+                </div>
+
+                {selected.payments.length > 0 ? (
+                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
+                    {selected.payments.map((payment) => (
+                      <li
+                        key={payment.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: 12,
+                          borderTop: `1px solid ${p.rowBorder}`,
+                          paddingTop: 4,
+                          fontSize: 13,
+                        }}
+                      >
+                        <span>
+                          Инвойс {selected.number}/{payment.sequence} ·{" "}
+                          {new Date(payment.createdAt).toLocaleDateString("ru-RU")}
+                          {payment.comment ? ` · ${payment.comment}` : ""}
+                        </span>
+                        <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
+                          {formatRub(payment.amount)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p style={{ margin: 0, color: p.muted, fontSize: 13 }}>Оплат пока нет.</p>
+                )}
+
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  {selected.prepaymentExpected > 0 && remaining > 0 ? (
+                    <button
+                      type="button"
+                      style={secondary}
+                      onClick={() =>
+                        void recordOrderPayment(Math.min(selected.prepaymentExpected, remaining))
+                      }
+                    >
+                      Предоплата {formatRub(Math.min(selected.prepaymentExpected, remaining))}
+                    </button>
+                  ) : null}
+                  {remaining > 0 ? (
+                    <button
+                      type="button"
+                      style={secondary}
+                      onClick={() => void recordOrderPayment(remaining)}
+                    >
+                      Доплата {formatRub(remaining)}
+                    </button>
+                  ) : null}
+                  <input
+                    type="number"
+                    min={0}
+                    value={paymentAmount}
+                    onChange={(event) => setPaymentAmount(event.target.value)}
+                    placeholder="Сумма, ₽"
+                    aria-label="Сумма платежа"
+                    style={{ ...input, width: 140 }}
+                  />
+                  <button
+                    type="button"
+                    style={button}
+                    disabled={!Number(paymentAmount)}
+                    onClick={() => void recordOrderPayment(Number(paymentAmount))}
+                  >
+                    Записать
+                  </button>
                 </div>
               </section>
             </div>

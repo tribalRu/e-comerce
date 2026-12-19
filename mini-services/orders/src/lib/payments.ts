@@ -1,0 +1,54 @@
+// Учёт платежей по заказу: каждая оплата - запись журнала (инвойс),
+// paidAmount заказа всегда равен сумме записей.
+
+import { db } from "@/lib/db";
+
+export interface RecordedPayment {
+  id: string;
+  orderId: string;
+  sequence: number;
+  amount: number;
+  kind: string;
+  comment: string;
+  createdAt: Date;
+}
+
+/**
+ * Записать оплату в журнал заказа. Отрицательная сумма - сторно ошибки.
+ * Возвращает запись и обновлённый заказ, либо null, если заказа нет.
+ */
+export async function recordPayment(input: {
+  orderId: string;
+  amount: number;
+  kind?: string;
+  comment?: string;
+}): Promise<{ payment: RecordedPayment; paidAmount: number } | null> {
+  return db.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: input.orderId },
+      select: { id: true },
+    });
+    if (!order) return null;
+
+    const last = await tx.payment.aggregate({
+      where: { orderId: input.orderId },
+      _max: { sequence: true },
+    });
+    const payment = await tx.payment.create({
+      data: {
+        orderId: input.orderId,
+        sequence: (last._max.sequence ?? 0) + 1,
+        amount: input.amount,
+        kind: input.kind ?? "manual",
+        comment: input.comment ?? "",
+      },
+    });
+    const sum = await tx.payment.aggregate({
+      where: { orderId: input.orderId },
+      _sum: { amount: true },
+    });
+    const paidAmount = sum._sum.amount ?? 0;
+    await tx.order.update({ where: { id: input.orderId }, data: { paidAmount } });
+    return { payment, paidAmount };
+  });
+}
