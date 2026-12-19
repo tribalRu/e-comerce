@@ -1939,35 +1939,33 @@ function ProductEditPageContent({
                     />
                   </div>
                 </div>
-                <div className="mt-3 flex items-center gap-2">
-                  <Switch
-                    id="pe-shipper"
-                    checked={form.shipperAvailable}
-                    onCheckedChange={(value) => set("shipperAvailable", value)}
-                  />
-                  <Label htmlFor="pe-shipper" className="cursor-pointer">
-                    Шиппер (транспортная коробка) — покупатель сможет заказать с ней
-                  </Label>
-                </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <Switch
-                    id="pe-orderable"
-                    checked={form.orderable}
-                    onCheckedChange={(value) => set("orderable", value)}
-                  />
-                  <Label htmlFor="pe-orderable" className="cursor-pointer">
-                    Под заказ — можно купить при отсутствии на складе
-                  </Label>
-                </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <Switch
-                    id="pe-clearance"
-                    checked={form.clearance}
-                    onCheckedChange={(value) => set("clearance", value)}
-                  />
-                  <Label htmlFor="pe-clearance" className="cursor-pointer">
-                    Ликвидация — распродаётся до обнуления остатков
-                  </Label>
+                <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Особенности товара">
+                  {(
+                    [
+                      ["shipperAvailable", "Шиппер", "Шиппер (транспортная коробка): покупатель сможет заказать с ней"],
+                      ["orderable", "Под заказ", "Под заказ: можно купить при отсутствии на складе"],
+                      ["clearance", "Ликвидация", "Ликвидация: распродаётся до обнуления остатков"],
+                    ] as const
+                  ).map(([key, label, title]) => {
+                    const active = form[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        title={title}
+                        aria-pressed={active}
+                        onClick={() => set(key, !active)}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
+                          active
+                            ? "border-[#CC0000] bg-[#CC0000] text-white"
+                            : "border-gray-300 bg-white text-gray-600 hover:border-[#CC0000] hover:text-[#CC0000]",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
