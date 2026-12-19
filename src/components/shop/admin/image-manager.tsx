@@ -431,7 +431,7 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
             onDragEnd={handleDragEnd}
           >
             <SortableContext items={images.map((image) => image.key)} strategy={rectSortingStrategy}>
-              <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+              <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
                 {images.map((image, index) => (
                   <SortableTile
                     key={image.key}

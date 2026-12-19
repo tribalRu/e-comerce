@@ -41,6 +41,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -1620,6 +1626,15 @@ function ProductEditPageContent({
 
   // Живой предпросмотр карточки на витрине (из текущей формы)
   const mainImage = images.find((image) => image.isMain) ?? images[0];
+  // Скидка: старая цена выше новой - процент считается автоматически
+  const discountPercent = (() => {
+    const price = Number(form.price);
+    const oldPrice = Number(form.oldPrice);
+    return oldPrice > 0 && price > 0 && oldPrice > price
+      ? Math.round((1 - price / oldPrice) * 100)
+      : 0;
+  })();
+
   const previewProduct = useMemo<Product | null>(() => {
     if (!mainImage) return null;
     const category = categories.find((item) => item.id === Number.parseInt(form.categoryId, 10));
@@ -1764,9 +1779,32 @@ function ProductEditPageContent({
         {/* Левая колонка — секции формы. Пока идёт сбор, форма недоступна для
             правок: loadProduct() после сбора перезапишет и затрёт изменения. */}
         <div className="space-y-5" inert={collecting}>
+          {/* Быстрая навигация по разделам формы: на длинной странице всегда под рукой */}
+          <nav
+            aria-label="Разделы формы"
+            className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2.5"
+          >
+            {[
+              ["pf-photos", `Фото ${images.length}`],
+              ["pf-main", "Основное"],
+              ["pf-price", "Цена"],
+              ["pf-specs", "Характеристики"],
+              ["pf-import", "Импорт"],
+              ["pf-codes", "Коды площадок"],
+            ].map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
           {/* Фото первыми: их правят чаще всего */}
           <Card>
             <CardHeader>
+              <span id="pf-photos" className="block" />
               <CardTitle className="text-base">Фотографии *</CardTitle>
               <CardDescription>
                 Загрузите с компьютера или выберите из библиотеки. Порядок меняется
@@ -1798,6 +1836,7 @@ function ProductEditPageContent({
 
           <Card>
             <CardHeader>
+              <span id="pf-main" className="block" />
               <CardTitle className="text-base">Основная информация</CardTitle>
               <CardDescription>Название, категория и описание на странице товара</CardDescription>
             </CardHeader>
@@ -1965,6 +2004,7 @@ function ProductEditPageContent({
 
           <Card>
             <CardHeader>
+              <span id="pf-price" className="block" />
               <CardTitle className="text-base">Цена и наличие</CardTitle>
               <CardDescription>
                 Старая цена показывается зачёркнутой — скидка считается автоматически
@@ -1997,6 +2037,11 @@ function ProductEditPageContent({
                     placeholder="Не указана"
                     className="mt-1.5"
                   />
+                  {discountPercent > 0 ? (
+                    <span className="mt-1.5 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                      −{discountPercent}%
+                    </span>
+                  ) : null}
                 </div>
                 <div>
                   <Label htmlFor="pe-stock">Остаток, шт.</Label>
@@ -2030,6 +2075,7 @@ function ProductEditPageContent({
           {!isNew && (productStatus === "draft" || Boolean(sourceUrl)) ? (
             <Card>
               <CardHeader>
+              <span id="pf-import" className="block" />
                 <CardTitle className="text-base">Импорт</CardTitle>
                 <CardDescription>
                   Данные из источника. Цену в рублях заполняет администратор
@@ -2565,6 +2611,7 @@ function ProductEditPageContent({
 
           <Card>
             <CardHeader>
+              <span id="pf-specs" className="block" />
               <CardTitle className="text-base">Характеристики карточки</CardTitle>
               <CardDescription>
                 Показываются на странице товара в разделе «Характеристики». Пустые
@@ -2970,13 +3017,18 @@ function ProductEditPageContent({
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Коды площадок</CardTitle>
-              <CardDescription>
-                Служебные коды маркетплейсов. На витрине не показываются
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+            <span id="pf-codes" className="block" />
+            <Accordion type="single" collapsible>
+              <AccordionItem value="codes" className="border-none">
+                <AccordionTrigger className="px-6 py-4 hover:no-underline">
+                  <div className="text-left">
+                    <CardTitle className="text-base">Коды площадок</CardTitle>
+                    <CardDescription>
+                      Служебные коды маркетплейсов. На витрине не показываются
+                    </CardDescription>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent className="px-6">
               <div className="grid gap-4 sm:grid-cols-2">
                 <SpecField
                   id="pe-code-amazon"
@@ -3028,8 +3080,9 @@ function ProductEditPageContent({
                   placeholder="DL023A"
                   maxLength={32}
                 />
-
-            </CardContent>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </Card>
         </div>
 
