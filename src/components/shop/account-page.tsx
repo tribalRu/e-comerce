@@ -2935,15 +2935,19 @@ export function AccountPage({
         </div>
       ) : null}
 
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => void signOut()}
-        className="mx-auto mt-6 flex rounded-full border-gray-300"
-      >
-        <LogOut className="size-4" aria-hidden="true" />
-        Выйти
-      </Button>
+      {/* Выход - только на обзоре и в настройках: на подстраницах (заказ,
+          отзыв, форма адреса) он мешает основному действию */}
+      {view === "overview" || view === "settings" ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void signOut()}
+          className="mx-auto mt-6 flex rounded-full border-gray-300"
+        >
+          <LogOut className="size-4" aria-hidden="true" />
+          Выйти
+        </Button>
+      ) : null}
     </div>
   );
 }
