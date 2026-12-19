@@ -72,6 +72,7 @@ export type ProductInputData = {
   characterOriginal?: string | null;
   /** У позиции есть транспортная коробка (шиппер) */
   shipperAvailable?: boolean;
+  prepaymentAmount?: number;
   /** Можно заказать при отсутствии на складе (заказ под поставку) */
   orderable?: boolean;
   /** Ликвидация: распродаётся до обнуления остатков */
@@ -204,6 +205,17 @@ export function parseProductInput(
       return { ok: false, error: "Признак шиппера должен быть true или false" };
     }
     data.shipperAvailable = raw.shipperAvailable;
+  }
+
+  // Предоплата за единицу: только варианты формы 0/1000/5000
+  if (has("prepaymentAmount")) {
+    if (
+      typeof raw.prepaymentAmount !== "number" ||
+      ![0, 1000, 5000].includes(raw.prepaymentAmount)
+    ) {
+      return { ok: false, error: "Предоплата: допустимо 0, 1000 или 5000 рублей" };
+    }
+    data.prepaymentAmount = raw.prepaymentAmount;
   }
 
   // Товар «под заказ»: остаток не ограничивает покупку.

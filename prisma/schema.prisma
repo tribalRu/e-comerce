@@ -77,6 +77,8 @@ model Product {
   characterOriginal String?
   // Шиппер: у позиции есть транспортная коробка (выбор «с шиппером» в заказе)
   shipperAvailable  Boolean   @default(false)
+  // Предоплата за единицу, ₽: 0 - не требуется, 1000/5000 - варианты для товаров под заказ
+  prepaymentAmount  Int       @default(0)
   // Можно заказать даже при stock = 0 (заказ под поставку; остаток не ограничивает)
   orderable         Boolean   @default(false)
   // «Новинка» с таймером: бейдж new действует до этого момента (30 дней,

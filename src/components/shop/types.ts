@@ -96,6 +96,8 @@ export interface Product {
   characterOriginal?: string | null;
   /** У позиции есть транспортная коробка (шиппер) */
   shipperAvailable?: boolean;
+  /** Предоплата за единицу, ₽: 0 - не требуется (1000/5000 для товаров под заказ) */
+  prepaymentAmount?: number;
   /** Можно заказать при отсутствии на складе (заказ под поставку) */
   orderable?: boolean;
   /** Доп фото для наведения (денормализовано из images.isHover) */

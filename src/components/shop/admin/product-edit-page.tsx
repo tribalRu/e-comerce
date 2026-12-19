@@ -159,6 +159,7 @@ interface FormState {
   lineOriginal: string;
   characterOriginal: string;
   shipperAvailable: boolean;
+  prepaymentAmount: number;
   /** Можно заказать при отсутствии на складе */
   orderable: boolean;
   /** Ликвидация: распродаётся до обнуления остатков */
@@ -299,6 +300,7 @@ const EMPTY_FORM: FormState = {
   lineOriginal: "",
   characterOriginal: "",
   shipperAvailable: false,
+  prepaymentAmount: 0,
   orderable: false,
   clearance: false,
 };
@@ -735,6 +737,7 @@ function ProductEditPageContent({
       lineOriginal: data.lineOriginal ?? "",
       characterOriginal: data.characterOriginal ?? "",
       shipperAvailable: data.shipperAvailable ?? false,
+      prepaymentAmount: data.prepaymentAmount ?? 0,
       orderable: data.orderable ?? false,
       clearance: data.clearance ?? false,
       collectionIds: (data.collections ?? []).map((collection) => collection.id),
@@ -1144,6 +1147,7 @@ function ProductEditPageContent({
       lineOriginal: form.lineOriginal.trim(),
       characterOriginal: form.characterOriginal.trim(),
       shipperAvailable: form.shipperAvailable,
+      prepaymentAmount: form.prepaymentAmount,
       orderable: form.orderable,
       clearance: form.clearance,
     };
@@ -2042,6 +2046,28 @@ function ProductEditPageContent({
                   })}
                 </div>
               </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <Label
+                    htmlFor="pe-prepayment"
+                    className="text-xs font-semibold uppercase tracking-wide text-gray-400"
+                  >
+                    Предоплата
+                  </Label>
+                  <Select
+                    value={String(form.prepaymentAmount)}
+                    onValueChange={(value) => set("prepaymentAmount", Number(value))}
+                  >
+                    <SelectTrigger id="pe-prepayment" className="h-9 w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Нет</SelectItem>
+                      <SelectItem value="1000">1000 ₽</SelectItem>
+                      <SelectItem value="5000">5000 ₽</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
               <div>
                 <Label htmlFor="pe-description">Описание *</Label>

@@ -164,3 +164,17 @@ describe("PUT /api/products/[id] — черновики (смягчённые п
     expect(response.status).toBe(401);
   });
 });
+
+describe("PUT /api/products/[id] - предоплата", () => {
+  it("сохраняет 1000 и отклоняет произвольную сумму", async () => {
+    const categoryId = (await ensureImportedCategory()).id;
+    const id = await createDraft({ categoryId });
+    const base = { categoryId, name: "С предоплатой", price: 0, description: "", images: [] };
+    const saved = await putProduct(id, { ...base, prepaymentAmount: 1000 });
+    expect(saved.status).toBe(200);
+    expect((await db.product.findUnique({ where: { id } }))?.prepaymentAmount).toBe(1000);
+
+    const invalid = await putProduct(id, { ...base, prepaymentAmount: 1234 });
+    expect(invalid.status).toBe(400);
+  });
+});
