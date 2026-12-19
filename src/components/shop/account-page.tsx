@@ -22,6 +22,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  ReceiptText,
   RotateCcw,
   Search,
   Send,
@@ -2843,6 +2844,35 @@ export function AccountPage({
                           Комментарий: {orderDetails.comment}
                         </p>
                       ) : null}
+                      {/* Инвойсы этой доставки: строка как «View invoice» в референсе */}
+                      {orderDetails.payments && orderDetails.payments.length > 0 ? (
+                        <div className="mt-3 space-y-1.5">
+                          {orderDetails.payments.map((payment) => (
+                            <button
+                              key={payment.id}
+                              type="button"
+                              onClick={() =>
+                                setInvoiceDetails({
+                                  ...payment,
+                                  orderId: orderDetails.id,
+                                  orderNumber: orderDetails.number,
+                                })
+                              }
+                              aria-label={`Открыть инвойс ${orderDetails.number}/${payment.sequence}`}
+                              className="flex w-full items-center gap-2 rounded-md bg-[#F7F7F7] px-3 py-2.5 text-left text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100"
+                            >
+                              <ReceiptText
+                                className="size-4 shrink-0 text-gray-500"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0 flex-1 truncate">Открыть инвойс</span>
+                              <span className="shrink-0 text-xs font-normal tabular-nums text-gray-500">
+                                {formatPrice(payment.amount)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </section>
@@ -2903,50 +2933,14 @@ export function AccountPage({
                         </dd>
                       </div>
                     </dl>
-                    {orderDetails.payments && orderDetails.payments.length > 0 ? (
-                      <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-200 text-sm">
-                        {orderDetails.payments.map((payment) => (
-                          <li
-                            key={payment.id}
-                            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5"
-                          >
-                            <span className="min-w-0 text-gray-600">
-                              {orderDetails.number}/{payment.sequence} ·{" "}
-                              {new Date(payment.createdAt).toLocaleDateString("ru-RU")}
-                              {payment.comment ? (
-                                <span className="block text-xs text-gray-500">
-                                  {payment.comment}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="flex items-center gap-2">
-                              <span className="font-semibold tabular-nums">
-                                {formatPrice(payment.amount)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setInvoiceDetails({
-                                    ...payment,
-                                    orderId: orderDetails.id,
-                                    orderNumber: orderDetails.number,
-                                  })
-                                }
-                                className="rounded-full border border-gray-300 px-2.5 py-1 text-xs font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                              >
-                                Открыть инвойс
-                              </button>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <a
-                      href="/?account=invoices"
-                      className="mt-3 block rounded-full border border-gray-300 px-4 py-2 text-center text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                    >
-                      Счета и инвойсы
-                    </a>
+                    <div className="mt-3 border-t border-dashed border-gray-300 pt-3">
+                      <a
+                        href="/?account=invoices"
+                        className="block rounded-full border border-gray-300 px-4 py-2 text-center text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                      >
+                        Счета и инвойсы
+                      </a>
+                    </div>
                   </div>
 
                   <a
