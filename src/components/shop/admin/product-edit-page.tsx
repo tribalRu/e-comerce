@@ -1849,15 +1849,10 @@ function ProductEditPageContent({
         </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        {/* Левая колонка — секции формы. Пока идёт сбор, форма недоступна для
-            правок: loadProduct() после сбора перезапишет и затрёт изменения. */}
-        <div className="space-y-5" inert={collecting}>
-          {/* Быстрая навигация по разделам формы: на длинной странице всегда под рукой */}
-          <nav
-            aria-label="Разделы формы"
-            className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2.5"
-          >
+      <div className="grid items-start gap-5 lg:grid-cols-[180px_minmax(0,1fr)_340px]">
+        {/* Разделы формы: слева на десктопе, зафиксированы при прокрутке */}
+        <nav aria-label="Разделы формы" className="lg:sticky lg:top-[160px]">
+          <div className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2.5 lg:flex-col">
             {[
               ["pf-photos", `Фото ${images.length}`],
               ["pf-main", "Основное"],
@@ -1869,12 +1864,17 @@ function ProductEditPageContent({
               <a
                 key={id}
                 href={`#${id}`}
-                className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000] lg:rounded-md lg:border-transparent lg:px-2.5 lg:py-2 lg:hover:bg-gray-50"
               >
                 {label}
               </a>
             ))}
-          </nav>
+          </div>
+        </nav>
+
+        {/* Левая колонка — секции формы. Пока идёт сбор, форма недоступна для
+            правок: loadProduct() после сбора перезапишет и затрёт изменения. */}
+        <div className="space-y-5" inert={collecting}>
           {/* Фото первыми: их правят чаще всего */}
           <Card>
             <CardHeader>
