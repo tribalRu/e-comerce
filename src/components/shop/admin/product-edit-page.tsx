@@ -90,7 +90,7 @@ import { BADGE_LABELS, pluralize } from "../utils";
 import { CandidatePhotos } from "./candidate-photos";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
 import type { LibraryImage } from "./library-modal";
-import { VisibleSpecFieldsProvider, useSpecFieldVisible } from "./spec-visibility";
+import { VisibleSpecFieldsProvider, useSpecFieldValueVisible, useSpecFieldVisible } from "./spec-visibility";
 import { SPEC_OPTION_FIELDS } from "@/lib/spec-options";
 import {
   formatImportDate,
@@ -463,7 +463,8 @@ function SpecField({
 }) {
   // Поле скрыто шаблоном бренда (spec-visibility)
   const visible = useSpecFieldVisible(id);
-  if (!visible) return null;
+  const valueVisible = useSpecFieldValueVisible(value);
+  if (!visible || !valueVisible) return null;
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
@@ -506,7 +507,8 @@ function SpecOptionField({
 }) {
   // Поле скрыто шаблоном бренда (spec-visibility)
   const visible = useSpecFieldVisible(id);
-  if (!visible) return null;
+  const valueVisible = useSpecFieldValueVisible(value);
+  if (!visible || !valueVisible) return null;
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
@@ -613,6 +615,8 @@ function ProductEditPageContent({
 }: ProductEditPageProps) {
   const { toast } = useToast();
   const isNew = editId === "new";
+  // Пустые поля характеристик: при создании товара показываем все
+  const [showEmptySpecs, setShowEmptySpecs] = useState(false);
 
   const [loading, setLoading] = useState(!isNew);
   const [notFound, setNotFound] = useState(false);
@@ -1713,7 +1717,7 @@ function ProductEditPageContent({
 
   return (
     <div className="space-y-5">
-      <VisibleSpecFieldsProvider fields={visibleSpecFields}>
+      <VisibleSpecFieldsProvider fields={visibleSpecFields} showEmptyValues={showEmptySpecs || isNew}>
       {/* Шапка страницы */}
       {/* Шапка редактора: закреплена при прокрутке; сохранить/отменить справа */}
       <div className="sticky top-[76px] z-30 -mx-4 flex flex-wrap items-center gap-3 border-b border-gray-200/70 bg-[#F5F5F5]/95 px-4 py-2.5 backdrop-blur dark:bg-neutral-950/95 sm:-mx-5 sm:px-5">
@@ -2615,6 +2619,17 @@ function ProductEditPageContent({
                 Показываются на странице товара в разделе «Характеристики». Пустые
                 поля на витрине не выводятся
               </CardDescription>
+              <button
+                type="button"
+                onClick={() => setShowEmptySpecs((value) => !value)}
+                className="mt-2 w-fit rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+              >
+                {showEmptySpecs
+                  ? "Скрыть пустые поля"
+                  : `Добавить пустые поля (${
+                      Object.values(form.specs).filter((value) => !String(value).trim()).length
+                    })`}
+              </button>
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Общее */}
