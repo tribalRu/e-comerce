@@ -22,6 +22,7 @@ import {
   Loader2,
   Sparkles,
   Star,
+  MousePointer2,
   Trash2,
   UploadCloud,
 } from "lucide-react";
@@ -277,13 +278,23 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
   // ---------- Действия с отдельной фотографией ----------
 
   const makeMain = (key: string) => {
-    setImages((prev) => prev.map((image) => ({ ...image, isMain: image.key === key })));
+    setImages((prev) =>
+      prev.map((image) => ({
+        ...image,
+        isMain: image.key === key,
+        // Главное фото не может быть фото наведения
+        isHover: image.key === key ? false : image.isHover,
+      })),
+    );
   };
 
-  // Доп фото для наведения - ровно одно: выбор снимает флаг у остальных.
+  // Доп фото для наведения - ровно одно и только не главное.
   const makeHover = (key: string) => {
     setImages((prev) =>
-      prev.map((image) => ({ ...image, isHover: image.key === key ? !image.isHover : false })),
+      prev.map((image) => {
+        if (image.isMain) return { ...image, isHover: false };
+        return { ...image, isHover: image.key === key ? !image.isHover : false };
+      }),
     );
   };
 
@@ -292,9 +303,9 @@ export function ImageManager({ images, setImages, library, reloadLibrary }: Imag
       const target = prev.find((image) => image.key === key);
       if (target?.preview.startsWith("blob:")) URL.revokeObjectURL(target.preview);
       const next = prev.filter((image) => image.key !== key);
-      // Удалена главная — главной становится первая оставшаяся
+      // Удалена главная — главной становится первая оставшаяся (не наведение)
       if (next.length > 0 && !next.some((image) => image.isMain)) {
-        next[0] = { ...next[0], isMain: true };
+        next[0] = { ...next[0], isMain: true, isHover: false };
       }
       return next;
     });
@@ -523,7 +534,11 @@ function SortableTile({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "relative aspect-square overflow-hidden rounded-xl bg-[#F7F7F7] ring-1 transition-shadow",
-        image.isMain ? "ring-2 ring-[#CC0000]" : "ring-gray-200",
+        image.isMain
+          ? "ring-2 ring-[#CC0000]"
+          : image.isHover
+            ? "ring-2 ring-[#0e7490]"
+            : "ring-gray-200",
         isDragging ? "z-10 shadow-lg ring-2 ring-[#CC0000]" : "hover:ring-gray-400",
       )}
       {...attributes}
@@ -565,11 +580,14 @@ function SortableTile({
         <Trash2 className="size-3.5" aria-hidden="true" />
       </button>
 
-      {/* Главная фотография: активная — бейдж, иначе кнопка-звёздочка */}
+      {/* Главная фотография: компактный бейдж-звезда */}
       {image.isMain ? (
-        <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-[#CC0000] px-2 py-1 text-[11px] font-bold leading-none text-white shadow-sm">
-          <Star className="size-3 fill-white" aria-hidden="true" />
-          Главная
+        <span
+          aria-label="Главная фотография"
+          title="Главная фотография"
+          className="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-[#CC0000] text-white shadow-sm"
+        >
+          <Star className="size-4 fill-white" aria-hidden="true" />
         </span>
       ) : (
         <button
@@ -577,28 +595,31 @@ function SortableTile({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onMakeMain(image.key)}
           aria-label={`Сделать фото №${index + 1} главным`}
-          className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-1 text-[11px] font-semibold leading-none text-gray-600 shadow-sm transition-colors hover:bg-white hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
+          title="Сделать главным"
+          className="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-white/95 text-gray-600 shadow-sm transition-colors hover:bg-white hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
         >
-          <Star className="size-3" aria-hidden="true" />
-          Главная?
+          <Star className="size-4" aria-hidden="true" />
         </button>
       )}
-      {/* Доп фото для наведения (одно на товар) */}
-      <button
-        type="button"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => onMakeHover(image.key)}
-        aria-label={`Доп фото для наведения - фото ${index + 1}`}
-        aria-pressed={image.isHover}
-        className={cn(
-          "absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold leading-none shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
-          image.isHover
-            ? "bg-gray-900 text-white"
-            : "bg-white/95 text-gray-600 hover:bg-white hover:text-[#CC0000]",
-        )}
-      >
-        Наведение
-      </button>
+      {/* Фото наведения (одно, только не главное): иконка курсора */}
+      {!image.isMain ? (
+        <button
+          type="button"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => onMakeHover(image.key)}
+          aria-label={`Фото для наведения — фото ${index + 1}`}
+          aria-pressed={image.isHover}
+          title="Фото при наведении"
+          className={cn(
+            "absolute bottom-1.5 right-1.5 flex size-7 items-center justify-center rounded-full shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
+            image.isHover
+              ? "bg-[#0e7490] text-white"
+              : "bg-white/95 text-gray-600 hover:bg-white hover:text-[#0e7490]",
+          )}
+        >
+          <MousePointer2 className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
     </li>
   );
 }
