@@ -32,9 +32,10 @@ import {
   ChevronDown,
   ChevronUp,
   Heart,
-  Info,
   MapPin,
   Maximize2,
+  Minus,
+  Plus,
   TriangleAlert,
   Truck,
 } from "lucide-react";
@@ -70,7 +71,6 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "./product-card";
 import { ProductReviews } from "./product-reviews";
-import { QuantityStepper } from "./quantity-stepper";
 import { SectionHeader } from "./section-header";
 import { Stars } from "./stars";
 import { StickyBuyBar } from "./sticky-buy-bar";
@@ -723,6 +723,8 @@ function ProductInfo({
   const badge = effectiveBadge(product);
   const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
   const lowStock = product.stock > 0 && product.stock <= 12;
+  // Верхняя граница количества: «под заказ» не ограничен остатком
+  const quantityMax = product.orderable ? 99 : Math.max(product.stock, 1);
 
   return (
     <div className="min-w-0">
@@ -790,29 +792,22 @@ function ProductInfo({
           Контейнер с ref — «маяк» для липкой панели: когда он уходит за шапку,
           панель появляется, когда возвращается — исчезает. */}
       <div ref={buyBoxRef}>
-        <div className="mt-5 flex items-start justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span
-              className={cn(
-                "font-helvetica text-4xl font-semibold tracking-tight",
-                product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
-              )}
-            >
-              {formatPrice(product.price)}
-            </span>
-            {product.oldPrice && (
-              <>
-                <span className="text-lg text-gray-400 line-through">{formatPrice(product.oldPrice)}</span>
-                <span className="rounded-full bg-[#FCE8E8] px-2 py-0.5 text-xs font-bold text-[#CC0000]">−{discount}%</span>
-              </>
+        <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span
+            className={cn(
+              "font-helvetica text-4xl font-semibold tracking-tight",
+              product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
             )}
-          </div>
-          <span className="mt-1.5 shrink-0 text-gray-500" title="Цена за 1 шт. при покупке онлайн">
-            <Info className="size-5" aria-hidden="true" />
-            <span className="sr-only">Цена за 1 шт. при покупке онлайн</span>
+          >
+            {formatPrice(product.price)}
           </span>
+          {product.oldPrice && (
+            <>
+              <span className="text-lg text-gray-400 line-through">{formatPrice(product.oldPrice)}</span>
+              <span className="rounded-full bg-[#FCE8E8] px-2 py-0.5 text-xs font-bold text-[#CC0000]">−{discount}%</span>
+            </>
+          )}
         </div>
-        <p className="mt-0.5 text-sm text-gray-600">При покупке онлайн</p>
         {lowStock && (
           <p className="mt-2 text-sm font-semibold text-amber-600">
             Осталось всего {product.stock} {pluralize(product.stock, "штука", "штуки", "штук")} — успейте!
@@ -911,19 +906,33 @@ function ProductInfo({
 
         {cartEnabled ? (
           <div className="mt-6 space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <QuantityStepper
-                value={quantity}
-                onChange={onQuantityChange}
-                max={Math.max(product.stock, 1)}
-              />
+            {/* Количество - прямо на кнопке: − / «В корзину · N» / + в одной пилюле */}
+            <div className="flex h-11 items-center overflow-hidden rounded-full bg-[#CC0000] text-white sm:h-12">
+              <button
+                type="button"
+                onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
+                disabled={quantity <= 1}
+                aria-label="Уменьшить количество"
+                className="flex h-full w-11 shrink-0 items-center justify-center transition-colors hover:bg-[#A80000] disabled:opacity-40"
+              >
+                <Minus className="size-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 disabled={product.stock === 0 && !product.orderable}
                 onClick={() => onAdd(product, quantity)}
-                className="h-11 min-w-[220px] flex-1 rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-12"
+                className="h-full min-w-0 flex-1 px-2 text-sm font-bold transition-colors hover:bg-[#A80000] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                В корзину
+                В корзину · {quantity}
+              </button>
+              <button
+                type="button"
+                onClick={() => onQuantityChange(Math.min(quantityMax, quantity + 1))}
+                disabled={quantity >= quantityMax}
+                aria-label="Увеличить количество"
+                className="flex h-full w-11 shrink-0 items-center justify-center transition-colors hover:bg-[#A80000] disabled:opacity-40"
+              >
+                <Plus className="size-4" aria-hidden="true" />
               </button>
             </div>
             <button
