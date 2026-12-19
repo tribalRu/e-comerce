@@ -609,7 +609,9 @@ function Storefront() {
                             ? "orders"
                             : searchParams.get("account") === "order"
                               ? "order"
-                              : "overview"
+                              : searchParams.get("account") === "invoices"
+                                ? "invoices"
+                                : "overview"
             }
             addressId={
               searchParams.get("account") === "address-form"
