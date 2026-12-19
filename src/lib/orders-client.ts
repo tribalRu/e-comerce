@@ -33,6 +33,7 @@ export interface CreatedOrder {
   id: string;
   number: string;
   total: number;
+  prepaymentExpected: number;
   createdAt: string;
 }
 

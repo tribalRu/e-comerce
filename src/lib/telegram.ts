@@ -138,13 +138,17 @@ function itemsLines(items: TelegramOrderItem[]): string {
 
 /** Сообщение покупателю о смене статуса его заказа. */
 export function orderStatusMessage(
-  order: { number: string; total: number; items: TelegramOrderItem[] },
+  order: { number: string; total: number; items: TelegramOrderItem[]; prepaymentExpected?: number },
   status: string,
 ): string {
+  const prepayment = order.prepaymentExpected ?? 0;
   return [
     `Заказ ${order.number}: ${orderStatusLabel(status)}`,
     `Сумма: ${formatRub(order.total)}`,
     itemsLines(order.items),
+    prepayment > 0
+      ? `К оплате: ${formatRub(prepayment)}\nОстальное - по факту поступления в продажу (придёт оповещение).`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");

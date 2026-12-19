@@ -51,6 +51,7 @@ export async function notifyCustomerOrderStatus(
     number: string;
     total: number;
     items: TelegramOrderItem[];
+    prepaymentExpected?: number;
   },
   status: OrderStatus,
 ): Promise<boolean> {

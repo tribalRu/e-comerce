@@ -47,6 +47,12 @@ export function CartPage({
   const [deliveries, setDeliveries] = useState<Record<string, "delivery" | "pickup">>({});
   // Разбивка заказа в итоговой колонке сворачивается
   const [summaryOpen, setSummaryOpen] = useState(true);
+  // Предоплата по корзине: сумма предоплат товаров (за единицу × количество).
+  // Остальное покупатель оплачивает при получении.
+  const prepaymentTotal = cart.items.reduce(
+    (sum, item) => sum + (item.product.prepaymentAmount ?? 0) * item.quantity,
+    0,
+  );
   const methodOf = (itemId: string): "delivery" | "pickup" =>
     deliveries[itemId] ?? initialFulfillment ?? "delivery";
   const groups = (["pickup", "delivery"] as const)
@@ -398,6 +404,24 @@ export function CartPage({
                     <dt className="text-gray-600">Товары ({cart.count})</dt>
                     <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
                   </div>
+                  {prepaymentTotal > 0 ? (
+                    <>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-gray-600">Предоплата</dt>
+                        <dd className="font-semibold text-gray-900">
+                          {formatPrice(prepaymentTotal)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3 text-xs text-gray-500">
+                        <dt>К оплате сейчас</dt>
+                        <dd>{formatPrice(prepaymentTotal)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3 text-xs text-gray-500">
+                        <dt>Доплата при получении</dt>
+                        <dd>{formatPrice(Math.max(0, cart.subtotal - prepaymentTotal))}</dd>
+                      </div>
+                    </>
+                  ) : null}
                   <div className="flex justify-between gap-3">
                     <dt className="text-gray-600">{allPickup ? "Самовывоз" : "Доставка"}</dt>
                     <dd className="font-semibold text-gray-900">

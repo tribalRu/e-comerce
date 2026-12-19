@@ -240,7 +240,13 @@ export async function POST(request: NextRequest) {
     }));
     void Promise.allSettled([
       notifyCustomerOrderStatus(
-        { userId, number: order.number, total: order.total, items: notifyItems },
+        {
+          userId,
+          number: order.number,
+          total: order.total,
+          items: notifyItems,
+          prepaymentExpected: order.prepaymentExpected,
+        },
         "new",
       ),
       notifyAdminNewOrder({
@@ -268,6 +274,7 @@ export async function POST(request: NextRequest) {
             address: address.length > 0 ? address : null,
             payment,
             createdAt: order.createdAt,
+            prepaymentExpected: order.prepaymentExpected,
           },
           items: cartItems.map((item) => ({
             name: item.product.name,

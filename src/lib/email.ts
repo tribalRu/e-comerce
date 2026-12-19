@@ -132,6 +132,8 @@ export interface OrderEmailData {
     address?: string | null;
     payment?: string;
     createdAt?: string;
+    // Предоплата по заказу: строка «К оплате» и приписка про остаток
+    prepaymentExpected?: number;
   };
   items: {
     name: string;
@@ -202,6 +204,17 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
       ? '<p style="font-size:14px;margin:0"><b>Получение</b><br>Самовывоз из магазина</p>'
       : "";
 
+  const prepayment = order.prepaymentExpected ?? 0;
+  const prepaymentBlock =
+    prepayment > 0
+      ? [
+          '<div style="margin-top:20px;border-top:1px solid #e5e7eb;padding-top:16px;font-size:14px">',
+          `<p style="margin:0;font-weight:bold">К оплате: ${money(prepayment)}</p>`,
+          '<p style="margin:4px 0 0;color:#6b7280">Остальную часть необходимо будет оплатить по факту поступления в продажу. Мы отправим оповещение, когда товар станет доступен.</p>',
+          "</div>",
+        ].join("")
+      : "";
+
   const html = [
     '<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1f2937">',
     `<h1 style="font-size:22px;margin:0 0 4px">${isNew ? `Спасибо за заказ${data.name ? `, ${escapeHtml(data.name)}` : ""}!` : `Заказ ${escapeHtml(order.number)}`}</h1>`,
@@ -216,6 +229,7 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
     summaryRow("Доставка", delivery === 0 ? "Бесплатно" : money(delivery)),
     summaryRow("Итого", money(order.total), true),
     "</table>",
+    prepaymentBlock,
     deliveryBlock
       ? `<div style="margin-top:20px;border-top:1px solid #e5e7eb;padding-top:16px">${deliveryBlock}</div>`
       : "",
