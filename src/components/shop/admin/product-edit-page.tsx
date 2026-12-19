@@ -3182,26 +3182,30 @@ function ProductEditPageContent({
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Показ на витрине</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-900">Хиты продаж</p>
-                  <p className="mt-0.5 text-xs text-gray-500">Товар попадёт в карусель на главной</p>
-                </div>
-                <Switch
-                  checked={form.featured}
-                  onCheckedChange={(value) => set("featured", value)}
-                  aria-label="Показывать в хитах продаж"
-                />
-              </div>
-              <p className="mt-4 text-xs text-gray-400">
-                Товар сразу виден в каталоге и по прямой ссылке. Slug генерируется из названия
-                автоматически.
-              </p>
-            </CardContent>
+            <Accordion type="single" collapsible>
+              <AccordionItem value="showcase" className="border-none">
+                <AccordionTrigger className="px-6 py-4 hover:no-underline">
+                  <CardTitle className="text-base">Показ на витрине</CardTitle>
+                </AccordionTrigger>
+                <AccordionContent className="px-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-900">Хиты продаж</p>
+                      <p className="mt-0.5 text-xs text-gray-500">Товар попадёт в карусель на главной</p>
+                    </div>
+                    <Switch
+                      checked={form.featured}
+                      onCheckedChange={(value) => set("featured", value)}
+                      aria-label="Показывать в хитах продаж"
+                    />
+                  </div>
+                  <p className="mt-4 text-xs text-gray-400">
+                    Товар сразу виден в каталоге и по прямой ссылке. Slug генерируется из названия
+                    автоматически.
+                  </p>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </Card>
 
           {/* Кнопки сайдбара — только десктоп (на мобильных липкая нижняя панель) */}

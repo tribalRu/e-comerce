@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // Менеджер фотографий товара для страницы редактирования (CMS):
 //   • загрузка с компьютера — кнопкой «Выбрать файлы» (диалог) и перетаскиванием
@@ -575,7 +575,7 @@ function SortableTile({
         onPointerDown={(event) => event.stopPropagation()}
         onClick={() => onRemove(image.key)}
         aria-label={`Удалить фото №${index + 1}`}
-        className="absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-white/95 text-gray-500 shadow-sm transition-colors hover:bg-white hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
+        className="absolute right-1.5 top-1.5 flex size-9 items-center justify-center rounded-full sm:size-7 bg-white/95 text-gray-500 shadow-sm transition-colors hover:bg-white hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
       >
         <Trash2 className="size-3.5" aria-hidden="true" />
       </button>
@@ -585,9 +585,9 @@ function SortableTile({
         <span
           aria-label="Главная фотография"
           title="Главная фотография"
-          className="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-[#CC0000] text-white shadow-sm"
+          className="absolute bottom-1.5 left-1.5 flex size-9 items-center justify-center rounded-full sm:size-7 bg-[#CC0000] text-white shadow-sm"
         >
-          <Star className="size-4 fill-white" aria-hidden="true" />
+          <Star className="size-5 fill-white sm:size-4" aria-hidden="true" />
         </span>
       ) : (
         <button
@@ -596,9 +596,9 @@ function SortableTile({
           onClick={() => onMakeMain(image.key)}
           aria-label={`Сделать фото №${index + 1} главным`}
           title="Сделать главным"
-          className="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-white/95 text-gray-600 shadow-sm transition-colors hover:bg-white hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
+          className="absolute bottom-1.5 left-1.5 flex size-9 items-center justify-center rounded-full sm:size-7 bg-white/95 text-gray-600 shadow-sm transition-colors hover:bg-white hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40"
         >
-          <Star className="size-4" aria-hidden="true" />
+          <Star className="size-5 sm:size-4" aria-hidden="true" />
         </button>
       )}
       {/* Фото наведения (одно, только не главное): иконка курсора */}
@@ -611,13 +611,13 @@ function SortableTile({
           aria-pressed={image.isHover}
           title="Фото при наведении"
           className={cn(
-            "absolute bottom-1.5 right-1.5 flex size-7 items-center justify-center rounded-full shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
+            "absolute bottom-1.5 right-1.5 flex size-9 items-center justify-center rounded-full sm:size-7 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
             image.isHover
               ? "bg-[#0e7490] text-white"
               : "bg-white/95 text-gray-600 hover:bg-white hover:text-[#0e7490]",
           )}
         >
-          <MousePointer2 className="size-4" aria-hidden="true" />
+          <MousePointer2 className="size-5 sm:size-4" aria-hidden="true" />
         </button>
       ) : null}
     </li>
