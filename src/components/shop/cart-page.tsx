@@ -9,12 +9,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { Truck, X } from "lucide-react";
+import { ChevronDown, Truck, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
 import { SectionHeader } from "./section-header";
 import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
+import { cn } from "@/lib/utils";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import type { CartApi } from "./use-cart";
 import { useProductLists } from "./product-lists";
@@ -44,6 +45,8 @@ export function CartPage({
   // Способ получения - у каждой позиции (как в крупных магазинах):
   // разные способы образуют отдельные группы с собственным оформлением.
   const [deliveries, setDeliveries] = useState<Record<string, "delivery" | "pickup">>({});
+  // Разбивка заказа в итоговой колонке сворачивается
+  const [summaryOpen, setSummaryOpen] = useState(true);
   const methodOf = (itemId: string): "delivery" | "pickup" =>
     deliveries[itemId] ?? initialFulfillment ?? "delivery";
   const groups = (["pickup", "delivery"] as const)
@@ -97,11 +100,6 @@ export function CartPage({
   return (
     <div className="shop-container pb-10 pt-3 sm:pt-4">
       <h1 className={PAGE_TITLE_CLASS}>Корзина</h1>
-      <p className="mt-1 text-sm text-gray-500">
-        {cart.count > 0
-          ? `${cart.count} ${pluralize(cart.count, "товар", "товара", "товаров")}`
-          : "Пока пусто"}
-      </p>
 
       {cart.items.length === 0 ? (
         <>
@@ -332,6 +330,9 @@ export function CartPage({
           <div className="rounded-xl border border-gray-200 bg-white p-5">
             <p className="text-center text-base font-bold text-gray-900">
               Итого: {formatPrice(cart.subtotal)}
+              {cart.count > 0
+                ? ` · ${cart.count} ${pluralize(cart.count, "товар", "товара", "товаров")}`
+                : ""}
             </p>
 
             {deliveryProgressEnabled ? (
@@ -364,28 +365,44 @@ export function CartPage({
               Оформить заказ
             </button>
 
-            {/* Разбивка заказа (как Order summary у Amazon/Target) */}
+            {/* Разбивка заказа (как Order summary у Amazon/Target): сворачивается */}
             <div className="mt-4 overflow-hidden rounded-lg border border-gray-200">
-              <div className="flex items-center justify-between bg-[#FAFAFA] px-3 py-2 text-sm font-bold text-gray-900">
+              <button
+                type="button"
+                onClick={() => setSummaryOpen((open) => !open)}
+                aria-expanded={summaryOpen}
+                className="flex w-full items-center justify-between gap-3 bg-[#FAFAFA] px-3 py-2 text-sm font-bold text-gray-900 transition-colors hover:bg-gray-100"
+              >
                 <span>Сводка заказа</span>
-                <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
-              </div>
-              <dl className="space-y-1.5 px-3 py-2.5 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-gray-600">Товары ({cart.count})</dt>
-                  <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-gray-600">Доставка</dt>
-                  <dd className="font-semibold text-gray-900">
-                    {deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM ? "Бесплатно" : "по тарифам при оформлении"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-bold text-gray-900">
-                  <dt>Итого</dt>
-                  <dd className="tabular-nums">{formatPrice(cart.subtotal)}</dd>
-                </div>
-              </dl>
+                <span className="flex items-center gap-2">
+                  <span className="tabular-nums">{formatPrice(cart.subtotal)}</span>
+                  <ChevronDown
+                    className={cn(
+                      "size-4 shrink-0 text-gray-500 transition-transform",
+                      summaryOpen && "rotate-180",
+                    )}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+              {summaryOpen ? (
+                <dl className="space-y-1.5 px-3 py-2.5 text-[13px]">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-gray-600">Товары ({cart.count})</dt>
+                    <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-gray-600">Доставка</dt>
+                    <dd className="font-semibold text-gray-900">
+                      {deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM ? "Бесплатно" : "по тарифам при оформлении"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-bold text-gray-900">
+                    <dt>Итого</dt>
+                    <dd className="tabular-nums">{formatPrice(cart.subtotal)}</dd>
+                  </div>
+                </dl>
+              ) : null}
             </div>
           </div>
         </aside>
