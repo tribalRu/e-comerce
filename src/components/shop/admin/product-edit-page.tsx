@@ -2774,9 +2774,8 @@ function ProductEditPageContent({
               </SpecGroup>
 
               {/* Производство (этап 9): год выпуска, страна и серия */}
-              <div>
-                <SpecGroupTitle>Производство</SpecGroupTitle>
-                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+              <SpecGroup title="Производство">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <SpecField
                     id="pe-spec-releaseyear"
                     label={SPEC_LABELS.releaseYear}
@@ -2803,7 +2802,7 @@ function ProductEditPageContent({
                     parentValue={form.specs.productLine}
                   />
                 </div>
-              </div>
+              </SpecGroup>
 
               {/* Внешность */}
               <SpecGroup title="Внешность">
@@ -2984,9 +2983,8 @@ function ProductEditPageContent({
 
               {/* Габариты и вес: имперские и метрические единицы; правка
                   имперского поля пересчитывает метрическое и наоборот */}
-              <div>
-                <SpecGroupTitle>Габариты и вес</SpecGroupTitle>
-                <div className="mt-2.5 grid gap-4 sm:grid-cols-3">
+              <SpecGroup title="Габариты и вес">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <SpecField
                     id="pe-spec-heightin"
                     label="Высота, дюймы"
@@ -3076,7 +3074,7 @@ function ProductEditPageContent({
                   Заполните имперские поля (дюймы, фунты) — метрические посчитаются
                   сами. На витрине показываются только сантиметры и килограммы
                 </p>
-              </div>
+              </SpecGroup>
 
               {/* Особенности: построчно — буллеты в аккордеоне «Детали» */}
               <div>
