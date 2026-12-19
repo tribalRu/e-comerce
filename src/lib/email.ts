@@ -120,23 +120,109 @@ export function passwordChangedEmail(name: string): { subject: string; html: str
 }
 
 /** Письмо о статусе заказа: оформлен, оплачен, отправлен и т.д. */
-export function orderStatusEmail(
-  order: { number: string; total: number; status: string },
-  items: { name: string; quantity: number }[],
-): { subject: string; html: string } {
+export interface OrderEmailData {
+  name?: string;
+  order: {
+    number: string;
+    total: number;
+    status: string;
+    delivery?: string;
+    address?: string | null;
+    payment?: string;
+    createdAt?: string;
+  };
+  items: {
+    name: string;
+    nameOriginal?: string;
+    quantity: number;
+    price?: number;
+    image?: string;
+  }[];
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"]/g, (char) =>
+    char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : "&quot;",
+  );
+}
+
+function money(value: number): string {
+  return `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
+}
+
+/**
+ * Письмо о заказе в стиле магазина: приветствие, позиции с миниатюрами и
+ * ценами, сводка, адрес и кнопка в ЛК. Последнее письмо о статусе то же самое,
+ * меняется заголовок и тема.
+ */
+export function orderEmail(data: OrderEmailData): { subject: string; html: string } {
+  const { order, items } = data;
   const label = orderStatusLabel(order.status);
-  const itemLines = items
-    .map((item) => `${item.name} ×${item.quantity}`)
-    .join("<br>");
-  return {
-    subject: `Заказ ${order.number}: ${label}`,
-    html: layout(
-      `Заказ ${order.number}`,
+  const isNew = order.status === "new";
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
+  // Доставка отдельным полем не хранится: total включает её, восстанавливаем
+  const delivery = Math.max(0, order.total - subtotal);
+  const accountUrl = `${(process.env.BETTER_AUTH_URL ?? "https://zetashop.top").replace(/\/+$/, "")}/?account=1`;
+
+  const itemRows = items
+    .map((item) =>
       [
-        `Статус: <b>${label}</b>`,
-        `Сумма: ${new Intl.NumberFormat("ru-RU").format(order.total)} ₽`,
-        itemLines ? `<br><br>${itemLines}` : "",
-      ].join("<br>"),
-    ),
+        '<table role="presentation" width="100%" style="border-top:1px solid #e5e7eb"><tr>',
+        item.image
+          ? `<td width="64" valign="top" style="padding:12px 12px 12px 0"><img src="${escapeHtml(item.image)}" width="64" height="64" alt="" style="display:block;border-radius:8px;object-fit:cover"></td>`
+          : "",
+        '<td valign="top" style="padding:12px 0">',
+        `<div style="font-size:14px;font-weight:bold">${escapeHtml(item.name)}</div>`,
+        item.nameOriginal
+          ? `<div style="font-size:12px;color:#9ca3af">${escapeHtml(item.nameOriginal)}</div>`
+          : "",
+        `<div style="font-size:13px;color:#6b7280;margin-top:4px">${item.quantity} шт.${
+          item.price !== undefined ? ` · ${money(item.price)}` : ""
+        }</div>`,
+        "</td>",
+        item.price !== undefined
+          ? `<td valign="top" style="padding:12px 0;text-align:right;font-weight:bold;white-space:nowrap">${money(item.price * item.quantity)}</td>`
+          : "",
+        "</tr></table>",
+      ].join(""),
+    )
+    .join("");
+
+  const summaryRow = (name: string, value: string, strong = false): string =>
+    `<tr${strong ? ' style="font-weight:bold;font-size:16px"' : ""}><td style="padding:4px 0">${name}</td><td style="padding:4px 0;text-align:right;white-space:nowrap">${value}</td></tr>`;
+
+  const deliveryBlock = order.address
+    ? `<p style="font-size:14px;line-height:1.5;margin:0"><b>Доставка</b><br>${escapeHtml(order.address)}</p>`
+    : order.delivery === "pickup"
+      ? '<p style="font-size:14px;margin:0"><b>Получение</b><br>Самовывоз из магазина</p>'
+      : "";
+
+  const html = [
+    '<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1f2937">',
+    `<h1 style="font-size:22px;margin:0 0 4px">${isNew ? `Спасибо за заказ${data.name ? `, ${escapeHtml(data.name)}` : ""}!` : `Заказ ${escapeHtml(order.number)}`}</h1>`,
+    `<p style="font-size:13px;color:#6b7280;margin:0 0 16px">${
+      order.createdAt
+        ? `Оформлен ${new Date(order.createdAt).toLocaleDateString("ru-RU")} · `
+        : ""
+    }${escapeHtml(label)}</p>`,
+    itemRows,
+    '<table role="presentation" width="100%" style="margin-top:8px;font-size:14px">',
+    summaryRow(`Товары (${count})`, money(subtotal)),
+    summaryRow("Доставка", delivery === 0 ? "Бесплатно" : money(delivery)),
+    summaryRow("Итого", money(order.total), true),
+    "</table>",
+    deliveryBlock
+      ? `<div style="margin-top:20px;border-top:1px solid #e5e7eb;padding-top:16px">${deliveryBlock}</div>`
+      : "",
+    `<p style="margin:24px 0"><a href="${accountUrl}" style="display:inline-block;border:1px solid #CC0000;color:#CC0000;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:8px">Посмотреть заказ</a></p>`,
+    '<p style="font-size:12px;color:#6b7280;margin:0">Мы пришлём ещё одно письмо, когда статус заказа изменится.</p>',
+    '<p style="font-size:12px;color:#9ca3af;margin:16px 0 0">Zetashop · zetashop.top</p>',
+    "</div>",
+  ].join("");
+
+  return {
+    subject: isNew ? `Спасибо за заказ ${order.number}` : `Заказ ${order.number}: ${label}`,
+    html,
   };
 }

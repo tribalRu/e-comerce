@@ -46,7 +46,7 @@ export async function notifySiteOrderStatus(order: {
   total: number;
   status: string;
   email: string | null;
-  items: { name: string; quantity: number; image: string }[];
+  items: { name: string; quantity: number; image: string; price?: number }[];
 }): Promise<boolean> {
   // Гостевому заказу уведомлять некого: нет ни Telegram-привязки, ни владельца
   if (!order.userId) return false;

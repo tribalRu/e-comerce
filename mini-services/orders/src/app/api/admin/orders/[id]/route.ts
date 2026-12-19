@@ -52,6 +52,7 @@ export async function PATCH(
         name: item.name,
         quantity: item.quantity,
         image: item.image,
+        price: item.price,
       })),
     });
   }

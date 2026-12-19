@@ -10,8 +10,7 @@ import { z } from "zod";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
 import { isOrderStatus } from "@/lib/order-status";
 import { notifyCustomerOrderStatus } from "@/lib/telegram-notify";
-import { orderStatusEmail, sendEmail } from "@/lib/email";
-
+import { orderEmail, sendEmail } from "@/lib/email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -28,6 +27,8 @@ const notifySchema = z.object({
         name: z.string().max(300),
         quantity: z.number().int().positive(),
         image: z.string().max(500).default(""),
+        // Цена за единицу: нужна для сводки в письме (может отсутствовать)
+        price: z.number().int().min(0).optional(),
       }),
     )
     .max(100)
@@ -69,10 +70,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     status && data.email
       ? await sendEmail({
           to: data.email,
-          ...orderStatusEmail(
-            { number: data.number, total: data.total, status },
-            data.items,
-          ),
+          ...orderEmail({
+            order: { number: data.number, total: data.total, status },
+            items: data.items,
+          }),
         })
       : false;
 

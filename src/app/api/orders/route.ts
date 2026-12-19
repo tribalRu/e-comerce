@@ -16,7 +16,7 @@ import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
 import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
-import { orderStatusEmail, sendEmail } from "@/lib/email";
+import { orderEmail, sendEmail } from "@/lib/email";
 
 // Снапшот картинки должен открываться из админки orders (другой порт),
 // поэтому локальный путь /images/... делаем абсолютным от публичного адреса сайта.
@@ -230,10 +230,25 @@ export async function POST(request: NextRequest) {
     if (email) {
       void sendEmail({
         to: email,
-        ...orderStatusEmail(
-          { number: order.number, total: order.total, status: "new" },
-          notifyItems,
-        ),
+        ...orderEmail({
+          name: customerName,
+          order: {
+            number: order.number,
+            total: order.total,
+            status: "new",
+            delivery,
+            address: address.length > 0 ? address : null,
+            payment,
+            createdAt: order.createdAt,
+          },
+          items: cartItems.map((item) => ({
+            name: item.product.name,
+            nameOriginal: item.product.sourceName ?? "",
+            quantity: item.quantity,
+            price: item.product.price,
+            image: snapshotImageUrl(item.product.image),
+          })),
+        }),
       });
     }
 

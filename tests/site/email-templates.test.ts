@@ -1,20 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { orderStatusEmail, passwordChangedEmail } from "@/lib/email";
+import { orderEmail, passwordChangedEmail } from "@/lib/email";
 
 describe("почтовые шаблоны", () => {
-  it("письмо о статусе заказа: номер, статус, сумма и позиции", () => {
-    const mail = orderStatusEmail(
-      { number: "КМ-000123", total: 4990, status: "shipped" },
-      [
-        { name: "Кукла Барби", quantity: 2 },
-        { name: "Домик", quantity: 1 },
+  it("письмо о заказе: номер, позиции с миниатюрами, сводка и кнопка в ЛК", () => {
+    const mail = orderEmail({
+      name: "Иван",
+      order: {
+        number: "КМ-000123",
+        total: 4990,
+        status: "new",
+        delivery: "courier",
+        address: "г. Томск, ул. Ленина, 1",
+        payment: "card",
+        createdAt: new Date().toISOString(),
+      },
+      items: [
+        {
+          name: "Кукла Барби",
+          nameOriginal: "Barbie Doll",
+          quantity: 2,
+          price: 2000,
+          image: "https://shop.example/images/a.webp",
+        },
+        { name: "Домик", quantity: 1, price: 990, image: "" },
       ],
-    );
+    });
     expect(mail.subject).toContain("КМ-000123");
-    expect(mail.subject).toContain("Отправлен");
-    expect(mail.html).toContain("Кукла Барби ×2");
-    expect(mail.html).toContain("Домик ×1");
-    expect(mail.html).toContain("4");
+    expect(mail.html).toContain("Иван");
+    expect(mail.html).toContain("Barbie Doll");
+    expect(mail.html).toContain("Кукла Барби");
+    expect(mail.html).toContain("https://shop.example/images/a.webp");
+    expect(mail.html).toContain("Доставка");
+    expect(mail.html).toContain("Итого");
+    expect(mail.html).toContain("?account=1");
+  });
+
+  it("письмо о заказе: «Бесплатно» при нулевой доставке и экранирование названия", () => {
+    const mail = orderEmail({
+      order: { number: "КМ-1", total: 100, status: "paid" },
+      items: [{ name: '<script>alert("x")</script>', quantity: 1, price: 100 }],
+    });
+    expect(mail.html).toContain("Бесплатно");
+    expect(mail.html).not.toContain("<script>");
+    expect(mail.html).toContain("&lt;script&gt;");
   });
 
   it("письмо о смене пароля без кнопки действия", () => {
