@@ -29,7 +29,7 @@ import {
 } from "./category-filters";
 import { categoryTileImage } from "./category-images";
 import { ProductCard } from "./product-card";
-import { pluralize } from "./utils";
+import { PAGE_TITLE_CLASS, pluralize } from "./utils";
 import type { CategoryWithCount, CollectionWithCount, Product } from "./types";
 
 interface CategoryPageProps {
@@ -161,7 +161,7 @@ export function CategoryPage({
     "rounded-sm font-medium transition-colors hover:text-[#CC0000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30";
 
   return (
-    <div className="shop-container pb-2 pt-6 sm:pt-8">
+    <div className="shop-container pb-2 pt-3 sm:pt-4">
       {/* Хлебные крошки: Главная / Каталог / <Категория или коллекция> */}
       <nav
         aria-label="Хлебные крошки"
@@ -191,7 +191,7 @@ export function CategoryPage({
                   Коллекция
                 </p>
               )}
-              <h1 className="truncate text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+              <h1 className={`truncate ${PAGE_TITLE_CLASS}`}>
                 {pageName}
               </h1>
             </div>

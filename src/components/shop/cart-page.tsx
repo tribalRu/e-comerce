@@ -13,7 +13,7 @@ import { Truck, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { QuantityStepper } from "./quantity-stepper";
 import { SectionHeader } from "./section-header";
-import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
+import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import type { CartApi } from "./use-cart";
@@ -95,8 +95,8 @@ export function CartPage({
   };
 
   return (
-    <div className="shop-container pb-10 pt-6 sm:pt-8">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Корзина</h1>
+    <div className="shop-container pb-10 pt-3 sm:pt-4">
+      <h1 className={PAGE_TITLE_CLASS}>Корзина</h1>
       <p className="mt-1 text-sm text-gray-500">
         {cart.count > 0
           ? `${cart.count} ${pluralize(cart.count, "товар", "товара", "товаров")}`
@@ -107,7 +107,7 @@ export function CartPage({
         <>
           {/* Пустая корзина как в референсе: промо-баннер и рекомендации */}
           <section className="mt-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#CC0000] to-[#8A0000] px-6 py-10 text-center text-white sm:py-14">
-            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
               Ваша корзина ждёт
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-white/90 sm:text-base">

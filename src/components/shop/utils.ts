@@ -2,6 +2,9 @@
 
 export const FREE_DELIVERY_FROM = 3000;
 
+/** Единый стиль заголовка страницы (h1): один размер на всём сайте */
+export const PAGE_TITLE_CLASS = "text-xl font-bold tracking-tight text-gray-900 sm:text-2xl";
+
 export function formatPrice(value: number): string {
   return `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
 }

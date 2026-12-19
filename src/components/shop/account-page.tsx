@@ -70,7 +70,7 @@ import {
 } from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
 import { useToast } from "@/hooks/use-toast";
-import { formatPrice } from "./utils";
+import { PAGE_TITLE_CLASS, formatPrice } from "./utils";
 import { useRecentlyViewed } from "./recently-viewed";
 import type { Product } from "./types";
 import Image from "next/image";
@@ -1086,7 +1086,7 @@ export function AccountPage({
 
   if (isPending) {
     return (
-      <div className="shop-container pb-10 pt-6 sm:pt-8">
+      <div className="shop-container pb-10 pt-3 sm:pt-4">
         <p className="text-base text-gray-500">Загружаем аккаунт…</p>
       </div>
     );
@@ -1094,7 +1094,7 @@ export function AccountPage({
 
   if (!session) {
     return (
-      <div className="shop-container pb-10 pt-6 sm:pt-8">
+      <div className="shop-container pb-10 pt-3 sm:pt-4">
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 py-16 text-center">
           <UserRound className="size-12 text-gray-300" aria-hidden="true" />
           <p className="text-lg font-bold text-gray-900">Войдите в аккаунт</p>
@@ -1151,12 +1151,12 @@ export function AccountPage({
     reviewsData?.pending.find((item) => item.id === productId) ?? null;
 
   return (
-    <div className="shop-container pb-10 pt-6 sm:pt-8">
+    <div className="shop-container pb-10 pt-3 sm:pt-4">
             {/* Шапка аккаунта как в референсе: серая полоса, приветствие и лента */}
       {view === "overview" ? (
       <>
-      <div className="-mx-4 -mt-6 mb-6 bg-[#F5F5F5] px-4 pb-7 pt-10 text-center sm:-mx-6 sm:-mt-8 sm:px-6 dark:bg-neutral-900">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+      <div className="-mx-4 -mt-3 mb-6 bg-[#F5F5F5] px-4 pb-7 pt-10 text-center sm:-mx-6 sm:-mt-4 sm:px-6 dark:bg-neutral-900">
+        <h1 className={PAGE_TITLE_CLASS}>
           Здравствуйте, {session.user.name || "покупатель"}
         </h1>
         {memberSince ? (
@@ -1248,7 +1248,7 @@ export function AccountPage({
             )}
           </nav>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+            <h1 className={PAGE_TITLE_CLASS}>
               {view === "addresses"
                 ? "Адреса"
                 : view === "about"

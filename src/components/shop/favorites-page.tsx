@@ -9,6 +9,7 @@ import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "./product-card";
 import { useProductLists } from "./product-lists";
+import { PAGE_TITLE_CLASS } from "./utils";
 import type { Product } from "./types";
 
 export function FavoritesPage({
@@ -54,9 +55,9 @@ export function FavoritesPage({
   const loading = !lists.ready || (favoriteIds.size > 0 && products === null);
 
   return (
-    <div className="shop-container pb-10 pt-6 sm:pt-8">
-      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-        <Heart className="size-6 text-[#CC0000]" aria-hidden="true" />
+    <div className="shop-container pb-10 pt-3 sm:pt-4">
+      <h1 className={`flex items-center gap-2 ${PAGE_TITLE_CLASS}`}>
+        <Heart className="size-5 text-[#CC0000]" aria-hidden="true" />
         Избранное
       </h1>
       <p className="mt-1 text-sm text-gray-500">

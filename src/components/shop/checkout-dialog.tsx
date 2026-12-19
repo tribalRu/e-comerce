@@ -30,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
+import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
@@ -529,8 +529,8 @@ export function CheckoutDialog({
   // Страница оформления (?checkout=1): широкий макет в две колонки, как в референсе.
   if (page) {
     return (
-      <div className="shop-container pb-10 pt-6 sm:pt-8">
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+      <div className="shop-container pb-10 pt-3 sm:pt-4">
+        <h1 className={PAGE_TITLE_CLASS}>
           Оформление заказа
         </h1>
         <p className="mt-1 text-sm text-gray-500">
