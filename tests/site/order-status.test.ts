@@ -8,7 +8,14 @@ import {
 
 describe("order-status", () => {
   it("ровно пять статусов, у каждого есть метка", () => {
-    expect([...ORDER_STATUSES]).toEqual(["new", "paid", "shipped", "ready", "cancelled"]);
+    expect([...ORDER_STATUSES]).toEqual([
+      "new",
+      "prepayment",
+      "paid",
+      "shipped",
+      "ready",
+      "cancelled",
+    ]);
     for (const status of ORDER_STATUSES) expect(ORDER_STATUS_LABELS[status]).toBeTruthy();
   });
 

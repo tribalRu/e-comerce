@@ -53,6 +53,7 @@ interface AdminOrder {
 
 const STATUSES = [
   ["new", "Заказ оформлен"],
+  ["prepayment", "Предоплата"],
   ["paid", "Оплачен"],
   ["shipped", "Отправлен"],
   ["ready", "Готов к выдаче"],
@@ -138,6 +139,7 @@ const SOURCE_CODE_LABELS: Record<string, string> = {
 // Бейдж статуса в шапке карточки: цвет фона и текста по статусу
 const STATUS_BADGE_STYLES: Record<string, { background: string; color: string }> = {
   new: { background: "#E8EFFD", color: "#1d4ed8" },
+  prepayment: { background: "#FDF1E2", color: "#b45309" },
   paid: { background: "#E7F6EC", color: "#0f7b3f" },
   shipped: { background: "#E8EFFD", color: "#1d4ed8" },
   ready: { background: "#FDF1E2", color: "#b45309" },
@@ -766,7 +768,26 @@ export default function OrdersAdminPage() {
                     <br />
                     <span style={{ color: p.muted, fontSize: 12 }}>{order.phone}</span>
                   </td>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>{formatRub(order.total)}</td>
+                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>
+                    {formatRub(order.total)}
+                    {order.paidAmount > 0 ? (
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: 12,
+                          color: order.paidAmount >= order.total ? "#0f7b3f" : "#b45309",
+                        }}
+                      >
+                        {order.paidAmount >= order.total
+                          ? "оплачено"
+                          : `оплачено ${formatRub(order.paidAmount)}`}
+                      </span>
+                    ) : order.prepaymentExpected > 0 ? (
+                      <span style={{ display: "block", fontSize: 12, color: "#b45309" }}>
+                        предоплата {formatRub(order.prepaymentExpected)}
+                      </span>
+                    ) : null}
+                  </td>
                   <td style={{ padding: 6 }}>{DELIVERY_LABELS[order.delivery] ?? order.delivery}</td>
                   <td style={{ padding: 6 }}>
                     <span style={{ color: STATUS_COLORS[order.status] ?? p.text, fontWeight: 600 }}>
@@ -852,6 +873,37 @@ export default function OrdersAdminPage() {
               >
                 <span aria-hidden="true">●</span> {statusLabel(selected.status)}
               </span>
+              {selected.paidAmount > 0 ? (
+                <span
+                  style={{
+                    padding: "2px 10px",
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: selected.paidAmount >= selected.total ? "#E7F6EC" : "#FDF1E2",
+                    color: selected.paidAmount >= selected.total ? "#0f7b3f" : "#b45309",
+                  }}
+                >
+                  {selected.paidAmount >= selected.total
+                    ? "Полностью оплачено"
+                    : `Оплачено ${formatRub(selected.paidAmount)} · остаток ${formatRub(
+                        Math.max(0, selected.total - selected.paidAmount),
+                      )}`}
+                </span>
+              ) : selected.prepaymentExpected > 0 ? (
+                <span
+                  style={{
+                    padding: "2px 10px",
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: "#FDF1E2",
+                    color: "#b45309",
+                  }}
+                >
+                  К предоплате {formatRub(selected.prepaymentExpected)}
+                </span>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setSelected(null)}
