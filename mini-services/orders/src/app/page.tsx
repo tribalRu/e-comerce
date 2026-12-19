@@ -1126,9 +1126,9 @@ export default function OrdersAdminPage() {
                   ) : null}
                 </div>
 
-                {selected.payments.length > 0 ? (
+                {(selected.payments ?? []).length > 0 ? (
                   <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
-                    {selected.payments.map((payment) => (
+                    {(selected.payments ?? []).map((payment) => (
                       <li
                         key={payment.id}
                         style={{

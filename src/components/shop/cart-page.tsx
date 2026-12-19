@@ -404,6 +404,18 @@ export function CartPage({
                     <dt className="text-gray-600">Товары ({cart.count})</dt>
                     <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
                   </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-gray-600">{allPickup ? "Самовывоз" : "Доставка"}</dt>
+                    <dd className="font-semibold text-gray-900">
+                      {allPickup || (deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM)
+                        ? "Бесплатно"
+                        : "по тарифам при оформлении"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-bold text-gray-900">
+                    <dt>Итого</dt>
+                    <dd className="tabular-nums">{formatPrice(cart.subtotal)}</dd>
+                  </div>
                   {prepaymentTotal > 0 ? (
                     <>
                       <div className="flex justify-between gap-3">
@@ -422,18 +434,6 @@ export function CartPage({
                       </div>
                     </>
                   ) : null}
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-gray-600">{allPickup ? "Самовывоз" : "Доставка"}</dt>
-                    <dd className="font-semibold text-gray-900">
-                      {allPickup || (deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM)
-                        ? "Бесплатно"
-                        : "по тарифам при оформлении"}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-bold text-gray-900">
-                    <dt>Итого</dt>
-                    <dd className="tabular-nums">{formatPrice(cart.subtotal)}</dd>
-                  </div>
                 </dl>
               ) : null}
             </div>

@@ -10,6 +10,7 @@ import Image from "next/image";
 import {
   Banknote,
   CheckCircle2,
+  ChevronDown,
   CreditCard,
   Home,
   Loader2,
@@ -85,6 +86,8 @@ export function CheckoutDialog({
   // Ключ идемпотентности оформления: живёт до успешного заказа, чтобы повтор
   // после таймаута вернул тот же заказ, а не создал второй.
   const idempotencyKeyRef = useRef<string>(newIdempotencyKey());
+  // Сводка заказа в оформлении свёрнута по умолчанию
+  const [summaryOpen, setSummaryOpen] = useState(false);
   // Введённые в аккаунте имя/email подставляются, если поля не заполнены
   const { data: session } = authClient.useSession();
   // id ПВЗ выбранного сохранённого адреса - уходит в заказ
@@ -479,13 +482,26 @@ export function CheckoutDialog({
 
         <aside className="lg:sticky lg:top-24" aria-label="Сводка заказа">
           <div className="rounded-2xl border border-gray-200 bg-white p-5">
-            <div className="flex items-center gap-3 border-b border-gray-100 pb-4">
+            <button
+              type="button"
+              onClick={() => setSummaryOpen((open) => !open)}
+              aria-expanded={summaryOpen}
+              className="flex w-full items-center gap-3 border-b border-gray-100 pb-4 text-left"
+            >
               <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-[#CC0000]">
                 <ReceiptText className="size-5" aria-hidden="true" />
               </span>
               <h2 className="text-lg font-bold text-gray-900">Сводка заказа</h2>
-            </div>
+              <ChevronDown
+                className={cn(
+                  "ml-auto size-5 text-gray-500 transition-transform",
+                  summaryOpen && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
+            </button>
 
+            {summaryOpen ? (
             <dl className="space-y-2 pt-4 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-gray-600">Товары ({cart.count})</dt>
@@ -513,6 +529,7 @@ export function CheckoutDialog({
                 <dd className="tabular-nums">{formatPrice(total)}</dd>
               </div>
             </dl>
+            ) : null}
 
             <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm">
               <span className="flex min-w-0 items-center gap-2 text-gray-700">
