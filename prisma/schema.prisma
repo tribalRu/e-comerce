@@ -323,6 +323,11 @@ model Address {
   // Основной адрес: подставляется в оформлении первым
   isDefault Boolean @default(false)
   text      String
+  // Части адреса отдельно: формы редактируют их, text - готовая строка для показа
+  region    String @default("")
+  city      String @default("")
+  street    String @default("")
+  line2     String @default("")
   // Получатель: ФИО для доставки
   recipient String @default("")
   // Телефон получателя (обязателен для Яндекс/Ozon)

@@ -115,8 +115,7 @@ export function splitCityAddress(full: string): ParsedAddress {
  * Адрес хранится одной строкой, поэтому разбор эвристический: отдельная
  * часть ровно из 6 цифр считается индексом.
  */
-export function addressLines(address: string): string[] {
-  const parts = address
+export function addressLines(address: string): string[] {  const parts = address
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
@@ -144,4 +143,35 @@ export function addressLines(address: string): string[] {
     parsed.city,
     [parsed.address, parsed.extra].filter(Boolean).join(", "),
   ].filter(Boolean);
+}
+
+export interface AddressParts {
+  /** Почтовый индекс */
+  index: string;
+  region: string;
+  city: string;
+  /** Улица, дом, квартира */
+  street: string;
+  /** Вторая строка: корпус, офис, квартира - что не влезло в улицу */
+  line2: string;
+}
+
+/** Разбор готовой строки адреса на части: старые записи и свободный ввод. */
+export function parseAddressParts(address: string): AddressParts {
+  const parts = address
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  let index = "";
+  const indexPart = parts.findIndex((part) => /^(индекс\s*)?\d{6}$/i.test(part));
+  if (indexPart >= 0) {
+    index = (parts[indexPart].match(/\d{6}/) ?? [""])[0];
+    parts.splice(indexPart, 1);
+  }
+
+  const region = parts.filter((part) => REGION_PART.test(part)).join(", ");
+  const rest = parts.filter((part) => !REGION_PART.test(part));
+  const parsed = splitCityAddress(rest.join(", "));
+  return { index, region, city: parsed.city, street: parsed.address, line2: parsed.extra };
 }

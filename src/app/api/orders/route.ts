@@ -31,6 +31,7 @@ type OrderBody = {
   phone?: unknown;
   email?: unknown;
   address?: unknown;
+  addressParts?: unknown;
   pointId?: unknown;
   delivery?: unknown;
   payment?: unknown;
@@ -137,6 +138,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Части адреса отдельно (необязательны: старый клиент присылает только address)
+    const partsRaw =
+      typeof data.addressParts === "object" && data.addressParts !== null
+        ? (data.addressParts as Record<string, unknown>)
+        : {};
+    const part = (key: string, max = 200): string =>
+      typeof partsRaw[key] === "string" ? (partsRaw[key] as string).trim().slice(0, max) : "";
+    const addressParts = {
+      region: part("region"),
+      city: part("city"),
+      street: part("street"),
+      line2: part("line2"),
+      postalCode: part("postalCode", 10),
+    };
+
     const email =
       typeof data.email === "string" && data.email.trim() !== ""
         ? data.email.trim()
@@ -182,6 +198,7 @@ export async function POST(request: NextRequest) {
       phone,
       email,
       address: address.length > 0 ? address : null,
+      addressParts,
       pointId,
       delivery,
       payment,

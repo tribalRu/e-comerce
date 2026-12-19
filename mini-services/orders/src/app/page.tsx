@@ -31,6 +31,11 @@ interface AdminOrder {
   phone: string;
   email: string | null;
   address: string | null;
+  addressRegion: string;
+  addressCity: string;
+  addressStreet: string;
+  addressLine2: string;
+  postalCode: string;
   comment: string | null;
   createdAt: string;
   items: AdminOrderItem[];
@@ -337,6 +342,16 @@ export default function OrdersAdminPage() {
       0,
     ) ?? 0;
   const deliveryCost = selected ? Math.max(0, selected.total - itemsSum) : 0;
+
+  // Адрес: части из заказа, если есть; иначе готовая строка
+  const addressParts = selected
+    ? [
+        selected.postalCode,
+        selected.addressRegion,
+        selected.addressCity,
+        [selected.addressStreet, selected.addressLine2].filter(Boolean).join(", "),
+      ].filter(Boolean)
+    : [];
 
   useEffect(() => {
     try {
@@ -899,7 +914,7 @@ export default function OrdersAdminPage() {
                   </span>
                 </section>
 
-                {selected.address ? (
+                {selected.address || addressParts.length > 0 ? (
                   <section style={block}>
                     <h3 style={blockTitle}>
                       {selected.delivery === "pickup" ? "Адрес покупателя" : "Адрес доставки"}
@@ -908,7 +923,17 @@ export default function OrdersAdminPage() {
                       <span style={{ marginTop: 2 }}>
                         <PinIcon />
                       </span>
-                      <span style={{ overflowWrap: "anywhere" }}>{selected.address}</span>
+                      {addressParts.length > 0 ? (
+                        <span
+                          style={{ display: "grid", gap: 2, overflowWrap: "anywhere" }}
+                        >
+                          {addressParts.map((line) => (
+                            <span key={line}>{line}</span>
+                          ))}
+                        </span>
+                      ) : (
+                        <span style={{ overflowWrap: "anywhere" }}>{selected.address}</span>
+                      )}
                     </div>
                     {selected.delivery === "pickup" ? (
                       <span style={{ fontSize: 12, color: p.muted }}>

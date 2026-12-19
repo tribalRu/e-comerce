@@ -98,6 +98,27 @@ describe("POST /api/internal/orders", () => {
     expect(item?.sourceCodes).toBe('{"mattel":"HKT36","sku":"DL023A"}');
   });
 
+  it("сохраняет части адреса", async () => {
+    await create(
+      orderBody({
+        address: "Томская область, село Тимирязевское, улица Некрасова, 4",
+        addressParts: {
+          region: "Томская область",
+          city: "село Тимирязевское",
+          street: "улица Некрасова, 4",
+          line2: "",
+          postalCode: "644123",
+        },
+      }),
+    );
+    const order = await db.order.findFirst();
+    expect(order).toMatchObject({
+      addressRegion: "Томская область",
+      addressCity: "село Тимирязевское",
+      postalCode: "644123",
+    });
+  });
+
   it("повтор с тем же idempotencyKey возвращает тот же заказ", async () => {
     const body = orderBody({ idempotencyKey: "repeat-key-1" });
     const first = await create(body);

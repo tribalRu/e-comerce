@@ -10,8 +10,7 @@ const TIMEOUT_MS = 10_000;
 
 export class OrdersUnavailableError extends Error {}
 
-export interface OrdersOrderItem {
-  productId: number;
+export interface OrdersOrderItem {  productId: number;
   name: string;
   price: number;
   image: string;
@@ -88,6 +87,14 @@ export async function createOrderInOrders(input: {
   phone: string;
   email: string | null;
   address: string | null;
+  /** Части адреса: формы и админка показывают их вместо разбора строки */
+  addressParts: {
+    region: string;
+    city: string;
+    street: string;
+    line2: string;
+    postalCode: string;
+  };
   pointId: string | null;
   delivery: string;
   payment: string;

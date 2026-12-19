@@ -21,6 +21,11 @@ const addressFieldsSchema = z.object({
   label: z.string().trim().max(40).optional(),
   // Адрес именно для доставки: адрес доставки или ПВЗ/отделение
   text: z.string().trim().min(5).max(300),
+  // Части адреса отдельно: формы редактируют их, text остаётся готовой строкой
+  region: z.string().trim().max(200).optional(),
+  city: z.string().trim().max(200).optional(),
+  street: z.string().trim().max(200).optional(),
+  line2: z.string().trim().max(200).optional(),
   method: z.enum(["pickup", "carrier"]).optional(),
   carrier: z.enum(CARRIERS).optional(),
   // id ПВЗ/отделения из виджета перевозчика
@@ -85,6 +90,26 @@ async function currentUserId(request: Request): Promise<string | null> {
   return session?.user.id ?? null;
 }
 
+// Общий набор полей адреса в ответах (chatId-подобных секретов тут нет)
+const ADDRESS_SELECT = {
+  id: true,
+  label: true,
+  text: true,
+  region: true,
+  city: true,
+  street: true,
+  line2: true,
+  method: true,
+  carrier: true,
+  pointId: true,
+  deliveryInfo: true,
+  isDefault: true,
+  recipient: true,
+  phone: true,
+  postalCode: true,
+  createdAt: true,
+} as const;
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const userId = await currentUserId(request);
   if (!userId) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
@@ -92,7 +117,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const addresses = await db.address.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, recipient: true, phone: true, postalCode: true, createdAt: true },
+    select: ADDRESS_SELECT,
   });
   return NextResponse.json({ addresses }, { headers: { "cache-control": "no-store" } });
 }
@@ -129,6 +154,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       userId,
       label: parsed.data.label ?? "",
       text: parsed.data.text,
+      region: parsed.data.region ?? "",
+      city: parsed.data.city ?? "",
+      street: parsed.data.street ?? "",
+      line2: parsed.data.line2 ?? "",
       method: parsed.data.method,
       // Перевозчик хранится только для доставки ТК
       carrier: parsed.data.method === "carrier" ? (parsed.data.carrier ?? "") : "",
@@ -139,7 +168,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       phone: parsed.data.phone ?? "",
       postalCode: parsed.data.postalCode ?? "",
     },
-    select: { id: true, label: true, text: true, method: true, carrier: true, pointId: true, deliveryInfo: true, isDefault: true, recipient: true, phone: true, postalCode: true, createdAt: true },
+    select: ADDRESS_SELECT,
     });
   });
   return NextResponse.json({ address }, { status: 201 });
@@ -179,6 +208,10 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   const data = {
     ...(fields.label !== undefined ? { label: fields.label } : {}),
     ...(fields.text !== undefined ? { text: fields.text } : {}),
+    ...(fields.region !== undefined ? { region: fields.region } : {}),
+    ...(fields.city !== undefined ? { city: fields.city } : {}),
+    ...(fields.street !== undefined ? { street: fields.street } : {}),
+    ...(fields.line2 !== undefined ? { line2: fields.line2 } : {}),
     ...(method !== undefined ? { method } : {}),
     // Самовывоз не хранит данные ПВЗ; при смене способа они очищаются
     ...(method === "pickup"
@@ -216,20 +249,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     return tx.address.update({
       where: { id },
       data,
-      select: {
-        id: true,
-        label: true,
-        text: true,
-        method: true,
-        carrier: true,
-        pointId: true,
-        deliveryInfo: true,
-        isDefault: true,
-        recipient: true,
-        phone: true,
-        postalCode: true,
-        createdAt: true,
-      },
+      select: ADDRESS_SELECT,
     });
   });
   return NextResponse.json({ address: updated });

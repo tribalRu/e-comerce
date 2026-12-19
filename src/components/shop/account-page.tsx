@@ -79,7 +79,7 @@ import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
-import { addressLines, splitCityAddress } from "@/lib/address";
+import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
 import { addressTermLabel } from "@/lib/delivery-term";
 import { orderStatusLabel } from "@/lib/order-status";
 
@@ -102,6 +102,11 @@ interface AccountAddress {
   id: number;
   label: string;
   text: string;
+  /** Части адреса отдельно: forms редактируют их, text - готовая строка */
+  region: string;
+  city: string;
+  street: string;
+  line2: string;
   /** pickup - самовывоз; carrier - транспортная компания */
   method: "pickup" | "carrier";
   /** post | yandex | ozon при method=carrier */
@@ -558,7 +563,9 @@ export function AccountPage({
     setAddressError(null);
     setAddressEditing(address ?? null);
     setAddressLabel(address?.label ?? "");
-    setAddressText(address?.text ?? "");
+    // Старые записи без частей разбираем эвристически - форма всё равно получит поля
+    const parsed = address ? parseAddressParts(address.text) : null;
+    setAddressText(address?.street || parsed?.street || "");
     setAddressMethod(address?.method === "carrier" ? "carrier" : "pickup");
     setAddressCarrier(
       address &&
@@ -576,10 +583,10 @@ export function AccountPage({
     setAddressName(parts[1] ?? "");
     setAddressPatronymic(parts.slice(2).join(" "));
     setAddressPhone(address?.phone ?? "");
-    setAddressPostalCode(address?.postalCode ?? "");
-    setAddressLine2("");
-    setAddressCity("");
-    setAddressRegion("");
+    setAddressPostalCode(address?.postalCode || parsed?.index || "");
+    setAddressLine2(address?.line2 || parsed?.line2 || "");
+    setAddressCity(address?.city || parsed?.city || "");
+    setAddressRegion(address?.region || parsed?.region || "");
     setAddressRegionOptions([]);
     setAddressMapOpen(false);
   };
@@ -661,6 +668,11 @@ export function AccountPage({
           text: [addressRegion.trim(), addressCity.trim(), addressText.trim(), addressLine2.trim()]
             .filter(Boolean)
             .join(", "),
+          // Части отдельно: формы загрузят адрес обратно без разбора строки
+          region: addressRegion.trim(),
+          city: addressCity.trim(),
+          street: addressText.trim(),
+          line2: addressLine2.trim(),
           method: addressMethod,
           ...(addressMethod === "carrier" && addressCarrier
             ? { carrier: addressCarrier }

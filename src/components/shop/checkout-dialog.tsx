@@ -32,6 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
+import { parseAddressParts } from "@/lib/address";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
 import type { OrderInfo } from "./types";
@@ -94,6 +95,10 @@ export function CheckoutDialog({
     id: number;
     label: string;
     text: string;
+    region: string;
+    city: string;
+    street: string;
+    line2: string;
     pointId: string;
     deliveryInfo: string;
     isDefault: boolean;
@@ -189,6 +194,23 @@ export function CheckoutDialog({
     if (!validate() || submitting) return;
     setSubmitting(true);
     try {
+      // Части адреса: из выбранного сохранённого адреса или разбором свободного ввода
+      const parsedAddress = parseAddressParts(form.address.trim());
+      const addressParts = selectedAddress
+        ? {
+            region: selectedAddress.region,
+            city: selectedAddress.city,
+            street: selectedAddress.street,
+            line2: selectedAddress.line2,
+            postalCode: selectedAddress.postalCode,
+          }
+        : {
+            region: parsedAddress.region,
+            city: parsedAddress.city,
+            street: parsedAddress.street,
+            line2: parsedAddress.line2,
+            postalCode: parsedAddress.index,
+          };
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -200,6 +222,7 @@ export function CheckoutDialog({
           email: form.email.trim() || session?.user.email || undefined,
           pointId: pointId || undefined,
           address: form.address.trim() || undefined,
+          addressParts,
           delivery,
           payment,
           comment: form.comment.trim() || undefined,

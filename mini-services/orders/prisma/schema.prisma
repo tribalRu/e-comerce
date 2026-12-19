@@ -26,6 +26,12 @@ model Order {
   phone          String
   email          String?
   address        String?
+  // Части адреса отдельно (address - готовая строка для показа и старых данных)
+  addressRegion  String        @default("")
+  addressCity    String        @default("")
+  addressStreet  String        @default("")
+  addressLine2   String        @default("")
+  postalCode     String        @default("")
   pointId        String?
   delivery       String      @default("courier") // courier | pickup
   payment        String      @default("card") // card | cash

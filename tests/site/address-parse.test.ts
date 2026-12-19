@@ -1,7 +1,31 @@
 // Разбор адреса ПВЗ из виджетов: область, город и улица по отдельным полям.
 
 import { describe, expect, it } from "vitest";
-import { addressLines, splitCityAddress } from "@/lib/address";
+import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
+
+describe("parseAddressParts", () => {
+  it("разбирает готовую строку на части для формы", () => {
+    expect(
+      parseAddressParts("Томская область, село Тимирязевское, улица Некрасова, 4, индекс 644123"),
+    ).toEqual({
+      index: "644123",
+      region: "Томская область",
+      city: "Тимирязевское",
+      street: "улица Некрасова, 4",
+      line2: "",
+    });
+  });
+
+  it("пустая строка → пустые части", () => {
+    expect(parseAddressParts("")).toEqual({
+      index: "",
+      region: "",
+      city: "",
+      street: "",
+      line2: "",
+    });
+  });
+});
 
 describe("addressLines", () => {
   it("индекс, область, город, улица с домом - по строкам", () => {

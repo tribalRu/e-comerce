@@ -35,6 +35,16 @@ const createSchema = z.object({
   phone: z.string().trim().min(1).max(30),
   email: z.string().max(200).nullable().optional(),
   address: z.string().max(500).nullable().optional(),
+  // Части адреса отдельно (address - готовая строка для показа)
+  addressParts: z
+    .object({
+      region: z.string().max(200).default(""),
+      city: z.string().max(200).default(""),
+      street: z.string().max(200).default(""),
+      line2: z.string().max(200).default(""),
+      postalCode: z.string().max(10).default(""),
+    })
+    .optional(),
   pointId: z.string().max(64).nullable().optional(),
   delivery: z.enum(["courier", "pickup"]),
   payment: z.enum(["card", "cash"]),
@@ -87,6 +97,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           phone: data.phone,
           email: data.email ?? null,
           address: data.address ?? null,
+          addressRegion: data.addressParts?.region ?? "",
+          addressCity: data.addressParts?.city ?? "",
+          addressStreet: data.addressParts?.street ?? "",
+          addressLine2: data.addressParts?.line2 ?? "",
+          postalCode: data.addressParts?.postalCode ?? "",
           pointId: data.pointId ?? null,
           delivery: data.delivery,
           payment: data.payment,
