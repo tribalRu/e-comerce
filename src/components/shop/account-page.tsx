@@ -1156,7 +1156,7 @@ export function AccountPage({
       {view === "overview" ? (
       <>
       <div className="-mx-4 -mt-6 mb-6 bg-[#F5F5F5] px-4 pb-7 pt-10 text-center sm:-mx-6 sm:-mt-8 sm:px-6 dark:bg-neutral-900">
-        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
           Здравствуйте, {session.user.name || "покупатель"}
         </h1>
         {memberSince ? (
@@ -1248,7 +1248,7 @@ export function AccountPage({
             )}
           </nav>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
               {view === "addresses"
                 ? "Адреса"
                 : view === "about"
@@ -1717,7 +1717,7 @@ export function AccountPage({
         {/* Списки */}
 {view === "overview" ? (
           <>
-        <h2 className="mt-2 text-lg font-extrabold text-gray-900 lg:col-span-2">История покупок</h2>
+        <h2 className="mt-2 text-lg font-bold text-gray-900 lg:col-span-2">История покупок</h2>
         <section className={card} aria-label="История покупок">
           <button
             type="button"
@@ -2221,7 +2221,7 @@ export function AccountPage({
     ) : (
       <>
         <section aria-label="Товары для отзыва">
-          <h2 className="text-lg font-extrabold text-gray-900">Можно оценить</h2>
+          <h2 className="text-lg font-bold text-gray-900">Можно оценить</h2>
           {reviewsData.pending.length === 0 ? (
             <p className="mt-2 text-base text-gray-500">
               Все купленные товары уже оценены.
@@ -2258,7 +2258,7 @@ export function AccountPage({
         </section>
 
         <section aria-label="Мои отзывы">
-          <h2 className="text-lg font-extrabold text-gray-900">Мои отзывы</h2>
+          <h2 className="text-lg font-bold text-gray-900">Мои отзывы</h2>
           {reviewsData.reviews.length === 0 ? (
             <p className="mt-2 text-base text-gray-500">Отзывов пока нет.</p>
           ) : (
@@ -2617,7 +2617,7 @@ export function AccountPage({
                 <aside className="space-y-4">
                   {/* Стоимость заказа */}
                   <div className="rounded-xl border border-gray-200 bg-white p-5">
-                    <p className="flex items-center justify-between gap-3 text-lg font-extrabold text-gray-900">
+                    <p className="flex items-center justify-between gap-3 text-lg font-bold text-gray-900">
                       <span className="tabular-nums">{formatPrice(orderDetails.total)}</span>
                       <CreditCard className="size-5 text-gray-500" aria-hidden="true" />
                     </p>
@@ -2634,7 +2634,7 @@ export function AccountPage({
                           {orderDeliveryFee > 0 ? formatPrice(orderDeliveryFee) : "Бесплатно"}
                         </dd>
                       </div>
-                      <div className="flex justify-between gap-3 border-t border-gray-200 pt-2 text-base font-extrabold text-gray-900">
+                      <div className="flex justify-between gap-3 border-t border-gray-200 pt-2 text-base font-bold text-gray-900">
                         <dt>Итого</dt>
                         <dd className="tabular-nums">{formatPrice(orderDetails.total)}</dd>
                       </div>
@@ -2646,7 +2646,7 @@ export function AccountPage({
                     className="rounded-xl border border-gray-200 bg-white p-5"
                     aria-label="Оплата"
                   >
-                    <h2 className="text-base font-extrabold text-gray-900">Оплата</h2>
+                    <h2 className="text-base font-bold text-gray-900">Оплата</h2>
                     <p className="mt-3 flex items-center justify-between gap-3 text-sm">
                       <span className="flex items-center gap-2 text-gray-700">
                         <CreditCard className="size-4 text-gray-500" aria-hidden="true" />
@@ -2894,7 +2894,7 @@ export function AccountPage({
 ) : null}
       {view === "overview" ? (
         <div className="mt-6">
-          <h2 className="text-lg font-extrabold text-gray-900">Мой аккаунт</h2>
+          <h2 className="text-lg font-bold text-gray-900">Мой аккаунт</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <button
               type="button"

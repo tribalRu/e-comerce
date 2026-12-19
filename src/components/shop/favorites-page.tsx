@@ -55,7 +55,7 @@ export function FavoritesPage({
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
-      <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
         <Heart className="size-6 text-[#CC0000]" aria-hidden="true" />
         Избранное
       </h1>

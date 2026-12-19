@@ -95,7 +95,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
         {/* Цена первой (как на витрине Target), рядом скидка */}
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span
-            className={cn("text-lg font-extrabold leading-none", product.oldPrice ? "text-[#CC0000]" : "text-gray-900")}
+            className={cn("text-lg font-bold leading-none", product.oldPrice ? "text-[#CC0000]" : "text-gray-900")}
           >
             {formatPrice(product.price)}
           </span>

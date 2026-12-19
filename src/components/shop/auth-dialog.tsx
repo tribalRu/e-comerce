@@ -114,7 +114,7 @@ export function AuthDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl font-extrabold text-gray-900">
+          <DialogTitle className="text-xl font-bold text-gray-900">
             {mode === "login" ? "Вход в аккаунт" : "Регистрация"}
           </DialogTitle>
           <DialogDescription className="text-sm text-gray-500">

@@ -40,7 +40,7 @@ export function CartDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md" side="right">
         <div className="flex items-center border-b border-gray-100 px-4 py-4 sm:px-5">
-          <SheetTitle className="text-lg font-extrabold text-gray-900">
+          <SheetTitle className="text-lg font-bold text-gray-900">
             Корзина
             {cart.count > 0 && <span className="ml-2 text-sm font-bold text-[#CC0000]">{cart.count}</span>}
           </SheetTitle>
@@ -132,7 +132,7 @@ export function CartDrawer({
                       <div className="flex items-center gap-3">
                         <span
                           className={cn(
-                            "text-sm font-extrabold tabular-nums",
+                            "text-sm font-bold tabular-nums",
                             item.product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
                           )}
                         >
@@ -157,7 +157,7 @@ export function CartDrawer({
             <div className="space-y-3 border-t border-gray-200 bg-white px-4 py-4 sm:px-5">
               <div className="flex items-baseline justify-between text-sm">
                 <span className="text-gray-600">Товары ({cart.count})</span>
-                <span className="text-base font-extrabold text-gray-900">{formatPrice(cart.subtotal)}</span>
+                <span className="text-base font-bold text-gray-900">{formatPrice(cart.subtotal)}</span>
               </div>
               <p className="text-xs text-gray-400">
                 Доставку рассчитаем при оформлении — она бесплатна от 3 000 ₽

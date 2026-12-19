@@ -88,7 +88,7 @@ export function StickyBuyBar({ product, visible, onAdd, onGoCategory }: StickyBu
             <p className="flex flex-wrap items-baseline justify-end gap-x-2">
               <span
                 className={cn(
-                  "whitespace-nowrap text-[15px] font-extrabold tracking-tight sm:text-lg",
+                  "whitespace-nowrap text-[15px] font-bold tracking-tight sm:text-lg",
                   product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
                 )}
               >

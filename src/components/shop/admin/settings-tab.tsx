@@ -201,7 +201,7 @@ function StoreSettingsEditor({
       aria-label="Функционал витрины"
       className="rounded-xl border border-gray-200 bg-white p-5"
     >
-      <h2 className="text-base font-extrabold text-gray-900">Функционал витрины</h2>
+      <h2 className="text-base font-bold text-gray-900">Функционал витрины</h2>
       <p className="mt-1 text-xs text-gray-500">
         Выключенные функции сразу исчезают с главной страницы и страницы товара
       </p>

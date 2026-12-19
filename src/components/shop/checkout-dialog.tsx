@@ -457,7 +457,7 @@ export function CheckoutDialog({
               <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-[#CC0000]">
                 <ReceiptText className="size-5" aria-hidden="true" />
               </span>
-              <h2 className="text-lg font-extrabold text-gray-900">Сводка заказа</h2>
+              <h2 className="text-lg font-bold text-gray-900">Сводка заказа</h2>
             </div>
 
             <dl className="space-y-2 pt-4 text-sm">
@@ -482,7 +482,7 @@ export function CheckoutDialog({
                   {deliveryFee === 0 ? "Бесплатно" : formatPrice(deliveryFee)}
                 </dd>
               </div>
-              <div className="flex justify-between gap-3 border-t border-gray-200 pt-3 text-base font-extrabold text-gray-900">
+              <div className="flex justify-between gap-3 border-t border-gray-200 pt-3 text-base font-bold text-gray-900">
                 <dt>Итого</dt>
                 <dd className="tabular-nums">{formatPrice(total)}</dd>
               </div>
@@ -530,7 +530,7 @@ export function CheckoutDialog({
   if (page) {
     return (
       <div className="shop-container pb-10 pt-6 sm:pt-8">
-        <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
           Оформление заказа
         </h1>
         <p className="mt-1 text-sm text-gray-500">
@@ -555,7 +555,7 @@ export function CheckoutDialog({
         ) : (
           <>
             <DialogHeader className="text-left">
-              <DialogTitle className="text-xl font-extrabold text-gray-900">
+              <DialogTitle className="text-xl font-bold text-gray-900">
                 Оформление заказа
               </DialogTitle>
               <DialogDescription className="text-sm text-gray-500">
@@ -591,7 +591,7 @@ function CheckoutCard({
           <Icon className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-extrabold text-gray-900 sm:text-lg">{title}</h2>
+          <h2 className="truncate text-base font-bold text-gray-900 sm:text-lg">{title}</h2>
           {subtitle ? <div className="text-sm text-gray-500">{subtitle}</div> : null}
         </div>
         {action}
@@ -676,7 +676,7 @@ function SuccessView({ order, onClose }: { order: OrderInfo & { deliveryFee: num
       <span className="flex size-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
         <CheckCircle2 className="size-9" aria-hidden="true" />
       </span>
-      <h3 className="mt-4 text-xl font-extrabold text-gray-900">Заказ оформлен!</h3>
+      <h3 className="mt-4 text-xl font-bold text-gray-900">Заказ оформлен!</h3>
       <p className="mt-1.5 max-w-[320px] text-sm text-gray-600">
         Номер заказа — <span className="font-bold text-gray-900">{order.number}</span>. Мы позвоним, чтобы
         подтвердить его.
@@ -692,7 +692,7 @@ function SuccessView({ order, onClose }: { order: OrderInfo & { deliveryFee: num
             {order.deliveryFee === 0 ? "Бесплатно" : formatPrice(order.deliveryFee)}
           </span>
         </div>
-        <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-base font-extrabold text-gray-900">
+        <div className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-base font-bold text-gray-900">
           <span>Итого</span>
           <span className="tabular-nums">{formatPrice(order.total + order.deliveryFee)}</span>
         </div>

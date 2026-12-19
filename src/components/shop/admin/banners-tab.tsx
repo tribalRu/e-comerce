@@ -688,7 +688,7 @@ function StoreBannersEditor({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Megaphone className="size-4 text-[#CC0000]" aria-hidden="true" />
-            <h2 className="text-base font-extrabold text-gray-900">Баннеры главной страницы</h2>
+            <h2 className="text-base font-bold text-gray-900">Баннеры главной страницы</h2>
           </div>
           <p className="mt-1 text-xs text-gray-500">
             Добавляйте баннеры, загружайте постеры с уже вшитым текстом и задавайте скорость смены

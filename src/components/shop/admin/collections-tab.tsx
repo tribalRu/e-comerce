@@ -371,7 +371,7 @@ export function CollectionsTab({ collections, onChanged, settings, onSaved }: Co
     <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-extrabold text-gray-900">Коллекции товаров</h2>
+          <h2 className="text-base font-bold text-gray-900">Коллекции товаров</h2>
           <p className="mt-0.5 text-xs text-gray-500">
             Именованные серии и тематики — предустановленный фильтр каталога витрины
           </p>

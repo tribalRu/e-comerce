@@ -281,7 +281,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
             <ShopLogo className="h-14 w-auto sm:h-16" />
           </button>
           <div className="min-w-0">
-            <p className="text-sm font-extrabold leading-tight text-gray-900">Zetashop</p>
+            <p className="text-sm font-bold leading-tight text-gray-900">Zetashop</p>
             <p className="text-xs text-gray-500">Управление магазином</p>
           </div>
           <Button
@@ -326,7 +326,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
           />
         ) : (
           <>
-            <h1 className="text-2xl font-extrabold tracking-tight text-gray-900">Админ-панель</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900">Админ-панель</h1>
             <p className="mt-1 text-sm text-gray-500">
                Товары, баннеры, категории, коллекции и функционал витрины — изменения применяются сразу
             </p>

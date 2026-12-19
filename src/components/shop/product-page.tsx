@@ -375,7 +375,7 @@ export function ProductPage({
   if (status === "notfound" || !product) {
     return (
       <div className="shop-container flex flex-col items-center gap-3 pb-12 pt-20 text-center">
-        <p className="text-2xl font-extrabold text-gray-900">Товар не найден</p>
+        <p className="text-2xl font-bold text-gray-900">Товар не найден</p>
         <p className="max-w-sm text-sm text-gray-500">
           Возможно, он уже распродан или ссылка устарела. Загляните в каталог — там много других кукол!
         </p>
@@ -759,7 +759,7 @@ function ProductInfo({
         Все товары: {product.category.name}
       </button>
 
-      <h1 className="font-helvetica mt-1.5 text-2xl font-bold leading-tight tracking-tight text-gray-900 sm:text-3xl">
+      <h1 className="mt-1.5 text-2xl font-bold leading-tight tracking-tight text-gray-900 sm:text-3xl">
         {product.name}
       </h1>
 
@@ -817,7 +817,7 @@ function ProductInfo({
         <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span
             className={cn(
-              "font-helvetica text-4xl font-semibold tracking-tight",
+              "text-4xl font-semibold tracking-tight",
               product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
             )}
           >

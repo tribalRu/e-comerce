@@ -119,7 +119,7 @@ export function AdminGate({ editTarget, onExit }: AdminGateProps) {
           <div className="flex size-11 items-center justify-center rounded-full bg-[#EBEBEB]">
             <LockKeyhole className="size-5 text-gray-700" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 text-xl font-extrabold tracking-tight text-gray-900">
+          <h1 className="mt-4 text-xl font-bold tracking-tight text-gray-900">
             Вход в админку
           </h1>
           <p className="mt-1 text-sm text-gray-500">

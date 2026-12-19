@@ -191,7 +191,7 @@ export function CategoryPage({
                   Коллекция
                 </p>
               )}
-              <h1 className="truncate text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+              <h1 className="truncate text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
                 {pageName}
               </h1>
             </div>

@@ -96,7 +96,7 @@ export function CartPage({
 
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
-      <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">Корзина</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Корзина</h1>
       <p className="mt-1 text-sm text-gray-500">
         {cart.count > 0
           ? `${cart.count} ${pluralize(cart.count, "товар", "товара", "товаров")}`
@@ -107,7 +107,7 @@ export function CartPage({
         <>
           {/* Пустая корзина как в референсе: промо-баннер и рекомендации */}
           <section className="mt-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#CC0000] to-[#8A0000] px-6 py-10 text-center text-white sm:py-14">
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Ваша корзина ждёт
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-white/90 sm:text-base">
@@ -289,7 +289,7 @@ export function CartPage({
 
                   {/* Правая колонка: цена и старая цена со скидкой */}
                   <div className="flex w-24 shrink-0 flex-col items-end pr-7 text-right sm:w-28">
-                    <span className="text-sm font-extrabold tabular-nums text-gray-900">
+                    <span className="text-sm font-bold tabular-nums text-gray-900">
                       {formatPrice(item.product.price * item.quantity)}
                     </span>
                     {item.product.oldPrice ? (
@@ -330,7 +330,7 @@ export function CartPage({
 
           <aside className="lg:sticky lg:top-24" aria-label="Итог заказа">
           <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <p className="text-center text-base font-extrabold text-gray-900">
+            <p className="text-center text-base font-bold text-gray-900">
               Итого: {formatPrice(cart.subtotal)}
             </p>
 
@@ -381,7 +381,7 @@ export function CartPage({
                     {deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM ? "Бесплатно" : "по тарифам при оформлении"}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-extrabold text-gray-900">
+                <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 text-sm font-bold text-gray-900">
                   <dt>Итого</dt>
                   <dd className="tabular-nums">{formatPrice(cart.subtotal)}</dd>
                 </div>
@@ -424,7 +424,7 @@ function ListSection({
 
   return (
     <section className="mt-8" aria-label={title}>
-      <h2 className="text-lg font-extrabold text-gray-900">
+      <h2 className="text-lg font-bold text-gray-900">
         {title} ({products.length})
       </h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

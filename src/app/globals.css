@@ -139,7 +139,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: "Arimo", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -291,12 +291,6 @@
   }
   .border-gray-200 {
     border-color: oklch(0.82 0 0);
-  }
-  /* Стек как у Target: фирменный «Helvetica for Target» проприетарный и
-     недоступен; Arimo - свободный Arial/Helvetica-совместимый с кириллицей,
-     дальше запасные шрифты из разбора сайта */
-  .font-helvetica {
-    font-family: "Arimo", "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
 }
 

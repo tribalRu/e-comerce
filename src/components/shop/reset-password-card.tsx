@@ -57,7 +57,7 @@ export function ResetPasswordCard({
   return (
     <div className="shop-container pb-10 pt-6 sm:pt-8">
       <div className="mx-auto max-w-md rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-        <h1 className="text-xl font-extrabold text-gray-900">Новый пароль</h1>
+        <h1 className="text-xl font-bold text-gray-900">Новый пароль</h1>
 
         {done ? (
           <>

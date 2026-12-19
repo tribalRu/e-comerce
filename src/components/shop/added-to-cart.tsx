@@ -50,7 +50,7 @@ export function AddedToCartDrawer({
           >
             <CheckCircle2 className="size-5 text-white" />
           </span>
-          <SheetTitle className="text-lg font-extrabold text-gray-900">
+          <SheetTitle className="text-lg font-bold text-gray-900">
             Добавлено в корзину
           </SheetTitle>
         </div>
@@ -80,7 +80,7 @@ export function AddedToCartDrawer({
               <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
                 <span
                   className={cn(
-                    "text-base font-extrabold leading-none",
+                    "text-base font-bold leading-none",
                     product.oldPrice ? "text-[#CC0000]" : "text-gray-900",
                   )}
                 >
@@ -130,7 +130,7 @@ export function AddedToCartDrawer({
                 {pluralize(cart.count, "товар", "товара", "товаров")}
               </span>
             </span>
-            <span className="text-base font-extrabold tabular-nums text-gray-900">
+            <span className="text-base font-bold tabular-nums text-gray-900">
               {formatPrice(cart.subtotal)}
             </span>
           </div>

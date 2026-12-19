@@ -59,7 +59,7 @@ export function ProductReviews({ productId }: { productId: number }) {
 
   return (
     <section className="shop-container mt-10 sm:mt-14" aria-label="Отзывы покупателей">
-      <h2 className="text-xl font-extrabold tracking-tight text-gray-900 sm:text-2xl">
+      <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
         Отзывы покупателей
       </h2>
 

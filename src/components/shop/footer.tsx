@@ -34,7 +34,7 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
         <div>
           <div className="flex items-center gap-2.5">
             <ShopLogo className="h-12 w-auto" />
-            <span className="text-lg font-extrabold tracking-tight text-[#CC0000]">Zetashop</span>
+            <span className="text-lg font-bold tracking-tight text-[#CC0000]">Zetashop</span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-gray-500">
             Всё для кукол и их маленьких хозяек: от первых пупсов до коллекционного фарфора.

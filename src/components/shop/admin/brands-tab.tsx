@@ -220,7 +220,7 @@ export function BrandsTab({ settings, onSaved, categories, collections }: Brands
     <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-extrabold tracking-tight text-gray-900">Полоса брендов</h2>
+          <h2 className="text-lg font-bold tracking-tight text-gray-900">Полоса брендов</h2>
           <p className="mt-0.5 text-sm text-gray-500">
             Красная полоса под меню витрины. Названия — из справочника «Линейка»; логотипы
             на полосе перекрашиваются в белый.

@@ -829,7 +829,7 @@ function FilterSheet({
         className={cn("flex flex-col gap-0 p-0", isMobile ? "max-h-[85vh]" : "sm:max-w-sm")}
       >
         <SheetHeader className="border-b border-gray-200 px-5 py-4">
-          <SheetTitle className="text-left text-lg font-extrabold text-gray-900">{title}</SheetTitle>
+          <SheetTitle className="text-left text-lg font-bold text-gray-900">{title}</SheetTitle>
         </SheetHeader>
         {search ? <div className="border-b border-gray-100 px-5 py-3">{search}</div> : null}
         <div className="min-h-0 flex-1 overflow-y-auto px-5">{children}</div>
@@ -878,7 +878,7 @@ function SortSheet({
         className={cn("flex flex-col gap-0 p-0", isMobile ? "max-h-[85vh]" : "sm:max-w-sm")}
       >
         <SheetHeader className="border-b border-gray-200 px-5 py-4">
-          <SheetTitle className="text-left text-lg font-extrabold text-gray-900">
+          <SheetTitle className="text-left text-lg font-bold text-gray-900">
             Сортировка
           </SheetTitle>
         </SheetHeader>

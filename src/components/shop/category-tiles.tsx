@@ -30,7 +30,7 @@ export function CategoryTiles({ categories, activeCategory, onSelectCategory }: 
     <section className="shop-container pt-10" aria-label="Категории товаров">
       <div className="flex items-center gap-3">
         <span className="block h-7 w-1.5 rounded-full bg-[#CC0000]" aria-hidden="true" />
-        <h2 className="text-xl font-extrabold tracking-tight text-gray-900 sm:text-2xl">Выберите категорию</h2>
+        <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Выберите категорию</h2>
       </div>
 
       <div className="mt-5 flex snap-x gap-4 overflow-x-auto no-scrollbar pb-1 sm:gap-6">

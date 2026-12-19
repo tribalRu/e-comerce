@@ -300,7 +300,7 @@ export function Header({
                     className="h-7 w-auto max-w-28 object-contain [filter:brightness(0)_invert(1)]"
                   />
                 ) : (
-                  <span className="text-sm font-extrabold tracking-wide text-white">{brand.name}</span>
+                  <span className="text-sm font-bold tracking-wide text-white">{brand.name}</span>
                 )}
               </a>
             ))}
@@ -311,7 +311,7 @@ export function Header({
       <Sheet open={accountOpen} onOpenChange={setAccountOpen}>
         <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-sm">
           <SheetHeader className="px-5 py-4">
-            <SheetTitle className="text-left text-xl font-extrabold text-gray-900">
+            <SheetTitle className="text-left text-xl font-bold text-gray-900">
               Привет, {session?.user.name || "покупатель"}
             </SheetTitle>
           </SheetHeader>
