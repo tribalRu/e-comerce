@@ -39,8 +39,7 @@ export async function callSiteApi(
   }
 }
 
-/** Уведомить сайт о смене статуса заказа (Telegram и почту отправляет сайт). */
-export async function notifySiteOrderStatus(order: {
+/** Уведомить сайт о смене статуса заказа (Telegram и почту отправляет сайт). */export async function notifySiteOrderStatus(order: {
   userId: string | null;
   orderId: string;
   number: string;
@@ -52,5 +51,19 @@ export async function notifySiteOrderStatus(order: {
   // Гостевому заказу уведомлять некого: нет ни Telegram-привязки, ни владельца
   if (!order.userId) return false;
   const result = await callSiteApi("/api/internal/order-notify", order);
+  return result.ok;
+}
+
+/** Уведомить сайт об учтённой оплате (Telegram и почту отправляет сайт). */
+export async function notifySitePayment(payment: {
+  userId: string | null;
+  email: string | null;
+  orderNumber: string;
+  amount: number;
+  paid: number;
+  total: number;
+}): Promise<boolean> {
+  if (!payment.userId && !payment.email) return false;
+  const result = await callSiteApi("/api/internal/payment-notify", payment);
   return result.ok;
 }

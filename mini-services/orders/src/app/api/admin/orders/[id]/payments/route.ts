@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { recordPayment } from "@/lib/payments";
+import { notifySitePayment } from "@/lib/site-client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,5 +37,16 @@ export async function POST(
   }
 
   const order = await db.order.findUnique({ where: { id }, include: { items: true, payments: true } });
+  if (order) {
+    // Best-effort: покупатель узнает об оплате в Telegram/почте
+    await notifySitePayment({
+      userId: order.userId,
+      email: order.email,
+      orderNumber: order.number,
+      amount: parsed.data.amount,
+      paid: order.paidAmount,
+      total: order.total,
+    });
+  }
   return NextResponse.json({ order }, { headers: { "cache-control": "no-store" } });
 }

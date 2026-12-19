@@ -152,7 +152,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     where: { userId },
     orderBy: { createdAt: "desc" },
     take,
-    include: { items: true },
+    // Платежи нужны ЛК для раздела «Инвойс»
+    include: { items: true, payments: { orderBy: { sequence: "asc" } } },
   });
   return NextResponse.json({ orders });
 }

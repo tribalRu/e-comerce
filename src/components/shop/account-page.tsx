@@ -104,6 +104,15 @@ interface AccountOrder {
   email: string | null;
   createdAt: string;
   items: { productId: number; name: string; quantity: number; price: number; image: string }[];
+  // Учтённые оплаты (инвойсы): предоплата, доплата, сторно
+  payments: {
+    id: string;
+    sequence: number;
+    amount: number;
+    kind: string;
+    comment: string;
+    createdAt: string;
+  }[];
 }
 
 interface AccountAddress {
@@ -2826,6 +2835,30 @@ export function AccountPage({
                       </div>
                     </dl>
                   </div>
+
+                  {/* Инвойс: учтённые оплаты по заказу (из сервиса orders) */}
+                  {orderDetails.payments && orderDetails.payments.length > 0 ? (
+                    <div
+                      className="rounded-xl border border-gray-200 bg-white p-5"
+                      aria-label="Инвойс"
+                    >
+                      <h2 className="text-base font-bold text-gray-900">Инвойс</h2>
+                      <ul className="mt-2 divide-y divide-gray-100 text-sm">
+                        {orderDetails.payments.map((payment) => (
+                          <li key={payment.id} className="flex justify-between gap-3 py-2">
+                            <span className="text-gray-600">
+                              {orderDetails.number}/{payment.sequence} ·{" "}
+                              {new Date(payment.createdAt).toLocaleDateString("ru-RU")}
+                              {payment.comment ? ` · ${payment.comment}` : ""}
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              {formatPrice(payment.amount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
 
                   {/* Оплата */}
                   <div
