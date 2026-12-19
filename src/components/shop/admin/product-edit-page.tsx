@@ -1729,7 +1729,7 @@ function ProductEditPageContent({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-24 lg:pb-0">
       <VisibleSpecFieldsProvider fields={visibleSpecFields} showEmptyValues={showEmptySpecs || isNew}>
       {/* Шапка страницы */}
       {/* Шапка редактора: закреплена при прокрутке; сохранить/отменить справа */}
@@ -3208,7 +3208,26 @@ function ProductEditPageContent({
         </aside>
       </div>
 
-      {/* Мобильная липкая панель сохранения */}
+      {/* Мобильная липкая панель сохранения: на телефоне «Сохранить» всегда под рукой */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex gap-3 border-t border-gray-200 bg-white/95 p-3 backdrop-blur lg:hidden">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={requestBack}
+          disabled={saving}
+          className="h-12 flex-1 rounded-full"
+        >
+          Отмена
+        </Button>
+        <Button
+          type="button"
+          onClick={() => void handleSave()}
+          disabled={saving || collecting}
+          className="h-12 flex-[2] rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+        >
+          {saving ? "Сохраняем…" : "Сохранить"}
+        </Button>
+      </div>
 
       {/* Подтверждение публикации черновика */}
       <AlertDialog
