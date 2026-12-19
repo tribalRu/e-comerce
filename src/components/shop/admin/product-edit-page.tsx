@@ -2897,9 +2897,8 @@ function ProductEditPageContent({
               </SpecGroup>
 
               {/* Возраст и набор */}
-              <div>
-                <SpecGroupTitle>Возраст и набор</SpecGroupTitle>
-                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+              <SpecGroup title="Возраст и набор">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <SpecField
                     id="pe-spec-agemax"
                     label="Возраст до, лет"
@@ -2962,7 +2961,7 @@ function ProductEditPageContent({
                   «Возраст до» дополняет «Возраст от» из блока «Цена и наличие» — на
                   витрине выйдет «от 3 до 13 лет»
                 </p>
-              </div>
+              </SpecGroup>
 
               {/* Повод и гарантия */}
               <SpecGroup title="Повод и гарантия">
