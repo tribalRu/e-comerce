@@ -73,3 +73,12 @@ export function useSpecFieldValueVisible(value: string): boolean {
   const showEmptyValues = useContext(ShowEmptyValuesContext);
   return showEmptyValues || value.trim().length > 0;
 }
+
+/** Принудительно показать пустые поля внутри (например, габариты и вес). */
+export function ShowEmptyValuesAlways({ children }: { children: ReactNode }) {
+  return (
+    <ShowEmptyValuesContext.Provider value>
+      {children}
+    </ShowEmptyValuesContext.Provider>
+  );
+}

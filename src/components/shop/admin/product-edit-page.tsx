@@ -90,7 +90,7 @@ import { BADGE_LABELS, pluralize } from "../utils";
 import { CandidatePhotos } from "./candidate-photos";
 import { ImageManager, uid, type ManagedImage } from "./image-manager";
 import type { LibraryImage } from "./library-modal";
-import { VisibleSpecFieldsProvider, useSpecFieldValueVisible, useSpecFieldVisible } from "./spec-visibility";
+import { ShowEmptyValuesAlways, VisibleSpecFieldsProvider, useSpecFieldValueVisible, useSpecFieldVisible } from "./spec-visibility";
 import { SPEC_OPTION_FIELDS } from "@/lib/spec-options";
 import {
   formatImportDate,
@@ -625,12 +625,16 @@ function SpecGroup({
   title,
   children,
   defaultOpen = true,
+  alwaysShowEmpty = false,
 }: {
   title: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  /** Показывать пустые поля даже при глобальном скрытии (габариты) */
+  alwaysShowEmpty?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const content = alwaysShowEmpty ? <ShowEmptyValuesAlways>{children}</ShowEmptyValuesAlways> : children;
   return (
     <div className="rounded-xl border border-gray-200">
       <button
@@ -645,7 +649,7 @@ function SpecGroup({
           <span aria-hidden="true">{open ? "▾" : "▸"}</span>
         </span>
       </button>
-      {open ? <div className="px-4 pb-4">{children}</div> : null}
+      {open ? <div className="px-4 pb-4">{content}</div> : null}
     </div>
   );
 }
@@ -2983,7 +2987,7 @@ function ProductEditPageContent({
 
               {/* Габариты и вес: имперские и метрические единицы; правка
                   имперского поля пересчитывает метрическое и наоборот */}
-              <SpecGroup title="Габариты и вес">
+              <SpecGroup title="Габариты и вес" alwaysShowEmpty>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <SpecField
                     id="pe-spec-heightin"
