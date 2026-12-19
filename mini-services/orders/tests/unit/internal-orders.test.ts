@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { GET, POST } from "@/app/api/internal/orders/route";
 import { GET as GET_PURCHASED } from "@/app/api/internal/orders/purchased/route";
+import { PATCH as PATCH_ORDER } from "@/app/api/internal/orders/[id]/route";
 
 const SECRET = process.env.INTERNAL_API_SECRET as string;
 const BASE = "http://127.0.0.1:3002";
@@ -154,6 +155,57 @@ describe("GET /api/internal/orders", () => {
     const body = (await response.json()) as { orders: { userId: string }[] };
     expect(body.orders).toHaveLength(1);
     expect(body.orders[0].userId).toBe("user-1");
+  });
+});
+
+describe("PATCH /api/internal/orders/[id]", () => {
+  async function patch(id: string, body: unknown) {
+    const text = JSON.stringify(body);
+    return PATCH_ORDER(signed(`${BASE}/api/internal/orders/${id}`, "PATCH", text), {
+      params: Promise.resolve({ id }),
+    });
+  }
+
+  it("покупатель меняет адрес, ТК и способ доставки до отгрузки", async () => {
+    const created = await create(orderBody({ userId: "user-1" }));
+    const id = created.order?.id ?? "";
+    const response = await patch(id, {
+      userId: "user-1",
+      address: "Томская область, село Тимирязевское, улица Некрасова, 4",
+      addressParts: {
+        region: "Томская область",
+        city: "село Тимирязевское",
+        street: "улица Некрасова, 4",
+        line2: "",
+        postalCode: "644123",
+      },
+      delivery: "courier",
+      carrier: "post",
+    });
+    expect(response.status).toBe(200);
+    expect(await db.order.findUnique({ where: { id } })).toMatchObject({
+      addressRegion: "Томская область",
+      postalCode: "644123",
+      delivery: "courier",
+      carrier: "post",
+    });
+  });
+
+  it("чужой заказ → 404", async () => {
+    const created = await create(orderBody({ userId: "user-1" }));
+    const response = await patch(created.order?.id ?? "", {
+      userId: "user-2",
+      delivery: "pickup",
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("отгруженный заказ → 409", async () => {
+    const created = await create(orderBody({ userId: "user-1" }));
+    const id = created.order?.id ?? "";
+    await db.order.update({ where: { id }, data: { status: "shipped" } });
+    const response = await patch(id, { userId: "user-1", delivery: "pickup" });
+    expect(response.status).toBe(409);
   });
 });
 

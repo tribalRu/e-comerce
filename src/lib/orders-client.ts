@@ -8,7 +8,15 @@ import { createHash, createHmac } from "node:crypto";
 
 const TIMEOUT_MS = 10_000;
 
-export class OrdersUnavailableError extends Error {}
+export class OrdersUnavailableError extends Error {
+  /** HTTP-код ответа orders, если сервис ответил (409/404 бывают осмысленными) */
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export interface OrdersOrderItem {  productId: number;
   name: string;
@@ -73,7 +81,7 @@ async function callOrders<T>(method: string, path: string, payload?: unknown): P
   }
   if (!response.ok) {
     console.error(`Orders ${method} ${path}: HTTP ${response.status}`);
-    throw new OrdersUnavailableError(`Сервис заказов ответил ${response.status}`);
+    throw new OrdersUnavailableError(`Сервис заказов ответил ${response.status}`, response.status);
   }
   return (await response.json()) as T;
 }
@@ -96,6 +104,8 @@ export async function createOrderInOrders(input: {
     postalCode: string;
   };
   pointId: string | null;
+  /** Транспортная компания: post | yandex | ozon (пусто - не выбрана) */
+  carrier: string;
   delivery: string;
   payment: string;
   comment: string | null;
@@ -112,6 +122,25 @@ export async function fetchAccountOrders(userId: string): Promise<{ orders: Serv
     "GET",
     `/api/internal/orders?userId=${encodeURIComponent(userId)}`,
   );
+}
+
+/** Изменить доставку заказа из ЛК (только свой и до отгрузки - проверяет orders). */
+export async function updateOrderInOrders(input: {
+  orderId: string;
+  userId: string;
+  address: string | null;
+  addressParts: {
+    region: string;
+    city: string;
+    street: string;
+    line2: string;
+    postalCode: string;
+  };
+  delivery: "courier" | "pickup";
+  carrier: string;
+  pointId: string | null;
+}): Promise<void> {
+  await callOrders("PATCH", `/api/internal/orders/${encodeURIComponent(input.orderId)}`, input);
 }
 
 /** Уникальные товары из заказов покупателя (для отзывов). */

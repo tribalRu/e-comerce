@@ -91,9 +91,17 @@ interface AccountOrder {
   delivery: string;
   payment: string;
   address: string | null;
+  addressRegion: string;
+  addressCity: string;
+  addressStreet: string;
+  addressLine2: string;
+  postalCode: string;
+  carrier: string;
+  pointId: string | null;
   comment: string | null;
   customerName: string;
   phone: string;
+  email: string | null;
   createdAt: string;
   items: { productId: number; name: string; quantity: number; price: number; image: string }[];
 }
@@ -434,6 +442,21 @@ export function AccountPage({
   const [telegramBusy, setTelegramBusy] = useState(false);
   const [telegramMessage, setTelegramMessage] = useState<string | null>(null);
   const [telegramError, setTelegramError] = useState<string | null>(null);
+
+  // Изменение доставки заказа из ЛК (пока заказ не отгружен)
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [deliveryAddressId, setDeliveryAddressId] = useState<number | "new">("new");
+  const [deliveryFields, setDeliveryFields] = useState({
+    region: "",
+    city: "",
+    street: "",
+    line2: "",
+    postalCode: "",
+    delivery: "courier" as "courier" | "pickup",
+    carrier: "",
+  });
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
 
   // Отзывы: доступные к оценке товары, мои отзывы и форма
   const [reviewsData, setReviewsData] = useState<{
@@ -994,6 +1017,69 @@ export function AccountPage({
       setTelegramError("Сервер недоступен — попробуйте ещё раз");
     } finally {
       setTelegramBusy(false);
+    }
+  };
+
+  // Диалог изменения доставки: поля из сохранённых частей заказа или разбора строки
+  const openDeliveryDialog = () => {
+    if (!orderDetails) return;
+    const parts =
+      orderDetails.addressRegion || orderDetails.addressCity || orderDetails.addressStreet
+        ? {
+            region: orderDetails.addressRegion,
+            city: orderDetails.addressCity,
+            street: orderDetails.addressStreet,
+            line2: orderDetails.addressLine2,
+            postalCode: orderDetails.postalCode,
+          }
+        : (() => {
+            const parsed = parseAddressParts(orderDetails.address ?? "");
+            return {
+              region: parsed.region,
+              city: parsed.city,
+              street: parsed.street,
+              line2: parsed.line2,
+              postalCode: parsed.index,
+            };
+          })();
+    setDeliveryFields({
+      ...parts,
+      delivery: orderDetails.delivery === "pickup" ? "pickup" : "courier",
+      carrier: orderDetails.carrier ?? "",
+    });
+    setDeliveryAddressId("new");
+    setDeliveryError(null);
+    setDeliveryOpen(true);
+  };
+
+  const saveDelivery = async () => {
+    if (!orderDetails) return;
+    setDeliveryBusy(true);
+    setDeliveryError(null);
+    try {
+      const response = await fetch("/api/account/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          deliveryAddressId === "new"
+            ? { orderId: orderDetails.id, ...deliveryFields }
+            : { orderId: orderDetails.id, addressId: deliveryAddressId },
+        ),
+      });
+      const data = (await response.json().catch(() => null)) as { error?: string } | null;
+      if (!response.ok) {
+        setDeliveryError(data?.error ?? "Не удалось изменить доставку");
+        return;
+      }
+      setDeliveryOpen(false);
+      // Перечитываем заказы и адреса (новый адрес мог сохраниться)
+      setOrdersKey((key) => key + 1);
+      loadAddresses();
+      toast({ title: "Доставка обновлена" });
+    } catch {
+      setDeliveryError("Сервер недоступен — попробуйте ещё раз");
+    } finally {
+      setDeliveryBusy(false);
     }
   };
 
@@ -1667,6 +1753,126 @@ export function AccountPage({
             {telegramError}
           </p>
         ) : null}
+      </DialogContent>
+    </Dialog>
+
+    {/* Изменение доставки заказа: сохранённый адрес или новый */}
+    <Dialog open={deliveryOpen} onOpenChange={setDeliveryOpen}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Изменить доставку</DialogTitle>
+          <DialogDescription>
+            Заказ {orderDetails?.number}. Адрес можно выбрать из сохранённых или ввести новый — он
+            сохранится в «Адреса».
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="delivery-address">Адрес</Label>
+            <select
+              id="delivery-address"
+              value={String(deliveryAddressId)}
+              onChange={(event) =>
+                setDeliveryAddressId(
+                  event.target.value === "new" ? "new" : Number(event.target.value),
+                )
+              }
+              className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm"
+            >
+              <option value="new">Новый адрес</option>
+              {(addresses ?? []).map((address) => (
+                <option key={address.id} value={address.id}>
+                  {address.label || address.text}
+                </option>
+              ))}
+            </select>
+          </div>
+          {deliveryAddressId === "new" ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input
+                placeholder="Область"
+                aria-label="Область"
+                value={deliveryFields.region}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({ ...prev, region: event.target.value }))
+                }
+              />
+              <Input
+                placeholder="Город / село / деревня"
+                aria-label="Город"
+                value={deliveryFields.city}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({ ...prev, city: event.target.value }))
+                }
+              />
+              <Input
+                className="sm:col-span-2"
+                placeholder="Улица, дом"
+                aria-label="Улица, дом"
+                value={deliveryFields.street}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({ ...prev, street: event.target.value }))
+                }
+              />
+              <Input
+                placeholder="Квартира / офис"
+                aria-label="Квартира или офис"
+                value={deliveryFields.line2}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({ ...prev, line2: event.target.value }))
+                }
+              />
+              <Input
+                placeholder="Индекс"
+                aria-label="Индекс"
+                value={deliveryFields.postalCode}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({ ...prev, postalCode: event.target.value }))
+                }
+              />
+              <select
+                aria-label="Способ получения"
+                value={deliveryFields.delivery}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({
+                    ...prev,
+                    delivery: event.target.value === "pickup" ? "pickup" : "courier",
+                  }))
+                }
+                className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm"
+              >
+                <option value="courier">Доставка</option>
+                <option value="pickup">Самовывоз</option>
+              </select>
+              <select
+                aria-label="Транспортная компания"
+                value={deliveryFields.carrier}
+                onChange={(event) =>
+                  setDeliveryFields((prev) => ({ ...prev, carrier: event.target.value }))
+                }
+                className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm"
+              >
+                <option value="">Без ТК</option>
+                <option value="post">Почта России</option>
+                <option value="yandex">Яндекс Доставка</option>
+                <option value="ozon">OZON Доставка</option>
+              </select>
+            </div>
+          ) : null}
+          {deliveryError ? (
+            <p role="alert" className="text-sm font-semibold text-[#A80000]">
+              {deliveryError}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            disabled={deliveryBusy}
+            onClick={() => void saveDelivery()}
+            className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+          >
+            Сохранить доставку
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
 
@@ -2622,6 +2828,16 @@ export function AccountPage({
                       )}
                       {orderDetails.phone ? (
                         <p className="text-sm text-gray-600">{orderDetails.phone}</p>
+                      ) : null}
+                      {orderDetails.status !== "shipped" &&
+                      orderDetails.status !== "cancelled" ? (
+                        <button
+                          type="button"
+                          onClick={openDeliveryDialog}
+                          className="mt-2 text-sm font-semibold text-[#CC0000] underline underline-offset-2"
+                        >
+                          Изменить доставку
+                        </button>
                       ) : null}
                       {orderDetails.comment ? (
                         <p className="mt-2 text-sm text-gray-600">

@@ -33,6 +33,7 @@ type OrderBody = {
   address?: unknown;
   addressParts?: unknown;
   pointId?: unknown;
+  carrier?: unknown;
   delivery?: unknown;
   payment?: unknown;
   comment?: unknown;
@@ -153,6 +154,12 @@ export async function POST(request: NextRequest) {
       postalCode: part("postalCode", 10),
     };
 
+    // ТК: только известные значения, иначе пусто
+    const carrier =
+      data.carrier === "post" || data.carrier === "yandex" || data.carrier === "ozon"
+        ? data.carrier
+        : "";
+
     const email =
       typeof data.email === "string" && data.email.trim() !== ""
         ? data.email.trim()
@@ -200,6 +207,7 @@ export async function POST(request: NextRequest) {
       address: address.length > 0 ? address : null,
       addressParts,
       pointId,
+      carrier,
       delivery,
       payment,
       comment,

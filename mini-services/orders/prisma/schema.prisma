@@ -35,6 +35,8 @@ model Order {
   pointId        String?
   delivery       String      @default("courier") // courier | pickup
   payment        String      @default("card") // card | cash
+  // Транспортная компания: post | yandex | ozon (пусто - не выбрана)
+  carrier        String      @default("")
   comment        String?
   total          Int
   status         String      @default("new")

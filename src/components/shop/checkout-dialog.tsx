@@ -100,6 +100,7 @@ export function CheckoutDialog({
     street: string;
     line2: string;
     pointId: string;
+    carrier: string;
     deliveryInfo: string;
     isDefault: boolean;
     recipient: string;
@@ -221,6 +222,8 @@ export function CheckoutDialog({
           phone: form.phone.trim(),
           email: form.email.trim() || session?.user.email || undefined,
           pointId: pointId || undefined,
+          // ТК выбранного адреса: хранится в заказе отдельно от ПВЗ
+          carrier: selectedAddress?.carrier || undefined,
           address: form.address.trim() || undefined,
           addressParts,
           delivery,
