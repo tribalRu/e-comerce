@@ -1858,26 +1858,26 @@ function ProductEditPageContent({
               <CardDescription>Название, категория и описание на странице товара</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="pe-name">Название *</Label>
-                <Input
-                  id="pe-name"
-                  value={form.name}
-                  onChange={(e) => set("name", e.target.value)}
-                  placeholder="Например: Кукла «София» с набором аксессуаров"
-                  className="mt-1.5"
-                  maxLength={MAX_NAME_LENGTH}
-                  disabled={collecting}
-                />
-                <SourceFieldSelect
-                  field="name"
-                  sources={sources}
-                  value={form.name}
-                  onChange={(value) => set("name", value)}
-                  disabled={collecting}
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
+                <div>
+                  <Label htmlFor="pe-name">Название *</Label>
+                  <Input
+                    id="pe-name"
+                    value={form.name}
+                    onChange={(e) => set("name", e.target.value)}
+                    placeholder="Например: Кукла «София» с набором аксессуаров"
+                    className="mt-1.5"
+                    maxLength={MAX_NAME_LENGTH}
+                    disabled={collecting}
+                  />
+                  <SourceFieldSelect
+                    field="name"
+                    sources={sources}
+                    value={form.name}
+                    onChange={(value) => set("name", value)}
+                    disabled={collecting}
+                  />
+                </div>
                 <div>
                   <Label htmlFor="pe-brand">Бренд</Label>
                   <Input
