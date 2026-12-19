@@ -2852,15 +2852,7 @@ export function AccountPage({
                       className="rounded-xl border border-gray-200 bg-white p-5"
                       aria-label="Инвойс"
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <h2 className="text-base font-bold text-gray-900">Инвойс</h2>
-                        <a
-                          href="/?account=invoices"
-                          className="text-xs font-semibold text-[#CC0000] underline underline-offset-2"
-                        >
-                          Счета и инвойсы
-                        </a>
-                      </div>
+                      <h2 className="text-base font-bold text-gray-900">Инвойс</h2>
                       <ul className="mt-2 divide-y divide-gray-100 text-sm">
                         {orderDetails.payments.map((payment) => (
                           <li key={payment.id} className="flex justify-between gap-3 py-2">
@@ -2875,6 +2867,12 @@ export function AccountPage({
                           </li>
                         ))}
                       </ul>
+                      <a
+                        href="/?account=invoices"
+                        className="mt-3 block rounded-full border border-gray-300 px-4 py-2 text-center text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                      >
+                        Счета и инвойсы
+                      </a>
                     </div>
                   ) : null}
 
