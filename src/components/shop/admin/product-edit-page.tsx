@@ -1724,6 +1724,12 @@ function ProductEditPageContent({
           </p>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {dirty ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+              <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+              Есть несохранённые изменения
+            </span>
+          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -1758,6 +1764,38 @@ function ProductEditPageContent({
         {/* Левая колонка — секции формы. Пока идёт сбор, форма недоступна для
             правок: loadProduct() после сбора перезапишет и затрёт изменения. */}
         <div className="space-y-5" inert={collecting}>
+          {/* Фото первыми: их правят чаще всего */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Фотографии *</CardTitle>
+              <CardDescription>
+                Загрузите с компьютера или выберите из библиотеки. Порядок меняется
+                перетаскиванием, звёздочкой назначается главная — она показывается
+                на карточке товара
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ImageManager images={images} setImages={updateImages} library={library} reloadLibrary={reloadLibrary} />
+            </CardContent>
+          </Card>
+
+          {/* Фото из YouLoveIt (этап 9): кандидаты импорта для ручного выбора */}
+          {savedProduct !== null && savedProduct.sourceUrl !== null && savedProduct.sourceUrl !== undefined ? (
+            <CandidatePhotos
+              productId={savedProduct.id}
+              sources={savedProduct.sources ?? []}
+              existingUrls={new Set(images.map((image) => image.url).filter((url): url is string => url !== null))}
+              onAddPhoto={(url) =>
+                updateImages((prev) =>
+                  prev.some((image) => image.url === url)
+                    ? prev
+                    : [...prev, { key: uid(), url, preview: url, isMain: prev.length === 0, isHover: false }],
+                )
+              }
+              onChosen={() => void loadProduct().catch(() => {})}
+            />
+          ) : null}
+
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Основная информация</CardTitle>
@@ -1909,6 +1947,11 @@ function ProductEditPageContent({
                 <p className="mt-1.5 text-xs text-gray-400">
                   {form.description.length} / {MAX_DESCRIPTION_LENGTH} символов
                 </p>
+                {form.description.includes("[ПРОВЕРИТЬ]") ? (
+                  <p className="mt-1.5 text-xs font-semibold text-amber-700">
+                    ⚠ В тексте осталась пометка «[ПРОВЕРИТЬ]» — уберите её перед публикацией
+                  </p>
+                ) : null}
                 <SourceFieldSelect
                   field="description"
                   sources={sources}
@@ -2988,37 +3031,6 @@ function ProductEditPageContent({
 
             </CardContent>
           </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Фотографии *</CardTitle>
-              <CardDescription>
-                Загрузите с компьютера или выберите из библиотеки. Порядок меняется
-                перетаскиванием, звёздочкой назначается главная — она показывается
-                на карточке товара
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ImageManager images={images} setImages={updateImages} library={library} reloadLibrary={reloadLibrary} />
-            </CardContent>
-          </Card>
-
-          {/* Фото из YouLoveIt (этап 9): кандидаты импорта для ручного выбора */}
-          {savedProduct !== null && savedProduct.sourceUrl !== null && savedProduct.sourceUrl !== undefined ? (
-            <CandidatePhotos
-              productId={savedProduct.id}
-              sources={savedProduct.sources ?? []}
-              existingUrls={new Set(images.map((image) => image.url).filter((url): url is string => url !== null))}
-              onAddPhoto={(url) =>
-                updateImages((prev) =>
-                  prev.some((image) => image.url === url)
-                    ? prev
-                    : [...prev, { key: uid(), url, preview: url, isMain: prev.length === 0, isHover: false }],
-                )
-              }
-              onChosen={() => void loadProduct().catch(() => {})}
-            />
-          ) : null}
         </div>
 
         {/* Правый сайдбар (десктоп): предпросмотр + показ на витрине + сохранение */}
