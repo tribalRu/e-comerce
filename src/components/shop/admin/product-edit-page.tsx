@@ -2089,14 +2089,18 @@ function ProductEditPageContent({
 
           {!isNew && (productStatus === "draft" || Boolean(sourceUrl)) ? (
             <Card>
-              <CardHeader>
               <span id="pf-import" className="block" />
-                <CardTitle className="text-base">Импорт</CardTitle>
-                <CardDescription>
-                  Данные из источника. Цену в рублях заполняет администратор
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+              <Accordion type="single" collapsible>
+                <AccordionItem value="import" className="border-none">
+                  <AccordionTrigger className="px-6 py-4 hover:no-underline">
+                    <div className="text-left">
+                      <CardTitle className="text-base">Импорт</CardTitle>
+                      <CardDescription>
+                        Данные из источника. Цену в рублях заполняет администратор
+                      </CardDescription>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-4 px-6">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
@@ -2413,7 +2417,9 @@ function ProductEditPageContent({
                     </details>
                   </div>
                 ) : null}
-              </CardContent>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </Card>
           ) : null}
 
