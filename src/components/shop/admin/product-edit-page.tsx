@@ -2141,7 +2141,7 @@ function ProductEditPageContent({
           </Card>
 
           {!isNew && (productStatus === "draft" || Boolean(sourceUrl)) ? (
-            <Card>
+            <Card className="py-0">
               <span id="pf-import" className="block" />
               <Accordion type="single" collapsible>
                 <AccordionItem value="import" className="border-none">
@@ -3096,7 +3096,7 @@ function ProductEditPageContent({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="py-0">
             <span id="pf-codes" className="block" />
             <Accordion type="single" collapsible>
               <AccordionItem value="codes" className="border-none">
