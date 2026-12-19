@@ -1630,6 +1630,19 @@ function ProductEditPageContent({
 
   // Живой предпросмотр карточки на витрине (из текущей формы)
   const mainImage = images.find((image) => image.isMain) ?? images[0];
+  // Готовность к публикации: чек-лист для правой колонки
+  const filledImages = images.filter((image) => image.url !== null).length;
+  const readinessChecks = [
+    { ok: form.name.trim().length > 1 && form.categoryId !== "", label: "Название и категория" },
+    { ok: filledImages > 0, label: `Фото: ${filledImages}` },
+    { ok: Number(form.price) > 0, label: "Цена" },
+    { ok: !form.description.includes("[ПРОВЕРИТЬ]"), label: "Описание без пометки «[ПРОВЕРИТЬ]»" },
+    { ok: form.specs.character.trim() !== "", label: "Персонаж указан" },
+  ];
+  const readinessPercent = Math.round(
+    (readinessChecks.filter((check) => check.ok).length / readinessChecks.length) * 100,
+  );
+
   // Скидка: старая цена выше новой - процент считается автоматически
   const discountPercent = (() => {
     const price = Number(form.price);
@@ -3102,6 +3115,42 @@ function ProductEditPageContent({
 
         {/* Правый сайдбар (десктоп): предпросмотр + показ на витрине + сохранение */}
         <aside className="space-y-5 lg:sticky lg:top-24">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Готовность к публикации</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div
+                className="h-2 w-full overflow-hidden rounded-full bg-gray-100"
+                role="progressbar"
+                aria-valuenow={readinessPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Готовность к публикации"
+              >
+                <div
+                  className="h-full rounded-full bg-[#CC0000] transition-all"
+                  style={{ width: `${readinessPercent}%` }}
+                />
+              </div>
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {readinessChecks.map((check) => (
+                  <li key={check.label} className="flex items-start gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={check.ok ? "text-emerald-600" : "text-amber-600"}
+                    >
+                      {check.ok ? "✓" : "⚠"}
+                    </span>
+                    <span className={check.ok ? "text-gray-600" : "font-semibold text-amber-700"}>
+                      {check.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Как выглядит на витрине</CardTitle>
