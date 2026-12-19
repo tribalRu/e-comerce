@@ -2722,13 +2722,14 @@ function ProductEditPageContent({
                     value={form.specs.countryOfOrigin}
                     onChange={(value) => setSpec("countryOfOrigin", value)}
                   />
-                  <SpecField
+                  <SpecOptionField
                     id="pe-spec-series"
                     label={SPEC_LABELS.series}
+                    field="series"
                     value={form.specs.series}
                     onChange={(value) => setSpec("series", value)}
-                    placeholder="Dream Ella"
-                    maxLength={80}
+                    // Список серий зависит от выбранной линейки
+                    parentValue={form.specs.productLine}
                   />
                 </div>
               </div>

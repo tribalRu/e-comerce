@@ -9,6 +9,7 @@
 export const SPEC_OPTION_FIELD_KEYS = [
   "dollType",
   "productLine",
+  "series",
   "license",
   "character",
   "characterGroup",
@@ -53,6 +54,8 @@ export interface SpecOptionFieldMeta {
 export const SPEC_OPTION_FIELDS: Record<SpecOptionField, SpecOptionFieldMeta> = {
   dollType: { label: "Тип куклы", maxLength: 80 },
   productLine: { label: "Линейка", maxLength: 80 },
+  // Серия выбирается из справочника только после выбора линейки
+  series: { label: "Серия", maxLength: 80, parentField: "productLine" },
   license: { label: "Лицензия", maxLength: 80 },
   character: { label: "Персонаж", maxLength: 80 },
   characterGroup: { label: "Группа персонажей", maxLength: 80 },
@@ -117,6 +120,8 @@ const DEFAULT_VALUES: Record<SpecOptionField, readonly DefaultSpecOption[]> = {
     "Школа",
     "Кукольный дом",
   ],
+  // Серий по умолчанию нет: они создаются из формы и привязаны к линейке
+  series: [],
   license: [
     "Оригинальный бренд",
     "Собственная линейка",
