@@ -1,39 +1,46 @@
 "use client";
 
-// Срок доставки основного адреса покупателя: подпись под способом получения
-// в корзине, карточке товара и миниатюрах каталога. У самовывоза срок всегда
-// известен (магазин).
+// Адреса покупателя и срок доставки основного адреса: подпись под способом
+// получения в корзине, карточке товара и миниатюрах каталога. У самовывоза
+// срок всегда известен (магазин).
 
 import { useEffect, useState } from "react";
 
-// Один общий запрос на всю страницу: миниатюр каталога много, и каждая не должна
-// ходить в /api/account/addresses заново.
-// shortcut: срок кешируется на время загрузки страницы, после смены адреса нужен
-// перезаход; когда появится живое обновление адресов - подписаться на него.
-let defaultDeliveryInfo: Promise<string> | null = null;
-
-function loadDefaultDeliveryInfo(): Promise<string> {
-  defaultDeliveryInfo ??= fetch("/api/account/addresses", { cache: "no-store" })
-    .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-    .then((data: { addresses: { deliveryInfo: string; isDefault?: boolean }[] }) => {
-      const preferred =
-        data.addresses?.find((address) => address.isDefault) ?? data.addresses?.[0];
-      return preferred?.deliveryInfo ?? "";
-    })
-    .catch(() => "");
-  return defaultDeliveryInfo;
+export interface CustomerAddress {
+  postalCode: string;
+  deliveryInfo: string;
+  isDefault?: boolean;
 }
 
-/**
- * `deliveryInfo` адреса по умолчанию (виджет ТК записал его при сохранении).
- * Основной адрес важнее первого в списке; единственный адрес считается основным.
- */
+// Один общий запрос на всю страницу: миниатюр каталога много, и каждая не должна
+// ходить в /api/account/addresses заново.
+// shortcut: адреса кешируются на время загрузки страницы, после смены адреса
+// нужен перезаход; когда появится живое обновление адресов - подписаться на него.
+let addressesPromise: Promise<CustomerAddress[]> | null = null;
+
+/** Список адресов покупателя (пустой для гостя). */
+export function loadCustomerAddresses(): Promise<CustomerAddress[]> {
+  addressesPromise ??= fetch("/api/account/addresses", { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+    .then((data: { addresses: CustomerAddress[] }) => data.addresses ?? [])
+    .catch(() => []);
+  return addressesPromise;
+}
+
+/** Адрес по умолчанию: основной, иначе первый; единственный считается основным. */
+export function defaultCustomerAddress(
+  addresses: CustomerAddress[],
+): CustomerAddress | null {
+  return addresses.find((address) => address.isDefault) ?? addresses[0] ?? null;
+}
+
+/** `deliveryInfo` адреса по умолчанию (виджет ТК записал его при сохранении). */
 export function useDefaultDeliveryInfo(): string {
   const [deliveryInfo, setDeliveryInfo] = useState("");
   useEffect(() => {
     let alive = true;
-    void loadDefaultDeliveryInfo().then((info) => {
-      if (alive) setDeliveryInfo(info);
+    void loadCustomerAddresses().then((addresses) => {
+      if (alive) setDeliveryInfo(defaultCustomerAddress(addresses)?.deliveryInfo ?? "");
     });
     return () => {
       alive = false;
