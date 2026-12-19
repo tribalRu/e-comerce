@@ -2705,9 +2705,8 @@ function ProductEditPageContent({
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Общее */}
-              <div>
-                <SpecGroupTitle>Общее</SpecGroupTitle>
-                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+              <SpecGroup title="Общее">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <SpecOptionField
                     id="pe-spec-dolltype"
                     label={SPEC_LABELS.dollType}
@@ -2772,7 +2771,7 @@ function ProductEditPageContent({
                     onChange={(value) => setSpec("packaging", value)}
                   />
                 </div>
-              </div>
+              </SpecGroup>
 
               {/* Производство (этап 9): год выпуска, страна и серия */}
               <div>
