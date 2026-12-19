@@ -295,13 +295,13 @@
 }
 
 @layer base {
-  .rounded-md.border.bg-white,
-  .rounded-lg.border.bg-white,
-  .rounded-xl.border.bg-white,
-  .rounded-2xl.border.bg-white {
+  .rounded-md.border,
+  .rounded-lg.border,
+  .rounded-xl.border,
+  .rounded-2xl.border {
     box-shadow:
-      0 1px 2px oklch(0 0 0 / 5%),
-      0 2px 10px oklch(0 0 0 / 4%);
+      0 1px 2px oklch(0 0 0 / 6%),
+      0 2px 8px oklch(0 0 0 / 6%);
   }
 }
 
