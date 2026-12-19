@@ -2965,9 +2965,8 @@ function ProductEditPageContent({
               </div>
 
               {/* Повод и гарантия */}
-              <div>
-                <SpecGroupTitle>Повод и гарантия</SpecGroupTitle>
-                <div className="mt-2.5 grid gap-4 sm:grid-cols-2">
+              <SpecGroup title="Повод и гарантия">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <SpecOptionListField
                     id="pe-spec-occasion"
                     label={SPEC_LABELS.occasion}
@@ -2983,7 +2982,7 @@ function ProductEditPageContent({
                     onChange={(value) => setSpec("warranty", value)}
                   />
                 </div>
-              </div>
+              </SpecGroup>
 
               {/* Габариты и вес: имперские и метрические единицы; правка
                   имперского поля пересчитывает метрическое и наоборот */}
