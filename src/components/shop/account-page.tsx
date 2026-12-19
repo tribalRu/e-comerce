@@ -443,18 +443,10 @@ export function AccountPage({
   const [telegramMessage, setTelegramMessage] = useState<string | null>(null);
   const [telegramError, setTelegramError] = useState<string | null>(null);
 
-  // Изменение доставки заказа из ЛК (пока заказ не отгружен)
+  // Изменение доставки заказа из ЛК: самовывоз или адрес/ТК из сохранённых
   const [deliveryOpen, setDeliveryOpen] = useState(false);
-  const [deliveryAddressId, setDeliveryAddressId] = useState<number | "new">("new");
-  const [deliveryFields, setDeliveryFields] = useState({
-    region: "",
-    city: "",
-    street: "",
-    line2: "",
-    postalCode: "",
-    delivery: "courier" as "courier" | "pickup",
-    carrier: "",
-  });
+  const [deliveryMode, setDeliveryMode] = useState<"pickup" | "address">("address");
+  const [deliveryAddressId, setDeliveryAddressId] = useState<number | null>(null);
   const [deliveryBusy, setDeliveryBusy] = useState(false);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
 
@@ -1020,51 +1012,36 @@ export function AccountPage({
     }
   };
 
-  // Диалог изменения доставки: поля из сохранённых частей заказа или разбора строки
+  // Диалог изменения доставки: режим + выбор сохранённого адреса
   const openDeliveryDialog = () => {
     if (!orderDetails) return;
-    const parts =
-      orderDetails.addressRegion || orderDetails.addressCity || orderDetails.addressStreet
-        ? {
-            region: orderDetails.addressRegion,
-            city: orderDetails.addressCity,
-            street: orderDetails.addressStreet,
-            line2: orderDetails.addressLine2,
-            postalCode: orderDetails.postalCode,
-          }
-        : (() => {
-            const parsed = parseAddressParts(orderDetails.address ?? "");
-            return {
-              region: parsed.region,
-              city: parsed.city,
-              street: parsed.street,
-              line2: parsed.line2,
-              postalCode: parsed.index,
-            };
-          })();
-    setDeliveryFields({
-      ...parts,
-      delivery: orderDetails.delivery === "pickup" ? "pickup" : "courier",
-      carrier: orderDetails.carrier ?? "",
-    });
-    setDeliveryAddressId("new");
+    setDeliveryMode(orderDetails.delivery === "pickup" ? "pickup" : "address");
+    // Если адрес заказа совпадает с сохранённым - выбираем его
+    const matching = (addresses ?? []).find((address) => address.text === orderDetails.address);
+    setDeliveryAddressId(matching?.id ?? addresses?.[0]?.id ?? null);
     setDeliveryError(null);
     setDeliveryOpen(true);
   };
 
   const saveDelivery = async () => {
     if (!orderDetails) return;
+    const body =
+      deliveryMode === "pickup"
+        ? { orderId: orderDetails.id, delivery: "pickup" }
+        : deliveryAddressId !== null
+          ? { orderId: orderDetails.id, addressId: deliveryAddressId, delivery: "courier" }
+          : null;
+    if (!body) {
+      setDeliveryError("Выберите адрес доставки");
+      return;
+    }
     setDeliveryBusy(true);
     setDeliveryError(null);
     try {
       const response = await fetch("/api/account/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          deliveryAddressId === "new"
-            ? { orderId: orderDetails.id, ...deliveryFields }
-            : { orderId: orderDetails.id, addressId: deliveryAddressId },
-        ),
+        body: JSON.stringify(body),
       });
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
@@ -1756,109 +1733,84 @@ export function AccountPage({
       </DialogContent>
     </Dialog>
 
-    {/* Изменение доставки заказа: сохранённый адрес или новый */}
+    {/* Изменение доставки: самовывоз или адрес/ТК из сохранённых */}
     <Dialog open={deliveryOpen} onOpenChange={setDeliveryOpen}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Изменить доставку</DialogTitle>
-          <DialogDescription>
-            Заказ {orderDetails?.number}. Адрес можно выбрать из сохранённых или ввести новый — он
-            сохранится в «Адреса».
-          </DialogDescription>
+          <DialogDescription>Заказ {orderDetails?.number}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="delivery-address">Адрес</Label>
-            <select
-              id="delivery-address"
-              value={String(deliveryAddressId)}
-              onChange={(event) =>
-                setDeliveryAddressId(
-                  event.target.value === "new" ? "new" : Number(event.target.value),
-                )
-              }
-              className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm"
-            >
-              <option value="new">Новый адрес</option>
-              {(addresses ?? []).map((address) => (
-                <option key={address.id} value={address.id}>
-                  {address.label || address.text}
-                </option>
-              ))}
-            </select>
+          <label className="flex items-center gap-3 rounded-md border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900">
+            <input
+              type="radio"
+              name="delivery-mode"
+              checked={deliveryMode === "pickup"}
+              onChange={() => setDeliveryMode("pickup")}
+            />
+            Самовывоз
+          </label>
+
+          <div
+            className={`rounded-md border px-4 py-3 ${
+              deliveryMode === "address" ? "border-[#CC0000]" : "border-gray-200"
+            }`}
+          >
+            <label className="flex items-center gap-3 text-sm font-semibold text-gray-900">
+              <input
+                type="radio"
+                name="delivery-mode"
+                checked={deliveryMode === "address"}
+                onChange={() => setDeliveryMode("address")}
+              />
+              Доставка по адресу (ТК)
+            </label>
+            {deliveryMode === "address" ? (
+              <div className="mt-3 space-y-2">
+                {(addresses ?? []).length === 0 ? (
+                  <p className="text-sm text-gray-500">Сохранённых адресов нет.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {(addresses ?? []).map((address) => (
+                      <li key={address.id}>
+                        <label className="flex items-start gap-2 text-sm">
+                          <input
+                            type="radio"
+                            name="delivery-address"
+                            className="mt-1"
+                            checked={deliveryAddressId === address.id}
+                            onChange={() => setDeliveryAddressId(address.id)}
+                          />
+                          <span>
+                            <span className="block font-semibold text-gray-900">
+                              {address.label || "Адрес"}
+                            </span>
+                            <span className="block text-gray-600">{address.text}</span>
+                            {address.carrier ? (
+                              <span className="block text-xs text-gray-500">
+                                {CARRIER_LABELS[address.carrier] ?? address.carrier}
+                              </span>
+                            ) : null}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeliveryOpen(false);
+                    onNavigate?.("address-form");
+                  }}
+                  className="text-sm font-semibold text-[#CC0000] underline underline-offset-2"
+                >
+                  Добавить новый адрес
+                </button>
+              </div>
+            ) : null}
           </div>
-          {deliveryAddressId === "new" ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                placeholder="Область"
-                aria-label="Область"
-                value={deliveryFields.region}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({ ...prev, region: event.target.value }))
-                }
-              />
-              <Input
-                placeholder="Город / село / деревня"
-                aria-label="Город"
-                value={deliveryFields.city}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({ ...prev, city: event.target.value }))
-                }
-              />
-              <Input
-                className="sm:col-span-2"
-                placeholder="Улица, дом"
-                aria-label="Улица, дом"
-                value={deliveryFields.street}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({ ...prev, street: event.target.value }))
-                }
-              />
-              <Input
-                placeholder="Квартира / офис"
-                aria-label="Квартира или офис"
-                value={deliveryFields.line2}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({ ...prev, line2: event.target.value }))
-                }
-              />
-              <Input
-                placeholder="Индекс"
-                aria-label="Индекс"
-                value={deliveryFields.postalCode}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({ ...prev, postalCode: event.target.value }))
-                }
-              />
-              <select
-                aria-label="Способ получения"
-                value={deliveryFields.delivery}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({
-                    ...prev,
-                    delivery: event.target.value === "pickup" ? "pickup" : "courier",
-                  }))
-                }
-                className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm"
-              >
-                <option value="courier">Доставка</option>
-                <option value="pickup">Самовывоз</option>
-              </select>
-              <select
-                aria-label="Транспортная компания"
-                value={deliveryFields.carrier}
-                onChange={(event) =>
-                  setDeliveryFields((prev) => ({ ...prev, carrier: event.target.value }))
-                }
-                className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm"
-              >
-                <option value="">Без ТК</option>
-                <option value="post">Почта России</option>
-                <option value="yandex">Яндекс Доставка</option>
-                <option value="ozon">OZON Доставка</option>
-              </select>
-            </div>
-          ) : null}
+
           {deliveryError ? (
             <p role="alert" className="text-sm font-semibold text-[#A80000]">
               {deliveryError}

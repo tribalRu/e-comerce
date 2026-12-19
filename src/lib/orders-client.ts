@@ -128,8 +128,8 @@ export async function fetchAccountOrders(userId: string): Promise<{ orders: Serv
 export async function updateOrderInOrders(input: {
   orderId: string;
   userId: string;
-  address: string | null;
-  addressParts: {
+  address?: string | null;
+  addressParts?: {
     region: string;
     city: string;
     street: string;
@@ -137,8 +137,8 @@ export async function updateOrderInOrders(input: {
     postalCode: string;
   };
   delivery: "courier" | "pickup";
-  carrier: string;
-  pointId: string | null;
+  carrier?: string;
+  pointId?: string | null;
 }): Promise<void> {
   await callOrders("PATCH", `/api/internal/orders/${encodeURIComponent(input.orderId)}`, input);
 }

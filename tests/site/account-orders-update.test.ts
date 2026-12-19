@@ -117,6 +117,17 @@ describe("PATCH /api/account/orders", () => {
     expect(JSON.parse(lastPatch()?.body ?? "{}")).toMatchObject({ delivery: "pickup" });
   });
 
+  it("только самовывоз: адрес не трогается и новый не сохраняется", async () => {
+    const { cookie, userId } = await sessionCookie();
+    const before = await db.address.count({ where: { userId } });
+    const response = await PATCH(patchRequest(cookie, { orderId: "o1", delivery: "pickup" }));
+    expect(response.status).toBe(200);
+    expect(await db.address.count({ where: { userId } })).toBe(before);
+    const sent = JSON.parse(lastPatch()?.body ?? "{}") as Record<string, unknown>;
+    expect(sent).toMatchObject({ orderId: "o1", delivery: "pickup" });
+    expect(sent.addressParts).toBeUndefined();
+  });
+
   it("orders ответил 409 (заказ отгружен) → 409 с текстом", async () => {
     const { cookie } = await sessionCookie();
     nextStatus = 409;

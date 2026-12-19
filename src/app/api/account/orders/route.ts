@@ -73,17 +73,13 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   }
   const data = parsed.data;
 
-  let addressText: string | null;
-  let addressParts: {
-    region: string;
-    city: string;
-    street: string;
-    line2: string;
-    postalCode: string;
-  };
+  let addressText: string | null = null;
+  let addressParts:
+    | { region: string; city: string; street: string; line2: string; postalCode: string }
+    | undefined;
   let delivery: "courier" | "pickup";
-  let carrier: string;
-  let pointId: string | null = null;
+  let carrier: string | undefined;
+  let pointId: string | null | undefined;
 
   if (data.addressId !== undefined) {
     const address = await db.address.findFirst({ where: { id: data.addressId, userId } });
@@ -98,8 +94,9 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       line2: address.line2,
       postalCode: address.postalCode,
     };
-    // Доставка через ТК - это курьерская доставка с выбранной компанией
-    delivery = address.method === "carrier" ? "courier" : "pickup";
+    // Способ получения выбирает пользователь; по умолчанию - из адреса
+    delivery =
+      data.delivery ?? (address.method === "carrier" ? "courier" : "pickup");
     carrier = address.carrier;
     pointId = address.pointId || null;
   } else {
@@ -107,24 +104,32 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     const city = data.city ?? "";
     const street = data.street ?? "";
     const line2 = data.line2 ?? "";
-    addressText = [region, city, street, line2].filter(Boolean).join(", ") || null;
-    addressParts = { region, city, street, line2, postalCode: data.postalCode ?? "" };
+    const hasAddressInput = Boolean(region || city || street || line2);
     delivery = data.delivery ?? "courier";
     carrier = data.carrier ?? "";
-    if (!addressText) {
-      return NextResponse.json({ error: "Укажите адрес доставки" }, { status: 400 });
+    pointId = null;
+
+    if (!hasAddressInput) {
+      // Только смена способа (например, на самовывоз): адрес не трогаем
+      if (delivery !== "pickup") {
+        return NextResponse.json({ error: "Укажите адрес доставки" }, { status: 400 });
+      }
+      carrier = "";
+    } else {
+      addressText = [region, city, street, line2].filter(Boolean).join(", ");
+      addressParts = { region, city, street, line2, postalCode: data.postalCode ?? "" };
+      // Новый адрес сохраняется в «Адреса» покупателя
+      await db.address.create({
+        data: {
+          userId,
+          text: addressText,
+          ...addressParts,
+          method: carrier ? "carrier" : "pickup",
+          carrier,
+          phone: session.user.phone ?? "",
+        },
+      });
     }
-    // Новый адрес сохраняется в «Адреса» покупателя
-    await db.address.create({
-      data: {
-        userId,
-        text: addressText,
-        ...addressParts,
-        method: carrier ? "carrier" : "pickup",
-        carrier,
-        phone: session.user.phone ?? "",
-      },
-    });
   }
 
   try {
