@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/sheet";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { termHeadline } from "@/lib/delivery-term";
+import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import type { CartApi } from "./use-cart";
 import type { Product } from "./types";
@@ -36,6 +38,9 @@ export function AddedToCartDrawer({
   onViewCart,
 }: AddedToCartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
+  // Срок доставки основного адреса - как «Arrives by» в референсе
+  const deliveryInfo = useDefaultDeliveryInfo();
+  const arrivalTerm = termHeadline("carrier", deliveryInfo);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -96,6 +101,13 @@ export function AddedToCartDrawer({
                 {quantity} {pluralize(quantity, "штука", "штуки", "штук")} ×{" "}
                 {formatPrice(product.price)}
               </p>
+              <button
+                type="button"
+                onClick={onViewCart}
+                className="mt-1 self-start text-xs text-gray-500 underline underline-offset-2 transition-colors hover:text-[#CC0000]"
+              >
+                Изменить способ получения в корзине
+              </button>
             </div>
           </div>
         )}
@@ -119,6 +131,12 @@ export function AddedToCartDrawer({
               Доставка бесплатная — поздравляем!
             </p>
           )}
+          {arrivalTerm ? (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600">
+              <Truck className="size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+              {arrivalTerm}
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-auto space-y-3 px-4 py-4 sm:px-5">
@@ -136,17 +154,17 @@ export function AddedToCartDrawer({
           </div>
           <button
             type="button"
-            onClick={onViewCart}
+            onClick={() => onOpenChange(false)}
             className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
           >
-            В корзину
+            Продолжить покупки
           </button>
           <button
             type="button"
-            onClick={() => onOpenChange(false)}
-            className="h-10 w-full rounded-full text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100"
+            onClick={onViewCart}
+            className="h-11 w-full rounded-full border border-gray-300 bg-white text-sm font-bold text-gray-900 transition-colors hover:bg-gray-50"
           >
-            Продолжить покупки
+            Корзина и оформление
           </button>
         </div>
       </SheetContent>
