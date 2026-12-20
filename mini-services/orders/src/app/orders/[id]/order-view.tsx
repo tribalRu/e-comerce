@@ -12,7 +12,6 @@ import {
   DELIVERY_STATUS_LABELS,
   PAYMENT_KIND_LABELS,
   PAYMENT_LABELS,
-  STATUS_COLORS,
   STATUS_OPTIONS,
   STATUS_STEP_LABELS,
   deliveryLabel,
@@ -21,6 +20,29 @@ import {
   type AdminOrder,
   type DeliveryStatus,
 } from "@/lib/order-ui";
+
+// Точные цвета макета: заполненные плашки самодостаточны в обеих темах,
+// для прозрачных элементов в светлой теме берём палитру
+const AMBER = "#F5B657";
+const AMBER_BG = "#3A2A10";
+const AMBER_BORDER = "#4A3A1C";
+const GREEN = "#4ADE80";
+const GREEN_BG = "#12301F";
+const RED = "#F87171";
+const RED_BG = "#3A1517";
+const NEUTRAL_BG = "#232326";
+const NEUTRAL_TEXT = "#A1A1AA";
+const CHIP_TEXT = "#D4D4D8";
+const CHIP_BORDER = "#34343A";
+const TRACK = "#2C2C30";
+const FUTURE = "#34343A";
+
+// Тон состояния оплаты: не оплачен / частично / оплачен полностью
+function paymentTone(paid: number, total: number): { background: string; color: string } {
+  if (paid <= 0) return { background: RED_BG, color: RED };
+  if (total > 0 && paid >= total) return { background: GREEN_BG, color: GREEN };
+  return { background: AMBER_BG, color: AMBER };
+}
 
 const SOURCE_CODE_LABELS: Record<string, string> = {
   amazon: "Amazon",
@@ -432,15 +454,21 @@ export function OrderView({ orderId }: { orderId: string }) {
     textTransform: "uppercase",
     color: p.muted,
   };
+  const paidTone = paymentTone(order?.paidAmount ?? 0, itemsSum);
+  // Цвета шагов: в тёмной теме - точные из макета, в светлой - читаемые
+  const passedColor = dark ? GREEN : "#0f7b3f";
+  const futureColor = dark ? FUTURE : p.border;
+  const currentColor = dark ? AMBER : "#b45309";
+  const futureText = dark ? NEUTRAL_TEXT : p.muted;
   const chip: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
     padding: "5px 12px",
     borderRadius: 999,
-    border: `1px solid ${p.border}`,
+    border: `1px solid ${dark ? CHIP_BORDER : p.border}`,
     fontSize: 14,
-    color: p.text,
+    color: dark ? CHIP_TEXT : p.text,
   };
   const contactLink: React.CSSProperties = {
     color: "inherit",
@@ -463,45 +491,53 @@ export function OrderView({ orderId }: { orderId: string }) {
   };
   const muted: React.CSSProperties = { color: p.muted, fontSize: 14 };
   const smallMuted: React.CSSProperties = { color: p.muted, fontSize: 13 };
-  // Плашки в шапке как в макете: прозрачный фон, цвет в рамке и тексте
-  const statusColor = order ? (STATUS_COLORS[order.status] ?? p.text) : p.text;
+  // Плашки в шапке как в макете: статус - залитая тоном оплаты,
+  // доставка - прозрачная с янтарной рамкой
   const badge: React.CSSProperties = {
     padding: "3px 10px",
     borderRadius: 999,
     fontSize: 14,
     fontWeight: 600,
-    border: `1px solid ${statusColor}`,
-    color: statusColor,
-    background: "transparent",
+    ...(order?.status === "cancelled"
+      ? { background: NEUTRAL_BG, color: NEUTRAL_TEXT }
+      : paidTone),
   };
-  const deliveryColor = delivery === "paid" ? "#0f7b3f" : "#b45309";
+  const deliveryColor = delivery === "paid" ? GREEN : AMBER;
   const deliveryOutline: React.CSSProperties = {
     padding: "3px 10px",
     borderRadius: 999,
     fontSize: 14,
     fontWeight: 600,
-    border: `1px solid ${deliveryColor}`,
-    color: deliveryColor,
     background: "transparent",
+    border: `1px solid ${
+      dark ? (delivery === "paid" ? GREEN_BG : AMBER_BORDER) : p.inputBorder
+    }`,
+    color: dark ? deliveryColor : p.muted,
   };
-  // Залитая плашка - для цепочки статусов оплаты доставки
+  // Залитая плашка этапа доставки: текущий - тон, неактивный - нейтральный
   const deliveryPill = (value: DeliveryStatus): React.CSSProperties => ({
+    padding: "2px 10px",
+    borderRadius: 999,
+    fontSize: 13,
+    fontWeight: 700,
+    ...(value === delivery
+      ? delivery === "paid"
+        ? { background: GREEN_BG, color: GREEN }
+        : { background: AMBER_BG, color: AMBER }
+      : { background: NEUTRAL_BG, color: NEUTRAL_TEXT }),
+  });
+  const kindBadge = (kind: string, amount: number): React.CSSProperties => ({
     padding: "2px 8px",
     borderRadius: 999,
     fontSize: 13,
     fontWeight: 700,
-    background: value === "paid" ? "#E7F6EC" : "#FDF1E2",
-    color: value === "paid" ? "#0f7b3f" : "#b45309",
-  });
-  const kindBadge = (kind: string, amount: number): React.CSSProperties => ({
-    padding: "1px 8px",
-    borderRadius: 999,
-    fontSize: 12,
-    fontWeight: 700,
-    background:
-      amount < 0 ? "rgba(204, 0, 0, 0.18)" : kind === "prepayment" ? "#FDF1E2" : kind === "final" ? "#E7F6EC" : "rgba(128, 128, 128, 0.18)",
-    color:
-      amount < 0 ? "#A80000" : kind === "prepayment" ? "#b45309" : kind === "final" ? "#0f7b3f" : p.muted,
+    ...(amount < 0
+      ? { background: RED_BG, color: RED }
+      : kind === "prepayment"
+        ? { background: AMBER_BG, color: AMBER }
+        : kind === "final"
+          ? { background: GREEN_BG, color: GREEN }
+          : { background: NEUTRAL_BG, color: NEUTRAL_TEXT }),
   });
 
   // Строка справки с разделителем: на широком экране места много,
@@ -607,22 +643,32 @@ export function OrderView({ orderId }: { orderId: string }) {
                       gap: 8,
                       flexBasis: "100%",
                       padding: "14px 16px",
-                      border: `1px solid ${p.border}`,
+                      border: `1px solid ${dark ? "#2C2C30" : p.border}`,
                       borderRadius: 10,
+                      background: dark ? "#1B1B1D" : p.card,
                     }
                   : { display: "grid", justifyItems: "end", gap: 2 }
               }
             >
-              <span style={muted}>Осталось оплатить · без доставки</span>
-              <span style={{ fontSize: 34, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ ...muted, color: dark ? NEUTRAL_TEXT : p.muted }}>
+                Осталось оплатить · без доставки
+              </span>
+              <span
+                style={{
+                  fontSize: 34,
+                  fontWeight: 800,
+                  fontVariantNumeric: "tabular-nums",
+                  color: dark ? AMBER : p.text,
+                }}
+              >
                 {formatRub(goodsRemaining)}
               </span>
               {isMobile ? (
                 <>
                   <ProgressBar
                     percent={paidPercent}
-                    track={dark ? "rgba(255, 255, 255, 0.1)" : "#eeeeee"}
-                    fill="#0f7b3f"
+                    track={dark ? TRACK : "#eeeeee"}
+                    fill={paidTone.color}
                   />
                   <div
                     style={{
@@ -630,6 +676,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       justifyContent: "space-between",
                       gap: 8,
                       ...smallMuted,
+                      color: dark ? NEUTRAL_TEXT : p.muted,
                     }}
                   >
                     <span>Оплачено {formatRub(order.paidAmount)}</span>
@@ -668,7 +715,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                           right: "50%",
                           width: "100%",
                           height: 2,
-                          background: index <= currentIndex ? "#0f7b3f" : p.border,
+                          background: index <= currentIndex ? passedColor : futureColor,
                         }}
                       />
                     ) : null}
@@ -680,23 +727,25 @@ export function OrderView({ orderId }: { orderId: string }) {
                         height: 12,
                         boxSizing: "border-box",
                         borderRadius: 999,
-                        background: passed ? "#0f7b3f" : current ? "#b45309" : p.card,
+                        background: passed ? passedColor : current ? currentColor : p.card,
                         border:
                           optional && !current && !passed
-                            ? `2px dashed ${p.muted}`
+                            ? `2px dashed ${dark ? "#8B8B94" : p.muted}`
                             : passed
-                              ? "2px solid #0f7b3f"
+                              ? `2px solid ${passedColor}`
                               : current
-                                ? "2px solid #b45309"
-                                : `2px solid ${p.muted}`,
-                        boxShadow: current ? "0 0 0 3px rgba(180, 83, 9, 0.25)" : "none",
+                                ? `2px solid ${currentColor}`
+                                : `2px solid ${futureColor}`,
+                        boxShadow: current
+                          ? `0 0 0 3px ${dark ? AMBER_BG : "rgba(180, 83, 9, 0.25)"}`
+                          : "none",
                       }}
                     />
                     <span
                       style={{
                         fontSize: 13,
                         textAlign: "center",
-                        color: current ? "#b45309" : passed ? p.text : p.muted,
+                        color: current ? currentColor : passed ? p.text : futureText,
                         fontWeight: current ? 700 : 400,
                         overflowWrap: "anywhere",
                       }}
@@ -704,7 +753,9 @@ export function OrderView({ orderId }: { orderId: string }) {
                       {STATUS_STEP_LABELS[step] ?? step}
                     </span>
                     {optional ? (
-                      <span style={{ fontSize: 11, color: p.muted, textAlign: "center" }}>
+                      <span
+                        style={{ fontSize: 11, color: futureText, textAlign: "center" }}
+                      >
                         если нет в наличии
                       </span>
                     ) : null}
@@ -767,8 +818,8 @@ export function OrderView({ orderId }: { orderId: string }) {
                                   style={{
                                     padding: "2px 8px",
                                     borderRadius: 999,
-                                    background: dark ? "rgba(255, 255, 255, 0.08)" : "#f0f0f0",
-                                    color: p.muted,
+                                    background: dark ? NEUTRAL_BG : "#f0f0f0",
+                                    color: dark ? NEUTRAL_TEXT : p.muted,
                                     fontSize: 13,
                                   }}
                                 >
@@ -899,8 +950,8 @@ export function OrderView({ orderId }: { orderId: string }) {
                 <div style={{ marginTop: 8 }}>
                   <ProgressBar
                     percent={paidPercent}
-                    track={dark ? "rgba(255, 255, 255, 0.1)" : "#eeeeee"}
-                    fill="#0f7b3f"
+                    track={dark ? TRACK : "#eeeeee"}
+                    fill={paidTone.color}
                   />
                 </div>
 
@@ -971,16 +1022,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       </div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {(["none", "pending", "paid"] as const).map((step) => (
-                          <span
-                            key={step}
-                            style={{
-                              padding: "2px 8px",
-                              borderRadius: 999,
-                              fontSize: 13,
-                              border: `1px solid ${step === delivery ? "transparent" : p.border}`,
-                              ...(step === delivery ? deliveryPill(step) : { color: p.muted }),
-                            }}
-                          >
+                          <span key={step} style={deliveryPill(step)}>
                             {DELIVERY_STATUS_LABELS[step]}
                           </span>
                         ))}
@@ -1089,12 +1131,10 @@ export function OrderView({ orderId }: { orderId: string }) {
                             borderRadius: 999,
                             background:
                               currentIndex >= 0 && index < currentIndex
-                                ? "#0f7b3f"
+                                ? passedColor
                                 : index === currentIndex
-                                  ? "#b45309"
-                                  : dark
-                                    ? "#3a3a3a"
-                                    : "#e0e0e0",
+                                  ? currentColor
+                                  : futureColor,
                           }}
                         />
                       ))}

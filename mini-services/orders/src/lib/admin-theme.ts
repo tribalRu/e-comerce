@@ -40,15 +40,15 @@ export const DARK: Palette = {
   page: "#121212",
   text: "#f0f0f0",
   muted: "#b3b3b3",
-  card: "#1c1c1c",
-  border: "#333333",
+  card: "#1B1B1D",
+  border: "#2C2C30",
   inputBg: "#242424",
   inputBorder: "#444444",
   inputText: "#f0f0f0",
-  secondaryBg: "#1c1c1c",
+  secondaryBg: "#1B1B1D",
   secondaryText: "#dddddd",
   accent: "#ff6b6b",
-  rowBorder: "#2e2e2e",
+  rowBorder: "#2C2C30",
 };
 
 const THEME_KEY = "orders-admin-theme";
