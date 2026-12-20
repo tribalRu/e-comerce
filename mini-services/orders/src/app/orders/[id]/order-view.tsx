@@ -404,7 +404,9 @@ export function OrderView({ orderId }: { orderId: string }) {
   const goodsRemaining = order ? Math.max(0, itemsSum - order.paidAmount) : 0;
   const paidPercent =
     order && itemsSum > 0 ? Math.min(100, Math.round((order.paidAmount / itemsSum) * 100)) : 0;
-  const hasCarrier = Boolean(order?.carrier);
+  // ТК имеет смысл только для доставки: у самовывоза carrier может быть
+  // заполнен адресом покупателя и не должен показываться
+  const hasCarrier = order ? order.delivery !== "pickup" && Boolean(order.carrier) : false;
   const delivery: DeliveryStatus = order ? deliveryStatus(order) : "none";
   const payments = [...(order?.payments ?? [])].sort((a, b) => a.sequence - b.sequence);
 
@@ -434,7 +436,7 @@ export function OrderView({ orderId }: { orderId: string }) {
   const block: React.CSSProperties = {
     border: `1px solid ${p.border}`,
     borderRadius: 10,
-    padding: "14px 16px",
+    padding: "16px 18px",
     display: "grid",
     gap: 10,
   };
@@ -513,8 +515,20 @@ export function OrderView({ orderId }: { orderId: string }) {
       amount < 0 ? "#A80000" : kind === "prepayment" ? "#b45309" : kind === "final" ? "#0f7b3f" : p.muted,
   });
 
+  // Строка справки с разделителем: на широком экране места много,
+  // поэтому крупный шрифт и воздух между строками
   const InfoRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14 }}>
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "baseline",
+        gap: 12,
+        fontSize: 15,
+        padding: "9px 0",
+        borderBottom: `1px solid ${p.rowBorder}`,
+      }}
+    >
       <span style={{ color: p.muted, flexShrink: 0 }}>{label}</span>
       <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{value}</span>
     </div>
@@ -1228,27 +1242,29 @@ export function OrderView({ orderId }: { orderId: string }) {
                 ) : null}
               </section>
 
-              {/* Получение: способ, ТК, пункт выдачи, трек */}
+              {/* Получение: способ и оплата; ТК, ПВЗ и трек - только при доставке */}
               <section style={{ ...block, order: isMobile ? 4 : undefined }}>
                 <h3 style={blockTitle}>Получение</h3>
-                <InfoRow label="Способ" value={deliveryLabel(order)} />
-                {hasCarrier ? (
+                <div>
+                  <InfoRow label="Способ" value={deliveryLabel(order)} />
+                  {hasCarrier ? (
+                    <InfoRow
+                      label="Транспортная компания"
+                      value={CARRIER_LABELS[order.carrier] ?? order.carrier}
+                    />
+                  ) : null}
                   <InfoRow
-                    label="Транспортная компания"
-                    value={CARRIER_LABELS[order.carrier] ?? order.carrier}
+                    label="Оплата"
+                    value={PAYMENT_LABELS[order.payment] ?? order.payment}
                   />
-                ) : null}
-                <InfoRow
-                  label="Оплата"
-                  value={PAYMENT_LABELS[order.payment] ?? order.payment}
-                />
+                </div>
 
-                {order.pointId ? (
-                  <div style={{ display: "grid", gap: 4, fontSize: 14 }}>
-                    <span style={{ color: p.muted, fontSize: 12 }}>Пункт выдачи</span>
-                    <span>Код ПВЗ: {order.pointId}</span>
+                {hasCarrier && order.pointId ? (
+                  <div style={{ display: "grid", gap: 6, paddingTop: 4 }}>
+                    <span style={{ color: p.muted, fontSize: 13 }}>Пункт выдачи</span>
+                    <span style={{ fontSize: 15 }}>Код ПВЗ: {order.pointId}</span>
                     {addressParts.length > 0 ? (
-                      <span style={{ overflowWrap: "anywhere" }}>
+                      <span style={{ overflowWrap: "anywhere", fontSize: 15 }}>
                         {addressParts.join(", ")}
                       </span>
                     ) : null}
@@ -1256,7 +1272,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       <button
                         type="button"
                         onClick={() => void copyContact(addressParts.join(", "))}
-                        style={{ ...secondary, justifySelf: "start", height: 30 }}
+                        style={{ ...secondary, justifySelf: "start" }}
                       >
                         {copied === addressParts.join(", ") ? "Скопировано" : "Копировать адрес"}
                       </button>
@@ -1265,8 +1281,15 @@ export function OrderView({ orderId }: { orderId: string }) {
                 ) : null}
 
                 {hasCarrier ? (
-                  <div style={{ display: "grid", gap: 6 }}>
-                    <span style={{ color: p.muted, fontSize: 12 }}>Трек-номер</span>
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 6,
+                      borderTop: `1px solid ${p.rowBorder}`,
+                      paddingTop: 8,
+                    }}
+                  >
+                    <span style={{ color: p.muted, fontSize: 13 }}>Трек-номер</span>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input
                         value={trackNumberInput}
@@ -1287,7 +1310,22 @@ export function OrderView({ orderId }: { orderId: string }) {
                   </div>
                 ) : null}
 
-                <InfoRow label="Сумма заказа" value={formatRub(order.total)} />
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "baseline",
+                    gap: 12,
+                    fontSize: 15,
+                    borderTop: `1px solid ${p.border}`,
+                    paddingTop: 9,
+                  }}
+                >
+                  <span style={{ color: p.muted }}>Сумма заказа</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                    {formatRub(order.total)}
+                  </span>
+                </div>
               </section>
             </div>
           </div>
