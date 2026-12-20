@@ -29,7 +29,7 @@ export function Footer({ categories, onSelectCategory }: FooterProps) {
   };
 
   return (
-    <footer className="mt-auto border-t-2 border-[#CC0000] bg-[#F7F7F7]">
+    <footer className="mt-auto border-t-2 border-[#CC0000] bg-[#F7F7F7] print:hidden">
       <div className="shop-container grid gap-10 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
         <div>
           <div className="flex items-center gap-2.5">

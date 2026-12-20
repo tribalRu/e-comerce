@@ -1240,6 +1240,8 @@ export function AccountPage({
         ...payment,
         orderId: order.id,
         orderNumber: order.number,
+        // «Инвойс N из M»: сколько всего инвойсов у заказа
+        orderPaymentsCount: (order.payments ?? []).length,
       })),
     )
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -1252,6 +1254,12 @@ export function AccountPage({
   const invoiceDetails = invoiceOrder
     ? (invoiceOrder.payments ?? []).find((payment) => payment.id === invoiceId) ?? null
     : null;
+  const invoiceItemsSum = invoiceOrder
+    ? invoiceOrder.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    : 0;
+  const invoiceDeliveryFee = invoiceOrder
+    ? Math.max(0, invoiceOrder.total - invoiceItemsSum)
+    : 0;
   const orderItemsSum = orderDetails
     ? orderDetails.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
     : 0;
@@ -1292,7 +1300,7 @@ export function AccountPage({
       ) : (
         <div className="mb-4">
           <nav
-            className="flex items-center gap-1.5 text-base text-gray-500"
+            className="flex items-center gap-1.5 text-base text-gray-500 print:hidden"
             aria-label="Хлебные крошки"
           >
             <button
@@ -1365,6 +1373,37 @@ export function AccountPage({
                 <span aria-hidden="true">/</span>
                 <span className="font-semibold text-gray-900">Заказ</span>
               </>
+            ) : view === "invoices" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.("orders")}
+                  className="transition-colors hover:text-[#CC0000]"
+                >
+                  История покупок
+                </button>
+                <span aria-hidden="true">/</span>
+                <span className="font-semibold text-gray-900">Инвойсы</span>
+              </>
+            ) : view === "invoice" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.("orders")}
+                  className="transition-colors hover:text-[#CC0000]"
+                >
+                  История покупок
+                </button>
+                <span aria-hidden="true">/</span>
+                <a
+                  href="/?account=invoices"
+                  className="transition-colors hover:text-[#CC0000]"
+                >
+                  Инвойсы
+                </a>
+                <span aria-hidden="true">/</span>
+                <span className="font-semibold text-gray-900">Инвойс</span>
+              </>
             ) : (
               <span className="font-semibold text-gray-900">Настройки</span>
             )}
@@ -1387,7 +1426,13 @@ export function AccountPage({
                           ? "История покупок"
                           : view === "order"
                             ? "Детали заказа"
-                            : "Настройки"}
+                            : view === "invoices"
+                              ? "Инвойсы"
+                              : view === "invoice"
+                                ? invoiceDetails
+                                  ? `Инвойс ${invoiceDetails.sequence} из ${invoiceOrder?.payments.length ?? 1}`
+                                  : "Инвойс"
+                                : "Настройки"}
             </h1>
             {view === "addresses" ? (
               <button
@@ -1400,6 +1445,15 @@ export function AccountPage({
                 className="rounded-full bg-[#CC0000] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
               >
                 Добавить адрес
+              </button>
+            ) : null}
+            {view === "invoice" && invoiceDetails ? (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="rounded-full border border-gray-400 px-5 py-2 text-sm font-bold text-gray-900 transition-colors hover:border-[#CC0000] hover:text-[#CC0000] print:hidden"
+              >
+                Печать инвойса
               </button>
             ) : null}
           </div>
@@ -3215,59 +3269,55 @@ export function AccountPage({
       {/* Счета и инвойсы: все оплаты по всем заказам покупателя */}
       {view === "invoices" ? (
         <div className="lg:col-span-2">
-          <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <h2 className="text-base font-bold text-gray-900">Счета и инвойсы</h2>
-            {orders === null ? (
-              <p className="mt-2 text-sm text-gray-400">Загружаем…</p>
-            ) : invoices.length === 0 ? (
-              <p className="mt-2 text-sm text-gray-500">Инвойсов пока нет.</p>
-            ) : (
-              <ul className="mt-3 divide-y divide-gray-100">
-                {invoices.map((invoice) => (
-                  <li
-                    key={invoice.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="block font-semibold text-gray-900">
-                        Invoice {invoice.orderNumber}/{invoice.sequence}
-                      </span>
-                      <span className="block text-gray-500">
-                        Заказ {invoice.orderNumber} ·{" "}
-                        {new Date(invoice.createdAt).toLocaleDateString("ru-RU")}
-                        {invoice.comment ? ` · ${invoice.comment}` : ""}
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-4">
-                      <span className="font-semibold tabular-nums">
+          {orders === null ? (
+            <p className="text-sm text-gray-400">Загружаем…</p>
+          ) : invoices.length === 0 ? (
+            <p className="text-sm text-gray-500">Инвойсов пока нет.</p>
+          ) : (
+            <ul className="space-y-3">
+              {invoices.map((invoice) => (
+                <li
+                  key={invoice.id}
+                  className="rounded-md border border-gray-200 bg-white px-5 py-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-base font-bold text-gray-900">
+                        Инвойс {invoice.sequence} из {invoice.orderPaymentsCount}
+                      </p>
+                      <p className="mt-0.5 text-sm text-gray-500">
+                        Заказ {invoice.orderNumber} · Дата инвойса:{" "}
+                        {new Date(invoice.createdAt).toLocaleDateString("ru-RU", {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold tabular-nums text-gray-900">
                         {formatPrice(invoice.amount)}
                       </span>
                       <a
-                        href={`/?account=order&order=${encodeURIComponent(invoice.orderId)}`}
-                        className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-[#CC0000] hover:text-[#CC0000]"
-                      >
-                        Открыть заказ
-                      </a>
-                      <a
                         href={`/?account=invoice&invoice=${encodeURIComponent(invoice.id)}`}
-                        className="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-[#CC0000] hover:text-[#CC0000]"
+                        className="rounded-full border border-gray-400 px-4 py-1.5 text-sm font-semibold text-gray-900 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
                       >
                         Открыть инвойс
                       </a>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ) : null}
 
       {/* Инвойс отдельной страницей (?account=invoice&invoice=<id>): полный текст */}
       {view === "invoice" ? (
-        <div className="space-y-4 lg:col-span-2">
+        <div className="lg:col-span-2">
           {orders === null ? (
-            <p className="text-base text-gray-400">Загружаем…</p>
+            <p className="text-sm text-gray-400">Загружаем…</p>
           ) : !invoiceOrder || !invoiceDetails ? (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-gray-300 px-5 py-8 text-base text-gray-500">
               Инвойс не найден.
@@ -3279,76 +3329,124 @@ export function AccountPage({
               </a>
             </div>
           ) : (
-            <section
-              className="max-w-2xl rounded-xl border border-gray-200 bg-white p-5 sm:p-6"
-              aria-label="Инвойс"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
-                <div>
-                  <h2 className="text-lg font-bold text-gray-900">
-                    Инвойс {invoiceOrder.number}/{invoiceDetails.sequence}
-                  </h2>
-                  <p className="mt-0.5 text-sm text-gray-500">
-                    {new Date(invoiceDetails.createdAt).toLocaleString("ru-RU", {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+            <div className="max-w-3xl space-y-5">
+              {/* Кому: получатель и адрес (самовывоз - адрес магазина) */}
+              <div className="text-sm text-gray-700">
+                <h2 className="font-bold text-gray-900">Кому</h2>
+                {invoiceOrder.customerName ? <p>{invoiceOrder.customerName}</p> : null}
+                {invoiceOrder.delivery === "pickup" ? (
+                  <p>Москва, ул. Кукольная, 7</p>
+                ) : invoiceOrder.address ? (
+                  addressLines(invoiceOrder.address).map((line, index) => (
+                    <p key={`${index}-${line}`}>{line}</p>
+                  ))
+                ) : (
+                  <p>Адрес не указан</p>
+                )}
+              </div>
+
+              {/* Реквизиты инвойса */}
+              <div className="space-y-1 text-sm text-gray-700">
+                <p>
+                  <span className="font-bold text-gray-900">Дата инвойса:</span>{" "}
+                  {new Date(invoiceDetails.createdAt).toLocaleDateString("ru-RU", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </p>
+                <p>
+                  <span className="font-bold text-gray-900">Номер инвойса:</span>{" "}
+                  {invoiceOrder.number}/{invoiceDetails.sequence}
+                </p>
+                <p>
+                  <span className="font-bold text-gray-900">Тип:</span>{" "}
+                  {invoiceKindLabel(invoiceDetails.amount, invoiceDetails.kind)}
+                </p>
+                {invoiceDetails.comment ? (
+                  <p>
+                    <span className="font-bold text-gray-900">Комментарий:</span>{" "}
+                    {invoiceDetails.comment}
                   </p>
-                </div>
-                <p className="text-lg font-bold tabular-nums text-gray-900">
-                  {formatPrice(invoiceDetails.amount)}
+                ) : null}
+              </div>
+
+              {/* Позиции заказа: товар, количество, цена, сумма */}
+              <div className="overflow-x-auto rounded-md border border-gray-200 bg-white">
+                <table className="w-full min-w-[560px] text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-left text-gray-600">
+                      <th scope="col" className="px-4 py-2.5 font-medium">
+                        Товар
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                        Кол-во
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                        Цена
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                        Сумма
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoiceOrder.items.map((item, index) => (
+                      <tr key={index} className="border-b border-gray-100 align-top">
+                        <td className="px-4 py-3 text-gray-900">{item.name}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{item.quantity}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {formatPrice(item.price)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {formatPrice(item.price * item.quantity)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3} className="px-4 pt-3 text-right text-gray-600">
+                        Итого по товарам
+                      </td>
+                      <td className="px-4 pt-3 text-right font-semibold tabular-nums">
+                        {formatPrice(invoiceItemsSum)}
+                      </td>
+                    </tr>
+                    {invoiceDeliveryFee > 0 ? (
+                      <tr>
+                        <td colSpan={3} className="px-4 pt-1.5 text-right text-gray-600">
+                          Доставка
+                        </td>
+                        <td className="px-4 pt-1.5 text-right font-semibold tabular-nums">
+                          {formatPrice(invoiceDeliveryFee)}
+                        </td>
+                      </tr>
+                    ) : null}
+                    <tr>
+                      <td colSpan={3} className="px-4 py-3 text-right font-bold text-gray-900">
+                        Итого по заказу
+                      </td>
+                      <td className="px-4 py-3 text-right font-bold tabular-nums text-gray-900">
+                        {formatPrice(invoiceOrder.total)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              {/* Сумма инвойса и способ оплаты */}
+              <div className="overflow-hidden rounded-md border border-gray-200 bg-white">
+                <p className="flex items-center justify-between gap-3 px-4 py-3 text-base font-bold text-gray-900">
+                  <span>Сумма инвойса</span>
+                  <span className="tabular-nums">{formatPrice(invoiceDetails.amount)}</span>
+                </p>
+                <p className="flex items-center gap-2 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
+                  <CreditCard className="size-4 text-gray-500" aria-hidden="true" />
+                  {invoiceOrder.payment === "cash" ? "При получении" : "Картой онлайн"}
                 </p>
               </div>
-              <dl className="mt-4 space-y-2 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-gray-600">Заказ</dt>
-                  <dd className="font-semibold text-gray-900">№ {invoiceOrder.number}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-gray-600">Тип</dt>
-                  <dd className="font-semibold text-gray-900">
-                    {invoiceKindLabel(invoiceDetails.amount, invoiceDetails.kind)}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-gray-600">Способ оплаты</dt>
-                  <dd className="font-semibold text-gray-900">
-                    {invoiceOrder.payment === "cash" ? "При получении" : "Картой онлайн"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-gray-600">Статус заказа</dt>
-                  <dd className="font-semibold text-gray-900">
-                    {orderStatusLabel(invoiceOrder.status)}
-                  </dd>
-                </div>
-                {invoiceDetails.comment ? (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-gray-600">Комментарий</dt>
-                    <dd className="min-w-0 text-right font-semibold text-gray-900">
-                      {invoiceDetails.comment}
-                    </dd>
-                  </div>
-                ) : null}
-              </dl>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <a
-                  href={`/?account=order&order=${encodeURIComponent(invoiceOrder.id)}`}
-                  className="rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                >
-                  К заказу
-                </a>
-                <a
-                  href="/?account=invoices"
-                  className="rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-800 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                >
-                  Все инвойсы
-                </a>
-              </div>
-            </section>
+            </div>
           )}
         </div>
       ) : null}

@@ -112,7 +112,7 @@ export function Header({
     "whitespace-nowrap text-[15px] font-semibold text-[#333] transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 focus-visible:ring-offset-2 rounded-sm";
 
   return (
-    <header className="sticky top-0 z-50 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.08)]">
+    <header className="sticky top-0 z-50 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.08)] print:hidden">
       {/* Тонкая красная полоса, как на референсе */}
       <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
 
