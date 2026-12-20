@@ -5,8 +5,9 @@
 // заказы «Отменён» и «Доставлен» не в счёте.
 
 import { useEffect, useMemo, useState } from "react";
-import { useAdminTheme } from "@/lib/admin-theme";
+import { AdminHeader } from "@/components/admin-header";
 import { ProductMultiCombobox } from "@/components/product-multi-combobox";
+import { adminStyles, useAdminTheme } from "@/lib/admin-theme";
 import { AnalyticsMap } from "./analytics-map";
 
 interface AnalyticsItem {
@@ -87,29 +88,9 @@ export function AnalyticsView() {
 
   const totalQuantity = filteredItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const card: React.CSSProperties = {
-    background: p.card,
-    border: `1px solid ${p.border}`,
-    borderRadius: 12,
-    padding: 16,
-    color: p.text,
-  };
-  const button: React.CSSProperties = {
-    height: 38,
-    padding: "0 16px",
-    border: `1px solid ${p.inputBorder}`,
-    borderRadius: 8,
-    background: p.secondaryBg,
-    color: p.secondaryText,
-    fontWeight: 600,
-    fontSize: 14,
-    cursor: "pointer",
-    textDecoration: "none",
-    display: "inline-flex",
-    alignItems: "center",
-  };
+  const { page, card, secondary } = adminStyles(p);
   const activeTab: React.CSSProperties = {
-    ...button,
+    ...secondary,
     background: "#CC0000",
     borderColor: "#CC0000",
     color: "#fff",
@@ -157,46 +138,32 @@ export function AnalyticsView() {
   };
 
   return (
-    <main
-      style={{
-        padding: 24,
-        display: "grid",
-        gap: 16,
-        alignContent: "start",
-        minHeight: "100vh",
-        boxSizing: "border-box",
-        background: p.page,
-        color: p.text,
-      }}
-    >
-      <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <a href="/" style={button}>
-          ← Заказы
-        </a>
-        <h1 style={{ fontSize: 22, margin: 0 }}>Аналитика</h1>
-        <button
-          type="button"
-          onClick={() => setTab("positions")}
-          style={tab === "positions" ? activeTab : button}
-        >
-          Ассортимент
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("geography")}
-          style={tab === "geography" ? activeTab : button}
-        >
-          Карта доставки
-        </button>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Переключить тему"
-          style={{ ...button, width: 38, padding: 0, fontSize: 16, justifyContent: "center", marginLeft: "auto" }}
-        >
-          {dark ? "☀️" : "🌙"}
-        </button>
-      </header>
+    <main style={page}>
+      <AdminHeader
+        title="Аналитика"
+        back={{ href: "/", label: "← Заказы" }}
+        extra={
+          <>
+            <button
+              type="button"
+              onClick={() => setTab("positions")}
+              style={tab === "positions" ? activeTab : secondary}
+            >
+              Ассортимент
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("geography")}
+              style={tab === "geography" ? activeTab : secondary}
+            >
+              Карта доставки
+            </button>
+          </>
+        }
+        dark={dark}
+        p={p}
+        toggleTheme={toggleTheme}
+      />
 
       {error ? (
         <section style={card}>
@@ -218,7 +185,7 @@ export function AnalyticsView() {
             }}
           >
             <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>Заказано покупателями</h2>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Заказано покупателями</h2>
               <p style={{ ...sectionHint, margin: "4px 0 0" }}>
                 Активные заказы, без «Отменён» и «Доставлен»
               </p>

@@ -5,6 +5,7 @@
 // а не только текущую.
 
 import { useCallback, useEffect, useState } from "react";
+import { AdminHeader } from "@/components/admin-header";
 import { adminStyles, formatRub, useAdminTheme } from "@/lib/admin-theme";
 import {
   PAYMENT_LABELS,
@@ -216,7 +217,7 @@ function formatDateTime(value: string): string {
 
 export function OrderView({ orderId }: { orderId: string }) {
   const { dark, p, toggleTheme } = useAdminTheme();
-  const { card, input, button, secondary, themeButton } = adminStyles(p);
+  const { page, card, input, button, secondary } = adminStyles(p);
   const [order, setOrder] = useState<AdminOrder | null>(null);
   const [error, setError] = useState(false);
   const [draftStatus, setDraftStatus] = useState("new");
@@ -382,75 +383,59 @@ export function OrderView({ orderId }: { orderId: string }) {
     !STATUS_OPTIONS.some(([value]) => value === draftStatus);
 
   return (
-    <main
-      style={{
-        padding: 24,
-        display: "grid",
-        gap: 16,
-        alignContent: "start",
-        minHeight: "100vh",
-        boxSizing: "border-box",
-        background: p.page,
-        color: p.text,
-      }}
-    >
+    <main style={page}>
       {/* Копирование контактов: иконка появляется при наведении и фокусе */}
       <style>{`
         .contact-copy { opacity: 0; transition: opacity 120ms; }
         .contact-row:hover .contact-copy, .contact-copy:focus-visible { opacity: 1; }
       `}</style>
-      <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <a href="/" style={{ ...secondary, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
-          ← Заказы
-        </a>
-        <h1 style={{ fontSize: 22, margin: 0 }}>
-          {order ? `Заказ ${order.number}` : "Заказ"}
-        </h1>
-        {order ? (
-          <span style={badge}>
-            <span aria-hidden="true">●</span> {statusLabel(order.status)}
-          </span>
-        ) : null}
-        {order && order.paidAmount > 0 ? (
-          <span
-            style={{
-              padding: "2px 10px",
-              borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 700,
-              background: order.paidAmount >= order.total ? "#E7F6EC" : "#FDF1E2",
-              color: order.paidAmount >= order.total ? "#0f7b3f" : "#b45309",
-            }}
-          >
-            {order.paidAmount >= order.total
-              ? "Полностью оплачено"
-              : `Оплачено ${formatRub(order.paidAmount)} · остаток ${formatRub(
-                  Math.max(0, order.total - order.paidAmount),
-                )}`}
-          </span>
-        ) : order && order.prepaymentExpected > 0 ? (
-          <span
-            style={{
-              padding: "2px 10px",
-              borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 700,
-              background: "#FDF1E2",
-              color: "#b45309",
-            }}
-          >
-            К предоплате {formatRub(order.prepaymentExpected)}
-          </span>
-        ) : null}
-        <button
-          type="button"
-          onClick={toggleTheme}
-          style={{ ...themeButton, marginLeft: "auto" }}
-          aria-label="Переключить тему"
-        >
-          {dark ? "☀️" : "🌙"}
-        </button>
-      </header>
+      <AdminHeader
+        title={order ? `Заказ ${order.number}` : "Заказ"}
+        back={{ href: "/", label: "← Заказы" }}
+        extra={
+          <>
+            {order ? (
+              <span style={badge}>
+                <span aria-hidden="true">●</span> {statusLabel(order.status)}
+              </span>
+            ) : null}
+            {order && order.paidAmount > 0 ? (
+              <span
+                style={{
+                  padding: "2px 10px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  background: order.paidAmount >= order.total ? "#E7F6EC" : "#FDF1E2",
+                  color: order.paidAmount >= order.total ? "#0f7b3f" : "#b45309",
+                }}
+              >
+                {order.paidAmount >= order.total
+                  ? "Полностью оплачено"
+                  : `Оплачено ${formatRub(order.paidAmount)} · остаток ${formatRub(
+                      Math.max(0, order.total - order.paidAmount),
+                    )}`}
+              </span>
+            ) : order && order.prepaymentExpected > 0 ? (
+              <span
+                style={{
+                  padding: "2px 10px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  background: "#FDF1E2",
+                  color: "#b45309",
+                }}
+              >
+                К предоплате {formatRub(order.prepaymentExpected)}
+              </span>
+            ) : null}
+          </>
+        }
+        dark={dark}
+        p={p}
+        toggleTheme={toggleTheme}
+      />
 
       {error ? (
         <section style={card}>
@@ -467,16 +452,11 @@ export function OrderView({ orderId }: { orderId: string }) {
         </section>
       ) : (
         <>
-          <section style={{ ...card, display: "grid", gap: 16, maxWidth: 960 }}>
+          <section style={{ ...card, display: "grid", gap: 16 }}>
             {/* Метаданные чипами */}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <span style={chip}>
-                <ClockIcon />
-                {new Date(order.createdAt).toLocaleDateString("ru-RU")}{" "}
-                {new Date(order.createdAt).toLocaleTimeString("ru-RU", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                <ClockIcon /> {formatDateTime(order.createdAt)}
               </span>
               <span style={chip}>
                 <PackageIcon /> {deliveryLabel(order)}
@@ -799,7 +779,7 @@ export function OrderView({ orderId }: { orderId: string }) {
             </section>
           </section>
 
-          <section style={{ ...card, maxWidth: 960, display: "grid", gap: 12 }}>
+          <section style={{ ...card, display: "grid", gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 16 }}>Статус заказа</h2>
             <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
               <select

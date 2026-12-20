@@ -6,6 +6,7 @@
 // Тема (светлая/тёмная) хранится в localStorage.
 
 import { useCallback, useEffect, useState } from "react";
+import { AdminHeader } from "@/components/admin-header";
 import { ProductMultiCombobox } from "@/components/product-multi-combobox";
 import { adminStyles, formatRub, useAdminTheme } from "@/lib/admin-theme";
 import {
@@ -119,20 +120,10 @@ export default function OrdersAdminPage() {
     setAdmin(true);
   };
 
-  const logout = async () => {
-    await fetch("/api/admin/logout", { method: "POST" }).catch(() => null);
-    setAdmin(false);
-    setOrders(null);
-  };
-
-  const { card, input, button, secondary, themeButton } = adminStyles(p);
+  const { page, card, input, button, secondary, themeButton } = adminStyles(p);
 
   if (admin === null) {
-    return (
-      <main style={{ padding: 24, minHeight: "100vh", background: p.page, color: p.text }}>
-        Загружаем…
-      </main>
-    );
+    return <main style={page}>Загружаем…</main>;
   }
 
   if (!admin) {
@@ -175,55 +166,43 @@ export default function OrdersAdminPage() {
   }
 
   return (
-    <main
-      style={{
-        padding: 24,
-        display: "grid",
-        gap: 16,
-        // Без этого грид растягивает auto-строки на всю высоту (100vh):
-        // карточки получали огромные пустые поля
-        alignContent: "start",
-        minHeight: "100vh",
-        boxSizing: "border-box",
-        background: p.page,
-        color: p.text,
-      }}
-    >
-      <header style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>
-          Заказы{" "}
-          {newCount > 0 ? (
-            <span
-              style={{
-                background: "#CC0000",
-                color: "#fff",
-                borderRadius: 999,
-                padding: "2px 8px",
-                fontSize: 13,
-              }}
-            >
-              новых: {newCount}
-            </span>
-          ) : null}
-        </h1>
-        <a
-          href="/analytics"
-          style={{
-            ...secondary,
-            display: "inline-flex",
-            alignItems: "center",
-            textDecoration: "none",
-          }}
-        >
-          Аналитика
-        </a>
-        <button type="button" onClick={toggleTheme} style={themeButton} aria-label="Переключить тему">
-          {dark ? "☀️" : "🌙"}
-        </button>
-        <button type="button" onClick={() => void logout()} style={secondary}>
-          Выйти
-        </button>
-      </header>
+    <main style={page}>
+      <AdminHeader
+        title={
+          <>
+            Заказы{" "}
+            {newCount > 0 ? (
+              <span
+                style={{
+                  background: "#CC0000",
+                  color: "#fff",
+                  borderRadius: 999,
+                  padding: "2px 8px",
+                  fontSize: 13,
+                }}
+              >
+                новых: {newCount}
+              </span>
+            ) : null}
+          </>
+        }
+        extra={
+          <a
+            href="/analytics"
+            style={{
+              ...secondary,
+              display: "inline-flex",
+              alignItems: "center",
+              textDecoration: "none",
+            }}
+          >
+            Аналитика
+          </a>
+        }
+        dark={dark}
+        p={p}
+        toggleTheme={toggleTheme}
+      />
 
       <div style={{ ...card, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <form
@@ -240,7 +219,7 @@ export default function OrdersAdminPage() {
             aria-label="Поиск заказов"
             style={{ ...input, width: 240 }}
           />
-          <button type="submit" style={{ ...button, background: p.secondaryBg, color: p.secondaryText, border: `1px solid ${p.inputBorder}` }}>
+          <button type="submit" style={secondary}>
             Найти
           </button>
         </form>

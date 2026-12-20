@@ -89,6 +89,7 @@ export function formatRub(value: number): string {
 }
 
 export interface AdminStyles {
+  page: CSSProperties;
   card: CSSProperties;
   input: CSSProperties;
   button: CSSProperties;
@@ -116,6 +117,17 @@ export function adminStyles(p: Palette): AdminStyles {
     border: `1px solid ${p.inputBorder}`,
   };
   return {
+    // Общий каркас страницы: одинаковые поля, отступы и фон во всей админке
+    page: {
+      padding: 24,
+      display: "grid",
+      gap: 16,
+      alignContent: "start",
+      minHeight: "100vh",
+      boxSizing: "border-box",
+      background: p.page,
+      color: p.text,
+    },
     card: {
       background: p.card,
       border: `1px solid ${p.border}`,
