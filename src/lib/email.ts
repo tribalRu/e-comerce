@@ -33,6 +33,9 @@ interface EmailInput {
   text?: string;
   // Адрес отправителя (по умолчанию EMAIL_FROM): у заказов и оплат свои ящики
   from?: string;
+  // Reply-To: undefined - EMAIL_REPLY_TO, null - не ставить (сервисные письма),
+  // строка - конкретный адрес
+  replyTo?: string | null;
 }
 
 /** Назначение письма: своим ящикам можно задать отдельный адрес отправителя. */
@@ -63,7 +66,9 @@ export async function sendEmail(input: EmailInput): Promise<boolean> {
   try {
     // Название магазина в поле «От кого»: почтовик покажет его вместо адреса
     const fromWithName = from.includes("<") ? from : `"Zetashop" <${from}>`;
-    const replyTo = process.env.EMAIL_REPLY_TO;
+    // Сервисные письма (регистрация, пароль) не приглашают отвечать: replyTo: null
+    const replyTo =
+      input.replyTo === null ? undefined : (input.replyTo ?? process.env.EMAIL_REPLY_TO);
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {

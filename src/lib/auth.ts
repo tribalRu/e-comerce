@@ -33,7 +33,8 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 60 * 60,
     sendResetPassword: async ({ user, url }) => {
       const mail = resetPasswordEmail(user.name ?? "", url);
-      await sendEmail({ to: user.email, ...mail });
+      // Сервисное письмо: отвечать на него не нужно
+      await sendEmail({ to: user.email, ...mail, replyTo: null });
     },
   },
   // Подтверждение email: письмо отправляется, но вход не блокируется
@@ -41,7 +42,7 @@ export const auth = betterAuth({
   emailVerification: {
     sendVerificationEmail: async ({ user, url }) => {
       const mail = verifyEmail(user.name ?? "", url);
-      await sendEmail({ to: user.email, ...mail });
+      await sendEmail({ to: user.email, ...mail, replyTo: null });
     },
     // Письмо подтверждения уходит сразу после регистрации
     sendOnSignUp: true,
@@ -58,7 +59,7 @@ export const auth = betterAuth({
       // Подтверждение уходит на текущий адрес: угнанная сессия не сменит email молча
       sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
         const mail = changeEmailEmail(user.name ?? "", newEmail, url);
-        await sendEmail({ to: user.email, ...mail });
+        await sendEmail({ to: user.email, ...mail, replyTo: null });
       },
     },
   },
@@ -112,7 +113,7 @@ export const auth = betterAuth({
       const session = ctx.context.session;
       if (!session) return;
       const mail = passwordChangedEmail(session.user.name ?? "");
-      void sendEmail({ to: session.user.email, ...mail });
+      void sendEmail({ to: session.user.email, ...mail, replyTo: null });
     }),
   },
   // Секрет и публичный адрес берутся из BETTER_AUTH_SECRET/BETTER_AUTH_URL;
