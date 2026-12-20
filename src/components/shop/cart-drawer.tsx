@@ -25,7 +25,6 @@ interface CartDrawerProps {
   cart: CartApi;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCheckout: () => void;
   deliveryProgressEnabled?: boolean;
   /** Переход на полную страницу корзины (?cart=1) */
   onOpenCartPage?: () => void;
@@ -35,7 +34,6 @@ export function CartDrawer({
   cart,
   open,
   onOpenChange,
-  onCheckout,
   deliveryProgressEnabled = true,
   onOpenCartPage,
 }: CartDrawerProps) {
@@ -227,12 +225,13 @@ export function CartDrawer({
                 <span className="text-gray-600">Товары ({cart.count})</span>
                 <span className="text-base font-bold text-gray-900">{formatPrice(cart.subtotal)}</span>
               </div>
+              {/* Как в референсе: две кнопки - продолжить покупки или в корзину */}
               <button
                 type="button"
-                onClick={onCheckout}
+                onClick={() => onOpenChange(false)}
                 className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
               >
-                Оформить заказ
+                Продолжить покупки
               </button>
               {onOpenCartPage ? (
                 <button
@@ -243,13 +242,6 @@ export function CartDrawer({
                   Перейти в корзину
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                className="h-10 w-full rounded-full text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100"
-              >
-                Продолжить покупки
-              </button>
             </div>
           </>
         )}

@@ -716,11 +716,6 @@ function Storefront() {
           setCartOpen(false);
           router.push("/?cart=1");
         }}
-        onCheckout={() => {
-          setCartOpen(false);
-          // «Оформить заказ» ведёт сразу в оформление, «Перейти в корзину» - в корзину
-          router.push("/?checkout=1");
-        }}
       />
     </div>
   );
