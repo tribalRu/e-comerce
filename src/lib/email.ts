@@ -31,11 +31,30 @@ interface EmailInput {
   subject: string;
   html: string;
   text?: string;
+  // Адрес отправителя (по умолчанию EMAIL_FROM): у заказов и оплат свои ящики
+  from?: string;
+}
+
+/** Назначение письма: своим ящикам можно задать отдельный адрес отправителя. */
+export type MailPurpose = "account" | "orders" | "payments";
+
+/**
+ * Адрес отправителя по назначению: EMAIL_FROM_ORDERS / EMAIL_FROM_PAYMENTS
+ * (например order@ и payment@ на том же домене), иначе общий EMAIL_FROM.
+ */
+export function senderAddress(purpose: MailPurpose): string {
+  const specific =
+    purpose === "orders"
+      ? process.env.EMAIL_FROM_ORDERS
+      : purpose === "payments"
+        ? process.env.EMAIL_FROM_PAYMENTS
+        : undefined;
+  return specific ?? process.env.EMAIL_FROM ?? "";
 }
 
 export async function sendEmail(input: EmailInput): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
+  const from = input.from || process.env.EMAIL_FROM;
   if (!apiKey || !from) {
     console.warn("Почта не настроена: нет RESEND_API_KEY или EMAIL_FROM");
     return false;

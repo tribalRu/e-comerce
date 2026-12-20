@@ -10,7 +10,7 @@ import { z } from "zod";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
 import { isOrderStatus } from "@/lib/order-status";
 import { notifyCustomerOrderStatus } from "@/lib/telegram-notify";
-import { orderEmail, sendEmail } from "@/lib/email";
+import { orderEmail, sendEmail, senderAddress } from "@/lib/email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -84,6 +84,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     status && data.email
       ? await sendEmail({
           to: data.email,
+          from: senderAddress("orders"),
           ...orderEmail({
             name: data.customerName,
             order: {

@@ -9,7 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { internalError, readInternalBody } from "@/lib/internal-auth";
 import { formatRub, sendTelegramMessage } from "@/lib/telegram";
-import { paymentEmail, sendEmail } from "@/lib/email";
+import { paymentEmail, sendEmail, senderAddress } from "@/lib/email";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -115,6 +115,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const emailed = data.email
     ? await sendEmail({
         to: data.email,
+        from: senderAddress("payments"),
         ...(templateEmail ?? {
           subject: `Заказ ${data.orderNumber}: ${data.amount < 0 ? "сторно" : "оплата"} ${formatRub(data.amount)}`,
           html: `<p style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-line">${text}</p>`,
