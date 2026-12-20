@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatRub, useAdminTheme } from "@/lib/admin-theme";
-import { ProductCombobox } from "@/components/product-combobox";
+import { ProductMultiCombobox } from "@/components/product-multi-combobox";
 
 interface AdminOrderItem {
   id: string;
@@ -317,7 +317,8 @@ export default function OrdersAdminPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
-  const [productFilter, setProductFilter] = useState<number | null>(null);
+  // Пустой массив - все товары, иначе заказы с любым из выбранных
+  const [productFilter, setProductFilter] = useState<number[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
   // Счётчики по выбранному товару: сколько покупателей и заказов с ним
   const [buyersCount, setBuyersCount] = useState<number | null>(null);
@@ -360,7 +361,7 @@ export default function OrdersAdminPage() {
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search) params.set("q", search);
-      if (productFilter !== null) params.set("productId", String(productFilter));
+      if (productFilter.length > 0) params.set("productIds", productFilter.join(","));
       if (deliveryFilter === "pickup" || deliveryFilter === "courier") {
         params.set("delivery", deliveryFilter);
       } else if (deliveryFilter !== "all") {
@@ -725,13 +726,13 @@ export default function OrdersAdminPage() {
             </option>
           ))}
         </select>
-        <ProductCombobox
+        <ProductMultiCombobox
           products={products}
           value={productFilter}
           onChange={setProductFilter}
           p={p}
         />
-        {productFilter !== null && buyersCount !== null ? (
+        {productFilter.length > 0 && buyersCount !== null ? (
           <span style={{ fontSize: 13, color: p.muted }}>
             Покупателей: {buyersCount} · Заказов: {productOrdersCount ?? 0}
           </span>

@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAdminTheme } from "@/lib/admin-theme";
-import { ProductCombobox } from "@/components/product-combobox";
+import { ProductMultiCombobox } from "@/components/product-multi-combobox";
 import { AnalyticsMap } from "./analytics-map";
 
 interface AnalyticsItem {
@@ -36,8 +36,8 @@ export function AnalyticsView() {
   const [error, setError] = useState(false);
   const [tab, setTab] = useState<"positions" | "geography">("positions");
   const [sort, setSort] = useState<SortMode>("name");
-  // Фильтр ассортимента: выбранный товар (null - все)
-  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
+  // Фильтр ассортимента: пустой массив - все товары
+  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
 
   useEffect(() => {
     fetch("/api/admin/analytics", { cache: "no-store" })
@@ -75,13 +75,14 @@ export function AnalyticsView() {
     return list.sort((a, b) => a.place.localeCompare(b.place, "ru"));
   }, [data, sort]);
 
-  // Таблица фильтруется только выбором товара, не текстом в комбобоксе
+  // Таблица фильтруется только выбором товаров, не текстом в комбобоксе
   const filteredItems = useMemo(
     () =>
       (data?.items ?? []).filter(
-        (item) => selectedProductId === null || item.productId === selectedProductId,
+        (item) =>
+          selectedProductIds.length === 0 || selectedProductIds.includes(item.productId),
       ),
-    [data, selectedProductId],
+    [data, selectedProductIds],
   );
 
   const totalQuantity = filteredItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -222,10 +223,10 @@ export function AnalyticsView() {
                 Активные заказы, без «Отменён» и «Доставлен»
               </p>
             </div>
-            <ProductCombobox
+            <ProductMultiCombobox
               products={data.items}
-              value={selectedProductId}
-              onChange={setSelectedProductId}
+              value={selectedProductIds}
+              onChange={setSelectedProductIds}
               p={p}
             />
           </div>
@@ -235,7 +236,7 @@ export function AnalyticsView() {
               Позиций:{" "}
               <strong>
                 {filteredItems.length}
-                {selectedProductId !== null ? ` из ${data.items.length}` : ""}
+                {selectedProductIds.length > 0 ? ` из ${data.items.length}` : ""}
               </strong>
             </span>
             <span style={summaryChip}>

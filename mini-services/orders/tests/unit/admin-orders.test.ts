@@ -144,7 +144,7 @@ describe("админка orders API", () => {
     await addItem(second.id, { productId: 202, nameOriginal: "Ken doll" });
 
     const response = await GET(
-      new NextRequest(`${ORIGIN}/api/admin/orders?productId=101`, { headers: COOKIE_HEADERS }),
+      new NextRequest(`${ORIGIN}/api/admin/orders?productIds=101`, { headers: COOKIE_HEADERS }),
     );
     const body = (await response.json()) as {
       orders: { id: string }[];
@@ -157,6 +157,16 @@ describe("админка orders API", () => {
     // Один и тот же телефон в двух заказах - это один покупатель
     expect(body.buyersCount).toBe(2);
     expect(body.productOrdersCount).toBe(3);
+
+    // Несколько товаров: заказы с любым из них, покупатели - без дублей
+    const both = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?productIds=101,202`, {
+        headers: COOKIE_HEADERS,
+      }),
+    );
+    const bothBody = (await both.json()) as { total: number; buyersCount: number };
+    expect(bothBody.total).toBe(3);
+    expect(bothBody.buyersCount).toBe(2);
   });
 
   it("фильтры по способу доставки и ТК", async () => {

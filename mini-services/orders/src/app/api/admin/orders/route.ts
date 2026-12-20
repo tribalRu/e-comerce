@@ -1,5 +1,5 @@
 // GET /api/admin/orders - список заказов для админки orders.
-// Фильтры: ?status=<OrderStatus>&q=<номер|имя|телефон>&productId=<id>
+// Фильтры: ?status=<OrderStatus>&q=<номер|имя|телефон>&productIds=<id,id>
 //   &delivery=<courier|pickup>&carrier=<post|yandex|ozon>&offset=<N>.
 // ?count=1 - только число новых; ?products=1 - товары из позиций заказов.
 // Чтение: без проверки Origin (браузер не отправляет его на same-origin GET).
@@ -31,8 +31,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
   const offsetRaw = Number(request.nextUrl.searchParams.get("offset") ?? 0);
   const offset = Number.isInteger(offsetRaw) && offsetRaw > 0 ? offsetRaw : 0;
-  const productIdRaw = Number(request.nextUrl.searchParams.get("productId"));
-  const productId = Number.isInteger(productIdRaw) && productIdRaw > 0 ? productIdRaw : null;
+  // productIds=1,2,3 - заказы с любым из выбранных товаров
+  const productIds = (request.nextUrl.searchParams.get("productIds") ?? "")
+    .split(",")
+    .map((value) => Number(value.trim()))
+    .filter((value) => Number.isInteger(value) && value > 0);
   const delivery = request.nextUrl.searchParams.get("delivery");
   const carrier = request.nextUrl.searchParams.get("carrier") ?? "";
 
@@ -66,7 +69,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (isOrderStatus(status)) where.status = status;
   if (delivery === "courier" || delivery === "pickup") where.delivery = delivery;
   if ((CARRIERS as readonly string[]).includes(carrier)) where.carrier = carrier;
-  if (productId !== null) where.items = { some: { productId } };
+  if (productIds.length > 0) where.items = { some: { productId: { in: productIds } } };
 
   // Кандидаты без позиций: поиск должен видеть все заказы, а не первые 200.
   // Фильтрация q в JS: SQLite LIKE регистрозависим для кириллицы, а телефон
@@ -101,9 +104,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // влияют): покупатель = телефон, иначе userId, иначе сам заказ.
   let buyersCount: number | null = null;
   let productOrdersCount: number | null = null;
-  if (productId !== null) {
+  if (productIds.length > 0) {
     const productOrders = await db.order.findMany({
-      where: { items: { some: { productId } } },
+      where: { items: { some: { productId: { in: productIds } } } },
       select: { id: true, phone: true, userId: true },
     });
     buyersCount = new Set(
