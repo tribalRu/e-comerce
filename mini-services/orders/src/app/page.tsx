@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatRub, useAdminTheme } from "@/lib/admin-theme";
+import { ProductCombobox } from "@/components/product-combobox";
 
 interface AdminOrderItem {
   id: string;
@@ -316,7 +317,7 @@ export default function OrdersAdminPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
-  const [productFilter, setProductFilter] = useState("");
+  const [productFilter, setProductFilter] = useState<number | null>(null);
   const [products, setProducts] = useState<ProductOption[]>([]);
   // Счётчики по выбранному товару: сколько покупателей и заказов с ним
   const [buyersCount, setBuyersCount] = useState<number | null>(null);
@@ -359,7 +360,7 @@ export default function OrdersAdminPage() {
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search) params.set("q", search);
-      if (productFilter) params.set("productId", productFilter);
+      if (productFilter !== null) params.set("productId", String(productFilter));
       if (deliveryFilter === "pickup" || deliveryFilter === "courier") {
         params.set("delivery", deliveryFilter);
       } else if (deliveryFilter !== "all") {
@@ -724,20 +725,13 @@ export default function OrdersAdminPage() {
             </option>
           ))}
         </select>
-        <select
+        <ProductCombobox
+          products={products}
           value={productFilter}
-          onChange={(event) => setProductFilter(event.target.value)}
-          aria-label="Фильтр по товару"
-          style={{ ...input, maxWidth: 320 }}
-        >
-          <option value="">Все товары</option>
-          {products.map((product) => (
-            <option key={product.productId} value={String(product.productId)}>
-              {product.name}
-            </option>
-          ))}
-        </select>
-        {productFilter && buyersCount !== null ? (
+          onChange={setProductFilter}
+          p={p}
+        />
+        {productFilter !== null && buyersCount !== null ? (
           <span style={{ fontSize: 13, color: p.muted }}>
             Покупателей: {buyersCount} · Заказов: {productOrdersCount ?? 0}
           </span>

@@ -6,8 +6,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAdminTheme } from "@/lib/admin-theme";
+import { ProductCombobox } from "@/components/product-combobox";
 import { AnalyticsMap } from "./analytics-map";
-import { ProductCombobox } from "./product-combobox";
 
 interface AnalyticsItem {
   productId: number;
