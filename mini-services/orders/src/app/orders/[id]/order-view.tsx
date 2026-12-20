@@ -319,14 +319,20 @@ export function OrderView({ orderId }: { orderId: string }) {
     }
   };
 
-  // withDate - записать платёж с датой из формы (исторические данные)
-  const recordOrderPayment = async (amount: number, withDate: boolean) => {
+  // withDate - записать платёж с датой из формы (исторические данные);
+  // kind - тип платежа для письма покупателю (предоплата/доплата/ручная сумма)
+  const recordOrderPayment = async (
+    amount: number,
+    withDate: boolean,
+    kind: "prepayment" | "final" | "manual" = "manual",
+  ) => {
     if (!order || !Number.isFinite(amount) || amount === 0) return;
     const response = await fetch(`/api/admin/orders/${order.id}/payments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         amount,
+        kind,
         ...(withDate && paymentDate
           ? { createdAt: new Date(paymentDate).toISOString() }
           : {}),
@@ -1053,6 +1059,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                           void recordOrderPayment(
                             Math.min(order.prepaymentExpected, goodsRemaining),
                             false,
+                            "prepayment",
                           )
                         }
                       >
@@ -1064,7 +1071,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       <button
                         type="button"
                         style={isMobile ? { ...secondary, width: "100%" } : secondary}
-                        onClick={() => void recordOrderPayment(goodsRemaining, false)}
+                        onClick={() => void recordOrderPayment(goodsRemaining, false, "final")}
                       >
                         Доплата {formatRub(goodsRemaining)}
                       </button>

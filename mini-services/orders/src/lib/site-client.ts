@@ -72,31 +72,77 @@ export async function geocodeViaSite(
   return { lat: body.lat, lon: body.lon };
 }
 
-/** Уведомить сайт о смене статуса заказа (Telegram и почту отправляет сайт). */
-export async function notifySiteOrderStatus(order: {
+/** Общий контекст заказа для писем и Telegram: статус, оплата, адрес, позиции. */
+export interface OrderNotifyContext {
   userId: string | null;
+  email: string | null;
   orderId: string;
   number: string;
   total: number;
   status: string;
+  customerName: string;
+  address: string | null;
+  delivery: string;
+  payment: string;
+  prepaymentExpected: number;
+  paidAmount: number;
+  createdAt: string;
+  items: { name: string; nameOriginal?: string; quantity: number; image: string; price?: number }[];
+}
+
+/** Контекст уведомления из заказа orders (с позициями). */
+export function orderNotifyContext(order: {
+  id: string;
+  userId: string | null;
   email: string | null;
-  items: { name: string; quantity: number; image: string; price?: number }[];
-}): Promise<boolean> {
-  // Гостевому заказу уведомлять некого: нет ни Telegram-привязки, ни владельца
-  if (!order.userId) return false;
+  number: string;
+  total: number;
+  status: string;
+  customerName: string;
+  address: string | null;
+  delivery: string;
+  payment: string;
+  prepaymentExpected: number;
+  paidAmount: number;
+  createdAt: Date;
+  items: { name: string; nameOriginal: string; quantity: number; image: string; price: number }[];
+}): OrderNotifyContext {
+  return {
+    userId: order.userId,
+    email: order.email,
+    orderId: order.id,
+    number: order.number,
+    total: order.total,
+    status: order.status,
+    customerName: order.customerName,
+    address: order.address,
+    delivery: order.delivery,
+    payment: order.payment,
+    prepaymentExpected: order.prepaymentExpected,
+    paidAmount: order.paidAmount,
+    createdAt: order.createdAt.toISOString(),
+    items: order.items.map((item) => ({
+      name: item.name,
+      nameOriginal: item.nameOriginal,
+      quantity: item.quantity,
+      image: item.image,
+      price: item.price,
+    })),
+  };
+}
+
+/** Уведомить сайт о смене статуса заказа (Telegram и почту отправляет сайт). */
+export async function notifySiteOrderStatus(order: OrderNotifyContext): Promise<boolean> {
+  // Гостевому заказу без почты уведомлять некого
+  if (!order.userId && !order.email) return false;
   const result = await callSiteApi("/api/internal/order-notify", order);
   return result.ok;
 }
 
 /** Уведомить сайт об учтённой оплате (Telegram и почту отправляет сайт). */
-export async function notifySitePayment(payment: {
-  userId: string | null;
-  email: string | null;
-  orderNumber: string;
-  amount: number;
-  paid: number;
-  total: number;
-}): Promise<boolean> {
+export async function notifySitePayment(
+  payment: OrderNotifyContext & { amount: number; kind: string; paymentDate?: string },
+): Promise<boolean> {
   if (!payment.userId && !payment.email) return false;
   const result = await callSiteApi("/api/internal/payment-notify", payment);
   return result.ok;

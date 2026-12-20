@@ -23,10 +23,20 @@ const notifySchema = z.object({
   status: z.string().max(30),
   // Почта покупателя из заказа: письмо о статусе (если указана)
   email: z.string().max(200).nullable().optional(),
+  // Контекст заказа для шаблона письма: имя, адрес, оплата, даты, суммы
+  customerName: z.string().max(200).optional(),
+  address: z.string().max(500).nullable().optional(),
+  delivery: z.string().max(20).optional(),
+  payment: z.string().max(20).optional(),
+  prepaymentExpected: z.number().int().min(0).optional(),
+  paidAmount: z.number().int().min(0).optional(),
+  createdAt: z.string().max(40).optional(),
   items: z
     .array(
       z.object({
         name: z.string().max(300),
+        // Название в написании источника (EN) - строка под названием в письме
+        nameOriginal: z.string().max(300).optional(),
         quantity: z.number().int().positive(),
         image: z.string().max(500).default(""),
         // Цена за единицу: нужна для сводки в письме (может отсутствовать)
@@ -73,7 +83,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ? await sendEmail({
           to: data.email,
           ...orderEmail({
-            order: { id: data.orderId, number: data.number, total: data.total, status },
+            name: data.customerName,
+            order: {
+              id: data.orderId,
+              number: data.number,
+              total: data.total,
+              status,
+              delivery: data.delivery,
+              address: data.address,
+              payment: data.payment,
+              prepaymentExpected: data.prepaymentExpected,
+              paidAmount: data.paidAmount,
+              createdAt: data.createdAt,
+            },
             items: data.items,
           }),
         })

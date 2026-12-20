@@ -153,6 +153,8 @@ export interface OrderEmailData {
     createdAt?: string;
     // Предоплата по заказу: строка «К оплате» и приписка про остаток
     prepaymentExpected?: number;
+    // Учтено оплат по журналу платежей (для писем об оплате)
+    paidAmount?: number;
   };
   items: {
     name: string;
@@ -203,11 +205,14 @@ type OrderTemplateName = keyof typeof ORDER_TEMPLATES;
 /** Шаблон по статусу заказа; отменённый с предоплатой - письмо об отмене оплаченного. */
 function orderTemplateName(status: string, prepaymentExpected: number): OrderTemplateName {
   switch (status) {
+    case "prepayment":
+      return "payment-prepaid";
     case "paid":
       return "payment-paid";
     case "shipped":
       return "order-shipped";
     case "ready":
+    case "delivered":
       return "order-delivered";
     case "cancelled":
       return prepaymentExpected > 0 ? "order-cancelled-paid" : "order-cancelled-unpaid";
@@ -242,35 +247,27 @@ function absoluteImageUrl(image: string | undefined): string {
   return `${shopUrl()}${value.startsWith("/") ? "" : "/"}${value}`;
 }
 
-/**
- * Письмо о заказе по HTML-шаблону дизайна: трекер статуса, номер и срок,
- * кнопка, позиции с миниатюрами, итоги, адрес и подвал поддержки.
- * Тема и текстовая версия собираются из тех же данных.
- */
-export function orderEmail(data: OrderEmailData): { subject: string; html: string; text: string } {
-  const { order, items } = data;
-  const label = orderStatusLabel(order.status);
-  const isNew = order.status === "new";
-  const count = items.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
-  // Доставка отдельным полем не хранится: total включает её, восстанавливаем
-  const delivery = Math.max(0, order.total - subtotal);
+/** Ссылка на заказ в ЛК (или в аккаунт, если id неизвестен). */
+function orderPageUrl(order: OrderEmailData["order"]): string {
   const base = shopUrl();
-  // Ссылка на конкретный заказ в ЛК; id уже закодирован, разметка шаблона
-  // подставляет адрес как есть (как и в старом письме)
-  const accountUrl = order.id
+  return order.id
     ? `${base}/?account=order&order=${encodeURIComponent(order.id)}`
     : `${base}/?account=1`;
-  const orderDate = order.createdAt
-    ? new Date(order.createdAt).toLocaleDateString("ru-RU")
-    : "";
-  const firstName = (data.name ?? "").trim().split(/\s+/)[0] ?? "";
-  const prepayment = order.prepaymentExpected ?? 0;
-  const addressText =
-    order.address ??
-    (order.delivery === "pickup" ? "Самовывоз: Москва, ул. Кукольная, 7" : "");
+}
 
-  const itemValues = items.map((item) => ({
+/** Имя для обращения: первое слово из имени покупателя. */
+function firstNameOf(name?: string): string {
+  return (name ?? "").trim().split(/\s+/)[0] ?? "";
+}
+
+/** Адрес для письма: для самовывоза - адрес магазина. */
+function addressOf(order: OrderEmailData["order"]): string {
+  return order.address ?? (order.delivery === "pickup" ? "Самовывоз: Москва, ул. Кукольная, 7" : "");
+}
+
+/** Строки позиций: блок ITEMS_START..ITEMS_END повторяется для каждой. */
+function itemValues(items: OrderEmailData["items"]): Record<string, string>[] {
+  return items.map((item) => ({
     item_image: escapeHtml(absoluteImageUrl(item.image)),
     item_name_ru: escapeHtml(item.name),
     item_name_en: escapeHtml(item.nameOriginal ?? ""),
@@ -278,17 +275,29 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
     item_price: item.price !== undefined ? money(item.price) : "",
     item_total: item.price !== undefined ? money(item.price * item.quantity) : "",
   }));
+}
 
-  const values: Record<string, string> = {
+/** Общие значения шаблона: шапка, номер, итоги, адрес, оплата и подвал. */
+function orderTemplateValues(data: OrderEmailData): Record<string, string> {
+  const { order, items } = data;
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
+  // Доставка отдельным полем не хранится: total включает её, восстанавливаем
+  const delivery = Math.max(0, order.total - subtotal);
+  const base = shopUrl();
+  const orderDate = order.createdAt ? new Date(order.createdAt).toLocaleDateString("ru-RU") : "";
+  // Учтённые оплаты: для писем об оплате и об отмене
+  const paid = order.paidAmount ?? 0;
+  return {
     shop_url: `${base}/`,
     logo_url: `${base}/images/email/logo.png`,
     support_email: escapeHtml(supportEmail()),
     order_number: escapeHtml(order.number),
     order_date: escapeHtml(orderDate),
-    order_url: accountUrl,
-    first_name: escapeHtml(firstName),
+    order_url: orderPageUrl(order),
+    first_name: escapeHtml(firstNameOf(data.name)),
     customer_name: escapeHtml(data.name ?? ""),
-    delivery_address: escapeHtml(addressText),
+    delivery_address: escapeHtml(addressOf(order)),
     items_count: String(count),
     subtotal: money(subtotal),
     shipping: delivery === 0 ? "Бесплатно" : money(delivery),
@@ -305,17 +314,50 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
     cancel_reason: "не указана",
     pay_until: "",
     payment_date: escapeHtml(orderDate),
-    paid_amount: prepayment > 0 ? money(prepayment) : "",
-    remaining_amount: prepayment > 0 ? money(Math.max(0, order.total - prepayment)) : "",
-    refund_amount: prepayment > 0 ? money(prepayment) : "",
+    paid_amount: paid > 0 ? money(paid) : "",
+    remaining_amount: paid > 0 ? money(Math.max(0, order.total - paid)) : "",
+    refund_amount: paid > 0 ? money(paid) : "",
     refund_note:
-      prepayment > 0
-        ? "Возврат выполним на исходный способ оплаты в течение нескольких дней."
-        : "",
+      paid > 0 ? "Возврат выполним на исходный способ оплаты в течение нескольких дней." : "",
   };
+}
 
-  const template = ORDER_TEMPLATES[orderTemplateName(order.status, prepayment)];
-  const html = fillTemplate(renderItems(template, itemValues), values);
+/** HTML из шаблона: сначала повторяем позиции, затем подставляем значения. */
+function renderOrderTemplate(
+  templateName: OrderTemplateName,
+  data: OrderEmailData,
+  extra: Record<string, string> = {},
+): string {
+  const template = ORDER_TEMPLATES[templateName];
+  return fillTemplate(renderItems(template, itemValues(data.items)), {
+    ...orderTemplateValues(data),
+    ...extra,
+  });
+}
+
+/**
+ * Письмо о заказе по HTML-шаблону дизайна: трекер статуса, номер и срок,
+ * кнопка, позиции с миниатюрами, итоги, адрес и подвал поддержки.
+ * Тема и текстовая версия собираются из тех же данных.
+ */
+export function orderEmail(data: OrderEmailData): { subject: string; html: string; text: string } {
+  const { order, items } = data;
+  const label = orderStatusLabel(order.status);
+  const isNew = order.status === "new";
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
+  // Доставка отдельным полем не хранится: total включает её, восстанавливаем
+  const delivery = Math.max(0, order.total - subtotal);
+  const base = shopUrl();
+  const accountUrl = orderPageUrl(order);
+  const orderDate = order.createdAt
+    ? new Date(order.createdAt).toLocaleDateString("ru-RU")
+    : "";
+  const firstName = firstNameOf(data.name);
+  const prepayment = order.prepaymentExpected ?? 0;
+  const addressText = addressOf(order);
+
+  const html = renderOrderTemplate(orderTemplateName(order.status, prepayment), data);
 
   // Текстовая версия для клиентов без HTML
   const text = [
@@ -348,4 +390,40 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
     html,
     text,
   };
+}
+
+/**
+ * Письмо об учтённой оплате: предоплата - свой шаблон, остальное - оплата.
+ * `paidAmount` в заказе - сумма всех платежей после этого.
+ */
+export function paymentEmail(
+  data: OrderEmailData,
+  payment: { amount: number; kind: string; date?: string },
+): { subject: string; html: string; text: string } {
+  const paid = data.order.paidAmount ?? payment.amount;
+  const remaining = Math.max(0, data.order.total - paid);
+  const paymentDate = payment.date
+    ? new Date(payment.date).toLocaleDateString("ru-RU")
+    : new Date().toLocaleDateString("ru-RU");
+  const templateName: OrderTemplateName =
+    payment.kind === "prepayment" ? "payment-prepaid" : "payment-paid";
+  const html = renderOrderTemplate(templateName, data, {
+    paid_amount: money(paid),
+    remaining_amount: money(remaining),
+    payment_date: escapeHtml(paymentDate),
+  });
+  const subject =
+    payment.kind === "prepayment"
+      ? `Заказ ${data.order.number}: предоплата ${money(payment.amount)} получена`
+      : `Заказ ${data.order.number}: оплата ${money(payment.amount)} получена`;
+  const text = [
+    `Оплата по заказу № ${data.order.number} получена: ${money(payment.amount)}.`,
+    `Оплачено: ${money(paid)} из ${money(data.order.total)}`,
+    remaining > 0 ? `Остаток к оплате: ${money(remaining)}` : "Заказ оплачен полностью.",
+    "",
+    `Посмотреть заказ: ${orderPageUrl(data.order)}`,
+    "",
+    `Zetashop · ${shopUrl()}`,
+  ].join("\n");
+  return { subject, html, text };
 }

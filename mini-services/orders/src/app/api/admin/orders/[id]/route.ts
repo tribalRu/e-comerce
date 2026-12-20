@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
 import { ORDER_STATUSES } from "@/lib/order-status";
-import { notifySiteOrderStatus } from "@/lib/site-client";
+import { notifySiteOrderStatus, notifySitePayment, orderNotifyContext } from "@/lib/site-client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -102,21 +102,20 @@ export async function PATCH(
     include: orderInclude,
   });
 
-  if (data.status !== undefined && order.status !== updated.status && data.notifyTelegram) {
-    await notifySiteOrderStatus({
-      userId: updated.userId,
-      orderId: updated.id,
-      number: updated.number,
-      total: updated.total,
-      status: updated.status,
-      email: updated.email,
-      items: order.items.map((item) => ({
-        name: item.name,
-        quantity: item.quantity,
-        image: item.image,
-        price: item.price,
-      })),
-    });
+  // Все изменения статуса и оплаты уходят покупателю: Telegram и почту
+  // отправляет сайт (там живут User и привязка чатов). Сбой сайта не ломает ответ.
+  if (data.notifyTelegram) {
+    if (data.status !== undefined && order.status !== updated.status) {
+      await notifySiteOrderStatus(orderNotifyContext(updated));
+    }
+    // Оплата доставки - отдельный платёж вне журнала товаров
+    if (updated.deliveryPaidAmount > order.deliveryPaidAmount) {
+      await notifySitePayment({
+        ...orderNotifyContext(updated),
+        amount: updated.deliveryPaidAmount - order.deliveryPaidAmount,
+        kind: "delivery",
+      });
+    }
   }
 
   return NextResponse.json({ order: updated }, { headers: { "cache-control": "no-store" } });
