@@ -15,7 +15,8 @@ export function AdminHeader({
   p,
   toggleTheme,
 }: {
-  title: ReactNode;
+  // Не задан - страница рисует заголовок сама (например, карточка заказа)
+  title?: ReactNode;
   back?: { href: string; label: string };
   extra?: ReactNode;
   dark: boolean;
@@ -44,7 +45,7 @@ export function AdminHeader({
           {back.label}
         </a>
       ) : null}
-      <h1 style={{ fontSize: 22, margin: 0 }}>{title}</h1>
+      {title !== undefined ? <h1 style={{ fontSize: 22, margin: 0 }}>{title}</h1> : null}
       {extra}
       <button
         type="button"

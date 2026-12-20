@@ -2,12 +2,14 @@
 // В БД это свободная строка (`Order.status`), поэтому неизвестные старые
 // значения не ломают UI — orderStatusLabel возвращает их как есть.
 
+// Порядок - жизненный цикл заказа: он же порядок шагов в админке
 export const ORDER_STATUSES = [
   "new",
   "prepayment",
   "paid",
-  "shipped",
+  "ordered",
   "ready",
+  "shipped",
   "delivered",
   "cancelled",
 ] as const;
@@ -17,8 +19,9 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   new: "Заказ оформлен",
   prepayment: "Предоплата",
   paid: "Оплачен",
-  shipped: "Отправлен",
+  ordered: "Заказано у поставщика",
   ready: "Готов к выдаче",
+  shipped: "Отправлен",
   delivered: "Доставлен",
   cancelled: "Отменён",
 };

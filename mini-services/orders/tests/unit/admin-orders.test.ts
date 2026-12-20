@@ -237,6 +237,33 @@ describe("админка orders API", () => {
     ]);
   });
 
+  it("PATCH: трек-номер, стоимость доставки и её оплата", async () => {
+    const order = await createOrder();
+    const patch = (body: unknown) =>
+      PATCH(patchRequest(order.id, body), { params: Promise.resolve({ id: order.id }) });
+
+    const track = await patch({ trackNumber: "RU123456789" });
+    expect(track.status).toBe(200);
+    const trackBody = (await track.json()) as { order: { trackNumber: string } };
+    expect(trackBody.order.trackNumber).toBe("RU123456789");
+
+    const cost = await patch({ deliveryCost: 500 });
+    const costBody = (await cost.json()) as { order: { deliveryCost: number } };
+    expect(costBody.order.deliveryCost).toBe(500);
+
+    const paid = await patch({ deliveryPaid: true });
+    const paidBody = (await paid.json()) as { order: { deliveryPaidAmount: number } };
+    expect(paidBody.order.deliveryPaidAmount).toBe(500);
+
+    // Уменьшение стоимости подрезает оплаченное
+    const reduced = await patch({ deliveryCost: 300 });
+    const reducedBody = (await reduced.json()) as { order: { deliveryPaidAmount: number } };
+    expect(reducedBody.order.deliveryPaidAmount).toBe(300);
+
+    // Нечего менять → 400
+    expect((await patch({})).status).toBe(400);
+  });
+
   it("PATCH меняет статус и уведомляет сайт подписанным запросом", async () => {
     const received: { path: string; body: string; signature?: string }[] = [];
     const server = http.createServer((request, response) => {

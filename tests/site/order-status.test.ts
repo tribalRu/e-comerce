@@ -12,8 +12,9 @@ describe("order-status", () => {
       "new",
       "prepayment",
       "paid",
-      "shipped",
+      "ordered",
       "ready",
+      "shipped",
       "delivered",
       "cancelled",
     ]);

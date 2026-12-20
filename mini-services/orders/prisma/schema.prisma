@@ -41,6 +41,12 @@ model Order {
   prepaymentExpected Int    @default(0)
   // Учтено оплат по журналу Payment (денормализация суммы)
   paidAmount         Int    @default(0)
+  // Стоимость доставки, выставленная менеджером, и её оплата (отдельно
+  // от товаров): 0 - ещё не рассчитана
+  deliveryCost       Int    @default(0)
+  deliveryPaidAmount Int    @default(0)
+  // Трек-номер отправления ТК
+  trackNumber        String @default("")
   comment        String?
   total          Int
   status         String      @default("new")

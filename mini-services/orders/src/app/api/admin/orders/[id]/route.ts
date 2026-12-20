@@ -1,10 +1,13 @@
 // GET   /api/admin/orders/[id] - заказ с позициями и оплатами для карточки.
-// PATCH /api/admin/orders/[id] - смена статуса заказа администратором.
-// После сохранения best-effort уведомляем сайт: Telegram-уведомление покупателю
-// отправляет сайт (там живут User и привязка чатов). Сбой сайта не ломает ответ.
+// PATCH /api/admin/orders/[id] - изменения заказа из карточки: статус,
+// трек-номер, стоимость доставки и отметка её оплаты.
+// После смены статуса best-effort уведомляем сайт: Telegram-уведомление
+// покупателю отправляет сайт (там живут User и привязка чатов). Сбой сайта
+// не ломает ответ.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
@@ -13,6 +16,11 @@ import { notifySiteOrderStatus } from "@/lib/site-client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+const orderInclude = {
+  items: true,
+  payments: { orderBy: { sequence: "asc" as const } },
+} satisfies Prisma.OrderInclude;
 
 export async function GET(
   request: NextRequest,
@@ -26,24 +34,32 @@ export async function GET(
     );
   }
   const { id } = await params;
-  const order = await db.order.findUnique({
-    where: { id },
-    include: {
-      items: true,
-      payments: { orderBy: { sequence: "asc" } },
-    },
-  });
+  const order = await db.order.findUnique({ where: { id }, include: orderInclude });
   if (!order) {
     return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
   }
   return NextResponse.json({ order }, { headers: { "cache-control": "no-store" } });
 }
 
-const patchSchema = z.object({
-  status: z.enum(ORDER_STATUSES),
-  // Отправлять ли уведомление покупателю (чекбокс в админке, по умолчанию да)
-  notifyTelegram: z.boolean().default(true),
-});
+const patchSchema = z
+  .object({
+    status: z.enum(ORDER_STATUSES).optional(),
+    // Отправлять ли уведомление покупателю (чекбокс в админке, по умолчанию да)
+    notifyTelegram: z.boolean().default(true),
+    trackNumber: z.string().trim().max(100).optional(),
+    // Стоимость доставки, выставленная менеджером, ₽
+    deliveryCost: z.number().int().min(0).max(10_000_000).optional(),
+    // Отметить доставку оплаченной
+    deliveryPaid: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.status !== undefined ||
+      value.trackNumber !== undefined ||
+      value.deliveryCost !== undefined ||
+      value.deliveryPaid !== undefined,
+    "Нет изменений заказа",
+  );
 
 export async function PATCH(
   request: NextRequest,
@@ -55,26 +71,44 @@ export async function PATCH(
   const { id } = await params;
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Неизвестный статус заказа" }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Неверные данные заказа" },
+      { status: 400 },
+    );
   }
+  const data = parsed.data;
 
-  const order = await db.order.findUnique({ where: { id }, include: { items: true } });
+  const order = await db.order.findUnique({ where: { id }, include: orderInclude });
   if (!order) {
     return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
   }
 
-  const updated =
-    order.status === parsed.data.status
-      ? order
-      : await db.order.update({ where: { id }, data: { status: parsed.data.status } });
+  const update: Prisma.OrderUpdateInput = {};
+  if (data.status !== undefined) update.status = data.status;
+  if (data.trackNumber !== undefined) update.trackNumber = data.trackNumber;
+  if (data.deliveryCost !== undefined) {
+    update.deliveryCost = data.deliveryCost;
+    // Оплачено не больше стоимости: при уменьшении суммы оплата подрезается
+    update.deliveryPaidAmount = Math.min(order.deliveryPaidAmount, data.deliveryCost);
+  }
+  if (data.deliveryPaid) {
+    const cost = data.deliveryCost ?? order.deliveryCost;
+    if (cost > 0) update.deliveryPaidAmount = cost;
+  }
 
-  if (order.status !== updated.status && parsed.data.notifyTelegram) {
+  const updated = await db.order.update({
+    where: { id },
+    data: update,
+    include: orderInclude,
+  });
+
+  if (data.status !== undefined && order.status !== updated.status && data.notifyTelegram) {
     await notifySiteOrderStatus({
       userId: updated.userId,
       orderId: updated.id,
       number: updated.number,
       total: updated.total,
-      status: parsed.data.status,
+      status: updated.status,
       email: updated.email,
       items: order.items.map((item) => ({
         name: item.name,

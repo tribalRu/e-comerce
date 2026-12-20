@@ -32,6 +32,10 @@ export interface AdminOrder {
   total: number;
   prepaymentExpected: number;
   paidAmount: number;
+  // Стоимость доставки и её оплата (отдельно от товаров), трек-номер ТК
+  deliveryCost: number;
+  deliveryPaidAmount: number;
+  trackNumber: string;
   // Журнал оплат приходит только из карточки заказа, в списке его нет
   payments?: AdminOrderPayment[];
   delivery: string;
@@ -46,6 +50,8 @@ export interface AdminOrder {
   addressStreet: string;
   addressLine2: string;
   postalCode: string;
+  // ПВЗ/отделение выбранной ТК (id из виджета), null - не выбран
+  pointId: string | null;
   comment: string | null;
   createdAt: string;
   items: AdminOrderItem[];
@@ -58,11 +64,25 @@ export const STATUS_OPTIONS = ORDER_STATUSES.map(
 
 export const STATUS_COLORS: Record<string, string> = {
   new: "#CC0000",
+  prepayment: "#b45309",
   paid: "#0f7b3f",
-  shipped: "#1d4ed8",
+  ordered: "#7c3aed",
   ready: "#b45309",
+  shipped: "#1d4ed8",
   delivered: "#0f7b3f",
   cancelled: "#6b7280",
+};
+
+// Короткие подписи шагов полосы статусов в карточке заказа
+export const STATUS_STEP_LABELS: Record<string, string> = {
+  new: "Новый",
+  prepayment: "Предоплата",
+  paid: "Оплачен",
+  ordered: "Заказано у поставщика",
+  ready: "На складе",
+  shipped: "Отправлено ТК",
+  delivered: "Получено",
+  cancelled: "Отменён",
 };
 
 // Бейдж статуса в карточке заказа: цвет фона и текста по статусу
@@ -74,6 +94,30 @@ export const STATUS_BADGE_STYLES: Record<string, { background: string; color: st
   ready: { background: "#FDF1E2", color: "#b45309" },
   delivered: { background: "#E7F6EC", color: "#0f7b3f" },
   cancelled: { background: "#ECECEC", color: "#6b7280" },
+};
+
+// Тип записи журнала оплат - плашка в карточке платежа
+export const PAYMENT_KIND_LABELS: Record<string, string> = {
+  prepayment: "Предоплата",
+  final: "Доплата",
+  manual: "Платёж",
+};
+
+export type DeliveryStatus = "none" | "pending" | "paid";
+
+// Статус оплаты доставки: не рассчитана → ожидает оплаты → оплачена
+export function deliveryStatus(order: {
+  deliveryCost: number;
+  deliveryPaidAmount: number;
+}): DeliveryStatus {
+  if (order.deliveryCost <= 0) return "none";
+  return order.deliveryPaidAmount >= order.deliveryCost ? "paid" : "pending";
+}
+
+export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
+  none: "Не рассчитана",
+  pending: "Ожидает оплаты",
+  paid: "Оплачена",
 };
 
 export const DELIVERY_LABELS: Record<string, string> = {

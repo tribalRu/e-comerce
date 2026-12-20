@@ -1,19 +1,26 @@
 "use client";
 
-// Карточка заказа отдельной страницей: покупатель, адрес, позиции, оплаты
-// и смена статуса. Дату оплаты можно ввести вручную (исторические данные),
-// а не только текущую.
+// Карточка заказа отдельной страницей (редизайн по макету):
+// слева - товары и оплаты, справа - статус, покупатель, получение.
+// Доставка оплачивается отдельно от товаров; дату оплаты можно ввести
+// вручную для исторических данных.
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminHeader } from "@/components/admin-header";
 import { adminStyles, formatRub, useAdminTheme } from "@/lib/admin-theme";
 import {
+  CARRIER_LABELS,
+  DELIVERY_STATUS_LABELS,
+  PAYMENT_KIND_LABELS,
   PAYMENT_LABELS,
   STATUS_BADGE_STYLES,
   STATUS_OPTIONS,
+  STATUS_STEP_LABELS,
   deliveryLabel,
+  deliveryStatus,
   statusLabel,
   type AdminOrder,
+  type DeliveryStatus,
 } from "@/lib/order-ui";
 
 const SOURCE_CODE_LABELS: Record<string, string> = {
@@ -24,6 +31,17 @@ const SOURCE_CODE_LABELS: Record<string, string> = {
   sku: "SKU",
   upc: "UPC/EAN",
 };
+
+// Шаги полосы статусов: условные отмечаются пунктиром
+const STATUS_STEPS = [
+  "new",
+  "prepayment",
+  "paid",
+  "ordered",
+  "ready",
+  "shipped",
+  "delivered",
+] as const;
 
 // Базовая SVG-обёртка иконок (без внешних зависимостей)
 function IconBase({ children, size = 16 }: { children: React.ReactNode; size?: number }) {
@@ -111,7 +129,7 @@ function CopyIcon() {
 
 function ProductIcon() {
   return (
-    <IconBase size={22}>
+    <IconBase size={24}>
       <path d="m7.5 4.27 9 5.15" />
       <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
       <path d="m3.3 7 8.7 5 8.7-5" />
@@ -162,14 +180,14 @@ function parseSourceCodes(value: string): [string, string][] {
 }
 
 // Минипостер позиции: нет/битая картинка (старые заказы) - иконка товара
-function ItemThumb({ src, border }: { src: string; border: string }) {
+function ItemThumb({ src, border, size = 64 }: { src: string; border: string; size?: number }) {
   const [failed, setFailed] = useState(false);
   const box: React.CSSProperties = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    width: 56,
-    height: 56,
+    width: size,
+    height: size,
     borderRadius: 8,
     border: `1px solid ${border}`,
     background: "rgba(128, 128, 128, 0.15)",
@@ -189,8 +207,8 @@ function ItemThumb({ src, border }: { src: string; border: string }) {
     <img
       src={src}
       alt=""
-      width={56}
-      height={56}
+      width={size}
+      height={size}
       onError={() => setFailed(true)}
       style={{ ...box, objectFit: "cover", background: "none" }}
     />
@@ -228,45 +246,35 @@ export function OrderView({ orderId }: { orderId: string }) {
   // Ручная оплата: сумма и дата совершения (по умолчанию сейчас)
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => toDateTimeLocal(new Date()));
+  // Черновики полей доставки и трек-номера
+  const [deliveryCostInput, setDeliveryCostInput] = useState("");
+  const [trackNumberInput, setTrackNumberInput] = useState("");
+  const [savingDelivery, setSavingDelivery] = useState(false);
+
+  const applyOrder = useCallback((next: AdminOrder) => {
+    setOrder(next);
+    setDeliveryCostInput(next.deliveryCost > 0 ? String(next.deliveryCost) : "");
+    setTrackNumberInput(next.trackNumber);
+  }, []);
 
   const load = useCallback(() => {
     setError(false);
     fetch(`/api/admin/orders/${orderId}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
       .then((data: { order: AdminOrder }) => {
-        setOrder(data.order);
+        applyOrder(data.order);
         setDraftStatus(data.order.status);
       })
       .catch(() => setError(true));
-  }, [orderId]);
+  }, [orderId, applyOrder]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // Сумма позиций и стоимость доставки: total заказа включает доставку,
-  // отдельного поля нет - восстанавливаем вычитанием.
-  const itemsSum =
-    order?.items.reduce(
-      (sum, item) => sum + item.price * item.quantity + item.shipperFee * item.quantity,
-      0,
-    ) ?? 0;
-  const deliveryCost = order ? Math.max(0, order.total - itemsSum) : 0;
-  // Остаток к оплате и признак полной оплаты
-  const remaining = order ? Math.max(0, order.total - order.paidAmount) : 0;
-
-  // Адрес: части из заказа, если есть; иначе готовая строка
-  const addressParts = order
-    ? [
-        order.postalCode,
-        order.addressRegion,
-        order.addressCity,
-        [order.addressStreet, order.addressLine2].filter(Boolean).join(", "),
-      ].filter(Boolean)
-    : [];
-
-  // Инвойсы по порядку номера: ответ оплаты может прийти неотсортированным
-  const payments = [...(order?.payments ?? [])].sort((a, b) => a.sequence - b.sequence);
+  // Тип записи платежа: отрицательная сумма - сторно
+  const paymentKindLabel = (kind: string, amount: number): string =>
+    amount < 0 ? "Сторно" : (PAYMENT_KIND_LABELS[kind] ?? kind);
 
   const saveStatus = async () => {
     if (!order) return;
@@ -278,8 +286,9 @@ export function OrderView({ orderId }: { orderId: string }) {
         body: JSON.stringify({ status: draftStatus, notifyTelegram }),
       });
       if (!response.ok) return;
-      // Ответ без позиций и оплат: обновляем статус локально
-      setOrder((current) => (current ? { ...current, status: draftStatus } : current));
+      const data = (await response.json()) as { order: AdminOrder };
+      applyOrder(data.order);
+      setDraftStatus(data.order.status);
     } finally {
       setSaving(false);
     }
@@ -300,9 +309,54 @@ export function OrderView({ orderId }: { orderId: string }) {
     }).catch(() => null);
     if (!response?.ok) return;
     const data = (await response.json()) as { order: AdminOrder };
-    setOrder(data.order);
+    applyOrder(data.order);
     setPaymentAmount("");
     setPaymentDate(toDateTimeLocal(new Date()));
+  };
+
+  // Стоимость доставки: вносится менеджером перед отправкой
+  const saveDeliveryCost = async () => {
+    if (!order || deliveryCostInput === "") return;
+    const value = Number(deliveryCostInput);
+    if (!Number.isFinite(value) || value < 0) return;
+    setSavingDelivery(true);
+    try {
+      const response = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveryCost: Math.round(value) }),
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as { order: AdminOrder };
+      applyOrder(data.order);
+    } finally {
+      setSavingDelivery(false);
+    }
+  };
+
+  // Отметить доставку оплаченной (второй, независимый платёж)
+  const payDelivery = async () => {
+    if (!order) return;
+    const response = await fetch(`/api/admin/orders/${order.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deliveryPaid: true }),
+    }).catch(() => null);
+    if (!response?.ok) return;
+    const data = (await response.json()) as { order: AdminOrder };
+    applyOrder(data.order);
+  };
+
+  const saveTrackNumber = async () => {
+    if (!order) return;
+    const response = await fetch(`/api/admin/orders/${order.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trackNumber: trackNumberInput }),
+    }).catch(() => null);
+    if (!response?.ok) return;
+    const data = (await response.json()) as { order: AdminOrder };
+    applyOrder(data.order);
   };
 
   const copyContact = async (value: string) => {
@@ -311,13 +365,48 @@ export function OrderView({ orderId }: { orderId: string }) {
     window.setTimeout(() => setCopied((current) => (current === value ? null : current)), 1500);
   };
 
-  // Блок карточки заказа: отдельная рамка с заголовком
+  // Сводка по товарам: доставка считается отдельно и в эти суммы не входит
+  const itemsSum =
+    order?.items.reduce(
+      (sum, item) => sum + item.price * item.quantity + item.shipperFee * item.quantity,
+      0,
+    ) ?? 0;
+  const goodsRemaining = order ? Math.max(0, itemsSum - order.paidAmount) : 0;
+  const paidPercent =
+    order && itemsSum > 0 ? Math.min(100, Math.round((order.paidAmount / itemsSum) * 100)) : 0;
+  const hasCarrier = Boolean(order?.carrier);
+  const delivery: DeliveryStatus = order ? deliveryStatus(order) : "none";
+  const payments = [...(order?.payments ?? [])].sort((a, b) => a.sequence - b.sequence);
+
+  // Адрес: части из заказа, если есть; иначе готовая строка
+  const addressParts = order
+    ? [
+        order.postalCode,
+        order.addressRegion,
+        order.addressCity,
+        [order.addressStreet, order.addressLine2].filter(Boolean).join(", "),
+      ].filter(Boolean)
+    : [];
+
+  // Шаги полосы: «Отправлено ТК» только для доставки через ТК
+  const steps = STATUS_STEPS.filter((step) => step !== "shipped" || hasCarrier);
+  const currentIndex =
+    order && order.status !== "cancelled" ? steps.indexOf(order.status as never) : -1;
+  const statusChoices = STATUS_OPTIONS.filter(([value]) => value !== "shipped" || hasCarrier);
+
+  const saveDisabled =
+    saving ||
+    !order ||
+    draftStatus === order.status ||
+    !STATUS_OPTIONS.some(([value]) => value === draftStatus);
+
+  // Общие блоки страницы
   const block: React.CSSProperties = {
     border: `1px solid ${p.border}`,
     borderRadius: 10,
-    padding: "12px 14px",
+    padding: "14px 16px",
     display: "grid",
-    gap: 6,
+    gap: 10,
   };
   const blockTitle: React.CSSProperties = {
     margin: 0,
@@ -337,11 +426,11 @@ export function OrderView({ orderId }: { orderId: string }) {
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    padding: "4px 10px",
+    padding: "4px 12px",
     borderRadius: 999,
     border: `1px solid ${p.border}`,
     fontSize: 13,
-    color: p.muted,
+    color: p.text,
   };
   const contactLink: React.CSSProperties = {
     color: "inherit",
@@ -361,6 +450,8 @@ export function OrderView({ orderId }: { orderId: string }) {
     color: "inherit",
     cursor: "pointer",
   };
+  const muted: React.CSSProperties = { color: p.muted, fontSize: 13 };
+  const smallMuted: React.CSSProperties = { color: p.muted, fontSize: 12 };
   const badge: React.CSSProperties = {
     padding: "2px 10px",
     borderRadius: 999,
@@ -373,14 +464,37 @@ export function OrderView({ orderId }: { orderId: string }) {
         })
       : {}),
   };
-  const knownStatus = order
-    ? STATUS_OPTIONS.some(([value]) => value === order.status)
-    : false;
-  const saveDisabled =
-    saving ||
-    !order ||
-    draftStatus === order.status ||
-    !STATUS_OPTIONS.some(([value]) => value === draftStatus);
+  const deliveryBadge = (value: DeliveryStatus): React.CSSProperties => ({
+    padding: "2px 8px",
+    borderRadius: 999,
+    fontSize: 12,
+    fontWeight: 700,
+    background: value === "paid" ? "#E7F6EC" : "#FDF1E2",
+    color: value === "paid" ? "#0f7b3f" : "#b45309",
+  });
+  const kindBadge = (kind: string, amount: number): React.CSSProperties => ({
+    padding: "1px 8px",
+    borderRadius: 999,
+    fontSize: 11,
+    fontWeight: 700,
+    background:
+      amount < 0 ? "rgba(204, 0, 0, 0.18)" : kind === "prepayment" ? "#FDF1E2" : kind === "final" ? "#E7F6EC" : "rgba(128, 128, 128, 0.18)",
+    color:
+      amount < 0 ? "#A80000" : kind === "prepayment" ? "#b45309" : kind === "final" ? "#0f7b3f" : p.muted,
+  });
+
+  const InfoRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14 }}>
+      <span style={{ color: p.muted, flexShrink: 0 }}>{label}</span>
+      <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{value}</span>
+    </div>
+  );
+  const SummaryRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+      <span style={{ color: p.muted }}>{label}</span>
+      <span style={{ fontVariantNumeric: "tabular-nums" }}>{value}</span>
+    </div>
+  );
 
   return (
     <main style={page}>
@@ -389,48 +503,13 @@ export function OrderView({ orderId }: { orderId: string }) {
         .contact-copy { opacity: 0; transition: opacity 120ms; }
         .contact-row:hover .contact-copy, .contact-copy:focus-visible { opacity: 1; }
       `}</style>
+
       <AdminHeader
-        title={order ? `Заказ ${order.number}` : "Заказ"}
         back={{ href: "/", label: "← Заказы" }}
         extra={
-          <>
-            {order ? (
-              <span style={badge}>
-                <span aria-hidden="true">●</span> {statusLabel(order.status)}
-              </span>
-            ) : null}
-            {order && order.paidAmount > 0 ? (
-              <span
-                style={{
-                  padding: "2px 10px",
-                  borderRadius: 999,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  background: order.paidAmount >= order.total ? "#E7F6EC" : "#FDF1E2",
-                  color: order.paidAmount >= order.total ? "#0f7b3f" : "#b45309",
-                }}
-              >
-                {order.paidAmount >= order.total
-                  ? "Полностью оплачено"
-                  : `Оплачено ${formatRub(order.paidAmount)} · остаток ${formatRub(
-                      Math.max(0, order.total - order.paidAmount),
-                    )}`}
-              </span>
-            ) : order && order.prepaymentExpected > 0 ? (
-              <span
-                style={{
-                  padding: "2px 10px",
-                  borderRadius: 999,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  background: "#FDF1E2",
-                  color: "#b45309",
-                }}
-              >
-                К предоплате {formatRub(order.prepaymentExpected)}
-              </span>
-            ) : null}
-          </>
+          <span style={{ color: p.muted, fontSize: 14 }}>
+            Заказы / {order?.number ?? "…"}
+          </span>
         }
         dark={dark}
         p={p}
@@ -441,7 +520,11 @@ export function OrderView({ orderId }: { orderId: string }) {
         <section style={card}>
           <p style={{ margin: 0, color: "#A80000" }}>
             Не удалось загрузить заказ.{" "}
-            <button type="button" onClick={() => load()} style={{ ...button, height: 28, padding: "0 10px" }}>
+            <button
+              type="button"
+              onClick={() => load()}
+              style={{ ...button, height: 28, padding: "0 10px" }}
+            >
               Повторить
             </button>
           </p>
@@ -452,32 +535,520 @@ export function OrderView({ orderId }: { orderId: string }) {
         </section>
       ) : (
         <>
-          <section style={{ ...card, display: "grid", gap: 16 }}>
-            {/* Метаданные чипами */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <span style={chip}>
-                <ClockIcon /> {formatDateTime(order.createdAt)}
-              </span>
-              <span style={chip}>
-                <PackageIcon /> {deliveryLabel(order)}
-              </span>
-              <span style={chip}>
-                <CardIcon /> {PAYMENT_LABELS[order.payment] ?? order.payment}
+          {/* Шапка: заголовок с плашками и остаток к оплате по товарам */}
+          <section
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              justifyContent: "space-between",
+              gap: 16,
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "grid", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <h1 style={{ margin: 0, fontSize: 28 }}>Заказ {order.number}</h1>
+                <span style={badge}>{statusLabel(order.status)}</span>
+                {order.delivery !== "pickup" ? (
+                  <span style={deliveryBadge(delivery)}>
+                    Доставка: {DELIVERY_STATUS_LABELS[delivery].toLowerCase()}
+                  </span>
+                ) : null}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <span style={chip}>
+                  <ClockIcon /> {formatDateTime(order.createdAt)}
+                </span>
+                <span style={chip}>
+                  <PackageIcon /> {deliveryLabel(order)}
+                </span>
+                <span style={chip}>
+                  <CardIcon /> {PAYMENT_LABELS[order.payment] ?? order.payment}
+                </span>
+              </div>
+            </div>
+            <div style={{ display: "grid", justifyItems: "end", gap: 2 }}>
+              <span style={muted}>Осталось оплатить · без доставки</span>
+              <span style={{ fontSize: 28, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+                {formatRub(goodsRemaining)}
               </span>
             </div>
+          </section>
 
-            {order.comment ? (
-              <p style={{ margin: 0, color: p.muted }}>Комментарий: {order.comment}</p>
+          {/* Полоса статусов */}
+          <section style={{ ...card, padding: "18px 24px" }}>
+            <div style={{ display: "flex", alignItems: "flex-start" }}>
+              {steps.map((step, index) => {
+                const passed = currentIndex >= 0 && index < currentIndex;
+                const current = index === currentIndex;
+                const optional = step === "ordered";
+                return (
+                  <div
+                    key={step}
+                    style={{
+                      flex: 1,
+                      display: "grid",
+                      justifyItems: "center",
+                      gap: 6,
+                      position: "relative",
+                      minWidth: 0,
+                    }}
+                  >
+                    {index > 0 ? (
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 7,
+                          right: "50%",
+                          width: "100%",
+                          height: 2,
+                          background: index <= currentIndex ? "#0f7b3f" : p.border,
+                        }}
+                      />
+                    ) : null}
+                    <span
+                      style={{
+                        position: "relative",
+                        zIndex: 1,
+                        width: 16,
+                        height: 16,
+                        boxSizing: "border-box",
+                        borderRadius: 999,
+                        background: passed ? "#0f7b3f" : current ? "#b45309" : p.card,
+                        border:
+                          optional && !current && !passed
+                            ? `2px dashed ${p.muted}`
+                            : passed
+                              ? "2px solid #0f7b3f"
+                              : current
+                                ? "2px solid #b45309"
+                                : `2px solid ${p.muted}`,
+                        boxShadow: current ? "0 0 0 4px rgba(180, 83, 9, 0.25)" : "none",
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        textAlign: "center",
+                        color: current ? "#b45309" : passed ? p.text : p.muted,
+                        fontWeight: current ? 700 : 400,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {STATUS_STEP_LABELS[step] ?? step}
+                    </span>
+                    {optional ? (
+                      <span style={{ fontSize: 10, color: p.muted, textAlign: "center" }}>
+                        если нет в наличии
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+            {order.status === "cancelled" ? (
+              <p style={{ margin: "10px 0 0", color: "#A80000", fontSize: 13 }}>
+                Заказ отменён - шаги не применяются.
+              </p>
             ) : null}
+          </section>
 
-            {/* Покупатель и адрес в две колонки (на узком экране - в одну) */}
-            <div
-              style={{
-                display: "grid",
-                gap: 16,
-                gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-              }}
-            >
+          {/* Две колонки: работа менеджера слева, управление и справка справа */}
+          <div
+            style={{
+              display: "grid",
+              gap: 16,
+              gridTemplateColumns: "minmax(0, 2fr) minmax(320px, 1fr)",
+              alignItems: "start",
+            }}
+          >
+            <div style={{ display: "grid", gap: 16 }}>
+              {/* Товары и итоги */}
+              <section style={card}>
+                <h2 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: p.muted }}>
+                  Товары · {order.items.length}
+                </h2>
+                <div style={{ display: "grid", gap: 10 }}>
+                  {order.items.map((item) => {
+                    const codes = parseSourceCodes(item.sourceCodes);
+                    return (
+                      <div
+                        key={item.id}
+                        style={{
+                          display: "flex",
+                          gap: 12,
+                          alignItems: "flex-start",
+                          paddingBottom: 10,
+                          borderBottom: `1px solid ${p.rowBorder}`,
+                        }}
+                      >
+                        <ItemThumb src={item.image} border={p.border} />
+                        <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 4 }}>
+                          <strong style={{ fontSize: 15 }}>
+                            {item.nameOriginal || item.name}
+                          </strong>
+                          {item.nameOriginal ? (
+                            <span style={{ color: p.muted, fontSize: 13 }}>{item.name}</span>
+                          ) : null}
+                          {codes.length > 0 ? (
+                            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                              {codes.map(([label, code]) => (
+                                <span
+                                  key={label}
+                                  style={{
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                    background: dark ? "rgba(255, 255, 255, 0.08)" : "#f0f0f0",
+                                    color: p.muted,
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  {label} {code}
+                                </span>
+                              ))}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div
+                          style={{
+                            display: "grid",
+                            gap: 2,
+                            textAlign: "right",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          <span style={{ color: p.muted, fontSize: 13 }}>
+                            {item.quantity} × {formatRub(item.price)}
+                          </span>
+                          <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                            {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
+                          </strong>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Итоги справа: доставка отдельно от товаров */}
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+                  <div style={{ width: "min(440px, 100%)", display: "grid", gap: 8 }}>
+                    <SummaryRow label="Товары" value={formatRub(itemsSum)} />
+                    {order.delivery !== "pickup" ? (
+                      <>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <span style={{ color: p.muted }}>Доставка до ПВЗ</span>
+                          <span style={deliveryBadge(delivery)}>
+                            {DELIVERY_STATUS_LABELS[delivery]}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <input
+                            type="number"
+                            min={0}
+                            value={deliveryCostInput}
+                            onChange={(event) => setDeliveryCostInput(event.target.value)}
+                            placeholder="Стоимость доставки, ₽"
+                            aria-label="Стоимость доставки"
+                            style={{ ...input, flex: 1, minWidth: 0 }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void saveDeliveryCost()}
+                            disabled={deliveryCostInput === "" || savingDelivery}
+                            style={secondary}
+                          >
+                            Указать
+                          </button>
+                        </div>
+                        <span style={smallMuted}>
+                          Вносится перед отправкой получателю. Оплачивается отдельно и не
+                          входит в итог и остаток по заказу.
+                        </span>
+                      </>
+                    ) : null}
+                    <span
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 16,
+                        borderTop: `1px solid ${p.border}`,
+                        paddingTop: 8,
+                        fontWeight: 800,
+                        fontSize: 16,
+                      }}
+                    >
+                      <span>Итого за товары</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {formatRub(itemsSum)}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              {/* Оплаты */}
+              <section style={card}>
+                <h2 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: p.muted }}>
+                  Оплаты
+                </h2>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "baseline",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span style={{ fontSize: 18, fontWeight: 800 }}>
+                    {formatRub(order.paidAmount)}{" "}
+                    <span style={{ color: p.muted, fontSize: 14, fontWeight: 400 }}>
+                      из {formatRub(itemsSum)}
+                    </span>
+                  </span>
+                  <span style={muted}>{paidPercent}% оплачено</span>
+                </div>
+                <div
+                  style={{
+                    height: 6,
+                    borderRadius: 999,
+                    background: dark ? "rgba(255, 255, 255, 0.1)" : "#eeeeee",
+                    overflow: "hidden",
+                    marginTop: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${paidPercent}%`,
+                      background: "#0f7b3f",
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+                  {payments.map((payment) => (
+                    <div
+                      key={payment.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        border: `1px solid ${p.border}`,
+                      }}
+                    >
+                      <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
+                        <strong style={{ fontSize: 14 }}>
+                          Инвойс {order.number}/{payment.sequence}
+                        </strong>
+                        <span style={{ color: p.muted, fontSize: 12 }}>
+                          {formatDateTime(payment.createdAt)}
+                          {payment.comment ? ` · ${payment.comment}` : ""}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={kindBadge(payment.kind, payment.amount)}>
+                          {paymentKindLabel(payment.kind, payment.amount)}
+                        </span>
+                        <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {formatRub(payment.amount)}
+                        </strong>
+                      </div>
+                    </div>
+                  ))}
+                  {payments.length === 0 ? (
+                    <p style={{ margin: 0, ...smallMuted }}>Оплат пока нет.</p>
+                  ) : null}
+                </div>
+
+                {/* Доставка - второй, независимый платёж */}
+                {order.delivery !== "pickup" ? (
+                  <div
+                    style={{
+                      border: `1px dashed ${p.border}`,
+                      borderRadius: 10,
+                      padding: "10px 12px",
+                      display: "grid",
+                      gap: 8,
+                      marginTop: 12,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div style={{ display: "grid", gap: 2 }}>
+                        <strong style={{ fontSize: 14 }}>Доставка до ПВЗ</strong>
+                        <span style={smallMuted}>
+                          Оплачивается отдельно, после расчёта стоимости
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {(["none", "pending", "paid"] as const).map((step) => (
+                          <span
+                            key={step}
+                            style={{
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              fontSize: 12,
+                              border: `1px solid ${step === delivery ? "transparent" : p.border}`,
+                              ...(step === delivery ? deliveryBadge(step) : { color: p.muted }),
+                            }}
+                          >
+                            {DELIVERY_STATUS_LABELS[step]}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {delivery === "pending" ? (
+                      <button
+                        type="button"
+                        onClick={() => void payDelivery()}
+                        style={{ ...button, justifySelf: "start" }}
+                      >
+                        Оплатить доставку{" "}
+                        {formatRub(order.deliveryCost - order.deliveryPaidAmount)}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {/* Запись платежа: быстрые кнопки или своя сумма с датой */}
+                <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+                  <strong style={{ fontSize: 14 }}>Записать платёж</strong>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {order.prepaymentExpected > 0 && goodsRemaining > 0 ? (
+                      <button
+                        type="button"
+                        style={secondary}
+                        onClick={() =>
+                          void recordOrderPayment(
+                            Math.min(order.prepaymentExpected, goodsRemaining),
+                            false,
+                          )
+                        }
+                      >
+                        Предоплата{" "}
+                        {formatRub(Math.min(order.prepaymentExpected, goodsRemaining))}
+                      </button>
+                    ) : null}
+                    {goodsRemaining > 0 ? (
+                      <button
+                        type="button"
+                        style={secondary}
+                        onClick={() => void recordOrderPayment(goodsRemaining, false)}
+                      >
+                        Доплата {formatRub(goodsRemaining)}
+                      </button>
+                    ) : null}
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <input
+                      type="number"
+                      min={0}
+                      value={paymentAmount}
+                      onChange={(event) => setPaymentAmount(event.target.value)}
+                      placeholder="Своя сумма, ₽"
+                      aria-label="Сумма платежа"
+                      style={{ ...input, flex: 1, minWidth: 140 }}
+                    />
+                    <input
+                      type="datetime-local"
+                      value={paymentDate}
+                      onChange={(event) => setPaymentDate(event.target.value)}
+                      aria-label="Дата платежа"
+                      style={{ ...input, width: 210 }}
+                    />
+                    <button
+                      type="button"
+                      style={button}
+                      disabled={!Number(paymentAmount)}
+                      onClick={() => void recordOrderPayment(Number(paymentAmount), true)}
+                    >
+                      Записать
+                    </button>
+                  </div>
+                  <span style={smallMuted}>
+                    Дата подставляется текущая - измените её для исторических оплат.
+                  </span>
+                </div>
+              </section>
+            </div>
+
+            <div style={{ display: "grid", gap: 16 }}>
+              {/* Главное действие: смена статуса */}
+              <section style={{ ...block, border: "1px solid #b45309", gap: 12 }}>
+                <h3 style={blockTitle}>Статус заказа</h3>
+                <select
+                  value={draftStatus}
+                  onChange={(event) => setDraftStatus(event.target.value)}
+                  aria-label="Новый статус заказа"
+                  style={{ ...input, width: "100%" }}
+                >
+                  {!statusChoices.some(([value]) => value === order.status) ? (
+                    <option value={order.status} disabled>
+                      {order.status} (устаревший)
+                    </option>
+                  ) : null}
+                  {statusChoices.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 13,
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={notifyTelegram}
+                    onChange={(event) => setNotifyTelegram(event.target.checked)}
+                  />
+                  Уведомить покупателя в Telegram
+                </label>
+                <button
+                  type="button"
+                  disabled={saveDisabled}
+                  onClick={() => void saveStatus()}
+                  style={{
+                    ...button,
+                    width: "100%",
+                    background: saveDisabled ? (dark ? "#3a3a3a" : "#dcdcdc") : "#CC0000",
+                    color: saveDisabled ? p.muted : "#fff",
+                    cursor: saveDisabled ? "not-allowed" : "pointer",
+                    opacity: saving ? 0.6 : 1,
+                  }}
+                >
+                  Сохранить статус
+                </button>
+                <span style={smallMuted}>
+                  Кнопка активна после выбора другого статуса. Уведомление придёт, если
+                  покупатель подключил Telegram.
+                </span>
+              </section>
+
+              {/* Покупатель */}
               <section style={block}>
                 <h3 style={blockTitle}>Покупатель</h3>
                 <strong style={{ fontSize: 15 }}>{order.customerName}</strong>
@@ -515,327 +1086,69 @@ export function OrderView({ orderId }: { orderId: string }) {
                 </span>
               </section>
 
-              {order.address || addressParts.length > 0 ? (
-                <section style={block}>
-                  <h3 style={blockTitle}>
-                    {order.delivery === "pickup" ? "Адрес покупателя" : "Адрес доставки"}
-                  </h3>
-                  <div style={{ ...iconRow, alignItems: "flex-start" }}>
-                    <span style={{ marginTop: 2 }}>
-                      <PinIcon />
-                    </span>
+              {/* Получение: способ, ТК, пункт выдачи, трек */}
+              <section style={block}>
+                <h3 style={blockTitle}>Получение</h3>
+                <InfoRow label="Способ" value={deliveryLabel(order)} />
+                {hasCarrier ? (
+                  <InfoRow
+                    label="Транспортная компания"
+                    value={CARRIER_LABELS[order.carrier] ?? order.carrier}
+                  />
+                ) : null}
+                <InfoRow
+                  label="Оплата"
+                  value={PAYMENT_LABELS[order.payment] ?? order.payment}
+                />
+
+                {order.pointId ? (
+                  <div style={{ display: "grid", gap: 4, fontSize: 14 }}>
+                    <span style={{ color: p.muted, fontSize: 12 }}>Пункт выдачи</span>
+                    <span>Код ПВЗ: {order.pointId}</span>
                     {addressParts.length > 0 ? (
-                      <span style={{ display: "grid", gap: 2, overflowWrap: "anywhere" }}>
-                        {addressParts.map((line) => (
-                          <span key={line}>{line}</span>
-                        ))}
+                      <span style={{ overflowWrap: "anywhere" }}>
+                        {addressParts.join(", ")}
                       </span>
-                    ) : (
-                      <span style={{ overflowWrap: "anywhere" }}>{order.address}</span>
-                    )}
+                    ) : null}
+                    {addressParts.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => void copyContact(addressParts.join(", "))}
+                        style={{ ...secondary, justifySelf: "start", height: 30 }}
+                      >
+                        {copied === addressParts.join(", ") ? "Скопировано" : "Копировать адрес"}
+                      </button>
+                    ) : null}
                   </div>
-                  {order.delivery === "pickup" ? (
-                    <span style={{ fontSize: 12, color: p.muted }}>
-                      Самовывоз: доставка не требуется
-                    </span>
-                  ) : null}
-                </section>
-              ) : null}
-            </div>
+                ) : null}
 
-            {/* Товары */}
-            <section style={block}>
-              <h3 style={blockTitle}>Товары</h3>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-                <thead>
-                  <tr style={{ textAlign: "left", color: p.muted }}>
-                    <th style={{ padding: 6 }} aria-label="Постер" />
-                    <th style={{ padding: 6 }}>Название</th>
-                    <th style={{ padding: 6 }}>Код производителя</th>
-                    <th style={{ padding: 6, textAlign: "right" }}>Кол-во</th>
-                    <th style={{ padding: 6, textAlign: "right" }}>Стоимость</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {order.items.map((item) => (
-                    <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                      <td style={{ padding: "8px 6px", width: 68 }}>
-                        <ItemThumb src={item.image} border={p.border} />
-                      </td>
-                      <td style={{ padding: "8px 6px" }}>
-                        {/* EN - основное название, RU - справочное мельче */}
-                        <span style={{ display: "block", fontWeight: 600 }}>
-                          {item.nameOriginal || item.name}
-                        </span>
-                        {item.nameOriginal ? (
-                          <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                            {item.name}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td style={{ padding: "8px 6px", color: p.muted, whiteSpace: "nowrap" }}>
-                        {parseSourceCodes(item.sourceCodes).length === 0 ? (
-                          "—"
-                        ) : (
-                          <span style={{ display: "grid", gap: 2, fontSize: 12 }}>
-                            {parseSourceCodes(item.sourceCodes).map(([label, code]) => (
-                              <span key={label}>
-                                {label}: {code}
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        style={{
-                          padding: "8px 6px",
-                          textAlign: "right",
-                          whiteSpace: "nowrap",
-                          color: p.muted,
-                          fontVariantNumeric: "tabular-nums",
-                        }}
+                {hasCarrier ? (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <span style={{ color: p.muted, fontSize: 12 }}>Трек-номер</span>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        value={trackNumberInput}
+                        onChange={(event) => setTrackNumberInput(event.target.value)}
+                        placeholder="Добавить трек-номер"
+                        aria-label="Трек-номер"
+                        style={{ ...input, flex: 1, minWidth: 0 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void saveTrackNumber()}
+                        disabled={!order || trackNumberInput === order.trackNumber}
+                        style={secondary}
                       >
-                        ×{item.quantity}
-                      </td>
-                      <td
-                        style={{
-                          padding: "8px 6px",
-                          textAlign: "right",
-                          whiteSpace: "nowrap",
-                          fontVariantNumeric: "tabular-nums",
-                        }}
-                      >
-                        {formatRub(item.price * item.quantity + item.shipperFee * item.quantity)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {/* Итоги отдельной карточкой справа */}
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-                <div
-                  style={{
-                    minWidth: 260,
-                    display: "grid",
-                    gap: 6,
-                    padding: "12px 14px",
-                    borderRadius: 10,
-                    background: dark ? "#242424" : "#f3f3f3",
-                    border: `1px solid ${p.border}`,
-                  }}
-                >
-                  <span style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-                    <span style={{ color: p.muted }}>Товары</span>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {formatRub(itemsSum)}
-                    </span>
-                  </span>
-                  <span style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-                    <span style={{ color: p.muted }}>Доставка</span>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {deliveryCost === 0 ? "Бесплатно" : formatRub(deliveryCost)}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: 16,
-                      borderTop: `1px solid ${p.border}`,
-                      paddingTop: 8,
-                      fontWeight: 800,
-                      fontSize: 16,
-                    }}
-                  >
-                    <span>Итого</span>
-                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {formatRub(order.total)}
-                    </span>
-                  </span>
-                </div>
-              </div>
-            </section>
-
-            {/* Оплаты: журнал с датами и ручная запись */}
-            <section style={block}>
-              <h3 style={blockTitle}>Оплаты</h3>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <span style={{ fontWeight: 700 }}>
-                  Оплачено: {formatRub(order.paidAmount)} из {formatRub(order.total)}
-                </span>
-                {order.prepaymentExpected > 0 ? (
-                  <span
-                    style={{
-                      background: "#FDF1E2",
-                      color: "#b45309",
-                      borderRadius: 999,
-                      padding: "2px 8px",
-                      fontSize: 12,
-                      fontWeight: 700,
-                    }}
-                  >
-                    Предоплата {formatRub(order.prepaymentExpected)}
-                  </span>
+                        Сохранить
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
-                {order.paidAmount >= order.total && order.total > 0 ? (
-                  <span
-                    style={{
-                      background: "#E7F6EC",
-                      color: "#0f7b3f",
-                      borderRadius: 999,
-                      padding: "2px 8px",
-                      fontSize: 12,
-                      fontWeight: 700,
-                    }}
-                  >
-                    Полностью оплачено
-                  </span>
-                ) : null}
-              </div>
 
-              {payments.length > 0 ? (
-                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
-                  {payments.map((payment) => (
-                    <li
-                      key={payment.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 12,
-                        borderTop: `1px solid ${p.rowBorder}`,
-                        paddingTop: 4,
-                        fontSize: 13,
-                      }}
-                    >
-                      <span>
-                        Инвойс {order.number}/{payment.sequence} ·{" "}
-                        {formatDateTime(payment.createdAt)}
-                        {payment.comment ? ` · ${payment.comment}` : ""}
-                      </span>
-                      <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                        {formatRub(payment.amount)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p style={{ margin: 0, color: p.muted, fontSize: 13 }}>Оплат пока нет.</p>
-              )}
-
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                {order.prepaymentExpected > 0 && remaining > 0 ? (
-                  <button
-                    type="button"
-                    style={secondary}
-                    onClick={() =>
-                      void recordOrderPayment(
-                        Math.min(order.prepaymentExpected, remaining),
-                        false,
-                      )
-                    }
-                  >
-                    Предоплата {formatRub(Math.min(order.prepaymentExpected, remaining))}
-                  </button>
-                ) : null}
-                {remaining > 0 ? (
-                  <button
-                    type="button"
-                    style={secondary}
-                    onClick={() => void recordOrderPayment(remaining, false)}
-                  >
-                    Доплата {formatRub(remaining)}
-                  </button>
-                ) : null}
-                <input
-                  type="number"
-                  min={0}
-                  value={paymentAmount}
-                  onChange={(event) => setPaymentAmount(event.target.value)}
-                  placeholder="Сумма, ₽"
-                  aria-label="Сумма платежа"
-                  style={{ ...input, width: 140 }}
-                />
-                <input
-                  type="datetime-local"
-                  value={paymentDate}
-                  onChange={(event) => setPaymentDate(event.target.value)}
-                  aria-label="Дата платежа"
-                  style={{ ...input, width: 210 }}
-                />
-                <button
-                  type="button"
-                  style={button}
-                  disabled={!Number(paymentAmount)}
-                  onClick={() => void recordOrderPayment(Number(paymentAmount), true)}
-                >
-                  Записать
-                </button>
-              </div>
-              <p style={{ margin: 0, color: p.muted, fontSize: 12 }}>
-                Дата платежа подставляется текущая, но её можно изменить - для
-                исторических оплат.
-              </p>
-            </section>
-          </section>
-
-          <section style={{ ...card, display: "grid", gap: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 16 }}>Статус заказа</h2>
-            <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-              <select
-                value={draftStatus}
-                onChange={(event) => setDraftStatus(event.target.value)}
-                aria-label="Новый статус заказа"
-                style={input}
-              >
-                {!knownStatus ? (
-                  <option value={order.status} disabled>
-                    {order.status} (устаревший)
-                  </option>
-                ) : null}
-                {STATUS_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: 13,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={notifyTelegram}
-                  onChange={(event) => setNotifyTelegram(event.target.checked)}
-                />
-                Уведомить покупателя в Telegram
-              </label>
-              <button
-                type="button"
-                disabled={saveDisabled}
-                onClick={() => void saveStatus()}
-                style={{
-                  ...button,
-                  marginLeft: "auto",
-                  background: saveDisabled ? (dark ? "#3a3a3a" : "#dcdcdc") : "#CC0000",
-                  color: saveDisabled ? p.muted : "#fff",
-                  cursor: saveDisabled ? "not-allowed" : "pointer",
-                  opacity: saving ? 0.6 : 1,
-                }}
-              >
-                Сохранить статус
-              </button>
+                <InfoRow label="Сумма заказа" value={formatRub(order.total)} />
+              </section>
             </div>
-            <p style={{ margin: 0, color: p.muted, fontSize: 12 }}>
-              Кнопка станет активной, когда вы выберете другой статус. Уведомление придёт,
-              если покупатель подключил Telegram.
-            </p>
-          </section>
+          </div>
         </>
       )}
     </main>
