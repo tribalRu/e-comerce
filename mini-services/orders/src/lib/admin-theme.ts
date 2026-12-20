@@ -4,6 +4,7 @@
 // тёмной темы, хранение выбора в localStorage и форматирование цен.
 
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 
 export interface Palette {
   page: string;
@@ -85,4 +86,54 @@ export function useAdminTheme(): {
 
 export function formatRub(value: number): string {
   return `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
+}
+
+export interface AdminStyles {
+  card: CSSProperties;
+  input: CSSProperties;
+  button: CSSProperties;
+  secondary: CSSProperties;
+  themeButton: CSSProperties;
+}
+
+/** Общие стили элементов админки для текущей палитры. */
+export function adminStyles(p: Palette): AdminStyles {
+  const button: CSSProperties = {
+    height: 38,
+    padding: "0 16px",
+    border: "none",
+    borderRadius: 8,
+    background: "#CC0000",
+    color: "#fff",
+    fontWeight: 600,
+    fontSize: 14,
+    cursor: "pointer",
+  };
+  const secondary: CSSProperties = {
+    ...button,
+    background: p.secondaryBg,
+    color: p.secondaryText,
+    border: `1px solid ${p.inputBorder}`,
+  };
+  return {
+    card: {
+      background: p.card,
+      border: `1px solid ${p.border}`,
+      borderRadius: 12,
+      padding: 16,
+      color: p.text,
+    },
+    input: {
+      height: 38,
+      padding: "0 12px",
+      border: `1px solid ${p.inputBorder}`,
+      borderRadius: 8,
+      fontSize: 14,
+      background: p.inputBg,
+      color: p.inputText,
+    },
+    button,
+    secondary,
+    themeButton: { ...secondary, width: 38, padding: 0, fontSize: 16 },
+  };
 }

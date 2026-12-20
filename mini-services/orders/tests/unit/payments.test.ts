@@ -41,4 +41,13 @@ describe("recordPayment", () => {
   it("несуществующий заказ → null", async () => {
     expect(await recordPayment({ orderId: "missing", amount: 100 })).toBeNull();
   });
+
+  it("историческая дата платежа сохраняется вместо текущей", async () => {
+    const order = await createOrder();
+    const paidAt = new Date("2025-11-03T10:15:00.000Z");
+    const result = await recordPayment({ orderId: order.id, amount: 100, createdAt: paidAt });
+    expect(result?.payment.createdAt).toEqual(paidAt);
+    const stored = await db.payment.findUnique({ where: { id: result!.payment.id } });
+    expect(stored?.createdAt).toEqual(paidAt);
+  });
 });

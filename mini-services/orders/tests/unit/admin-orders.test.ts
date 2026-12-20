@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
 import { GET } from "@/app/api/admin/orders/route";
-import { PATCH } from "@/app/api/admin/orders/[id]/route";
+import { GET as GET_ORDER, PATCH } from "@/app/api/admin/orders/[id]/route";
 
 const ORIGIN = "http://127.0.0.1:3002";
 const COOKIE_HEADERS = { cookie: `${ADMIN_COOKIE}=${createAdminSessionToken()}` };
@@ -132,6 +132,38 @@ describe("админка orders API", () => {
     const page2Body = (await page2.json()) as { orders: unknown[]; total: number };
     expect(page2Body.total).toBe(3);
     expect(page2Body.orders).toHaveLength(1);
+  });
+
+  it("GET заказа по id: позиции и оплаты; без cookie → 401; неизвестный → 404", async () => {
+    const order = await createOrder();
+    await addItem(order.id, { productId: 101 });
+    await db.payment.create({
+      data: { orderId: order.id, sequence: 1, amount: 100, kind: "manual" },
+    });
+
+    const params = { params: Promise.resolve({ id: order.id }) };
+    const response = await GET_ORDER(
+      new NextRequest(`${ORIGIN}/api/admin/orders/${order.id}`, { headers: COOKIE_HEADERS }),
+      params,
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      order: { items: unknown[]; payments: { amount: number }[] };
+    };
+    expect(body.order.items).toHaveLength(1);
+    expect(body.order.payments).toHaveLength(1);
+
+    const unauthorized = await GET_ORDER(
+      new NextRequest(`${ORIGIN}/api/admin/orders/${order.id}`),
+      params,
+    );
+    expect(unauthorized.status).toBe(401);
+
+    const missing = await GET_ORDER(
+      new NextRequest(`${ORIGIN}/api/admin/orders/missing`, { headers: COOKIE_HEADERS }),
+      { params: Promise.resolve({ id: "missing" }) },
+    );
+    expect(missing.status).toBe(404);
   });
 
   it("фильтр по товару и счётчик покупателей", async () => {

@@ -1,6 +1,7 @@
 // POST /api/admin/orders/[id]/payments - записать оплату по заказу вручную.
-// Тело: { amount, kind?, comment? }; отрицательная сумма - сторно ошибки.
-// paidAmount заказа пересчитывается из журнала в той же транзакции.
+// Тело: { amount, kind?, comment?, createdAt? }; отрицательная сумма - сторно
+// ошибки. createdAt - дата совершения платежа для исторических данных
+// (по умолчанию текущее время). paidAmount пересчитывается из журнала.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -16,6 +17,8 @@ const paymentSchema = z.object({
   amount: z.number().int().refine((value) => value !== 0, "Сумма не может быть нулевой"),
   kind: z.enum(["prepayment", "manual", "final"]).default("manual"),
   comment: z.string().trim().max(200).default(""),
+  // Дата платежа из формы (ISO): исторические данные вместо now
+  createdAt: z.coerce.date().optional(),
 });
 
 export async function POST(
@@ -28,7 +31,7 @@ export async function POST(
   const { id } = await params;
   const parsed = paymentSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Укажите сумму платежа" }, { status: 400 });
+    return NextResponse.json({ error: "Неверные данные платежа" }, { status: 400 });
   }
 
   const result = await recordPayment({ orderId: id, ...parsed.data });

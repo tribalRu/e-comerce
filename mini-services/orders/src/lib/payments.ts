@@ -22,6 +22,8 @@ export async function recordPayment(input: {
   amount: number;
   kind?: string;
   comment?: string;
+  // Дата совершения платежа: ручной ввод исторических данных (по умолчанию now)
+  createdAt?: Date;
 }): Promise<{ payment: RecordedPayment; paidAmount: number } | null> {
   return db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
@@ -41,6 +43,7 @@ export async function recordPayment(input: {
         amount: input.amount,
         kind: input.kind ?? "manual",
         comment: input.comment ?? "",
+        ...(input.createdAt ? { createdAt: input.createdAt } : {}),
       },
     });
     const sum = await tx.payment.aggregate({
