@@ -176,14 +176,6 @@ function formatBirthday(value: string): string {
   return year && month && day ? `${day}.${month}.${year}` : "";
 }
 
-// Тип инвойса: kind из журнала платежей orders; отрицательная сумма - сторно
-function invoiceKindLabel(amount: number, kind: string): string {
-  if (amount < 0) return "Сторно";
-  if (kind === "prepayment") return "Предоплата";
-  if (kind === "final") return "Доплата";
-  return "Оплата";
-}
-
 interface TelegramState {
   linked: boolean;
   username: string;
@@ -3329,10 +3321,12 @@ export function AccountPage({
               </a>
             </div>
           ) : (
-            <div className="max-w-3xl space-y-5">
-              {/* Кому: получатель и адрес (самовывоз - адрес магазина) */}
+            <div className="space-y-5">
+              {/* Получатель и адрес (самовывоз - адрес магазина) */}
               <div className="text-sm text-gray-700">
-                <h2 className="font-bold text-gray-900">Кому</h2>
+                <h2 className="font-bold text-gray-900">
+                  {invoiceOrder.delivery === "pickup" ? "Самовывоз" : "Доставка"}
+                </h2>
                 {invoiceOrder.customerName ? <p>{invoiceOrder.customerName}</p> : null}
                 {invoiceOrder.delivery === "pickup" ? (
                   <p>Москва, ул. Кукольная, 7</p>
@@ -3359,10 +3353,6 @@ export function AccountPage({
                   <span className="font-bold text-gray-900">Номер инвойса:</span>{" "}
                   {invoiceOrder.number}/{invoiceDetails.sequence}
                 </p>
-                <p>
-                  <span className="font-bold text-gray-900">Тип:</span>{" "}
-                  {invoiceKindLabel(invoiceDetails.amount, invoiceDetails.kind)}
-                </p>
                 {invoiceDetails.comment ? (
                   <p>
                     <span className="font-bold text-gray-900">Комментарий:</span>{" "}
@@ -3379,10 +3369,10 @@ export function AccountPage({
                       <th scope="col" className="px-4 py-2.5 font-medium">
                         Товар
                       </th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium">
                         Кол-во
                       </th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                      <th scope="col" className="px-4 py-2.5 text-left font-medium">
                         Цена
                       </th>
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">
@@ -3394,10 +3384,8 @@ export function AccountPage({
                     {invoiceOrder.items.map((item, index) => (
                       <tr key={index} className="border-b border-gray-100 align-top">
                         <td className="px-4 py-3 text-gray-900">{item.name}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{item.quantity}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {formatPrice(item.price)}
-                        </td>
+                        <td className="px-4 py-3 tabular-nums">{item.quantity}</td>
+                        <td className="px-4 py-3 tabular-nums">{formatPrice(item.price)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">
                           {formatPrice(item.price * item.quantity)}
                         </td>
@@ -3406,23 +3394,21 @@ export function AccountPage({
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={3} className="px-4 pt-3 text-right text-gray-600">
+                      <td colSpan={3} className="px-4 pt-3 text-right font-bold text-gray-900">
                         Итого по товарам
                       </td>
-                      <td className="px-4 pt-3 text-right font-semibold tabular-nums">
+                      <td className="px-4 pt-3 text-right font-bold tabular-nums text-gray-900">
                         {formatPrice(invoiceItemsSum)}
                       </td>
                     </tr>
-                    {invoiceDeliveryFee > 0 ? (
-                      <tr>
-                        <td colSpan={3} className="px-4 pt-1.5 text-right text-gray-600">
-                          Доставка
-                        </td>
-                        <td className="px-4 pt-1.5 text-right font-semibold tabular-nums">
-                          {formatPrice(invoiceDeliveryFee)}
-                        </td>
-                      </tr>
-                    ) : null}
+                    <tr>
+                      <td colSpan={3} className="px-4 pt-1.5 text-right font-bold text-gray-900">
+                        Доставка
+                      </td>
+                      <td className="px-4 pt-1.5 text-right font-bold tabular-nums text-gray-900">
+                        {invoiceDeliveryFee > 0 ? formatPrice(invoiceDeliveryFee) : "Бесплатно"}
+                      </td>
+                    </tr>
                     <tr>
                       <td colSpan={3} className="px-4 py-3 text-right font-bold text-gray-900">
                         Итого по заказу
@@ -3437,14 +3423,16 @@ export function AccountPage({
 
               {/* Сумма инвойса и способ оплаты */}
               <div className="overflow-hidden rounded-md border border-gray-200 bg-white">
-                <p className="flex items-center justify-between gap-3 px-4 py-3 text-base font-bold text-gray-900">
-                  <span>Сумма инвойса</span>
-                  <span className="tabular-nums">{formatPrice(invoiceDetails.amount)}</span>
-                </p>
-                <p className="flex items-center gap-2 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
+                <div className="flex items-baseline justify-end gap-6 px-4 py-3">
+                  <span className="text-base font-bold text-gray-900">Сумма инвойса</span>
+                  <span className="w-24 text-right text-base font-bold tabular-nums text-gray-900">
+                    {formatPrice(invoiceDetails.amount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-4 py-3 text-sm text-gray-700">
                   <CreditCard className="size-4 text-gray-500" aria-hidden="true" />
                   {invoiceOrder.payment === "cash" ? "При получении" : "Картой онлайн"}
-                </p>
+                </div>
               </div>
             </div>
           )}
