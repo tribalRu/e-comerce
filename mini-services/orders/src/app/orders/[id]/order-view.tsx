@@ -63,32 +63,6 @@ function IconBase({ children, size = 16 }: { children: React.ReactNode; size?: n
   );
 }
 
-function MailIcon() {
-  return (
-    <IconBase>
-      <rect x="2" y="4" width="20" height="16" rx="2" />
-      <path d="m22 7-10 6L2 7" />
-    </IconBase>
-  );
-}
-
-function PhoneIcon() {
-  return (
-    <IconBase>
-      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
-    </IconBase>
-  );
-}
-
-function PinIcon() {
-  return (
-    <IconBase>
-      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-      <circle cx="12" cy="10" r="3" />
-    </IconBase>
-  );
-}
-
 function ClockIcon() {
   return (
     <IconBase>
@@ -448,26 +422,21 @@ export function OrderView({ orderId }: { orderId: string }) {
     textTransform: "uppercase",
     color: p.muted,
   };
-  const iconRow: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    color: p.muted,
-  };
   const chip: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    padding: "4px 12px",
+    padding: "5px 12px",
     borderRadius: 999,
     border: `1px solid ${p.border}`,
-    fontSize: 13,
+    fontSize: 14,
     color: p.text,
   };
   const contactLink: React.CSSProperties = {
     color: "inherit",
     textDecoration: "underline",
     overflowWrap: "anywhere",
+    fontSize: 15,
   };
   const copyButton: React.CSSProperties = {
     display: "inline-flex",
@@ -525,8 +494,7 @@ export function OrderView({ orderId }: { orderId: string }) {
         alignItems: "baseline",
         gap: 12,
         fontSize: 15,
-        padding: "9px 0",
-        borderBottom: `1px solid ${p.rowBorder}`,
+        padding: "6px 0",
       }}
     >
       <span style={{ color: p.muted, flexShrink: 0 }}>{label}</span>
@@ -552,9 +520,7 @@ export function OrderView({ orderId }: { orderId: string }) {
         back={{ href: "/", label: "← Заказы" }}
         extra={
           isMobile ? undefined : (
-            <span style={{ color: p.muted, fontSize: 14 }}>
-              Заказы / {order?.number ?? "…"}
-            </span>
+            <span style={{ color: p.muted, fontSize: 14 }}>/ {order?.number ?? "…"}</span>
           )
         }
         dark={dark}
@@ -593,7 +559,7 @@ export function OrderView({ orderId }: { orderId: string }) {
           >
             <div style={{ display: "grid", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <h1 style={{ margin: 0, fontSize: 28 }}>Заказ {order.number}</h1>
+                <h1 style={{ margin: 0, fontSize: 30 }}>Заказ {order.number}</h1>
                 <span style={badge}>{statusLabel(order.status)}</span>
                 {order.delivery !== "pickup" ? (
                   <span style={deliveryBadge(delivery)}>
@@ -628,7 +594,7 @@ export function OrderView({ orderId }: { orderId: string }) {
               }
             >
               <span style={muted}>Осталось оплатить · без доставки</span>
-              <span style={{ fontSize: 28, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ fontSize: 30, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
                 {formatRub(goodsRemaining)}
               </span>
               {isMobile ? (
@@ -678,7 +644,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       <span
                         style={{
                           position: "absolute",
-                          top: 7,
+                          top: 5,
                           right: "50%",
                           width: "100%",
                           height: 2,
@@ -690,8 +656,8 @@ export function OrderView({ orderId }: { orderId: string }) {
                       style={{
                         position: "relative",
                         zIndex: 1,
-                        width: 16,
-                        height: 16,
+                        width: 12,
+                        height: 12,
                         boxSizing: "border-box",
                         borderRadius: 999,
                         background: passed ? "#0f7b3f" : current ? "#b45309" : p.card,
@@ -703,7 +669,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                               : current
                                 ? "2px solid #b45309"
                                 : `2px solid ${p.muted}`,
-                        boxShadow: current ? "0 0 0 4px rgba(180, 83, 9, 0.25)" : "none",
+                        boxShadow: current ? "0 0 0 3px rgba(180, 83, 9, 0.25)" : "none",
                       }}
                     />
                     <span
@@ -1177,10 +1143,8 @@ export function OrderView({ orderId }: { orderId: string }) {
                   style={{
                     ...button,
                     width: "100%",
-                    background: saveDisabled ? (dark ? "#3a3a3a" : "#dcdcdc") : "#CC0000",
-                    color: saveDisabled ? p.muted : "#fff",
                     cursor: saveDisabled ? "not-allowed" : "pointer",
-                    opacity: saving ? 0.6 : 1,
+                    opacity: saveDisabled ? 0.5 : saving ? 0.6 : 1,
                   }}
                 >
                   Сохранить статус
@@ -1196,8 +1160,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                 <h3 style={blockTitle}>Покупатель</h3>
                 <strong style={{ fontSize: 15 }}>{order.customerName}</strong>
                 {order.email ? (
-                  <span className="contact-row" style={iconRow}>
-                    <MailIcon />
+                  <span className="contact-row" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <a href={`mailto:${order.email}`} style={contactLink}>
                       {order.email}
                     </a>
@@ -1212,8 +1175,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                     </button>
                   </span>
                 ) : null}
-                <span className="contact-row" style={iconRow}>
-                  <PhoneIcon />
+                <span className="contact-row" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <a href={`tel:${order.phone.replace(/[^\d+]/g, "")}`} style={contactLink}>
                     {order.phone}
                   </a>
@@ -1260,35 +1222,36 @@ export function OrderView({ orderId }: { orderId: string }) {
                 </div>
 
                 {hasCarrier && order.pointId ? (
-                  <div style={{ display: "grid", gap: 6, paddingTop: 4 }}>
+                  <div style={{ display: "grid", gap: 4 }}>
                     <span style={{ color: p.muted, fontSize: 13 }}>Пункт выдачи</span>
                     <span style={{ fontSize: 15 }}>Код ПВЗ: {order.pointId}</span>
                     {addressParts.length > 0 ? (
-                      <span style={{ overflowWrap: "anywhere", fontSize: 15 }}>
-                        {addressParts.join(", ")}
-                      </span>
-                    ) : null}
-                    {addressParts.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => void copyContact(addressParts.join(", "))}
-                        style={{ ...secondary, justifySelf: "start" }}
-                      >
-                        {copied === addressParts.join(", ") ? "Скопировано" : "Копировать адрес"}
-                      </button>
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                        <span style={{ overflowWrap: "anywhere", fontSize: 15, flex: 1 }}>
+                          {addressParts.join(", ")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void copyContact(addressParts.join(", "))}
+                          aria-label="Скопировать адрес"
+                          style={{
+                            ...copyButton,
+                            width: 34,
+                            height: 34,
+                            border: `1px solid ${p.inputBorder}`,
+                            borderRadius: 8,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {copied === addressParts.join(", ") ? "✓" : <CopyIcon />}
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 ) : null}
 
                 {hasCarrier ? (
-                  <div
-                    style={{
-                      display: "grid",
-                      gap: 6,
-                      borderTop: `1px solid ${p.rowBorder}`,
-                      paddingTop: 8,
-                    }}
-                  >
+                  <div style={{ display: "grid", gap: 6 }}>
                     <span style={{ color: p.muted, fontSize: 13 }}>Трек-номер</span>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input
@@ -1309,23 +1272,6 @@ export function OrderView({ orderId }: { orderId: string }) {
                     </div>
                   </div>
                 ) : null}
-
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "baseline",
-                    gap: 12,
-                    fontSize: 15,
-                    borderTop: `1px solid ${p.border}`,
-                    paddingTop: 9,
-                  }}
-                >
-                  <span style={{ color: p.muted }}>Сумма заказа</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {formatRub(order.total)}
-                  </span>
-                </div>
               </section>
             </div>
           </div>
