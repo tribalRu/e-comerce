@@ -1226,7 +1226,14 @@ export function OrderView({ orderId }: { orderId: string }) {
                 </div>
 
                 {order.delivery !== "pickup" && (order.pointId || addressLine) ? (
-                  <div style={{ display: "grid", gap: 4 }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 4,
+                      borderTop: `1px solid ${p.rowBorder}`,
+                      paddingTop: 10,
+                    }}
+                  >
                     <span style={{ color: p.muted, fontSize: 13 }}>
                       {order.pointId ? "Пункт выдачи" : "Адрес доставки"}
                     </span>
@@ -1259,7 +1266,14 @@ export function OrderView({ orderId }: { orderId: string }) {
                 ) : null}
 
                 {hasCarrier ? (
-                  <div style={{ display: "grid", gap: 6 }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 6,
+                      borderTop: `1px solid ${p.rowBorder}`,
+                      paddingTop: 10,
+                    }}
+                  >
                     <span style={{ color: p.muted, fontSize: 13 }}>Трек-номер</span>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input
