@@ -100,6 +100,43 @@ sudo -u catalog -H bash -lc '
 `bun install --production` **не подходит**: воркер запускается через `tsx`
 (devDependency) и без него не стартует.
 
+### 2.1 Обновление уже установленной версии
+
+Сборка выполняется только на сервере. Пересобирайте то, что изменилось
+(для текущей версии: сайт и сервис заказов), затем перезапускайте юниты:
+
+```bash
+# 1) Код
+sudo -u catalog -H bash -lc 'cd /opt/catalog && git fetch origin && git checkout main && git pull --ff-only origin main'
+
+# 2) Зависимости (если менялись package.json/lockfile)
+sudo -u catalog -H bash -lc 'cd /opt/catalog && bun install --linker=hoisted'
+
+# 3) Клиенты Prisma (если менялись схемы: сейчас - схема orders, поле cancelledAt)
+sudo -u catalog -H bash -lc 'cd /opt/catalog && bun run db:generate'
+sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && bun run db:generate'
+
+# 4) Миграции (новые папки в prisma/migrations)
+sudo -u catalog -H bash -lc 'cd /opt/catalog && bunx prisma migrate deploy'
+sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && set -a && . /etc/catalog/orders.env && set +a && bunx prisma migrate deploy'
+
+# 5) Сборка сайта
+sudo -u catalog -H bash -lc 'cd /opt/catalog && bun run build'
+
+# 6) Сборка сервиса заказов (next start требует .next)
+sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && set -a && . /etc/catalog/orders.env && set +a && bun run build'
+
+# 7) Перезапуск
+sudo systemctl restart catalog-site catalog-orders
+```
+
+Проверка: `systemctl is-active catalog-site catalog-orders`,
+`curl -I http://192.168.1.119:3000/` → 200.
+
+Новые переменные писем (необязательные) в `/etc/catalog/site.env`:
+`PUBLIC_SITE_URL` (публичный адрес для ссылок и картинок в письмах) и
+`EMAIL_REPLY_TO` (адрес ответов покупателей).
+
 ---
 
 ## 3. Переменные окружения
