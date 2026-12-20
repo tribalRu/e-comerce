@@ -233,9 +233,39 @@ function formatDateTime(value: string): string {
   });
 }
 
+// Мобильная вёрстка (одна колонка): стартует с false, включается после mount
+function useIsMobile(maxWidth = 900): boolean {
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia(`(max-width: ${maxWidth}px)`);
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [maxWidth]);
+  return mobile;
+}
+
+function ProgressBar({
+  percent,
+  track,
+  fill,
+}: {
+  percent: number;
+  track: string;
+  fill: string;
+}) {
+  return (
+    <div style={{ height: 6, borderRadius: 999, background: track, overflow: "hidden" }}>
+      <div style={{ height: "100%", width: `${percent}%`, background: fill }} />
+    </div>
+  );
+}
+
 export function OrderView({ orderId }: { orderId: string }) {
   const { dark, p, toggleTheme } = useAdminTheme();
   const { page, card, input, button, secondary } = adminStyles(p);
+  const isMobile = useIsMobile();
   const [order, setOrder] = useState<AdminOrder | null>(null);
   const [error, setError] = useState(false);
   const [draftStatus, setDraftStatus] = useState("new");
@@ -507,9 +537,11 @@ export function OrderView({ orderId }: { orderId: string }) {
       <AdminHeader
         back={{ href: "/", label: "← Заказы" }}
         extra={
-          <span style={{ color: p.muted, fontSize: 14 }}>
-            Заказы / {order?.number ?? "…"}
-          </span>
+          isMobile ? undefined : (
+            <span style={{ color: p.muted, fontSize: 14 }}>
+              Заказы / {order?.number ?? "…"}
+            </span>
+          )
         }
         dark={dark}
         p={p}
@@ -567,15 +599,49 @@ export function OrderView({ orderId }: { orderId: string }) {
                 </span>
               </div>
             </div>
-            <div style={{ display: "grid", justifyItems: "end", gap: 2 }}>
+            <div
+              style={
+                isMobile
+                  ? {
+                      display: "grid",
+                      gap: 8,
+                      flexBasis: "100%",
+                      padding: "14px 16px",
+                      border: `1px solid ${p.border}`,
+                      borderRadius: 10,
+                    }
+                  : { display: "grid", justifyItems: "end", gap: 2 }
+              }
+            >
               <span style={muted}>Осталось оплатить · без доставки</span>
               <span style={{ fontSize: 28, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
                 {formatRub(goodsRemaining)}
               </span>
+              {isMobile ? (
+                <>
+                  <ProgressBar
+                    percent={paidPercent}
+                    track={dark ? "rgba(255, 255, 255, 0.1)" : "#eeeeee"}
+                    fill="#0f7b3f"
+                  />
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      ...smallMuted,
+                    }}
+                  >
+                    <span>Оплачено {formatRub(order.paidAmount)}</span>
+                    <span>из {formatRub(itemsSum)}</span>
+                  </div>
+                </>
+              ) : null}
             </div>
           </section>
 
-          {/* Полоса статусов */}
+          {/* Полоса статусов (на мобильном - компактная внутри блока статуса) */}
+          {!isMobile ? (
           <section style={{ ...card, padding: "18px 24px" }}>
             <div style={{ display: "flex", alignItems: "flex-start" }}>
               {steps.map((step, index) => {
@@ -652,19 +718,21 @@ export function OrderView({ orderId }: { orderId: string }) {
               </p>
             ) : null}
           </section>
+          ) : null}
 
-          {/* Две колонки: работа менеджера слева, управление и справка справа */}
+          {/* Две колонки: работа менеджера слева, управление и справка справа.
+              На мобильном - одна колонка, порядок блоков задаётся order. */}
           <div
             style={{
               display: "grid",
               gap: 16,
-              gridTemplateColumns: "minmax(0, 2fr) minmax(320px, 1fr)",
+              gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 2fr) minmax(320px, 1fr)",
               alignItems: "start",
             }}
           >
-            <div style={{ display: "grid", gap: 16 }}>
+            <div style={{ display: isMobile ? "contents" : "grid", gap: 16 }}>
               {/* Товары и итоги */}
-              <section style={card}>
+              <section style={{ ...card, order: isMobile ? 2 : undefined }}>
                 <h2 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: p.muted }}>
                   Товары · {order.items.length}
                 </h2>
@@ -678,6 +746,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                           display: "flex",
                           gap: 12,
                           alignItems: "flex-start",
+                          flexWrap: isMobile ? "wrap" : undefined,
                           paddingBottom: 10,
                           borderBottom: `1px solid ${p.rowBorder}`,
                         }}
@@ -710,12 +779,24 @@ export function OrderView({ orderId }: { orderId: string }) {
                           ) : null}
                         </div>
                         <div
-                          style={{
-                            display: "grid",
-                            gap: 2,
-                            textAlign: "right",
-                            whiteSpace: "nowrap",
-                          }}
+                          style={
+                            isMobile
+                              ? {
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "baseline",
+                                  gap: 8,
+                                  width: "100%",
+                                  paddingLeft: 76,
+                                  whiteSpace: "nowrap",
+                                }
+                              : {
+                                  display: "grid",
+                                  gap: 2,
+                                  textAlign: "right",
+                                  whiteSpace: "nowrap",
+                                }
+                          }
                         >
                           <span style={{ color: p.muted, fontSize: 13 }}>
                             {item.quantity} × {formatRub(item.price)}
@@ -794,7 +875,7 @@ export function OrderView({ orderId }: { orderId: string }) {
               </section>
 
               {/* Оплаты */}
-              <section style={card}>
+              <section style={{ ...card, order: isMobile ? 3 : undefined }}>
                 <h2 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: p.muted }}>
                   Оплаты
                 </h2>
@@ -815,21 +896,11 @@ export function OrderView({ orderId }: { orderId: string }) {
                   </span>
                   <span style={muted}>{paidPercent}% оплачено</span>
                 </div>
-                <div
-                  style={{
-                    height: 6,
-                    borderRadius: 999,
-                    background: dark ? "rgba(255, 255, 255, 0.1)" : "#eeeeee",
-                    overflow: "hidden",
-                    marginTop: 8,
-                  }}
-                >
-                  <div
-                    style={{
-                      height: "100%",
-                      width: `${paidPercent}%`,
-                      background: "#0f7b3f",
-                    }}
+                <div style={{ marginTop: 8 }}>
+                  <ProgressBar
+                    percent={paidPercent}
+                    track={dark ? "rgba(255, 255, 255, 0.1)" : "#eeeeee"}
+                    fill="#0f7b3f"
                   />
                 </div>
 
@@ -935,7 +1006,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                     {order.prepaymentExpected > 0 && goodsRemaining > 0 ? (
                       <button
                         type="button"
-                        style={secondary}
+                        style={isMobile ? { ...secondary, width: "100%" } : secondary}
                         onClick={() =>
                           void recordOrderPayment(
                             Math.min(order.prepaymentExpected, goodsRemaining),
@@ -950,7 +1021,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                     {goodsRemaining > 0 ? (
                       <button
                         type="button"
-                        style={secondary}
+                        style={isMobile ? { ...secondary, width: "100%" } : secondary}
                         onClick={() => void recordOrderPayment(goodsRemaining, false)}
                       >
                         Доплата {formatRub(goodsRemaining)}
@@ -965,18 +1036,22 @@ export function OrderView({ orderId }: { orderId: string }) {
                       onChange={(event) => setPaymentAmount(event.target.value)}
                       placeholder="Своя сумма, ₽"
                       aria-label="Сумма платежа"
-                      style={{ ...input, flex: 1, minWidth: 140 }}
+                      style={
+                        isMobile
+                          ? { ...input, width: "100%" }
+                          : { ...input, flex: 1, minWidth: 140 }
+                      }
                     />
                     <input
                       type="datetime-local"
                       value={paymentDate}
                       onChange={(event) => setPaymentDate(event.target.value)}
                       aria-label="Дата платежа"
-                      style={{ ...input, width: 210 }}
+                      style={isMobile ? { ...input, width: "100%" } : { ...input, width: 210 }}
                     />
                     <button
                       type="button"
-                      style={button}
+                      style={isMobile ? { ...button, width: "100%" } : button}
                       disabled={!Number(paymentAmount)}
                       onClick={() => void recordOrderPayment(Number(paymentAmount), true)}
                     >
@@ -990,10 +1065,64 @@ export function OrderView({ orderId }: { orderId: string }) {
               </section>
             </div>
 
-            <div style={{ display: "grid", gap: 16 }}>
+            <div style={{ display: isMobile ? "contents" : "grid", gap: 16 }}>
               {/* Главное действие: смена статуса */}
-              <section style={{ ...block, border: "1px solid #b45309", gap: 12 }}>
+              <section
+                style={{
+                  ...block,
+                  border: "1px solid #b45309",
+                  gap: 12,
+                  order: isMobile ? 1 : undefined,
+                }}
+              >
                 <h3 style={blockTitle}>Статус заказа</h3>
+                {/* Компактная полоса статусов для мобильного */}
+                {isMobile ? (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      {steps.map((step, index) => (
+                        <span
+                          key={step}
+                          style={{
+                            flex: 1,
+                            height: 4,
+                            borderRadius: 999,
+                            background:
+                              currentIndex >= 0 && index < currentIndex
+                                ? "#0f7b3f"
+                                : index === currentIndex
+                                  ? "#b45309"
+                                  : dark
+                                    ? "#3a3a3a"
+                                    : "#e0e0e0",
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        fontSize: 13,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontWeight: 600 }}>
+                        {currentIndex >= 0
+                          ? `Шаг ${currentIndex + 1} из ${steps.length} · ${
+                              STATUS_STEP_LABELS[order.status] ?? statusLabel(order.status)
+                            }`
+                          : statusLabel(order.status)}
+                      </span>
+                      {currentIndex >= 0 && currentIndex < steps.length - 1 ? (
+                        <span style={{ color: p.muted }}>
+                          Далее: {STATUS_STEP_LABELS[steps[currentIndex + 1]] ?? steps[currentIndex + 1]}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
                 <select
                   value={draftStatus}
                   onChange={(event) => setDraftStatus(event.target.value)}
@@ -1049,7 +1178,7 @@ export function OrderView({ orderId }: { orderId: string }) {
               </section>
 
               {/* Покупатель */}
-              <section style={block}>
+              <section style={{ ...block, order: isMobile ? 5 : undefined }}>
                 <h3 style={blockTitle}>Покупатель</h3>
                 <strong style={{ fontSize: 15 }}>{order.customerName}</strong>
                 {order.email ? (
@@ -1084,10 +1213,23 @@ export function OrderView({ orderId }: { orderId: string }) {
                     {copied === order.phone ? "✓" : <CopyIcon />}
                   </button>
                 </span>
+                {isMobile ? (
+                  <a
+                    href={`tel:${order.phone.replace(/[^\d+]/g, "")}`}
+                    style={{
+                      ...secondary,
+                      textDecoration: "none",
+                      justifyContent: "center",
+                      width: "100%",
+                    }}
+                  >
+                    Позвонить
+                  </a>
+                ) : null}
               </section>
 
               {/* Получение: способ, ТК, пункт выдачи, трек */}
-              <section style={block}>
+              <section style={{ ...block, order: isMobile ? 4 : undefined }}>
                 <h3 style={blockTitle}>Получение</h3>
                 <InfoRow label="Способ" value={deliveryLabel(order)} />
                 {hasCarrier ? (
