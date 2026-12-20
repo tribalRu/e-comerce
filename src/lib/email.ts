@@ -1,15 +1,30 @@
 // Отправка писем через Resend (HTTP API, без новой зависимости).
 //
 // Переменные окружения:
-//   RESEND_API_KEY - ключ Resend (Sending access);
-//   EMAIL_FROM     - адрес отправителя с подтверждённого домена
-//                    (mail@notification.zetashop.top).
+//   RESEND_API_KEY   - ключ Resend (Sending access);
+//   EMAIL_FROM       - адрес отправителя с подтверждённого домена
+//                      (mail@notification.zetashop.top); имя магазина
+//                      «Zetashop» добавляется к нему как display name;
+//   EMAIL_REPLY_TO   - адрес, на который покупатель может ответить
+//                      (по умолчанию mail@zetashop.top);
+//   PUBLIC_SITE_URL  - публичный адрес сайта для ссылок и картинок в письме
+//                      (иначе BETTER_AUTH_URL, иначе https://zetashop.top).
 //
 // Недоступная почта не ломает действия сайта: отправка best-effort,
 // ошибка только в лог (пароль по-прежнему нельзя сбросить без письма - это
 // увидит пользователь по отсутствию ссылки).
 
 import { orderStatusLabel } from "./order-status";
+import {
+  ORDER_CANCELLED_PAID,
+  ORDER_CANCELLED_UNPAID,
+  ORDER_CONFIRMED,
+  ORDER_DELIVERED,
+  ORDER_SHIPPED,
+  PAYMENT_AWAITING,
+  PAYMENT_PAID,
+  PAYMENT_PREPAID,
+} from "./email-templates";
 
 interface EmailInput {
   to: string;
@@ -27,6 +42,9 @@ export async function sendEmail(input: EmailInput): Promise<boolean> {
   }
 
   try {
+    // Название магазина в поле «От кого»: почтовик покажет его вместо адреса
+    const fromWithName = from.includes("<") ? from : `"Zetashop" <${from}>`;
+    const replyTo = process.env.EMAIL_REPLY_TO;
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -34,11 +52,12 @@ export async function sendEmail(input: EmailInput): Promise<boolean> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from,
+        from: fromWithName,
         to: [input.to],
         subject: input.subject,
         html: input.html,
         ...(input.text ? { text: input.text } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });
@@ -154,12 +173,81 @@ function money(value: number): string {
   return `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
 }
 
+// ---------------------------------------------------------------------------
+// Письма о заказе: HTML-шаблоны дизайна zetashop-emails
+
+/** Публичный адрес сайта: в письме не должно быть localhost или локальных IP. */
+function shopUrl(): string {
+  const raw = process.env.PUBLIC_SITE_URL ?? process.env.BETTER_AUTH_URL ?? "https://zetashop.top";
+  return raw.replace(/\/+$/, "");
+}
+
+/** Адрес поддержки: на него отвечают покупатели. */
+function supportEmail(): string {
+  return process.env.EMAIL_REPLY_TO ?? "mail@zetashop.top";
+}
+
+const ORDER_TEMPLATES = {
+  "order-confirmed": ORDER_CONFIRMED,
+  "order-shipped": ORDER_SHIPPED,
+  "order-delivered": ORDER_DELIVERED,
+  "order-cancelled-unpaid": ORDER_CANCELLED_UNPAID,
+  "order-cancelled-paid": ORDER_CANCELLED_PAID,
+  "payment-awaiting": PAYMENT_AWAITING,
+  "payment-paid": PAYMENT_PAID,
+  "payment-prepaid": PAYMENT_PREPAID,
+} as const;
+
+type OrderTemplateName = keyof typeof ORDER_TEMPLATES;
+
+/** Шаблон по статусу заказа; отменённый с предоплатой - письмо об отмене оплаченного. */
+function orderTemplateName(status: string, prepaymentExpected: number): OrderTemplateName {
+  switch (status) {
+    case "paid":
+      return "payment-paid";
+    case "shipped":
+      return "order-shipped";
+    case "ready":
+      return "order-delivered";
+    case "cancelled":
+      return prepaymentExpected > 0 ? "order-cancelled-paid" : "order-cancelled-unpaid";
+    default:
+      return "order-confirmed";
+  }
+}
+
+/** Подставить значения в {{placeholders}}; неизвестные ключи становятся пустыми. */
+function fillTemplate(template: string, values: Record<string, string>): string {
+  return template.replace(
+    /\{\{\s*([a-z0-9_]+)\s*\}\}/g,
+    (_match, key: string) => values[key] ?? "",
+  );
+}
+
+/** Повторить блок позиций между ITEMS_START и ITEMS_END для каждого товара. */
+function renderItems(template: string, items: Record<string, string>[]): string {
+  const start = template.indexOf("<!-- ITEMS_START");
+  const end = template.indexOf("<!-- ITEMS_END");
+  if (start < 0 || end < 0) return template;
+  const block = template.slice(template.indexOf("-->", start) + 3, end);
+  const rendered = items.map((item) => fillTemplate(block, item)).join("");
+  return template.slice(0, start) + rendered + template.slice(template.indexOf("-->", end) + 3);
+}
+
+/** Абсолютный адрес картинки: относительные пути каталога в письме не откроются. */
+function absoluteImageUrl(image: string | undefined): string {
+  const value = (image ?? "").trim();
+  if (!value) return `${shopUrl()}/images/email/logo.png`;
+  if (/^https?:\/\//i.test(value)) return value;
+  return `${shopUrl()}${value.startsWith("/") ? "" : "/"}${value}`;
+}
+
 /**
- * Письмо о заказе в стиле магазина: приветствие, позиции с миниатюрами и
- * ценами, сводка, адрес и кнопка в ЛК. Последнее письмо о статусе то же самое,
- * меняется заголовок и тема.
+ * Письмо о заказе по HTML-шаблону дизайна: трекер статуса, номер и срок,
+ * кнопка, позиции с миниатюрами, итоги, адрес и подвал поддержки.
+ * Тема и текстовая версия собираются из тех же данных.
  */
-export function orderEmail(data: OrderEmailData): { subject: string; html: string } {
+export function orderEmail(data: OrderEmailData): { subject: string; html: string; text: string } {
   const { order, items } = data;
   const label = orderStatusLabel(order.status);
   const isNew = order.status === "new";
@@ -167,80 +255,97 @@ export function orderEmail(data: OrderEmailData): { subject: string; html: strin
   const subtotal = items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
   // Доставка отдельным полем не хранится: total включает её, восстанавливаем
   const delivery = Math.max(0, order.total - subtotal);
+  const base = shopUrl();
+  // Ссылка на конкретный заказ в ЛК; id уже закодирован, разметка шаблона
+  // подставляет адрес как есть (как и в старом письме)
   const accountUrl = order.id
-    ? `${(process.env.BETTER_AUTH_URL ?? "https://zetashop.top").replace(/\/+$/, "")}/?account=order&order=${encodeURIComponent(order.id)}`
-    : `${(process.env.BETTER_AUTH_URL ?? "https://zetashop.top").replace(/\/+$/, "")}/?account=1`;
-
-  const itemRows = items
-    .map((item) =>
-      [
-        '<table role="presentation" width="100%" style="border-top:1px solid #e5e7eb"><tr>',
-        item.image
-          ? `<td width="64" valign="top" style="padding:12px 12px 12px 0"><img src="${escapeHtml(item.image)}" width="64" height="64" alt="" style="display:block;border-radius:8px;object-fit:cover"></td>`
-          : "",
-        '<td valign="top" style="padding:12px 0">',
-        `<div style="font-size:14px;font-weight:bold">${escapeHtml(item.name)}</div>`,
-        item.nameOriginal
-          ? `<div style="font-size:12px;color:#9ca3af">${escapeHtml(item.nameOriginal)}</div>`
-          : "",
-        `<div style="font-size:13px;color:#6b7280;margin-top:4px">${item.quantity} шт.${
-          item.price !== undefined ? ` · ${money(item.price)}` : ""
-        }</div>`,
-        "</td>",
-        item.price !== undefined
-          ? `<td valign="top" style="padding:12px 0;text-align:right;font-weight:bold;white-space:nowrap">${money(item.price * item.quantity)}</td>`
-          : "",
-        "</tr></table>",
-      ].join(""),
-    )
-    .join("");
-
-  const summaryRow = (name: string, value: string, strong = false): string =>
-    `<tr${strong ? ' style="font-weight:bold;font-size:16px"' : ""}><td style="padding:4px 0">${name}</td><td style="padding:4px 0;text-align:right;white-space:nowrap">${value}</td></tr>`;
-
-  const deliveryBlock = order.address
-    ? `<p style="font-size:14px;line-height:1.5;margin:0"><b>Доставка</b><br>${escapeHtml(order.address)}</p>`
-    : order.delivery === "pickup"
-      ? '<p style="font-size:14px;margin:0"><b>Получение</b><br>Самовывоз из магазина</p>'
-      : "";
-
+    ? `${base}/?account=order&order=${encodeURIComponent(order.id)}`
+    : `${base}/?account=1`;
+  const orderDate = order.createdAt
+    ? new Date(order.createdAt).toLocaleDateString("ru-RU")
+    : "";
+  const firstName = (data.name ?? "").trim().split(/\s+/)[0] ?? "";
   const prepayment = order.prepaymentExpected ?? 0;
-  const prepaymentBlock =
-    prepayment > 0
-      ? [
-          '<div style="margin-top:20px;border-top:1px solid #e5e7eb;padding-top:16px;font-size:14px">',
-          `<p style="margin:0;font-weight:bold">К оплате: ${money(prepayment)}</p>`,
-          '<p style="margin:4px 0 0;color:#6b7280">Остальную часть необходимо будет оплатить по факту поступления в продажу. Мы отправим оповещение, когда товар станет доступен.</p>',
-          "</div>",
-        ].join("")
-      : "";
+  const addressText =
+    order.address ??
+    (order.delivery === "pickup" ? "Самовывоз: Москва, ул. Кукольная, 7" : "");
 
-  const html = [
-    '<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1f2937">',
-    `<h1 style="font-size:22px;margin:0 0 4px">${isNew ? `Спасибо за заказ${data.name ? `, ${escapeHtml(data.name)}` : ""}!` : `Заказ ${escapeHtml(order.number)}`}</h1>`,
-    `<p style="font-size:13px;color:#6b7280;margin:0 0 16px">${
-      order.createdAt
-        ? `Оформлен ${new Date(order.createdAt).toLocaleDateString("ru-RU")} · `
-        : ""
-    }${escapeHtml(label)}</p>`,
-    itemRows,
-    '<table role="presentation" width="100%" style="margin-top:8px;font-size:14px">',
-    summaryRow(`Товары (${count})`, money(subtotal)),
-    summaryRow("Доставка", delivery === 0 ? "Бесплатно" : money(delivery)),
-    summaryRow("Итого", money(order.total), true),
-    "</table>",
-    prepaymentBlock,
-    deliveryBlock
-      ? `<div style="margin-top:20px;border-top:1px solid #e5e7eb;padding-top:16px">${deliveryBlock}</div>`
-      : "",
-    `<p style="margin:24px 0"><a href="${accountUrl}" style="display:inline-block;border:1px solid #CC0000;color:#CC0000;text-decoration:none;font-weight:bold;padding:10px 20px;border-radius:8px">Посмотреть заказ</a></p>`,
-    '<p style="font-size:12px;color:#6b7280;margin:0">Мы пришлём ещё одно письмо, когда статус заказа изменится.</p>',
-    '<p style="font-size:12px;color:#9ca3af;margin:16px 0 0">Zetashop · zetashop.top</p>',
-    "</div>",
-  ].join("");
+  const itemValues = items.map((item) => ({
+    item_image: escapeHtml(absoluteImageUrl(item.image)),
+    item_name_ru: escapeHtml(item.name),
+    item_name_en: escapeHtml(item.nameOriginal ?? ""),
+    item_qty: String(item.quantity),
+    item_price: item.price !== undefined ? money(item.price) : "",
+    item_total: item.price !== undefined ? money(item.price * item.quantity) : "",
+  }));
+
+  const values: Record<string, string> = {
+    shop_url: `${base}/`,
+    logo_url: `${base}/images/email/logo.png`,
+    support_email: escapeHtml(supportEmail()),
+    order_number: escapeHtml(order.number),
+    order_date: escapeHtml(orderDate),
+    order_url: accountUrl,
+    first_name: escapeHtml(firstName),
+    customer_name: escapeHtml(data.name ?? ""),
+    delivery_address: escapeHtml(addressText),
+    items_count: String(count),
+    subtotal: money(subtotal),
+    shipping: delivery === 0 ? "Бесплатно" : money(delivery),
+    total: money(order.total),
+    eta:
+      order.status === "ready"
+        ? "готов к выдаче"
+        : order.status === "shipped"
+          ? "в пути"
+          : "уточним после отправки",
+    payment_method: order.payment === "cash" ? "При получении" : "Картой онлайн",
+    // Причину и дату отмены сервис заказов пока не хранит
+    cancel_date: escapeHtml(new Date().toLocaleDateString("ru-RU")),
+    cancel_reason: "не указана",
+    pay_until: "",
+    payment_date: escapeHtml(orderDate),
+    paid_amount: prepayment > 0 ? money(prepayment) : "",
+    remaining_amount: prepayment > 0 ? money(Math.max(0, order.total - prepayment)) : "",
+    refund_amount: prepayment > 0 ? money(prepayment) : "",
+    refund_note:
+      prepayment > 0
+        ? "Возврат выполним на исходный способ оплаты в течение нескольких дней."
+        : "",
+  };
+
+  const template = ORDER_TEMPLATES[orderTemplateName(order.status, prepayment)];
+  const html = fillTemplate(renderItems(template, itemValues), values);
+
+  // Текстовая версия для клиентов без HTML
+  const text = [
+    isNew
+      ? `Спасибо за заказ${firstName ? `, ${firstName}` : ""}!`
+      : `Заказ ${order.number}: ${label}`,
+    `Заказ № ${order.number}${orderDate ? ` от ${orderDate}` : ""}`,
+    "",
+    ...items.map(
+      (item) =>
+        `- ${item.name} ×${item.quantity}${
+          item.price !== undefined ? ` - ${money(item.price * item.quantity)}` : ""
+        }`,
+    ),
+    "",
+    `Товары (${count}): ${money(subtotal)}`,
+    `Доставка: ${delivery === 0 ? "Бесплатно" : money(delivery)}`,
+    `Итого: ${money(order.total)}`,
+    ...(prepayment > 0 ? [`К оплате: ${money(prepayment)}`] : []),
+    ...(addressText ? ["", `Доставка: ${addressText}`] : []),
+    "",
+    `Статус: ${label}`,
+    `Посмотреть заказ: ${accountUrl}`,
+    "",
+    `Zetashop · ${base}`,
+  ].join("\n");
 
   return {
     subject: isNew ? `Спасибо за заказ ${order.number}` : `Заказ ${order.number}: ${label}`,
     html,
+    text,
   };
 }
