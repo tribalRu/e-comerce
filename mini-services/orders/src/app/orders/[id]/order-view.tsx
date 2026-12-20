@@ -771,7 +771,9 @@ export function OrderView({ orderId }: { orderId: string }) {
             </div>
             {order.status === "cancelled" ? (
               <p style={{ margin: "10px 0 0", color: "#A80000", fontSize: 14 }}>
-                Заказ отменён - шаги не применяются.
+                Заказ отменён
+                {order.cancelledAt ? ` ${formatDateTime(order.cancelledAt)}` : ""} - шаги не
+                применяются.
               </p>
             ) : null}
           </section>

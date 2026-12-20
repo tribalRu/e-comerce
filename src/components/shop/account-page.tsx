@@ -106,6 +106,8 @@ interface AccountOrder {
   phone: string;
   email: string | null;
   createdAt: string;
+  // Дата отмены (для отменённых заказов)
+  cancelledAt?: string | null;
   items: { productId: number; name: string; quantity: number; price: number; image: string }[];
   // Учтённые оплаты (инвойсы): предоплата, доплата, сторно
   payments: {
@@ -2782,6 +2784,9 @@ export function AccountPage({
                   }`}
                 >
                   {orderStatusLabel(orderDetails.status)}
+                  {orderDetails.status === "cancelled" && orderDetails.cancelledAt
+                    ? ` · ${new Date(orderDetails.cancelledAt).toLocaleDateString("ru-RU")}`
+                    : ""}
                 </span>
               </div>
 

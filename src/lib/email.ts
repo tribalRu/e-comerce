@@ -155,6 +155,8 @@ export interface OrderEmailData {
     prepaymentExpected?: number;
     // Учтено оплат по журналу платежей (для писем об оплате)
     paidAmount?: number;
+    // Дата отмены: для шаблонов отмены
+    cancelledAt?: string | null;
   };
   items: {
     name: string;
@@ -309,8 +311,12 @@ function orderTemplateValues(data: OrderEmailData): Record<string, string> {
           ? "в пути"
           : "уточним после отправки",
     payment_method: order.payment === "cash" ? "При получении" : "Картой онлайн",
-    // Причину и дату отмены сервис заказов пока не хранит
-    cancel_date: escapeHtml(new Date().toLocaleDateString("ru-RU")),
+    // Дата отмены: реальная из заказа, иначе дата отправки письма
+    cancel_date: escapeHtml(
+      order.cancelledAt
+        ? new Date(order.cancelledAt).toLocaleDateString("ru-RU")
+        : new Date().toLocaleDateString("ru-RU"),
+    ),
     cancel_reason: "не указана",
     pay_until: "",
     payment_date: escapeHtml(orderDate),

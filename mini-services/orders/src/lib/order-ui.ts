@@ -54,6 +54,8 @@ export interface AdminOrder {
   pointId: string | null;
   comment: string | null;
   createdAt: string;
+  // Дата отмены заказа (null - не отменён)
+  cancelledAt?: string | null;
   items: AdminOrderItem[];
 }
 

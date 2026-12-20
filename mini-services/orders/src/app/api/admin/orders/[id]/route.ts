@@ -84,7 +84,12 @@ export async function PATCH(
   }
 
   const update: Prisma.OrderUpdateInput = {};
-  if (data.status !== undefined) update.status = data.status;
+  if (data.status !== undefined) {
+    update.status = data.status;
+    // Дата отмены: фиксируем при переходе в cancelled, сбрасываем при возврате
+    if (data.status === "cancelled" && order.status !== "cancelled") update.cancelledAt = new Date();
+    if (data.status !== "cancelled") update.cancelledAt = null;
+  }
   if (data.trackNumber !== undefined) update.trackNumber = data.trackNumber;
   if (data.deliveryCost !== undefined) {
     update.deliveryCost = data.deliveryCost;

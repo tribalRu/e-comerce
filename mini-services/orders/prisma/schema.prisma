@@ -50,6 +50,8 @@ model Order {
   comment        String?
   total          Int
   status         String      @default("new")
+  // Дата отмены: ставится при переходе в cancelled, сбрасывается при возврате
+  cancelledAt    DateTime?
   // Ключ идемпотентности оформления: повтор запроса возвращает этот же заказ
   idempotencyKey String?     @unique
   createdAt      DateTime    @default(now())

@@ -87,6 +87,8 @@ export interface OrderNotifyContext {
   prepaymentExpected: number;
   paidAmount: number;
   createdAt: string;
+  // Дата отмены (null - заказ не отменён)
+  cancelledAt: string | null;
   items: { name: string; nameOriginal?: string; quantity: number; image: string; price?: number }[];
 }
 
@@ -105,6 +107,7 @@ export function orderNotifyContext(order: {
   prepaymentExpected: number;
   paidAmount: number;
   createdAt: Date;
+  cancelledAt: Date | null;
   items: { name: string; nameOriginal: string; quantity: number; image: string; price: number }[];
 }): OrderNotifyContext {
   return {
@@ -121,6 +124,7 @@ export function orderNotifyContext(order: {
     prepaymentExpected: order.prepaymentExpected,
     paidAmount: order.paidAmount,
     createdAt: order.createdAt.toISOString(),
+    cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
     items: order.items.map((item) => ({
       name: item.name,
       nameOriginal: item.nameOriginal,

@@ -31,6 +31,8 @@ const notifySchema = z.object({
   prepaymentExpected: z.number().int().min(0).optional(),
   paidAmount: z.number().int().min(0).optional(),
   createdAt: z.string().max(40).optional(),
+  // Дата отмены заказа (ISO): в письме об отмене
+  cancelledAt: z.string().max(40).nullable().optional(),
   items: z
     .array(
       z.object({
@@ -95,6 +97,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               prepaymentExpected: data.prepaymentExpected,
               paidAmount: data.paidAmount,
               createdAt: data.createdAt,
+              cancelledAt: data.cancelledAt,
             },
             items: data.items,
           }),
