@@ -116,8 +116,9 @@ sudo -u catalog -H bash -lc 'cd /opt/catalog && bun install --linker=hoisted'
 sudo -u catalog -H bash -lc 'cd /opt/catalog && bun run db:generate'
 sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && bun run db:generate'
 
-# 4) Миграции (новые папки в prisma/migrations)
-sudo -u catalog -H bash -lc 'cd /opt/catalog && bunx prisma migrate deploy'
+# 4) Миграции (новые папки в prisma/migrations); env-файл обязателен:
+# DATABASE_URL и секреты живут только в /etc/catalog/*.env
+sudo -u catalog -H bash -lc 'cd /opt/catalog && set -a && . /etc/catalog/site.env && set +a && bunx prisma migrate deploy'
 sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && set -a && . /etc/catalog/orders.env && set +a && bunx prisma migrate deploy'
 
 # 5) Сборка сайта
