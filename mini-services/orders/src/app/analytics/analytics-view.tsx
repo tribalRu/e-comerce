@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAdminTheme } from "@/lib/admin-theme";
+import { matchesQuery, queryWords } from "@/lib/analytics-search";
 import { AnalyticsMap } from "./analytics-map";
 
 interface AnalyticsItem {
@@ -29,14 +30,47 @@ interface AnalyticsData {
 
 type SortMode = "name" | "count";
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Подсветка совпадений поиска в названии товара (слова ищутся по подстроке)
+function HighlightedName({
+  name,
+  query,
+  color,
+}: {
+  name: string;
+  query: string;
+  color: string;
+}) {
+  const words = queryWords(query);
+  if (words.length === 0) return <>{name}</>;
+  const pattern = new RegExp(`(${words.map(escapeRegExp).join("|")})`, "gi");
+  return (
+    <>
+      {name.split(pattern).map((part, index) =>
+        index % 2 === 1 ? (
+          <mark key={index} style={{ background: "none", color, fontWeight: 700 }}>
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 export function AnalyticsView() {
   const { dark, p, toggleTheme } = useAdminTheme();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [error, setError] = useState(false);
   const [tab, setTab] = useState<"positions" | "geography">("positions");
   const [sort, setSort] = useState<SortMode>("name");
-  // Фильтр ассортимента: id товара строкой ("" - все товары)
-  const [productFilter, setProductFilter] = useState("");
+  // Поиск по ассортименту: query - в поле, debouncedQuery - после паузы в наборе
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
 
   useEffect(() => {
     fetch("/api/admin/analytics", { cache: "no-store" })
@@ -44,6 +78,12 @@ export function AnalyticsView() {
       .then((body: AnalyticsData) => setData(body))
       .catch(() => setError(true));
   }, []);
+
+  // Мгновенная фильтрация с паузой: список обновляется после 250 мс без ввода
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   // Точки карты: только места с координатами; массив стабилен между рендерами
   const mapPoints = useMemo(
@@ -75,11 +115,8 @@ export function AnalyticsView() {
   }, [data, sort]);
 
   const filteredItems = useMemo(
-    () =>
-      (data?.items ?? []).filter(
-        (item) => !productFilter || String(item.productId) === productFilter,
-      ),
-    [data, productFilter],
+    () => (data?.items ?? []).filter((item) => matchesQuery(item.name, debouncedQuery)),
+    [data, debouncedQuery],
   );
 
   const totalQuantity = filteredItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -136,6 +173,22 @@ export function AnalyticsView() {
     flexShrink: 0,
   };
   const sectionHint: React.CSSProperties = { margin: "0 0 12px", color: p.muted, fontSize: 13 };
+  const summaryChip: React.CSSProperties = {
+    padding: "6px 12px",
+    borderRadius: 8,
+    background: dark ? "rgba(255, 255, 255, 0.07)" : "#f3f3f3",
+    color: p.muted,
+    fontSize: 14,
+  };
+  const quantityBadge: React.CSSProperties = {
+    padding: "4px 10px",
+    borderRadius: 8,
+    background: "rgba(204, 0, 0, 0.16)",
+    color: p.accent,
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+  };
 
   return (
     <main
@@ -192,62 +245,136 @@ export function AnalyticsView() {
           <div
             style={{
               display: "flex",
-              alignItems: "center",
+              alignItems: "flex-start",
               justifyContent: "space-between",
-              gap: 12,
+              gap: 16,
               flexWrap: "wrap",
-              marginBottom: 8,
             }}
           >
-            <h2 style={{ margin: 0, fontSize: 16 }}>Ассортимент</h2>
-            <select
-              value={productFilter}
-              onChange={(event) => setProductFilter(event.target.value)}
-              aria-label="Фильтр по товару"
-              style={{ ...input, maxWidth: 320 }}
-            >
-              <option value="">Все товары</option>
-              {(data?.items ?? []).map((item) => (
-                <option key={item.productId} value={String(item.productId)}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Заказано покупателями</h2>
+              <p style={{ ...sectionHint, margin: "4px 0 0" }}>
+                Активные заказы, без «Отменён» и «Доставлен»
+              </p>
+            </div>
+            <div style={{ position: "relative", width: "min(420px, 100%)" }}>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Поиск по названию товара"
+                aria-label="Поиск по названию товара"
+                style={{
+                  ...input,
+                  width: "100%",
+                  height: 42,
+                  fontSize: 15,
+                  paddingRight: 34,
+                  boxSizing: "border-box",
+                }}
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setDebouncedQuery("");
+                  }}
+                  aria-label="Очистить поиск"
+                  style={{
+                    position: "absolute",
+                    right: 6,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    border: "none",
+                    background: "none",
+                    color: p.muted,
+                    cursor: "pointer",
+                    fontSize: 18,
+                    lineHeight: 1,
+                    padding: 4,
+                  }}
+                >
+                  ×
+                </button>
+              ) : null}
+            </div>
           </div>
-          <p style={sectionHint}>
-            Без заказов в статусах «Отменён» и «Доставлен». Позиций: {filteredItems.length},
-            единиц: {totalQuantity}.
-          </p>
+
+          <div style={{ display: "flex", gap: 8, margin: "14px 0" }}>
+            <span style={summaryChip}>
+              Позиций:{" "}
+              <strong>
+                {filteredItems.length}
+                {debouncedQuery ? ` из ${data.items.length}` : ""}
+              </strong>
+            </span>
+            <span style={summaryChip}>
+              Единиц: <strong>{totalQuantity}</strong>
+            </span>
+          </div>
+
           {filteredItems.length === 0 ? (
             <p style={{ margin: 0, color: p.muted }}>
-              {productFilter ? "По фильтру ничего не найдено." : "Заказанных позиций нет."}
+              {debouncedQuery
+                ? `Ничего не найдено по запросу “${debouncedQuery}”`
+                : "Заказанных позиций нет."}
             </p>
           ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: p.muted }}>
-                  <th style={{ padding: 6 }}>Товар</th>
-                  <th style={{ padding: 6, textAlign: "right" }}>Количество</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map((item) => (
-                  <tr key={item.productId} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                    <td style={{ padding: 6 }}>{item.name}</td>
-                    <td
-                      style={{
-                        padding: 6,
-                        textAlign: "right",
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {item.quantity}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={{ display: "grid", gap: 8 }}>
+              {filteredItems.map((item) => (
+                <div
+                  key={item.productId}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "14px 16px",
+                    borderRadius: 10,
+                    border: `1px solid ${p.border}`,
+                    fontSize: 15,
+                  }}
+                >
+                  <svg
+                    width={22}
+                    height={22}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    style={{ flexShrink: 0, color: p.muted }}
+                  >
+                    <path d="m7.5 4.27 9 5.15" />
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5" />
+                    <path d="M12 22V12" />
+                  </svg>
+                  <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                    <HighlightedName name={item.name} query={debouncedQuery} color={p.accent} />
+                  </span>
+                  <span style={quantityBadge}>× {item.quantity}</span>
+                </div>
+              ))}
+            </div>
           )}
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+              marginTop: 12,
+              paddingTop: 12,
+              borderTop: `1px solid ${p.border}`,
+              fontSize: 15,
+            }}
+          >
+            <span style={{ color: p.muted }}>Итого</span>
+            <strong>{totalQuantity} шт.</strong>
+          </div>
         </section>
       ) : (
         // Экран карты: слева города, справа карта на всю оставшуюся область
