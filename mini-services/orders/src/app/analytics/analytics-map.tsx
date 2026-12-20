@@ -63,15 +63,6 @@ export function AnalyticsMap({ points }: { points: MapPoint[] }) {
     };
   }, [points]);
 
-  return (
-    <div
-      ref={containerRef}
-      style={{
-        height: 360,
-        borderRadius: 10,
-        overflow: "hidden",
-        border: "1px solid rgba(128, 128, 128, 0.3)",
-      }}
-    />
-  );
+  // Высоту задаёт родитель (экран карты), сам компонент заполняет её целиком
+  return <div ref={containerRef} style={{ height: "100%", width: "100%" }} />;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-// Аналитика в админке orders: заказанные позиции и география доставки.
-// Данные - GET /api/admin/analytics; заказы «Отменён» и «Доставлен» не в счёте.
+// Аналитика в админке orders: заказанные позиции и география доставки
+// отдельными экранами. Данные - GET /api/admin/analytics;
+// заказы «Отменён» и «Доставлен» не в счёте.
 
 import { useEffect, useMemo, useState } from "react";
 import { useAdminTheme } from "@/lib/admin-theme";
@@ -26,10 +27,14 @@ interface AnalyticsData {
   destinations: Destination[];
 }
 
+type SortMode = "name" | "count";
+
 export function AnalyticsView() {
   const { dark, p, toggleTheme } = useAdminTheme();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [error, setError] = useState(false);
+  const [tab, setTab] = useState<"positions" | "geography">("positions");
+  const [sort, setSort] = useState<SortMode>("name");
 
   useEffect(() => {
     fetch("/api/admin/analytics", { cache: "no-store" })
@@ -56,6 +61,17 @@ export function AnalyticsView() {
     [data],
   );
 
+  // Список городов: по алфавиту или по количеству заказов (убывание)
+  const sortedDestinations = useMemo(() => {
+    const list = [...(data?.destinations ?? [])];
+    if (sort === "count") {
+      return list.sort(
+        (a, b) => b.count - a.count || a.place.localeCompare(b.place, "ru"),
+      );
+    }
+    return list.sort((a, b) => a.place.localeCompare(b.place, "ru"));
+  }, [data, sort]);
+
   const totalQuantity = data?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
   const card: React.CSSProperties = {
@@ -78,6 +94,21 @@ export function AnalyticsView() {
     textDecoration: "none",
     display: "inline-flex",
     alignItems: "center",
+  };
+  const activeTab: React.CSSProperties = {
+    ...button,
+    background: "#CC0000",
+    borderColor: "#CC0000",
+    color: "#fff",
+  };
+  const input: React.CSSProperties = {
+    height: 34,
+    padding: "0 10px",
+    border: `1px solid ${p.inputBorder}`,
+    borderRadius: 8,
+    fontSize: 13,
+    background: p.inputBg,
+    color: p.inputText,
   };
   const counterCircle: React.CSSProperties = {
     display: "inline-flex",
@@ -109,16 +140,30 @@ export function AnalyticsView() {
         color: p.text,
       }}
     >
-      <header style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+      <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <a href="/" style={button}>
           ← Заказы
         </a>
         <h1 style={{ fontSize: 22, margin: 0 }}>Аналитика</h1>
         <button
           type="button"
+          onClick={() => setTab("positions")}
+          style={tab === "positions" ? activeTab : button}
+        >
+          Позиции
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("geography")}
+          style={tab === "geography" ? activeTab : button}
+        >
+          Карта доставки
+        </button>
+        <button
+          type="button"
           onClick={toggleTheme}
           aria-label="Переключить тему"
-          style={{ ...button, width: 38, padding: 0, fontSize: 16, justifyContent: "center" }}
+          style={{ ...button, width: 38, padding: 0, fontSize: 16, justifyContent: "center", marginLeft: "auto" }}
         >
           {dark ? "☀️" : "🌙"}
         </button>
@@ -132,82 +177,137 @@ export function AnalyticsView() {
         <section style={card}>
           <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
         </section>
-      ) : (
-        <>
-          <section style={card}>
-            <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>Заказанные позиции</h2>
-            <p style={sectionHint}>
-              Без заказов в статусах «Отменён» и «Доставлен». Позиций: {data.items.length},
-              единиц: {totalQuantity}.
-            </p>
-            {data.items.length === 0 ? (
-              <p style={{ margin: 0, color: p.muted }}>Заказанных позиций нет.</p>
-            ) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-                <thead>
-                  <tr style={{ textAlign: "left", color: p.muted }}>
-                    <th style={{ padding: 6 }}>Товар</th>
-                    <th style={{ padding: 6, textAlign: "right" }}>Количество</th>
+      ) : tab === "positions" ? (
+        <section style={card}>
+          <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>Заказанные позиции</h2>
+          <p style={sectionHint}>
+            Без заказов в статусах «Отменён» и «Доставлен». Позиций: {data.items.length},
+            единиц: {totalQuantity}.
+          </p>
+          {data.items.length === 0 ? (
+            <p style={{ margin: 0, color: p.muted }}>Заказанных позиций нет.</p>
+          ) : (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+              <thead>
+                <tr style={{ textAlign: "left", color: p.muted }}>
+                  <th style={{ padding: 6 }}>Товар</th>
+                  <th style={{ padding: 6, textAlign: "right" }}>Количество</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((item) => (
+                  <tr key={item.productId} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
+                    <td style={{ padding: 6 }}>{item.name}</td>
+                    <td
+                      style={{
+                        padding: 6,
+                        textAlign: "right",
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {item.quantity}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((item) => (
-                    <tr key={item.productId} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                      <td style={{ padding: 6 }}>{item.name}</td>
-                      <td
-                        style={{
-                          padding: 6,
-                          textAlign: "right",
-                          fontVariantNumeric: "tabular-nums",
-                        }}
-                      >
-                        {item.quantity}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-
-          <section style={card}>
-            <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>География доставки</h2>
-            <p style={sectionHint}>
-              Кружок — место доставки, размер и число зависят от количества заказов.
-              Координаты от Яндекс Геокодера; без координат место остаётся в списке.
-            </p>
-            {mapPoints.length > 0 ? (
-              <div style={{ marginBottom: 12 }}>
-                <AnalyticsMap points={mapPoints} />
-              </div>
-            ) : null}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {data.destinations.map((destination) => (
-                <span
-                  key={`${destination.place}|${destination.region}`}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "6px 12px",
-                    borderRadius: 999,
-                    border: `1px solid ${p.border}`,
-                    fontSize: 14,
-                  }}
-                >
-                  <span style={counterCircle}>{destination.count}</span>
-                  {destination.place}
-                  {destination.region && destination.region !== destination.place ? (
-                    <span style={{ color: p.muted, fontSize: 12 }}>{destination.region}</span>
-                  ) : null}
-                </span>
-              ))}
-              {data.destinations.length === 0 ? (
-                <span style={{ color: p.muted }}>Доставок нет.</span>
-              ) : null}
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ) : (
+        // Экран карты: слева города, справа карта на всю оставшуюся область
+        <section
+          style={{
+            ...card,
+            padding: 0,
+            overflow: "hidden",
+            height: "calc(100vh - 150px)",
+            minHeight: 420,
+            display: "grid",
+            gridTemplateColumns: "minmax(220px, 300px) 1fr",
+          }}
+        >
+          <aside
+            style={{
+              borderRight: `1px solid ${p.border}`,
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+            }}
+          >
+            <div
+              style={{
+                padding: 12,
+                display: "grid",
+                gap: 8,
+                borderBottom: `1px solid ${p.border}`,
+              }}
+            >
+              <strong style={{ fontSize: 14 }}>Города доставки</strong>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value as SortMode)}
+                aria-label="Сортировка городов"
+                style={input}
+              >
+                <option value="name">По алфавиту</option>
+                <option value="count">По количеству</option>
+              </select>
+              <span style={{ fontSize: 12, color: p.muted }}>
+                Координаты от Яндекс Геокодера; места без координат остаются в списке.
+              </span>
             </div>
-          </section>
-        </>
+            {sortedDestinations.length === 0 ? (
+              <p style={{ margin: 0, padding: 12, color: p.muted }}>Доставок нет.</p>
+            ) : (
+              <ul
+                style={{
+                  listStyle: "none",
+                  margin: 0,
+                  padding: 8,
+                  overflowY: "auto",
+                  display: "grid",
+                  gap: 4,
+                  alignContent: "start",
+                  minHeight: 0,
+                }}
+              >
+                {sortedDestinations.map((destination) => (
+                  <li
+                    key={`${destination.place}|${destination.region}`}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "6px 8px",
+                      borderRadius: 8,
+                      border: `1px solid ${p.border}`,
+                      fontSize: 14,
+                    }}
+                  >
+                    <span style={counterCircle}>{destination.count}</span>
+                    <span style={{ display: "grid", minWidth: 0 }}>
+                      <span style={{ overflowWrap: "anywhere" }}>{destination.place}</span>
+                      {destination.region && destination.region !== destination.place ? (
+                        <span style={{ color: p.muted, fontSize: 12 }}>
+                          {destination.region}
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+          <div style={{ minHeight: 0, position: "relative" }}>
+            {mapPoints.length > 0 ? (
+              <AnalyticsMap points={mapPoints} />
+            ) : (
+              <p style={{ margin: 0, padding: 16, color: p.muted }}>
+                Нет координат для карты.
+              </p>
+            )}
+          </div>
+        </section>
       )}
     </main>
   );
