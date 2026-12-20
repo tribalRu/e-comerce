@@ -85,17 +85,6 @@ export const STATUS_STEP_LABELS: Record<string, string> = {
   cancelled: "Отменён",
 };
 
-// Бейдж статуса в карточке заказа: цвет фона и текста по статусу
-export const STATUS_BADGE_STYLES: Record<string, { background: string; color: string }> = {
-  new: { background: "#E8EFFD", color: "#1d4ed8" },
-  prepayment: { background: "#FDF1E2", color: "#b45309" },
-  paid: { background: "#E7F6EC", color: "#0f7b3f" },
-  shipped: { background: "#E8EFFD", color: "#1d4ed8" },
-  ready: { background: "#FDF1E2", color: "#b45309" },
-  delivered: { background: "#E7F6EC", color: "#0f7b3f" },
-  cancelled: { background: "#ECECEC", color: "#6b7280" },
-};
-
 // Тип записи журнала оплат - плашка в карточке платежа
 export const PAYMENT_KIND_LABELS: Record<string, string> = {
   prepayment: "Предоплата",

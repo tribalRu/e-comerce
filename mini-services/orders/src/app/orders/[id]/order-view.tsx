@@ -12,7 +12,7 @@ import {
   DELIVERY_STATUS_LABELS,
   PAYMENT_KIND_LABELS,
   PAYMENT_LABELS,
-  STATUS_BADGE_STYLES,
+  STATUS_COLORS,
   STATUS_OPTIONS,
   STATUS_STEP_LABELS,
   deliveryLabel,
@@ -426,7 +426,7 @@ export function OrderView({ orderId }: { orderId: string }) {
   };
   const blockTitle: React.CSSProperties = {
     margin: 0,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: 700,
     letterSpacing: "0.06em",
     textTransform: "uppercase",
@@ -446,7 +446,7 @@ export function OrderView({ orderId }: { orderId: string }) {
     color: "inherit",
     textDecoration: "underline",
     overflowWrap: "anywhere",
-    fontSize: 15,
+    fontSize: 16,
   };
   const copyButton: React.CSSProperties = {
     display: "inline-flex",
@@ -461,24 +461,34 @@ export function OrderView({ orderId }: { orderId: string }) {
     color: "inherit",
     cursor: "pointer",
   };
-  const muted: React.CSSProperties = { color: p.muted, fontSize: 13 };
-  const smallMuted: React.CSSProperties = { color: p.muted, fontSize: 12 };
+  const muted: React.CSSProperties = { color: p.muted, fontSize: 14 };
+  const smallMuted: React.CSSProperties = { color: p.muted, fontSize: 13 };
+  // Плашки в шапке как в макете: прозрачный фон, цвет в рамке и тексте
+  const statusColor = order ? (STATUS_COLORS[order.status] ?? p.text) : p.text;
   const badge: React.CSSProperties = {
-    padding: "2px 10px",
+    padding: "3px 10px",
     borderRadius: 999,
-    fontSize: 12,
-    fontWeight: 700,
-    ...(order
-      ? (STATUS_BADGE_STYLES[order.status] ?? {
-          background: "rgba(128, 128, 128, 0.2)",
-          color: p.text,
-        })
-      : {}),
+    fontSize: 14,
+    fontWeight: 600,
+    border: `1px solid ${statusColor}`,
+    color: statusColor,
+    background: "transparent",
   };
-  const deliveryBadge = (value: DeliveryStatus): React.CSSProperties => ({
+  const deliveryColor = delivery === "paid" ? "#0f7b3f" : "#b45309";
+  const deliveryOutline: React.CSSProperties = {
+    padding: "3px 10px",
+    borderRadius: 999,
+    fontSize: 14,
+    fontWeight: 600,
+    border: `1px solid ${deliveryColor}`,
+    color: deliveryColor,
+    background: "transparent",
+  };
+  // Залитая плашка - для цепочки статусов оплаты доставки
+  const deliveryPill = (value: DeliveryStatus): React.CSSProperties => ({
     padding: "2px 8px",
     borderRadius: 999,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: 700,
     background: value === "paid" ? "#E7F6EC" : "#FDF1E2",
     color: value === "paid" ? "#0f7b3f" : "#b45309",
@@ -486,7 +496,7 @@ export function OrderView({ orderId }: { orderId: string }) {
   const kindBadge = (kind: string, amount: number): React.CSSProperties => ({
     padding: "1px 8px",
     borderRadius: 999,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: 700,
     background:
       amount < 0 ? "rgba(204, 0, 0, 0.18)" : kind === "prepayment" ? "#FDF1E2" : kind === "final" ? "#E7F6EC" : "rgba(128, 128, 128, 0.18)",
@@ -503,7 +513,7 @@ export function OrderView({ orderId }: { orderId: string }) {
         justifyContent: "space-between",
         alignItems: "baseline",
         gap: 12,
-        fontSize: 15,
+        fontSize: 16,
         padding: "6px 0",
       }}
     >
@@ -572,7 +582,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                 <h1 style={{ margin: 0, fontSize: 30 }}>Заказ {order.number}</h1>
                 <span style={badge}>{statusLabel(order.status)}</span>
                 {order.delivery !== "pickup" ? (
-                  <span style={deliveryBadge(delivery)}>
+                  <span style={deliveryOutline}>
                     Доставка: {DELIVERY_STATUS_LABELS[delivery].toLowerCase()}
                   </span>
                 ) : null}
@@ -604,7 +614,7 @@ export function OrderView({ orderId }: { orderId: string }) {
               }
             >
               <span style={muted}>Осталось оплатить · без доставки</span>
-              <span style={{ fontSize: 30, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ fontSize: 34, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
                 {formatRub(goodsRemaining)}
               </span>
               {isMobile ? (
@@ -684,7 +694,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                     />
                     <span
                       style={{
-                        fontSize: 12,
+                        fontSize: 13,
                         textAlign: "center",
                         color: current ? "#b45309" : passed ? p.text : p.muted,
                         fontWeight: current ? 700 : 400,
@@ -694,7 +704,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       {STATUS_STEP_LABELS[step] ?? step}
                     </span>
                     {optional ? (
-                      <span style={{ fontSize: 10, color: p.muted, textAlign: "center" }}>
+                      <span style={{ fontSize: 11, color: p.muted, textAlign: "center" }}>
                         если нет в наличии
                       </span>
                     ) : null}
@@ -703,7 +713,7 @@ export function OrderView({ orderId }: { orderId: string }) {
               })}
             </div>
             {order.status === "cancelled" ? (
-              <p style={{ margin: "10px 0 0", color: "#A80000", fontSize: 13 }}>
+              <p style={{ margin: "10px 0 0", color: "#A80000", fontSize: 14 }}>
                 Заказ отменён - шаги не применяются.
               </p>
             ) : null}
@@ -743,11 +753,11 @@ export function OrderView({ orderId }: { orderId: string }) {
                       >
                         <ItemThumb src={item.image} border={p.border} />
                         <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 4 }}>
-                          <strong style={{ fontSize: 15 }}>
+                          <strong style={{ fontSize: 16 }}>
                             {item.nameOriginal || item.name}
                           </strong>
                           {item.nameOriginal ? (
-                            <span style={{ color: p.muted, fontSize: 13 }}>{item.name}</span>
+                            <span style={{ color: p.muted, fontSize: 14 }}>{item.name}</span>
                           ) : null}
                           {codes.length > 0 ? (
                             <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -759,7 +769,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                                     borderRadius: 999,
                                     background: dark ? "rgba(255, 255, 255, 0.08)" : "#f0f0f0",
                                     color: p.muted,
-                                    fontSize: 12,
+                                    fontSize: 13,
                                   }}
                                 >
                                   {label} {code}
@@ -788,7 +798,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                                 }
                           }
                         >
-                          <span style={{ color: p.muted, fontSize: 13 }}>
+                          <span style={{ color: p.muted, fontSize: 14 }}>
                             {item.quantity} × {formatRub(item.price)}
                           </span>
                           <strong style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -815,7 +825,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                           }}
                         >
                           <span style={{ color: p.muted }}>Доставка до ПВЗ</span>
-                          <span style={deliveryBadge(delivery)}>
+                          <span style={deliveryPill(delivery)}>
                             {DELIVERY_STATUS_LABELS[delivery]}
                           </span>
                         </div>
@@ -878,9 +888,9 @@ export function OrderView({ orderId }: { orderId: string }) {
                     flexWrap: "wrap",
                   }}
                 >
-                  <span style={{ fontSize: 18, fontWeight: 800 }}>
+                  <span style={{ fontSize: 20, fontWeight: 800 }}>
                     {formatRub(order.paidAmount)}{" "}
-                    <span style={{ color: p.muted, fontSize: 14, fontWeight: 400 }}>
+                    <span style={{ color: p.muted, fontSize: 15, fontWeight: 400 }}>
                       из {formatRub(itemsSum)}
                     </span>
                   </span>
@@ -909,10 +919,10 @@ export function OrderView({ orderId }: { orderId: string }) {
                       }}
                     >
                       <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                        <strong style={{ fontSize: 14 }}>
+                        <strong style={{ fontSize: 15 }}>
                           Инвойс {order.number}/{payment.sequence}
                         </strong>
-                        <span style={{ color: p.muted, fontSize: 12 }}>
+                        <span style={{ color: p.muted, fontSize: 13 }}>
                           {formatDateTime(payment.createdAt)}
                           {payment.comment ? ` · ${payment.comment}` : ""}
                         </span>
@@ -954,7 +964,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       }}
                     >
                       <div style={{ display: "grid", gap: 2 }}>
-                        <strong style={{ fontSize: 14 }}>Доставка до ПВЗ</strong>
+                        <strong style={{ fontSize: 15 }}>Доставка до ПВЗ</strong>
                         <span style={smallMuted}>
                           Оплачивается отдельно, после расчёта стоимости
                         </span>
@@ -966,9 +976,9 @@ export function OrderView({ orderId }: { orderId: string }) {
                             style={{
                               padding: "2px 8px",
                               borderRadius: 999,
-                              fontSize: 12,
+                              fontSize: 13,
                               border: `1px solid ${step === delivery ? "transparent" : p.border}`,
-                              ...(step === delivery ? deliveryBadge(step) : { color: p.muted }),
+                              ...(step === delivery ? deliveryPill(step) : { color: p.muted }),
                             }}
                           >
                             {DELIVERY_STATUS_LABELS[step]}
@@ -991,7 +1001,7 @@ export function OrderView({ orderId }: { orderId: string }) {
 
                 {/* Запись платежа: быстрые кнопки или своя сумма с датой */}
                 <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-                  <strong style={{ fontSize: 14 }}>Записать платёж</strong>
+                  <strong style={{ fontSize: 15 }}>Записать платёж</strong>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {order.prepaymentExpected > 0 && goodsRemaining > 0 ? (
                       <button
@@ -1094,7 +1104,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                         display: "flex",
                         justifyContent: "space-between",
                         gap: 8,
-                        fontSize: 13,
+                        fontSize: 14,
                         flexWrap: "wrap",
                       }}
                     >
@@ -1135,7 +1145,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                     display: "flex",
                     alignItems: "center",
                     gap: 6,
-                    fontSize: 13,
+                    fontSize: 14,
                     cursor: "pointer",
                   }}
                 >
@@ -1168,7 +1178,7 @@ export function OrderView({ orderId }: { orderId: string }) {
               {/* Покупатель */}
               <section style={{ ...block, order: isMobile ? 5 : undefined }}>
                 <h3 style={blockTitle}>Покупатель</h3>
-                <strong style={{ fontSize: 15 }}>{order.customerName}</strong>
+                <strong style={{ fontSize: 16 }}>{order.customerName}</strong>
                 {order.email ? (
                   <span className="contact-row" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <a href={`mailto:${order.email}`} style={contactLink}>
@@ -1234,15 +1244,15 @@ export function OrderView({ orderId }: { orderId: string }) {
                       paddingTop: 10,
                     }}
                   >
-                    <span style={{ color: p.muted, fontSize: 13 }}>
+                    <span style={{ color: p.muted, fontSize: 14 }}>
                       {order.pointId ? "Пункт выдачи" : "Адрес доставки"}
                     </span>
                     {order.pointId ? (
-                      <span style={{ fontSize: 15 }}>Код ПВЗ: {order.pointId}</span>
+                      <span style={{ fontSize: 16 }}>Код ПВЗ: {order.pointId}</span>
                     ) : null}
                     {addressLine ? (
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                        <span style={{ overflowWrap: "anywhere", fontSize: 15, flex: 1 }}>
+                        <span style={{ overflowWrap: "anywhere", fontSize: 16, flex: 1 }}>
                           {addressLine}
                         </span>
                         <button
@@ -1274,7 +1284,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                       paddingTop: 10,
                     }}
                   >
-                    <span style={{ color: p.muted, fontSize: 13 }}>Трек-номер</span>
+                    <span style={{ color: p.muted, fontSize: 14 }}>Трек-номер</span>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input
                         value={trackNumberInput}

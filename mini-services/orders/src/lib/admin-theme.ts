@@ -140,7 +140,7 @@ export function adminStyles(p: Palette): AdminStyles {
       padding: "0 12px",
       border: `1px solid ${p.inputBorder}`,
       borderRadius: 8,
-      fontSize: 14,
+      fontSize: 15,
       background: p.inputBg,
       color: p.inputText,
     },
