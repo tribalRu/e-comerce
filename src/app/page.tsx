@@ -363,24 +363,13 @@ function Storefront() {
     setSearchInput("");
   }, []);
 
-  const handleAdd = useCallback(
-    async (product: Product, quantity = 1) => {
-      const ok = await cart.addToCart(product.id, quantity);
-      if (ok) {
-        // Успех показываем боковой выезжающей панелью «Добавлено в корзину» (как у Target)
-        setAddedProduct(product);
-        setAddedQuantity(quantity);
-        setAddedOpen(true);
-      } else {
-        toast({
-          title: "Не получилось",
-          description: "Товар не добавлен — попробуйте ещё раз",
-          variant: "destructive",
-        });
-      }
-    },
-    [cart, toast],
-  );
+  // «В корзину» на витрине: сначала панель выбора получения и подтверждения,
+  // само добавление делает AddedToCartDrawer
+  const handleAdd = useCallback((product: Product, quantity = 1) => {
+    setAddedProduct(product);
+    setAddedQuantity(quantity);
+    setAddedOpen(true);
+  }, []);
 
   const handleQuickAdd = useCallback(
     (product: Product) => {

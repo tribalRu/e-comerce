@@ -1,11 +1,12 @@
 ﻿"use client";
 
-// Боковая выезжающая панель «Добавлено в корзину» в стиле Target:
-// появляется справа при добавлении товара - чек-иконка, добавленный товар,
-// выбор способа получения с индексом, прогресс бесплатной доставки и кнопки
+// Боковая панель добавления товара в корзину в два шага, как в референсе:
+// 1) выбор способа получения и подтверждение «Добавить в корзину»;
+// 2) подтверждение «Добавлено в корзину» - только текущая позиция, бесплатная
+//    доставка, кнопки «Продолжить покупки» / «Корзина и оформление» и похожие товары.
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Truck } from "lucide-react";
 import {
   Sheet,
@@ -15,7 +16,9 @@ import {
 } from "@/components/ui/sheet";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { termHeadline } from "@/lib/delivery-term";
 import { DeliveryChoice, type DeliveryMethod } from "./delivery-choice";
+import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import type { CartApi } from "./use-cart";
 import type { Product } from "./types";
@@ -41,32 +44,70 @@ export function AddedToCartDrawer({
   deliveryProgressEnabled = true,
 }: AddedToCartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
-  // Способ получения - тот же выбор, что на странице товара
+  // Срок доставки основного адреса - строка «Arrives by» в референсе
+  const arrivalTerm = termHeadline("carrier", useDefaultDeliveryInfo());
+  // Шаг панели: сначала выбор получения, после подтверждения - «Добавлено»
+  const [added, setAdded] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("pickup");
+  // Похожие товары («С этим покупают») - только на шаге подтверждения
+  const [suggested, setSuggested] = useState<Product[]>([]);
+
+  // Новая позиция или новое открытие - снова шаг выбора: состояние сбрасываем
+  // при закрытии панели (обработчик, а не эффект)
+
+  useEffect(() => {
+    if (!open || !added) return;
+    const controller = new AbortController();
+    fetch("/api/products?featured=1&limit=4", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: Product[] | { products?: Product[] }) =>
+        setSuggested((Array.isArray(data) ? data : (data.products ?? [])).slice(0, 4)),
+      )
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open, added]);
+
+  const confirmAdd = async () => {
+    if (!product) return;
+    setBusy(true);
+    const ok = await cart.addToCart(product.id, quantity);
+    setBusy(false);
+    if (ok) setAdded(true);
+  };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setAdded(false);
+        onOpenChange(next);
+      }}
+    >
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-md"
       >
         <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-4 pr-12 sm:px-5">
-          <span
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#CC0000]"
-            aria-hidden="true"
-          >
-            <CheckCircle2 className="size-5 text-white" />
-          </span>
+          {added ? (
+            <span
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#CC0000]"
+              aria-hidden="true"
+            >
+              <CheckCircle2 className="size-5 text-white" />
+            </span>
+          ) : null}
           <SheetTitle className="text-lg font-bold text-gray-900">
-            Добавлено в корзину
+            {added ? "Добавлено в корзину" : "Добавить в корзину"}
           </SheetTitle>
         </div>
         <SheetDescription className="sr-only">
-          Товар успешно добавлен в корзину
+          {added ? "Товар успешно добавлен в корзину" : "Выберите способ получения"}
         </SheetDescription>
 
         {product && (
           <>
+            {/* Текущая позиция - не вся корзина */}
             <div className="flex gap-4 px-4 py-4 sm:px-5">
               <div className="relative size-24 shrink-0 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60">
                 <Image
@@ -107,64 +148,119 @@ export function AddedToCartDrawer({
               </div>
             </div>
 
-            {/* Способ получения и индекс адреса - как в референсе «Choose options» */}
-            <div className="border-b border-gray-100 px-4 pb-4 sm:px-5">
-              <DeliveryChoice value={deliveryMethod} onChange={setDeliveryMethod} />
-            </div>
-          </>
-        )}
-
-        {deliveryProgressEnabled ? (
-          <div className="border-b border-gray-100 bg-[#FDF4F4] px-4 py-3 sm:px-5">
-            {left > 0 ? (
+            {added ? (
               <>
-                <p className="text-[13px] text-gray-700">
-                  До бесплатной доставки:{" "}
-                  <span className="font-bold text-[#CC0000]">{formatPrice(left)}</span>
-                </p>
-                <Progress
-                  value={(cart.subtotal / FREE_DELIVERY_FROM) * 100}
-                  className="mt-2 h-1.5 bg-white [&>div]:bg-[#CC0000]"
-                  aria-label="Прогресс до бесплатной доставки"
-                />
+                {deliveryProgressEnabled ? (
+                  <div className="border-y border-gray-100 bg-[#FDF4F4] px-4 py-3 sm:px-5">
+                    {left > 0 ? (
+                      <>
+                        <p className="text-[13px] text-gray-700">
+                          До бесплатной доставки:{" "}
+                          <span className="font-bold text-[#CC0000]">{formatPrice(left)}</span>
+                        </p>
+                        <Progress
+                          value={(cart.subtotal / FREE_DELIVERY_FROM) * 100}
+                          className="mt-2 h-1.5 bg-white [&>div]:bg-[#CC0000]"
+                          aria-label="Прогресс до бесплатной доставки"
+                        />
+                      </>
+                    ) : (
+                      <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
+                        <Truck className="size-4 shrink-0" aria-hidden="true" />
+                        Доставка бесплатная
+                      </p>
+                    )}
+                    {arrivalTerm ? (
+                      <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600">
+                        <Truck className="size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                        {arrivalTerm}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="space-y-3 px-4 py-4 sm:px-5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenChange(false)}
+                    className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                  >
+                    Продолжить покупки
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onViewCart}
+                    className="h-11 w-full rounded-full border border-gray-300 bg-white text-sm font-bold text-gray-900 transition-colors hover:bg-gray-50"
+                  >
+                    Корзина и оформление
+                  </button>
+                </div>
+
+                {suggested.length > 0 ? (
+                  <div className="border-t border-gray-100 px-4 py-4 sm:px-5">
+                    <h2 className="text-base font-bold text-gray-900">С этим покупают</h2>
+                    <ul className="mt-3 grid grid-cols-2 gap-3">
+                      {suggested.map((item) => (
+                        <li key={item.id} className="flex flex-col items-center text-center">
+                          <a
+                            href={`/?product=${item.id}`}
+                            aria-label={item.name}
+                            className="relative block aspect-square w-full overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60"
+                          >
+                            <Image
+                              src={item.image}
+                              alt=""
+                              fill
+                              sizes="140px"
+                              unoptimized
+                              className="object-contain"
+                            />
+                          </a>
+                          <p className="mt-1.5 text-sm font-bold text-gray-900">
+                            {formatPrice(item.price)}
+                          </p>
+                          <p className="line-clamp-2 text-xs text-gray-600">{item.name}</p>
+                          <button
+                            type="button"
+                            disabled={cart.busy}
+                            onClick={() => void cart.addToCart(item.id)}
+                            className="mt-2 h-8 w-full rounded-full bg-[#CC0000] text-xs font-bold text-white transition-colors hover:bg-[#A80000] disabled:opacity-50"
+                          >
+                            В корзину
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </>
             ) : (
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
-                <Truck className="size-4 shrink-0" aria-hidden="true" />
-                Доставка бесплатная — поздравляем!
-              </p>
+              <>
+                {/* Шаг выбора получения и подтверждения */}
+                <div className="border-t border-gray-100 px-4 py-4 sm:px-5">
+                  <DeliveryChoice value={deliveryMethod} onChange={setDeliveryMethod} />
+                </div>
+                <div className="mt-auto space-y-2 border-t border-gray-200 px-4 py-4 sm:px-5">
+                  <button
+                    type="button"
+                    onClick={() => void confirmAdd()}
+                    disabled={busy || cart.busy}
+                    className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:opacity-60"
+                  >
+                    Добавить в корзину
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenChange(false)}
+                    className="h-10 w-full rounded-full text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </>
             )}
-          </div>
-        ) : null}
-
-        <div className="mt-auto space-y-3 px-4 py-4 sm:px-5">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-gray-600">
-              В корзине{" "}
-              <span className="font-bold text-gray-900">
-                {cart.count}{" "}
-                {pluralize(cart.count, "товар", "товара", "товаров")}
-              </span>
-            </span>
-            <span className="text-base font-bold tabular-nums text-gray-900">
-              {formatPrice(cart.subtotal)}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
-          >
-            Продолжить покупки
-          </button>
-          <button
-            type="button"
-            onClick={onViewCart}
-            className="h-11 w-full rounded-full border border-gray-300 bg-white text-sm font-bold text-gray-900 transition-colors hover:bg-gray-50"
-          >
-            Корзина и оформление
-          </button>
-        </div>
+          </>
+        )}
       </SheetContent>
     </Sheet>
   );
