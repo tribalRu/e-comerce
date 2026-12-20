@@ -35,6 +35,8 @@ export function AnalyticsView() {
   const [error, setError] = useState(false);
   const [tab, setTab] = useState<"positions" | "geography">("positions");
   const [sort, setSort] = useState<SortMode>("name");
+  // Фильтр ассортимента: id товара строкой ("" - все товары)
+  const [productFilter, setProductFilter] = useState("");
 
   useEffect(() => {
     fetch("/api/admin/analytics", { cache: "no-store" })
@@ -72,7 +74,15 @@ export function AnalyticsView() {
     return list.sort((a, b) => a.place.localeCompare(b.place, "ru"));
   }, [data, sort]);
 
-  const totalQuantity = data?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  const filteredItems = useMemo(
+    () =>
+      (data?.items ?? []).filter(
+        (item) => !productFilter || String(item.productId) === productFilter,
+      ),
+    [data, productFilter],
+  );
+
+  const totalQuantity = filteredItems.reduce((sum, item) => sum + item.quantity, 0);
 
   const card: React.CSSProperties = {
     background: p.card,
@@ -150,7 +160,7 @@ export function AnalyticsView() {
           onClick={() => setTab("positions")}
           style={tab === "positions" ? activeTab : button}
         >
-          Позиции
+          Ассортимент
         </button>
         <button
           type="button"
@@ -179,13 +189,39 @@ export function AnalyticsView() {
         </section>
       ) : tab === "positions" ? (
         <section style={card}>
-          <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>Заказанные позиции</h2>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              marginBottom: 8,
+            }}
+          >
+            <h2 style={{ margin: 0, fontSize: 16 }}>Ассортимент</h2>
+            <select
+              value={productFilter}
+              onChange={(event) => setProductFilter(event.target.value)}
+              aria-label="Фильтр по товару"
+              style={{ ...input, maxWidth: 320 }}
+            >
+              <option value="">Все товары</option>
+              {(data?.items ?? []).map((item) => (
+                <option key={item.productId} value={String(item.productId)}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <p style={sectionHint}>
-            Без заказов в статусах «Отменён» и «Доставлен». Позиций: {data.items.length},
+            Без заказов в статусах «Отменён» и «Доставлен». Позиций: {filteredItems.length},
             единиц: {totalQuantity}.
           </p>
-          {data.items.length === 0 ? (
-            <p style={{ margin: 0, color: p.muted }}>Заказанных позиций нет.</p>
+          {filteredItems.length === 0 ? (
+            <p style={{ margin: 0, color: p.muted }}>
+              {productFilter ? "По фильтру ничего не найдено." : "Заказанных позиций нет."}
+            </p>
           ) : (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead>
@@ -195,7 +231,7 @@ export function AnalyticsView() {
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((item) => (
+                {filteredItems.map((item) => (
                   <tr key={item.productId} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
                     <td style={{ padding: 6 }}>{item.name}</td>
                     <td
