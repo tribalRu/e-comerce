@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminHeader } from "@/components/admin-header";
 import { adminStyles, formatRub, useAdminTheme } from "@/lib/admin-theme";
 import {
-  CARRIER_LABELS,
   DELIVERY_STATUS_LABELS,
   PAYMENT_KIND_LABELS,
   PAYMENT_LABELS,
@@ -384,15 +383,26 @@ export function OrderView({ orderId }: { orderId: string }) {
   const delivery: DeliveryStatus = order ? deliveryStatus(order) : "none";
   const payments = [...(order?.payments ?? [])].sort((a, b) => a.sequence - b.sequence);
 
-  // Адрес: части из заказа, если есть; иначе готовая строка
-  const addressParts = order
-    ? [
-        order.postalCode,
+  // Адрес ПВЗ/доставки: готовая строка заказа, иначе части адреса.
+  // Индекс добавляется только если его нет в строке.
+  const addressBase = order
+    ? order.address?.trim() ||
+      [
         order.addressRegion,
         order.addressCity,
         [order.addressStreet, order.addressLine2].filter(Boolean).join(", "),
-      ].filter(Boolean)
-    : [];
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  const addressLine = order
+    ? [
+        order.postalCode && !addressBase.includes(order.postalCode) ? order.postalCode : "",
+        addressBase,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "";
 
   // Шаги полосы: «Отправлено ТК» только для доставки через ТК
   const steps = STATUS_STEPS.filter((step) => step !== "shipped" || hasCarrier);
@@ -1209,30 +1219,28 @@ export function OrderView({ orderId }: { orderId: string }) {
                 <h3 style={blockTitle}>Получение</h3>
                 <div>
                   <InfoRow label="Способ" value={deliveryLabel(order)} />
-                  {hasCarrier ? (
-                    <InfoRow
-                      label="Транспортная компания"
-                      value={CARRIER_LABELS[order.carrier] ?? order.carrier}
-                    />
-                  ) : null}
                   <InfoRow
                     label="Оплата"
                     value={PAYMENT_LABELS[order.payment] ?? order.payment}
                   />
                 </div>
 
-                {hasCarrier && order.pointId ? (
+                {order.delivery !== "pickup" && (order.pointId || addressLine) ? (
                   <div style={{ display: "grid", gap: 4 }}>
-                    <span style={{ color: p.muted, fontSize: 13 }}>Пункт выдачи</span>
-                    <span style={{ fontSize: 15 }}>Код ПВЗ: {order.pointId}</span>
-                    {addressParts.length > 0 ? (
+                    <span style={{ color: p.muted, fontSize: 13 }}>
+                      {order.pointId ? "Пункт выдачи" : "Адрес доставки"}
+                    </span>
+                    {order.pointId ? (
+                      <span style={{ fontSize: 15 }}>Код ПВЗ: {order.pointId}</span>
+                    ) : null}
+                    {addressLine ? (
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
                         <span style={{ overflowWrap: "anywhere", fontSize: 15, flex: 1 }}>
-                          {addressParts.join(", ")}
+                          {addressLine}
                         </span>
                         <button
                           type="button"
-                          onClick={() => void copyContact(addressParts.join(", "))}
+                          onClick={() => void copyContact(addressLine)}
                           aria-label="Скопировать адрес"
                           style={{
                             ...copyButton,
@@ -1243,7 +1251,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                             flexShrink: 0,
                           }}
                         >
-                          {copied === addressParts.join(", ") ? "✓" : <CopyIcon />}
+                          {copied === addressLine ? "✓" : <CopyIcon />}
                         </button>
                       </div>
                     ) : null}
