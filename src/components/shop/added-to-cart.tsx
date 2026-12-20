@@ -27,6 +27,8 @@ interface AddedToCartDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onViewCart: () => void;
+  /** Прогресс до бесплатной доставки из админки; выключен - прогресса нет */
+  deliveryProgressEnabled?: boolean;
 }
 
 export function AddedToCartDrawer({
@@ -36,6 +38,7 @@ export function AddedToCartDrawer({
   open,
   onOpenChange,
   onViewCart,
+  deliveryProgressEnabled = true,
 }: AddedToCartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
   // Срок доставки основного адреса - как «Arrives by» в референсе
@@ -112,32 +115,36 @@ export function AddedToCartDrawer({
           </div>
         )}
 
-        <div className="border-y border-gray-100 bg-[#FDF4F4] px-4 py-3 sm:px-5">
-          {left > 0 ? (
-            <>
-              <p className="text-[13px] text-gray-700">
-                До бесплатной доставки:{" "}
-                <span className="font-bold text-[#CC0000]">{formatPrice(left)}</span>
+        {deliveryProgressEnabled || arrivalTerm ? (
+          <div className="border-y border-gray-100 bg-[#FDF4F4] px-4 py-3 sm:px-5">
+            {deliveryProgressEnabled ? (
+              left > 0 ? (
+                <>
+                  <p className="text-[13px] text-gray-700">
+                    До бесплатной доставки:{" "}
+                    <span className="font-bold text-[#CC0000]">{formatPrice(left)}</span>
+                  </p>
+                  <Progress
+                    value={(cart.subtotal / FREE_DELIVERY_FROM) * 100}
+                    className="mt-2 h-1.5 bg-white [&>div]:bg-[#CC0000]"
+                    aria-label="Прогресс до бесплатной доставки"
+                  />
+                </>
+              ) : (
+                <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
+                  <Truck className="size-4 shrink-0" aria-hidden="true" />
+                  Доставка бесплатная — поздравляем!
+                </p>
+              )
+            ) : null}
+            {arrivalTerm ? (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600">
+                <Truck className="size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                {arrivalTerm}
               </p>
-              <Progress
-                value={(cart.subtotal / FREE_DELIVERY_FROM) * 100}
-                className="mt-2 h-1.5 bg-white [&>div]:bg-[#CC0000]"
-                aria-label="Прогресс до бесплатной доставки"
-              />
-            </>
-          ) : (
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
-              <Truck className="size-4 shrink-0" aria-hidden="true" />
-              Доставка бесплатная — поздравляем!
-            </p>
-          )}
-          {arrivalTerm ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600">
-              <Truck className="size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-              {arrivalTerm}
-            </p>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-auto space-y-3 px-4 py-4 sm:px-5">
           <div className="flex items-baseline justify-between gap-3 text-sm">

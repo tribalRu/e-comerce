@@ -701,6 +701,7 @@ function Storefront() {
         cart={cart}
         open={addedOpen}
         onOpenChange={setAddedOpen}
+        deliveryProgressEnabled={features.deliveryProgress}
         onViewCart={() => {
           setAddedOpen(false);
           setCartOpen(true);
@@ -717,7 +718,8 @@ function Storefront() {
         }}
         onCheckout={() => {
           setCartOpen(false);
-          router.push("/?cart=1");
+          // «Оформить заказ» ведёт сразу в оформление, «Перейти в корзину» - в корзину
+          router.push("/?checkout=1");
         }}
       />
     </div>
