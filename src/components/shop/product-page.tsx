@@ -21,14 +21,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { termHeadline } from "@/lib/delivery-term";
-import {
-  defaultCustomerAddress,
-  loadCustomerAddresses,
-  type CustomerAddress,
-} from "./use-delivery-info";
+import { DeliveryChoice, type DeliveryMethod } from "./delivery-choice";
 import type { CartApi } from "./use-cart";
-import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -703,40 +697,11 @@ function ProductInfo({
 }) {
   const discount = product.oldPrice ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
   // Способ получения на странице (окончательный выбор - при оформлении)
-  const [deliveryMethod, setDeliveryMethod] = useState<"pickup" | "courier">("pickup");
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("pickup");
   // Позиция товара в корзине: кнопка превращается в капсулу с количеством
   const cartItem = cart.items.find((item) => item.product.id === product.id) ?? null;
   const inCart = cartItem?.quantity ?? 0;
   const [qtyMenuOpen, setQtyMenuOpen] = useState(false);
-  // Адреса покупателя: индекс и срок доставки основного адреса
-  const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
-  useEffect(() => {
-    let alive = true;
-    void loadCustomerAddresses().then((addresses) => {
-      if (alive) setCustomerAddresses(addresses);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-  const defaultAddress = defaultCustomerAddress(customerAddresses);
-  // Индекс, введённый вручную, перекрывает адрес по умолчанию
-  const [zipOverride, setZipOverride] = useState<string | null>(null);
-  const [termOverride, setTermOverride] = useState<string | null>(null);
-  const [zipFormOpen, setZipFormOpen] = useState(false);
-  const [zipDraft, setZipDraft] = useState("");
-  const postalCode = zipOverride ?? defaultAddress?.postalCode ?? "";
-  const deliveryInfo = termOverride ?? defaultAddress?.deliveryInfo ?? "";
-  // Пересчёт срока после смены индекса: срок берём у сохранённого адреса с этим
-  // индексом, иначе пустой срок («По тарифам ТК») - уточним при оформлении
-  const applyPostalCode = (event: React.FormEvent) => {
-    event.preventDefault();
-    const value = zipDraft.trim();
-    const match = customerAddresses.find((address) => address.postalCode === value);
-    setZipOverride(value);
-    setTermOverride(match?.deliveryInfo ?? "");
-    setZipFormOpen(false);
-  };
   // Бейдж с учётом таймера «Новинки» (newUntil)
   const badge = effectiveBadge(product);
   const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
@@ -836,95 +801,9 @@ function ProductInfo({
           </p>
         )}
 
-        {/* Способ получения: два варианта, как у оригинала (Самовывоз/Доставка) */}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {(["pickup", "courier"] as const).map((method) => {
-            const active = deliveryMethod === method;
-            const Icon = method === "pickup" ? MapPin : Truck;
-            const term = termHeadline(method === "pickup" ? "pickup" : "carrier", deliveryInfo);
-            return (
-              <button
-                key={method}
-                type="button"
-                onClick={() => setDeliveryMethod(method)}
-                aria-pressed={active}
-                className={cn(
-                  "rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40",
-                  active
-                    ? "border-[#CC0000] bg-white ring-1 ring-[#CC0000]"
-                    : "border-gray-200 bg-[#F7F7F7] hover:border-gray-300",
-                )}
-              >
-                <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
-                  <Icon className="size-4 text-[#CC0000]" aria-hidden="true" />
-                  {method === "pickup" ? "Самовывоз" : "Доставка"}
-                </span>
-                <span className={cn("mt-0.5 block text-xs", term ? "text-emerald-600" : "text-gray-500")}>
-                  {term || "По тарифам ТК"}
-                </span>
-              </button>
-            );
-          })}
+        <div className="mt-4">
+          <DeliveryChoice value={deliveryMethod} onChange={setDeliveryMethod} />
         </div>
-
-        {/* Индекс адреса: от него зависит срок доставки; «Изменить» открывает форму */}
-        <div className="mt-2 flex items-start justify-between gap-3 text-sm">
-          <p className="min-w-0 text-gray-600">
-            {deliveryMethod === "pickup"
-              ? "Самовывоз: Москва, ул. Кукольная, 7"
-              : postalCode
-                ? `Доставка: индекс ${postalCode}`
-                : "Доставка: индекс не указан"}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setZipFormOpen((open) => !open);
-              setZipDraft(postalCode);
-            }}
-            className="shrink-0 font-semibold text-[#CC0000] underline-offset-2 hover:underline"
-          >
-            Изменить
-          </button>
-        </div>
-        {zipFormOpen ? (
-          <form
-            onSubmit={applyPostalCode}
-            className="mt-2 rounded-xl border border-gray-200 bg-white p-4"
-          >
-            <label
-              htmlFor="delivery-postal"
-              className="block text-sm font-semibold text-gray-900"
-            >
-              Введите индекс или город
-            </label>
-            <Input
-              id="delivery-postal"
-              value={zipDraft}
-              onChange={(event) => setZipDraft(event.target.value)}
-              placeholder="Например, 644123 или Омск"
-              className="mt-1.5 h-11"
-            />
-            <p className="mt-1 text-xs text-gray-500">
-              Покажем сроки доставки для вашего региона.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="submit"
-                className="h-10 rounded-full bg-[#CC0000] px-6 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
-              >
-                Применить
-              </button>
-              <button
-                type="button"
-                onClick={() => setZipFormOpen(false)}
-                className="h-10 rounded-full border border-gray-300 px-6 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-              >
-                Отмена
-              </button>
-            </div>
-          </form>
-        ) : null}
 
         {cartEnabled ? (
           <div className="mt-6 space-y-3">
