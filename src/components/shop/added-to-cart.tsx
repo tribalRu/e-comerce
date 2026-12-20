@@ -7,7 +7,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Truck } from "lucide-react";
+import { CheckCircle2, Minus, Plus, Truck } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -52,6 +52,12 @@ export function AddedToCartDrawer({
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("pickup");
   // Похожие товары («С этим покупают») - только на шаге подтверждения
   const [suggested, setSuggested] = useState<Product[]>([]);
+  // Позиция уже в корзине: вместо кнопки добавления - капсула с количеством
+  const cartItem = product
+    ? (cart.items.find((item) => item.product.id === product.id) ?? null)
+    : null;
+  const inCart = cartItem?.quantity ?? 0;
+  const maxQuantity = product?.orderable ? 99 : Math.max(product?.stock ?? 1, 1);
 
   // Новая позиция или новое открытие - снова шаг выбора: состояние сбрасываем
   // при закрытии панели (обработчик, а не эффект)
@@ -241,14 +247,45 @@ export function AddedToCartDrawer({
                   <DeliveryChoice value={deliveryMethod} onChange={setDeliveryMethod} />
                 </div>
                 <div className="mt-auto space-y-2 border-t border-gray-200 px-4 py-4 sm:px-5">
-                  <button
-                    type="button"
-                    onClick={() => void confirmAdd()}
-                    disabled={busy || cart.busy}
-                    className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:opacity-60"
-                  >
-                    Добавить в корзину
-                  </button>
+                  {cartItem ? (
+                    // Уже в корзине: количество меняется здесь же, как в референсе
+                    <div className="flex h-12 items-center overflow-hidden rounded-full border border-emerald-600 text-emerald-700">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inCart <= 1
+                            ? void cart.removeItem(cartItem.id)
+                            : void cart.updateQty(cartItem.id, inCart - 1)
+                        }
+                        disabled={cart.busy}
+                        aria-label="Уменьшить количество в корзине"
+                        className="flex h-full w-12 shrink-0 items-center justify-center transition-colors hover:bg-emerald-50 disabled:opacity-40"
+                      >
+                        <Minus className="size-4" aria-hidden="true" />
+                      </button>
+                      <span className="flex h-full min-w-0 flex-1 items-center justify-center text-sm font-bold">
+                        В корзине {inCart} шт.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void cart.updateQty(cartItem.id, inCart + 1)}
+                        disabled={cart.busy || inCart >= maxQuantity}
+                        aria-label="Увеличить количество в корзине"
+                        className="flex h-full w-12 shrink-0 items-center justify-center transition-colors hover:bg-emerald-50 disabled:opacity-40"
+                      >
+                        <Plus className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void confirmAdd()}
+                      disabled={busy || cart.busy}
+                      className="h-12 w-full rounded-full bg-[#CC0000] text-sm font-bold text-white transition-colors hover:bg-[#A80000] disabled:opacity-60"
+                    >
+                      Добавить в корзину
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onOpenChange(false)}
