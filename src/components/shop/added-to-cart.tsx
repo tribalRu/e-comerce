@@ -7,7 +7,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Minus, Plus, Truck } from "lucide-react";
+import { CheckCircle2, Truck } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -18,6 +18,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { DeliveryChoice, type DeliveryMethod } from "./delivery-choice";
+import { InCartQuantity } from "./in-cart-quantity";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
 import type { CartApi } from "./use-cart";
@@ -248,34 +249,13 @@ export function AddedToCartDrawer({
                 </div>
                 <div className="mt-auto space-y-2 border-t border-gray-200 px-4 py-4 sm:px-5">
                   {cartItem ? (
-                    // Уже в корзине: количество меняется здесь же, как в референсе
-                    <div className="flex h-12 items-center overflow-hidden rounded-full border border-emerald-600 text-emerald-700">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          inCart <= 1
-                            ? void cart.removeItem(cartItem.id)
-                            : void cart.updateQty(cartItem.id, inCart - 1)
-                        }
-                        disabled={cart.busy}
-                        aria-label="Уменьшить количество в корзине"
-                        className="flex h-full w-12 shrink-0 items-center justify-center transition-colors hover:bg-emerald-50 disabled:opacity-40"
-                      >
-                        <Minus className="size-4" aria-hidden="true" />
-                      </button>
-                      <span className="flex h-full min-w-0 flex-1 items-center justify-center text-sm font-bold">
-                        В корзине {inCart} шт.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void cart.updateQty(cartItem.id, inCart + 1)}
-                        disabled={cart.busy || inCart >= maxQuantity}
-                        aria-label="Увеличить количество в корзине"
-                        className="flex h-full w-12 shrink-0 items-center justify-center transition-colors hover:bg-emerald-50 disabled:opacity-40"
-                      >
-                        <Plus className="size-4" aria-hidden="true" />
-                      </button>
-                    </div>
+                    // Уже в корзине: количество меняется здесь же, со списком
+                    <InCartQuantity
+                      cart={cart}
+                      itemId={cartItem.id}
+                      quantity={inCart}
+                      max={maxQuantity}
+                    />
                   ) : (
                     <button
                       type="button"

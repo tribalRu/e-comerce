@@ -22,22 +22,14 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { DeliveryChoice, type DeliveryMethod } from "./delivery-choice";
+import { InCartQuantity } from "./in-cart-quantity";
 import type { CartApi } from "./use-cart";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   ChevronDown,
   ChevronUp,
   Heart,
   MapPin,
   Maximize2,
-  Minus,
-  Plus,
   TriangleAlert,
   Truck,
 } from "lucide-react";
@@ -701,17 +693,12 @@ function ProductInfo({
   // Позиция товара в корзине: кнопка превращается в капсулу с количеством
   const cartItem = cart.items.find((item) => item.product.id === product.id) ?? null;
   const inCart = cartItem?.quantity ?? 0;
-  const [qtyMenuOpen, setQtyMenuOpen] = useState(false);
   // Бейдж с учётом таймера «Новинки» (newUntil)
   const badge = effectiveBadge(product);
   const badgeLabel = badge ? BADGE_LABELS[badge] : undefined;
   const lowStock = product.stock > 0 && product.stock <= 12;
   // Верхняя граница количества: «под заказ» не ограничен остатком
   const quantityMax = product.orderable ? 99 : Math.max(product.stock, 1);
-  // Варианты в списке количества: 0–10 (как в референсе) и текущее значение
-  const qtyOptions = Array.from(
-    new Set([0, ...Array.from({ length: Math.min(quantityMax, 10) }, (_, index) => index + 1), inCart]),
-  ).sort((a, b) => a - b);
 
   return (
     <div className="min-w-0">
@@ -808,68 +795,13 @@ function ProductInfo({
         {cartEnabled ? (
           <div className="mt-6 space-y-3">
             {cartItem ? (
-              // Товар уже в корзине: капсула «В корзине N шт.» с ± по краям
-              // и списком количества по нажатию на середину
-              <div className="flex h-11 items-center overflow-hidden rounded-full border border-emerald-600 text-emerald-700 sm:h-12">
-                <button
-                  type="button"
-                  onClick={() =>
-                    inCart <= 1
-                      ? void cart.removeItem(cartItem.id)
-                      : void cart.updateQty(cartItem.id, inCart - 1)
-                  }
-                  disabled={cart.busy}
-                  aria-label="Уменьшить количество в корзине"
-                  className="flex h-full w-12 shrink-0 items-center justify-center transition-colors hover:bg-emerald-50 disabled:opacity-40"
-                >
-                  <Minus className="size-4" aria-hidden="true" />
-                </button>
-                <DropdownMenu open={qtyMenuOpen} onOpenChange={setQtyMenuOpen}>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      disabled={cart.busy}
-                      aria-label={`В корзине ${inCart} шт., изменить количество`}
-                      className="flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 text-sm font-bold transition-colors hover:bg-emerald-50 disabled:opacity-60"
-                    >
-                      В корзине {inCart} шт.
-                      <ChevronDown className="size-4" aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="center"
-                    className="thin-scrollbar max-h-72 w-24 overflow-y-auto"
-                  >
-                    <DropdownMenuRadioGroup
-                      value={String(inCart)}
-                      onValueChange={(value) => {
-                        const next = Number(value);
-                        if (next === 0) void cart.removeItem(cartItem.id);
-                        else void cart.updateQty(cartItem.id, next);
-                      }}
-                    >
-                      {qtyOptions.map((value) => (
-                        <DropdownMenuRadioItem
-                          key={value}
-                          value={String(value)}
-                          className="justify-center"
-                        >
-                          {value}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <button
-                  type="button"
-                  onClick={() => void cart.updateQty(cartItem.id, inCart + 1)}
-                  disabled={cart.busy || inCart >= quantityMax}
-                  aria-label="Увеличить количество в корзине"
-                  className="flex h-full w-12 shrink-0 items-center justify-center transition-colors hover:bg-emerald-50 disabled:opacity-40"
-                >
-                  <Plus className="size-4" aria-hidden="true" />
-                </button>
-              </div>
+              // Товар уже в корзине: общая капсула с ± и списком количества
+              <InCartQuantity
+                cart={cart}
+                itemId={cartItem.id}
+                quantity={inCart}
+                max={quantityMax}
+              />
             ) : (
               <button
                 type="button"
