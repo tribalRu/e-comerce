@@ -46,6 +46,27 @@ describe("почтовые шаблоны", () => {
     expect(mail.html).toContain("&lt;script&gt;");
   });
 
+  it("письмо не содержит внутренних адресов: localhost и LAN-IP заменяются публичным", () => {
+    const previousPublic = process.env.PUBLIC_SITE_URL;
+    const previousAuth = process.env.BETTER_AUTH_URL;
+    delete process.env.PUBLIC_SITE_URL;
+    process.env.BETTER_AUTH_URL = "http://192.168.1.74:3000";
+    try {
+      const mail = orderEmail({
+        order: { number: "КМ-1", total: 100, status: "new" },
+        items: [{ name: "Товар", quantity: 1, price: 100, image: "/images/a.png" }],
+      });
+      expect(mail.html).not.toContain("192.168");
+      expect(mail.html).not.toContain("localhost");
+      expect(mail.html).toContain("https://zetashop.top/images/a.png");
+    } finally {
+      if (previousPublic === undefined) delete process.env.PUBLIC_SITE_URL;
+      else process.env.PUBLIC_SITE_URL = previousPublic;
+      if (previousAuth === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = previousAuth;
+    }
+  });
+
   it("письмо о смене пароля без кнопки действия", () => {
     const mail = passwordChangedEmail("Иван");
     expect(mail.subject).toBeTruthy();

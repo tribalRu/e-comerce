@@ -206,8 +206,20 @@ function money(value: number): string {
 
 /** Публичный адрес сайта: в письме не должно быть localhost или локальных IP. */
 function shopUrl(): string {
-  const raw = process.env.PUBLIC_SITE_URL ?? process.env.BETTER_AUTH_URL ?? "https://zetashop.top";
-  return raw.replace(/\/+$/, "");
+  const fallback = "https://zetashop.top";
+  const raw = process.env.PUBLIC_SITE_URL ?? process.env.BETTER_AUTH_URL ?? "";
+  if (!raw.trim()) return fallback;
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  // Внутренний адрес (localhost, 127.*, 10.*, 192.168.*, 172.16-31.*) у покупателя
+  // не откроется и выглядит для фильтров как спам - подменяем публичным
+  if (
+    /^https?:\/\/(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(
+      trimmed,
+    )
+  ) {
+    return fallback;
+  }
+  return trimmed;
 }
 
 /** Адрес поддержки: на него отвечают покупатели. */
