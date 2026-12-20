@@ -2,7 +2,15 @@
 // В БД это свободная строка (`Order.status`), поэтому неизвестные старые
 // значения не ломают UI — orderStatusLabel возвращает их как есть.
 
-export const ORDER_STATUSES = ["new", "prepayment", "paid", "shipped", "ready", "cancelled"] as const;
+export const ORDER_STATUSES = [
+  "new",
+  "prepayment",
+  "paid",
+  "shipped",
+  "ready",
+  "delivered",
+  "cancelled",
+] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -11,6 +19,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   paid: "Оплачен",
   shipped: "Отправлен",
   ready: "Готов к выдаче",
+  delivered: "Доставлен",
   cancelled: "Отменён",
 };
 

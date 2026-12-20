@@ -32,6 +32,21 @@ async function createOrder(overrides: Record<string, unknown> = {}) {
   });
 }
 
+async function addItem(orderId: string, overrides: Record<string, unknown> = {}) {
+  return db.orderItem.create({
+    data: {
+      orderId,
+      productId: 101,
+      name: "Кукла Барби",
+      nameOriginal: "Barbie doll",
+      price: 1000,
+      image: "",
+      quantity: 1,
+      ...overrides,
+    },
+  });
+}
+
 function patchRequest(
   id: string,
   body: unknown,
@@ -119,6 +134,67 @@ describe("админка orders API", () => {
     expect(page2Body.orders).toHaveLength(1);
   });
 
+  it("фильтр по товару и счётчик покупателей", async () => {
+    const first = await createOrder({ number: "КМ-710001", phone: "+7 900 000-00-01" });
+    const second = await createOrder({ number: "КМ-710002", phone: "+7 900 000-00-02" });
+    const third = await createOrder({ number: "КМ-710003", phone: "+7 900 000-00-01" });
+    await addItem(first.id, { productId: 101 });
+    await addItem(second.id, { productId: 101 });
+    await addItem(third.id, { productId: 101 });
+    await addItem(second.id, { productId: 202, nameOriginal: "Ken doll" });
+
+    const response = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?productId=101`, { headers: COOKIE_HEADERS }),
+    );
+    const body = (await response.json()) as {
+      orders: { id: string }[];
+      total: number;
+      buyersCount: number;
+      productOrdersCount: number;
+    };
+    expect(body.total).toBe(3);
+    expect(body.orders).toHaveLength(3);
+    // Один и тот же телефон в двух заказах - это один покупатель
+    expect(body.buyersCount).toBe(2);
+    expect(body.productOrdersCount).toBe(3);
+  });
+
+  it("фильтры по способу доставки и ТК", async () => {
+    await createOrder({ number: "КМ-720001", delivery: "pickup", carrier: "" });
+    await createOrder({ number: "КМ-720002", delivery: "courier", carrier: "post" });
+    await createOrder({ number: "КМ-720003", delivery: "courier", carrier: "yandex" });
+
+    async function numbers(query: string): Promise<string[]> {
+      const response = await GET(
+        new NextRequest(`${ORIGIN}/api/admin/orders?${query}`, { headers: COOKIE_HEADERS }),
+      );
+      const body = (await response.json()) as { orders: { number: string }[] };
+      return body.orders.map((order) => order.number).sort();
+    }
+
+    expect(await numbers("delivery=pickup")).toEqual(["КМ-720001"]);
+    expect(await numbers("delivery=courier")).toEqual(["КМ-720002", "КМ-720003"]);
+    expect(await numbers("carrier=post")).toEqual(["КМ-720002"]);
+  });
+
+  it("?products=1 - товары из позиций без дублей, EN-название", async () => {
+    const order = await createOrder();
+    await addItem(order.id, { productId: 101, name: "Кукла", nameOriginal: "Barbie doll" });
+    await addItem(order.id, { productId: 101, name: "Кукла", nameOriginal: "Barbie doll" });
+    await addItem(order.id, { productId: 202, name: "Кен", nameOriginal: "" });
+
+    const response = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?products=1`, { headers: COOKIE_HEADERS }),
+    );
+    const body = (await response.json()) as {
+      products: { productId: number; name: string }[];
+    };
+    expect(body.products).toEqual([
+      { productId: 101, name: "Barbie doll" },
+      { productId: 202, name: "Кен" },
+    ]);
+  });
+
   it("PATCH меняет статус и уведомляет сайт подписанным запросом", async () => {
     const received: { path: string; body: string; signature?: string }[] = [];
     const server = http.createServer((request, response) => {
@@ -199,7 +275,7 @@ describe("админка orders API", () => {
     );
     expect(noOrigin.status).toBe(403);
 
-    const badStatus = await PATCH(patchRequest(order.id, { status: "delivered" }), {
+    const badStatus = await PATCH(patchRequest(order.id, { status: "archived" }), {
       params: Promise.resolve({ id: order.id }),
     });
     expect(badStatus.status).toBe(400);

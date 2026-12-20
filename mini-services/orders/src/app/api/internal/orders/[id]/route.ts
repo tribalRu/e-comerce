@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // Статусы, в которых заказ уже не изменить
-const LOCKED_STATUSES = ["shipped", "cancelled"];
+const LOCKED_STATUSES = ["shipped", "delivered", "cancelled"];
 
 const updateSchema = z.object({
   userId: z.string().min(1).max(64),

@@ -96,6 +96,7 @@ mini-services/orders/src/generated/prisma/
 /dist/
 /build/
 mini-services/importer/.next/
+mini-services/orders/.next/
 
 # Logs and imported archives
 *.log

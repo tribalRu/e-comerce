@@ -6,6 +6,7 @@
 // Тема (светлая/тёмная) хранится в localStorage.
 
 import { useCallback, useEffect, useState } from "react";
+import { formatRub, useAdminTheme } from "@/lib/admin-theme";
 
 interface AdminOrderItem {
   id: string;
@@ -36,6 +37,7 @@ interface AdminOrder {
     createdAt: string;
   }[];
   delivery: string;
+  carrier: string;
   payment: string;
   customerName: string;
   phone: string;
@@ -51,12 +53,18 @@ interface AdminOrder {
   items: AdminOrderItem[];
 }
 
+interface ProductOption {
+  productId: number;
+  name: string;
+}
+
 const STATUSES = [
   ["new", "Заказ оформлен"],
   ["prepayment", "Предоплата"],
   ["paid", "Оплачен"],
   ["shipped", "Отправлен"],
   ["ready", "Готов к выдаче"],
+  ["delivered", "Доставлен"],
   ["cancelled", "Отменён"],
 ] as const;
 
@@ -66,65 +74,35 @@ const STATUS_COLORS: Record<string, string> = {
   paid: "#0f7b3f",
   shipped: "#1d4ed8",
   ready: "#b45309",
+  delivered: "#0f7b3f",
   cancelled: "#6b7280",
 };
 
 const DELIVERY_LABELS: Record<string, string> = { pickup: "Самовывоз", courier: "Доставка" };
+const CARRIER_LABELS: Record<string, string> = {
+  post: "Почта России",
+  yandex: "Яндекс Доставка",
+  ozon: "OZON Доставка",
+};
+// Один select фильтра: значение кодирует и способ доставки, и ТК
+const DELIVERY_FILTERS = [
+  ["all", "Все доставки"],
+  ["pickup", "Самовывоз"],
+  ["courier", "Доставка (любая ТК)"],
+  ["post", "Почта России"],
+  ["yandex", "Яндекс Доставка"],
+  ["ozon", "OZON Доставка"],
+] as const;
 const PAYMENT_LABELS: Record<string, string> = { card: "Картой", cash: "При получении" };
-
-const THEME_KEY = "orders-admin-theme";
-
-interface Palette {
-  page: string;
-  text: string;
-  muted: string;
-  card: string;
-  border: string;
-  inputBg: string;
-  inputBorder: string;
-  inputText: string;
-  secondaryBg: string;
-  secondaryText: string;
-  accent: string;
-  rowBorder: string;
-}
-
-const LIGHT: Palette = {
-  page: "#f7f7f7",
-  text: "#1f1f1f",
-  muted: "#555555",
-  card: "#ffffff",
-  border: "#e5e5e5",
-  inputBg: "#ffffff",
-  inputBorder: "#d4d4d4",
-  inputText: "#1f1f1f",
-  secondaryBg: "#ffffff",
-  secondaryText: "#333333",
-  accent: "#CC0000",
-  rowBorder: "#eeeeee",
-};
-
-const DARK: Palette = {
-  page: "#121212",
-  text: "#f0f0f0",
-  muted: "#b3b3b3",
-  card: "#1c1c1c",
-  border: "#333333",
-  inputBg: "#242424",
-  inputBorder: "#444444",
-  inputText: "#f0f0f0",
-  secondaryBg: "#1c1c1c",
-  secondaryText: "#dddddd",
-  accent: "#ff6b6b",
-  rowBorder: "#2e2e2e",
-};
-
-function formatRub(value: number): string {
-  return `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
-}
 
 function statusLabel(value: string): string {
   return STATUS_LABELS[value] ?? value;
+}
+
+// Способ доставки: для ТК - название компании, а не общее «Доставка»
+function deliveryLabel(order: { delivery: string; carrier: string }): string {
+  if (order.delivery === "pickup") return DELIVERY_LABELS.pickup;
+  return CARRIER_LABELS[order.carrier] ?? DELIVERY_LABELS.courier;
 }
 
 const SOURCE_CODE_LABELS: Record<string, string> = {
@@ -143,6 +121,7 @@ const STATUS_BADGE_STYLES: Record<string, { background: string; color: string }>
   paid: { background: "#E7F6EC", color: "#0f7b3f" },
   shipped: { background: "#E8EFFD", color: "#1d4ed8" },
   ready: { background: "#FDF1E2", color: "#b45309" },
+  delivered: { background: "#E7F6EC", color: "#0f7b3f" },
   cancelled: { background: "#ECECEC", color: "#6b7280" },
 };
 
@@ -326,7 +305,7 @@ function ProductIcon() {
 }
 
 export default function OrdersAdminPage() {
-  const [dark, setDark] = useState(false);
+  const { dark, p, toggleTheme } = useAdminTheme();
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -336,6 +315,12 @@ export default function OrdersAdminPage() {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [deliveryFilter, setDeliveryFilter] = useState("all");
+  const [productFilter, setProductFilter] = useState("");
+  const [products, setProducts] = useState<ProductOption[]>([]);
+  // Счётчики по выбранному товару: сколько покупателей и заказов с ним
+  const [buyersCount, setBuyersCount] = useState<number | null>(null);
+  const [productOrdersCount, setProductOrdersCount] = useState<number | null>(null);
   const [newCount, setNewCount] = useState(0);
   const [selected, setSelected] = useState<AdminOrder | null>(null);
   const [draftStatus, setDraftStatus] = useState("new");
@@ -345,8 +330,6 @@ export default function OrdersAdminPage() {
   const [saving, setSaving] = useState(false);
   // Ручная оплата в карточке заказа
   const [paymentAmount, setPaymentAmount] = useState("");
-
-  const p = dark ? DARK : LIGHT;
 
   // Сумма позиций и стоимость доставки: total заказа включает доставку,
   // отдельного поля нет - восстанавливаем вычитанием.
@@ -369,26 +352,6 @@ export default function OrdersAdminPage() {
       ].filter(Boolean)
     : [];
 
-  useEffect(() => {
-    try {
-      setDark(window.localStorage.getItem(THEME_KEY) === "dark");
-    } catch {
-      /* localStorage недоступен - остаёмся на светлой */
-    }
-  }, []);
-
-  const toggleTheme = () => {
-    setDark((value) => {
-      const next = !value;
-      try {
-        window.localStorage.setItem(THEME_KEY, next ? "dark" : "light");
-      } catch {
-        /* игнорируем */
-      }
-      return next;
-    });
-  };
-
   // offset > 0 - дозагрузка («Показать ещё») с добавлением к списку
   const load = useCallback(
     (offset = 0) => {
@@ -396,22 +359,37 @@ export default function OrdersAdminPage() {
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search) params.set("q", search);
+      if (productFilter) params.set("productId", productFilter);
+      if (deliveryFilter === "pickup" || deliveryFilter === "courier") {
+        params.set("delivery", deliveryFilter);
+      } else if (deliveryFilter !== "all") {
+        params.set("carrier", deliveryFilter);
+      }
       if (offset > 0) params.set("offset", String(offset));
       fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-        .then((data: { orders: AdminOrder[]; total: number }) => {
-          setOrders((current) =>
-            offset > 0 && current ? [...current, ...data.orders] : data.orders,
-          );
-          setTotal(data.total);
-        })
+        .then(
+          (data: {
+            orders: AdminOrder[];
+            total: number;
+            buyersCount: number | null;
+            productOrdersCount: number | null;
+          }) => {
+            setOrders((current) =>
+              offset > 0 && current ? [...current, ...data.orders] : data.orders,
+            );
+            setTotal(data.total);
+            setBuyersCount(data.buyersCount);
+            setProductOrdersCount(data.productOrdersCount);
+          },
+        )
         .catch(() => setError(true));
       fetch("/api/admin/orders?count=1", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
         .then((data: { count: number }) => setNewCount(data.count))
         .catch(() => {});
     },
-    [statusFilter, search],
+    [statusFilter, search, deliveryFilter, productFilter],
   );
 
   useEffect(() => {
@@ -424,6 +402,16 @@ export default function OrdersAdminPage() {
   useEffect(() => {
     if (admin) load();
   }, [admin, load]);
+
+  // Справочник товаров для фильтра: один раз за сессию админки
+  // shortcut: новый товар появится в фильтре только после перезагрузки страницы
+  useEffect(() => {
+    if (!admin) return;
+    fetch("/api/admin/orders?products=1", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { products: ProductOption[] }) => setProducts(data.products))
+      .catch(() => {});
+  }, [admin]);
 
   // Карточка заказа - модальная панель: Escape закрывает
   useEffect(() => {
@@ -673,6 +661,17 @@ export default function OrdersAdminPage() {
             </span>
           ) : null}
         </h1>
+        <a
+          href="/analytics"
+          style={{
+            ...secondary,
+            display: "inline-flex",
+            alignItems: "center",
+            textDecoration: "none",
+          }}
+        >
+          Аналитика
+        </a>
         <button type="button" onClick={toggleTheme} style={themeButton} aria-label="Переключить тему">
           {dark ? "☀️" : "🌙"}
         </button>
@@ -713,9 +712,39 @@ export default function OrdersAdminPage() {
             </option>
           ))}
         </select>
+        <select
+          value={deliveryFilter}
+          onChange={(event) => setDeliveryFilter(event.target.value)}
+          aria-label="Фильтр по доставке"
+          style={input}
+        >
+          {DELIVERY_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={productFilter}
+          onChange={(event) => setProductFilter(event.target.value)}
+          aria-label="Фильтр по товару"
+          style={{ ...input, maxWidth: 320 }}
+        >
+          <option value="">Все товары</option>
+          {products.map((product) => (
+            <option key={product.productId} value={String(product.productId)}>
+              {product.name}
+            </option>
+          ))}
+        </select>
+        {productFilter && buyersCount !== null ? (
+          <span style={{ fontSize: 13, color: p.muted }}>
+            Покупателей: {buyersCount} · Заказов: {productOrdersCount ?? 0}
+          </span>
+        ) : null}
       </div>
 
-      <section style={card}>
+      <section style={{ ...card, overflowX: "auto" }}>
         {error ? (
           <p style={{ margin: 0, color: "#A80000" }}>
             Не удалось загрузить заказы.{" "}
@@ -734,6 +763,7 @@ export default function OrdersAdminPage() {
                 <th style={{ padding: 6 }}>Номер</th>
                 <th style={{ padding: 6 }}>Дата</th>
                 <th style={{ padding: 6 }}>Покупатель</th>
+                <th style={{ padding: 6 }}>Содержимое</th>
                 <th style={{ padding: 6 }}>Сумма</th>
                 <th style={{ padding: 6 }}>Доставка</th>
                 <th style={{ padding: 6 }}>Статус</th>
@@ -768,6 +798,23 @@ export default function OrdersAdminPage() {
                     <br />
                     <span style={{ color: p.muted, fontSize: 12 }}>{order.phone}</span>
                   </td>
+                  <td style={{ padding: 6, minWidth: 200 }}>
+                    {order.items.length === 0 ? (
+                      <span style={{ color: p.muted }}>—</span>
+                    ) : (
+                      <span style={{ display: "grid", gap: 2 }}>
+                        {order.items.map((item) => (
+                          <span key={item.id}>
+                            {item.quantity > 1 ? `${item.quantity}× ` : ""}
+                            {item.nameOriginal || item.name}
+                            {item.quantity > 1 ? (
+                              <span style={{ color: p.muted }}> · {formatRub(item.price)}/шт</span>
+                            ) : null}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </td>
                   <td style={{ padding: 6, whiteSpace: "nowrap" }}>
                     {formatRub(order.total)}
                     {order.paidAmount > 0 ? (
@@ -788,7 +835,7 @@ export default function OrdersAdminPage() {
                       </span>
                     ) : null}
                   </td>
-                  <td style={{ padding: 6 }}>{DELIVERY_LABELS[order.delivery] ?? order.delivery}</td>
+                  <td style={{ padding: 6 }}>{deliveryLabel(order)}</td>
                   <td style={{ padding: 6 }}>
                     <span style={{ color: STATUS_COLORS[order.status] ?? p.text, fontWeight: 600 }}>
                       {statusLabel(order.status)}
@@ -939,7 +986,7 @@ export default function OrdersAdminPage() {
                   })}
                 </span>
                 <span style={chip}>
-                  <PackageIcon /> {DELIVERY_LABELS[selected.delivery] ?? selected.delivery}
+                  <PackageIcon /> {deliveryLabel(selected)}
                 </span>
                 <span style={chip}>
                   <CardIcon /> {PAYMENT_LABELS[selected.payment] ?? selected.payment}

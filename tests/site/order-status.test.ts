@@ -7,13 +7,14 @@ import {
 } from "@/lib/order-status";
 
 describe("order-status", () => {
-  it("ровно пять статусов, у каждого есть метка", () => {
+  it("все статусы с метками", () => {
     expect([...ORDER_STATUSES]).toEqual([
       "new",
       "prepayment",
       "paid",
       "shipped",
       "ready",
+      "delivered",
       "cancelled",
     ]);
     for (const status of ORDER_STATUSES) expect(ORDER_STATUS_LABELS[status]).toBeTruthy();
@@ -21,7 +22,8 @@ describe("order-status", () => {
 
   it("isOrderStatus отсекает мусор", () => {
     expect(isOrderStatus("paid")).toBe(true);
-    expect(isOrderStatus("delivered")).toBe(false);
+    expect(isOrderStatus("delivered")).toBe(true);
+    expect(isOrderStatus("archived")).toBe(false);
     expect(isOrderStatus(42)).toBe(false);
     expect(isOrderStatus(null)).toBe(false);
   });

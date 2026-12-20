@@ -1,9 +1,11 @@
 // GET /api/admin/orders - список заказов для админки orders.
-// Фильтры: ?status=<OrderStatus>&q=<номер|имя|телефон>&offset=<N>,
-// ?count=1 - только число новых.
+// Фильтры: ?status=<OrderStatus>&q=<номер|имя|телефон>&productId=<id>
+//   &delivery=<courier|pickup>&carrier=<post|yandex|ozon>&offset=<N>.
+// ?count=1 - только число новых; ?products=1 - товары из позиций заказов.
 // Чтение: без проверки Origin (браузер не отправляет его на same-origin GET).
 
 import { NextResponse, type NextRequest } from "next/server";
+import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { isAdminRequest } from "@/lib/admin-auth";
 import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
@@ -14,6 +16,7 @@ export const runtime = "nodejs";
 
 // Размер страницы: заказов могут быть тысячи, всё сразу не отдаём
 const PAGE_SIZE = 200;
+const CARRIERS = ["post", "yandex", "ozon"] as const;
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isAdminAllowed(request)) return publicEdgeNotFound();
@@ -28,6 +31,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
   const offsetRaw = Number(request.nextUrl.searchParams.get("offset") ?? 0);
   const offset = Number.isInteger(offsetRaw) && offsetRaw > 0 ? offsetRaw : 0;
+  const productIdRaw = Number(request.nextUrl.searchParams.get("productId"));
+  const productId = Number.isInteger(productIdRaw) && productIdRaw > 0 ? productIdRaw : null;
+  const delivery = request.nextUrl.searchParams.get("delivery");
+  const carrier = request.nextUrl.searchParams.get("carrier") ?? "";
 
   // Лёгкий режим для бейджа: только число новых заказов
   if (request.nextUrl.searchParams.get("count") === "1") {
@@ -35,11 +42,37 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ count }, { headers: { "cache-control": "no-store" } });
   }
 
+  // Справочник товаров для фильтра: distinct по productId. EN-название
+  // приоритетнее: RU-название нужно только витрине сайта.
+  if (request.nextUrl.searchParams.get("products") === "1") {
+    const items = await db.orderItem.findMany({
+      select: { productId: true, name: true, nameOriginal: true },
+    });
+    const best = new Map<number, { name: string; original: boolean }>();
+    for (const item of items) {
+      const original = Boolean(item.nameOriginal);
+      const current = best.get(item.productId);
+      if (!current || (original && !current.original)) {
+        best.set(item.productId, { name: item.nameOriginal || item.name, original });
+      }
+    }
+    const products = [...best.entries()]
+      .map(([id, value]) => ({ productId: id, name: value.name }))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return NextResponse.json({ products }, { headers: { "cache-control": "no-store" } });
+  }
+
+  const where: Prisma.OrderWhereInput = {};
+  if (isOrderStatus(status)) where.status = status;
+  if (delivery === "courier" || delivery === "pickup") where.delivery = delivery;
+  if ((CARRIERS as readonly string[]).includes(carrier)) where.carrier = carrier;
+  if (productId !== null) where.items = { some: { productId } };
+
   // Кандидаты без позиций: поиск должен видеть все заказы, а не первые 200.
   // Фильтрация q в JS: SQLite LIKE регистрозависим для кириллицы, а телефон
   // ищем и по цифрам без форматирования.
   const rows = await db.order.findMany({
-    where: isOrderStatus(status) ? { status } : {},
+    where,
     orderBy: { createdAt: "desc" },
     select: { id: true, number: true, customerName: true, phone: true },
   });
@@ -64,8 +97,35 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const byId = new Map(page.map((order) => [order.id, order]));
   const orders = pageIds.flatMap((id) => byId.get(id) ?? []);
 
+  // Покупатели товара считаются по товару целиком (остальные фильтры не
+  // влияют): покупатель = телефон, иначе userId, иначе сам заказ.
+  let buyersCount: number | null = null;
+  let productOrdersCount: number | null = null;
+  if (productId !== null) {
+    const productOrders = await db.order.findMany({
+      where: { items: { some: { productId } } },
+      select: { id: true, phone: true, userId: true },
+    });
+    buyersCount = new Set(
+      productOrders.map((order) => {
+        const phone = order.phone.replace(/\D/g, "");
+        if (phone) return `phone:${phone}`;
+        if (order.userId) return `user:${order.userId}`;
+        return `order:${order.id}`;
+      }),
+    ).size;
+    productOrdersCount = productOrders.length;
+  }
+
   return NextResponse.json(
-    { orders, total: filtered.length, offset, pageSize: PAGE_SIZE },
+    {
+      orders,
+      total: filtered.length,
+      offset,
+      pageSize: PAGE_SIZE,
+      buyersCount,
+      productOrdersCount,
+    },
     { headers: { "cache-control": "no-store" } },
   );
 }
