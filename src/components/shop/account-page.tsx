@@ -271,20 +271,24 @@ function AddressCard({
           <p>{[address.street, address.line2].filter(Boolean).join(", ") || address.text}</p>
           {address.phone ? <p>{address.phone}</p> : null}
         </div>
-        {address.isDefault || address.label ? (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {address.isDefault ? (
-              <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
-                Основной
-              </span>
-            ) : null}
-            {address.label ? (
-              <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
-                {address.label}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {address.isDefault ? (
+            <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+              Основной
+            </span>
+          ) : null}
+          {/* Способ получения: перевозчик или самовывоз */}
+          <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+            {address.method === "carrier"
+              ? (CARRIER_LABELS[address.carrier] ?? "ТК не выбрана")
+              : "Самовывоз"}
+          </span>
+          {address.label ? (
+            <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+              {address.label}
+            </span>
+          ) : null}
+        </div>
       </div>
       {!address.isDefault ? (
         <button type="button" onClick={onMakeDefault} className={actionClass}>
