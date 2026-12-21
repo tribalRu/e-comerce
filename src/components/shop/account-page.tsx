@@ -257,27 +257,20 @@ function AddressCard({
 }) {
   const actionClass =
     "flex w-full items-center gap-2 border-t border-gray-200 px-5 py-3 text-left text-base font-semibold text-gray-900 transition-colors hover:bg-gray-50";
-  const term = addressTermLabel(address.method, address.deliveryInfo);
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div className="p-5">
         <p className="text-base font-bold text-gray-900">
           {address.recipient || userName}
         </p>
-        <p className="mt-1 text-sm text-gray-600">{address.text}</p>
-        <p className="text-sm text-gray-600">
-          {address.method === "carrier"
-            ? `ТК: ${CARRIER_LABELS[address.carrier] ?? "не выбрана"}`
-            : "Самовывоз"}
-          {term ? ` · ${term}` : ""}
-        </p>
-        {address.phone || address.postalCode ? (
-          <p className="text-sm text-gray-600">
-            {[address.phone, address.postalCode ? `индекс ${address.postalCode}` : ""]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        ) : null}
+        {/* Адрес построчно: индекс, регион, город, улица, телефон */}
+        <div className="mt-1 space-y-0.5 text-sm text-gray-600">
+          {address.postalCode ? <p>{address.postalCode}</p> : null}
+          {address.region ? <p>{address.region}</p> : null}
+          {address.city ? <p>{address.city}</p> : null}
+          <p>{[address.street, address.line2].filter(Boolean).join(", ") || address.text}</p>
+          {address.phone ? <p>{address.phone}</p> : null}
+        </div>
         {address.isDefault || address.label ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {address.isDefault ? (
