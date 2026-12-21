@@ -29,7 +29,7 @@ function Stars({ rating, size = "size-4" }: { rating: number; size?: string }) {
         <Star
           key={value}
           className={`${size} ${
-            value <= rating ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-300"
+            value <= rating ? "fill-amber-400 text-amber-400" : "text-gray-300"
           }`}
           aria-hidden="true"
         />

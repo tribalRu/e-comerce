@@ -316,7 +316,7 @@ function StarsRow({ rating, size = "size-4" }: { rating: number; size?: string }
         <Star
           key={value}
           className={`${size} ${
-            value <= rating ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-300"
+            value <= rating ? "fill-amber-400 text-amber-400" : "text-gray-300"
           }`}
           aria-hidden="true"
         />
@@ -2598,7 +2598,7 @@ export function AccountPage({
                           >
                             <Star
                               className={`size-7 transition-colors ${
-                                highlighted ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-400"
+                                highlighted ? "fill-amber-400 text-amber-400" : "text-gray-400"
                               }`}
                               aria-hidden="true"
                             />
@@ -3208,7 +3208,7 @@ export function AccountPage({
               <Star
                 className={`size-8 transition-colors ${
                   value <= reviewRating
-                    ? "fill-[#CC0000] text-[#CC0000]"
+                    ? "fill-amber-400 text-amber-400"
                     : "text-gray-300"
                 }`}
                 aria-hidden="true"
