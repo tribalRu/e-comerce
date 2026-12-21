@@ -2529,21 +2529,21 @@ export function AccountPage({
           ) : (
             <ul className="mt-2 divide-y divide-gray-200">
               {reviewsData.pending.map((item) => (
-                <li key={item.id} className="flex gap-5 py-6">
-                  {/* Фото на всю высоту строки */}
-                  <div className="relative w-[92px] shrink-0 self-stretch sm:w-[106px]">
+                <li key={item.id} className="flex gap-5 py-7">
+                  {/* Фото на всю высоту строки, крупнее как в референсе */}
+                  <div className="relative w-28 shrink-0 self-stretch sm:w-32">
                     <Image
                       src={item.image}
                       alt=""
                       fill
-                      sizes="106px"
+                      sizes="128px"
                       unoptimized
                       className="object-contain object-left"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-base text-gray-900">{item.name}</p>
-                    <p className="mt-3 text-sm text-gray-600">Оцените товар</p>
+                    <p className="text-lg text-gray-900">{item.name}</p>
+                    <p className="mt-3 text-base text-gray-600">Оцените товар</p>
                     {/* Звёзды: наведение подсвечивает оценку, клик сохраняет её без отзыва */}
                     <div className="mt-1 flex items-center gap-1.5">
                       {[1, 2, 3, 4, 5].map((value) => {
@@ -2565,7 +2565,7 @@ export function AccountPage({
                             className="rounded-sm p-0.5 transition-colors disabled:opacity-50"
                           >
                             <Star
-                              className={`size-6 transition-colors ${
+                              className={`size-8 transition-colors ${
                                 highlighted ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-400"
                               }`}
                               aria-hidden="true"
@@ -2577,7 +2577,7 @@ export function AccountPage({
                     <button
                       type="button"
                       onClick={() => onNavigate?.("review", item.id)}
-                      className="mt-3 h-10 rounded-full bg-[#CC0000] px-5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                      className="mt-3 h-11 rounded-full bg-[#CC0000] px-6 text-base font-bold text-white transition-colors hover:bg-[#A80000]"
                     >
                       Написать отзыв
                     </button>
