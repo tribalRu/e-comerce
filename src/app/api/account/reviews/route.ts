@@ -1,7 +1,8 @@
 // Отзывы покупателя: что можно оценить и сохранение отзыва.
 //
 // GET  /api/account/reviews - купленные товары без отзыва и мои отзывы;
-// POST /api/account/reviews - { productId, rating 1-5, title?, text, photos? }.
+// POST /api/account/reviews - { productId, rating 1-5, title?, text?, photos? }
+// (без текста - просто оценка товара).
 //
 // Отзыв можно оставить только на купленный товар и только один на товар.
 // Покупки живут в сервисе orders: сайт спрашивает у него список купленных
@@ -22,7 +23,8 @@ const reviewSchema = z.object({
   productId: z.number().int().positive(),
   rating: z.number().int().min(1).max(5),
   title: z.string().trim().max(120).optional(),
-  text: z.string().trim().min(10).max(4000),
+  // Пустой текст - оценка без отзыва (звёзды на странице «Оценить»)
+  text: z.string().trim().max(4000).default(""),
   photos: z.array(z.string().trim().max(300)).max(MAX_REVIEW_PHOTOS).optional(),
 });
 
@@ -97,7 +99,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const parsed = reviewSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Ожидается { productId, rating 1-5, text (10+ символов)" },
+      { error: "Ожидается { productId, rating 1-5, text?, photos? }" },
       { status: 400 },
     );
   }

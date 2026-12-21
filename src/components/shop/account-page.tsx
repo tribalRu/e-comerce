@@ -477,6 +477,12 @@ export function AccountPage({
   const [reviewPhotos, setReviewPhotos] = useState<string[]>([]);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
+  // Наведение на звёзды в списке «Оценить»: подсветка до выбранной
+  const [hoveredStars, setHoveredStars] = useState<{ productId: number; rating: number } | null>(
+    null,
+  );
+  // Идёт сохранение оценки без отзыва
+  const [ratingBusy, setRatingBusy] = useState<number | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const loadAddresses = useCallback(() => {
@@ -850,6 +856,31 @@ export function AccountPage({
       onNavigate?.("reviews");
     } finally {
       setReviewBusy(false);
+    }
+  };
+
+  // Оценить товар звёздами без отзыва: та же ручка отзывов, текст не обязателен
+  const rateProduct = async (productId: number, rating: number) => {
+    setRatingBusy(productId);
+    try {
+      const response = await fetch("/api/account/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, rating }),
+      });
+      const data = (await response.json().catch(() => null)) as { error?: string } | null;
+      if (!response.ok) {
+        toast({
+          title: "Не удалось поставить оценку",
+          description: data?.error ?? "Попробуйте ещё раз",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Спасибо за оценку!" });
+      loadReviews();
+    } finally {
+      setRatingBusy(null);
     }
   };
 
@@ -2498,22 +2529,50 @@ export function AccountPage({
           ) : (
             <ul className="mt-2 divide-y divide-gray-200">
               {reviewsData.pending.map((item) => (
-                <li key={item.id} className="flex gap-4 py-5">
-                  <Image
-                    src={item.image}
-                    alt=""
-                    width={88}
-                    height={88}
-                    unoptimized
-                    className="size-20 shrink-0 object-contain sm:size-24"
-                  />
+                <li key={item.id} className="flex gap-5 py-6">
+                  {/* Фото на всю высоту строки */}
+                  <div className="relative w-[92px] shrink-0 self-stretch sm:w-[106px]">
+                    <Image
+                      src={item.image}
+                      alt=""
+                      fill
+                      sizes="106px"
+                      unoptimized
+                      className="object-contain object-left"
+                    />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-base text-gray-900">{item.name}</p>
                     <p className="mt-3 text-sm text-gray-600">Оцените товар</p>
-                    <div className="mt-1 flex items-center gap-1.5 text-gray-400" aria-hidden="true">
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <Star key={value} className="size-6" />
-                      ))}
+                    {/* Звёзды: наведение подсвечивает оценку, клик сохраняет её без отзыва */}
+                    <div className="mt-1 flex items-center gap-1.5">
+                      {[1, 2, 3, 4, 5].map((value) => {
+                        const highlighted =
+                          hoveredStars?.productId === item.id && value <= hoveredStars.rating;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            disabled={ratingBusy === item.id}
+                            onMouseEnter={() =>
+                              setHoveredStars({ productId: item.id, rating: value })
+                            }
+                            onMouseLeave={() => setHoveredStars(null)}
+                            onFocus={() => setHoveredStars({ productId: item.id, rating: value })}
+                            onBlur={() => setHoveredStars(null)}
+                            onClick={() => void rateProduct(item.id, value)}
+                            aria-label={`Оценить на ${value} из 5`}
+                            className="rounded-sm p-0.5 transition-colors disabled:opacity-50"
+                          >
+                            <Star
+                              className={`size-6 transition-colors ${
+                                highlighted ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-400"
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
                     </div>
                     <button
                       type="button"
