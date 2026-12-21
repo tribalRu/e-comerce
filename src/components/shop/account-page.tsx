@@ -2482,37 +2482,47 @@ export function AccountPage({
       <p className="text-base text-gray-400">Загружаем…</p>
     ) : (
       <>
+        {/* Оценить покупки, как «Rate & review» в референсе */}
         <section aria-label="Товары для отзыва">
-          <h2 className="text-lg font-bold text-gray-900">Можно оценить</h2>
+          <div className="flex items-start gap-3 bg-[#F7F7F7] px-5 py-4">
+            <Star className="mt-0.5 size-5 shrink-0 fill-[#CC0000] text-[#CC0000]" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-bold text-gray-900">Ваш отзыв важен!</p>
+              <p className="text-sm text-gray-600">Расскажите другим о недавних покупках.</p>
+            </div>
+          </div>
           {reviewsData.pending.length === 0 ? (
-            <p className="mt-2 text-base text-gray-500">
+            <p className="mt-4 text-base text-gray-500">
               Все купленные товары уже оценены.
             </p>
           ) : (
-            <ul className="mt-3 space-y-3">
+            <ul className="mt-2 divide-y divide-gray-200">
               {reviewsData.pending.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4"
-                >
+                <li key={item.id} className="flex gap-4 py-5">
                   <Image
                     src={item.image}
                     alt=""
-                    width={56}
-                    height={56}
+                    width={88}
+                    height={88}
                     unoptimized
-                    className="size-14 rounded-md object-contain"
+                    className="size-20 shrink-0 object-contain sm:size-24"
                   />
-                  <p className="min-w-0 flex-1 text-base font-semibold text-gray-900">
-                    {item.name}
-                  </p>
-                  <Button
-                    type="button"
-                    onClick={() => onNavigate?.("review", item.id)}
-                    className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
-                  >
-                    Написать отзыв
-                  </Button>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base text-gray-900">{item.name}</p>
+                    <p className="mt-3 text-sm text-gray-600">Оцените товар</p>
+                    <div className="mt-1 flex items-center gap-1.5 text-gray-400" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <Star key={value} className="size-6" />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate?.("review", item.id)}
+                      className="mt-3 h-10 rounded-full bg-[#CC0000] px-5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                    >
+                      Написать отзыв
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
