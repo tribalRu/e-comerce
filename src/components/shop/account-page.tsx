@@ -2538,7 +2538,7 @@ export function AccountPage({
                       fill
                       sizes="128px"
                       unoptimized
-                      className="object-contain object-left"
+                      className="object-cover object-center"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
