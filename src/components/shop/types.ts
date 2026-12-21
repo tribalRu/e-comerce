@@ -108,6 +108,32 @@ export interface Product {
   clearance?: boolean;
 }
 
+/** Отзыв в админке (GET /api/admin/reviews): товар и автор развёрнуты */
+export interface AdminReview {
+  id: number;
+  /** Дата публикации (ISO) */
+  createdAt: string;
+  rating: number;
+  title: string;
+  text: string;
+  /** Пути прикреплённых фото (/images/uploads/reviews/<файл>) */
+  photos: string[];
+  author: string;
+  product: { id: number; name: string; image: string };
+}
+
+/** Автор отзыва для фильтра (GET /api/admin/reviews/authors) */
+export interface AdminReviewAuthor {
+  id: string;
+  name: string;
+}
+
+/** Страница отзывов админки: total - всего по текущим фильтрам */
+export interface AdminReviewsPage {
+  items: AdminReview[];
+  total: number;
+}
+
 // ---------- Импорт (вкладка «Импорт» и блок импорта в форме товара) ----------
 
 /** Тип импорта: первичное создание черновика или обновление существующего */

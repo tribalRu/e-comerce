@@ -64,6 +64,7 @@ import { CollectionsTab } from "./collections-tab";
 import { TemplateTab } from "./template-tab";
 import { ProductEditPage } from "./product-edit-page";
 import { ImportsTab } from "./imports-tab";
+import { ReviewsTab } from "./reviews-tab";
 import { formatOriginalPrice } from "./import-status";
 import { SpecAliasesTab } from "./spec-aliases-tab";
 import { SpecDictionaryTab } from "./spec-dictionary-tab";
@@ -338,6 +339,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
                   Товары
+                </TabsTrigger>
+                <TabsTrigger
+                  value="reviews"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Отзывы
                 </TabsTrigger>
                 <TabsTrigger
                   value="import"
@@ -631,6 +638,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                     · изменения сразу видны на витрине
                   </p>
                 </div>
+              </TabsContent>
+
+              {/* ============ Отзывы ============ */}
+              <TabsContent value="reviews" className="mt-5">
+                <ReviewsTab products={products ?? []} />
               </TabsContent>
 
               {/* ============ Импорт ============ */}
