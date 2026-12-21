@@ -9,6 +9,9 @@ import { useEffect, useState } from "react";
 export interface CustomerAddress {
   postalCode: string;
   deliveryInfo: string;
+  /** Части адреса для подписи «индекс, область/город» */
+  region?: string;
+  city?: string;
   isDefault?: boolean;
 }
 

@@ -43,6 +43,10 @@ export function DeliveryChoice({
   const [zipDraft, setZipDraft] = useState("");
   const postalCode = zipOverride ?? defaultAddress?.postalCode ?? "";
   const deliveryInfo = termOverride ?? defaultAddress?.deliveryInfo ?? "";
+  // Подпись адреса: «индекс, область», а если области нет - город.
+  // Для введённого вручную индекса регион неизвестен - показываем только индекс
+  const regionOrCity = zipOverride ? "" : (defaultAddress?.region || defaultAddress?.city || "");
+  const postalLine = [postalCode, regionOrCity].filter(Boolean).join(", ");
   // Пересчёт срока после смены индекса: срок берём у сохранённого адреса с этим
   // индексом, иначе пустой срок («По тарифам ТК») - уточним при оформлении
   const applyPostalCode = (event: React.FormEvent) => {
@@ -94,8 +98,8 @@ export function DeliveryChoice({
         <p className="min-w-0 text-gray-600">
           {value === "pickup"
             ? "Самовывоз: Москва, ул. Кукольная, 7"
-            : postalCode
-              ? `Доставка: индекс ${postalCode}`
+            : postalLine
+              ? `Доставка: ${postalLine}`
               : "Доставка: индекс не указан"}
         </p>
         <button
