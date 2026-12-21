@@ -615,7 +615,9 @@ function Storefront() {
                 : null
             }
             orderId={
-              searchParams.get("account") === "order" ? searchParams.get("order") : null
+              searchParams.get("account") === "order" || searchParams.get("account") === "reviews"
+                ? searchParams.get("order")
+                : null
             }
             invoiceId={
               searchParams.get("account") === "invoice" ? searchParams.get("invoice") : null

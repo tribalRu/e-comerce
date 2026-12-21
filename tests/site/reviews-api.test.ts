@@ -140,25 +140,24 @@ describe("/api/account/reviews", () => {
     const product = await db.product.findUnique({ where: { id: productId } });
     expect(product).toMatchObject({ rating: 4, reviewsCount: 1 });
 
-    // Второй отзыв на тот же товар нельзя
+    // Второй запрос не создаёт второй отзыв: он правит оценку (текст не стирается)
     expect(
       (
         await POST(
           jsonRequest("/api/account/reviews", "POST", cookie, {
             productId,
             rating: 5,
-            text: "Ещё один отзыв на тот же товар",
           }),
         )
       ).status,
-    ).toBe(409);
+    ).toBe(200);
 
     // Список в ЛК: товар больше не ждёт отзыва, отзыв на месте
     const account = (await (
       await ACCOUNT_GET(jsonRequest("/api/account/reviews", "GET", cookie))
     ).json()) as { pending: { id: number }[]; reviews: { rating: number }[] };
     expect(account.pending).toHaveLength(0);
-    expect(account.reviews).toEqual([expect.objectContaining({ rating: 4 })]);
+    expect(account.reviews).toEqual([expect.objectContaining({ rating: 5 })]);
 
     // Публичный список на странице товара
     const publicResponse = await PRODUCT_GET(new NextRequest(`${ORIGIN}/api/products/${productId}/reviews`), {
@@ -168,7 +167,7 @@ describe("/api/account/reviews", () => {
       summary: { rating: number; count: number };
       reviews: { author: string; title: string }[];
     };
-    expect(publicData.summary).toEqual({ rating: 4, count: 1 });
+    expect(publicData.summary).toEqual({ rating: 5, count: 1 });
     expect(publicData.reviews[0]).toMatchObject({ author: "Отзывы", title: "Хорошая кукла" });
   });
 

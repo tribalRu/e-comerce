@@ -141,21 +141,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     where: { userId_productId: { userId, productId } },
     select: { id: true },
   });
-  if (existing) {
-    return NextResponse.json({ error: "Отзыв на этот товар уже есть" }, { status: 409 });
-  }
 
+  // Повторная оценка/правка отзыва обновляет запись: звёзды и текст можно менять
   const review = await db.$transaction(async (tx) => {
-    const created = await tx.review.create({
-      data: {
-        userId,
-        productId,
-        rating,
-        title: title ?? "",
-        text,
-        photos: JSON.stringify(photos),
-      },
-    });
+    const saved = existing
+      ? await tx.review.update({
+          where: { id: existing.id },
+          data: {
+            rating,
+            // Пустой текст при клике по звёздам не стирает написанный отзыв
+            ...(title !== undefined ? { title } : {}),
+            ...(text ? { text } : {}),
+            ...(photos.length > 0 ? { photos: JSON.stringify(photos) } : {}),
+          },
+        })
+      : await tx.review.create({
+          data: {
+            userId,
+            productId,
+            rating,
+            title: title ?? "",
+            text,
+            photos: JSON.stringify(photos),
+          },
+        });
     // Витрина показывает средний рейтинг и число отзывов из Product
     const aggregate = await tx.review.aggregate({
       where: { productId },
@@ -169,11 +178,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         reviewsCount: aggregate._count._all,
       },
     });
-    return created;
+    return saved;
   });
 
   return NextResponse.json(
     { review: { ...review, photos } },
-    { status: 201 },
+    { status: existing ? 200 : 201 },
   );
 }

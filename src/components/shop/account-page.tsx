@@ -483,6 +483,8 @@ export function AccountPage({
   );
   // Идёт сохранение оценки без отзыва
   const [ratingBusy, setRatingBusy] = useState<number | null>(null);
+  // Только что поставленные звёзды: строка остаётся на месте до перезагрузки
+  const [ratedNow, setRatedNow] = useState<Record<number, number>>({});
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const loadAddresses = useCallback(() => {
@@ -577,22 +579,25 @@ export function AccountPage({
     loadReviews();
   }, [session, view, loadReviews]);
 
-  // При открытии формы отзыва - чистые поля
+  // При открытии формы отзыва: поля из уже поставленной оценки/отзыва, чтобы править
   const reviewInitialized = useRef<number | null>(null);
   useEffect(() => {
     if (view !== "review") {
       reviewInitialized.current = null;
       return;
     }
+    // Ждём загрузки отзывов: иначе нечего подставить в форму
+    if (reviewsData === null) return;
     const key = productId ?? 0;
     if (reviewInitialized.current === key) return;
     reviewInitialized.current = key;
-    setReviewRating(0);
-    setReviewTitle("");
-    setReviewText("");
-    setReviewPhotos([]);
+    const existing = reviewsData.reviews.find((review) => review.productId === productId);
+    setReviewRating(existing?.rating ?? 0);
+    setReviewTitle(existing?.title ?? "");
+    setReviewText(existing?.text ?? "");
+    setReviewPhotos(existing?.photos ?? []);
     setReviewError(null);
-  }, [view, productId]);
+  }, [view, productId, reviewsData]);
 
   // Открыть форму адреса: без аргумента - добавление, с адресом - правка
   const openAddressForm = (address?: AccountAddress) => {
@@ -878,7 +883,8 @@ export function AccountPage({
         return;
       }
       toast({ title: "Спасибо за оценку!" });
-      loadReviews();
+      // Остаёмся на месте, как в референсе: звёзды подсвечиваются без перехода
+      setRatedNow((current) => ({ ...current, [productId]: rating }));
     } finally {
       setRatingBusy(null);
     }
@@ -1289,6 +1295,25 @@ export function AccountPage({
   const orderItemsCount = orderDetails
     ? orderDetails.items.reduce((sum, item) => sum + item.quantity, 0)
     : 0;
+  // Список оценивания: купленные товары с текущей оценкой (отзыв или только что
+  // поставленные звёзды); с orderId - только позиции этого заказа
+  const orderProductIds = orderDetails
+    ? new Set(orderDetails.items.map((item) => item.productId))
+    : null;
+  const reviewProducts = [
+    ...(reviewsData?.pending ?? []).map((product) => ({
+      id: product.id,
+      name: product.name,
+      image: product.image,
+      rating: ratedNow[product.id] ?? 0,
+    })),
+    ...(reviewsData?.reviews ?? []).map((review) => ({
+      id: review.product.id,
+      name: review.product.name,
+      image: review.product.image,
+      rating: ratedNow[review.product.id] ?? review.rating,
+    })),
+  ].filter((product) => !orderProductIds || orderProductIds.has(product.id));
   // Оплачено/остаток для сводки оплаты (paidAmount считает сервис orders)
   const orderPaid = orderDetails ? (orderDetails.paidAmount ?? 0) : 0;
   const orderRemaining = orderDetails ? Math.max(0, orderDetails.total - orderPaid) : 0;
@@ -2522,13 +2547,13 @@ export function AccountPage({
               <p className="text-sm text-gray-600">Расскажите другим о недавних покупках.</p>
             </div>
           </div>
-          {reviewsData.pending.length === 0 ? (
+          {reviewProducts.length === 0 ? (
             <p className="mt-4 text-base text-gray-500">
               Все купленные товары уже оценены.
             </p>
           ) : (
             <ul className="mt-2 divide-y divide-gray-200">
-              {reviewsData.pending.map((item) => (
+              {reviewProducts.map((item) => (
                 <li key={item.id} className="flex gap-5 py-7">
                   {/* Фото на всю высоту строки, крупнее как в референсе */}
                   <div className="relative w-28 shrink-0 self-stretch sm:w-32">
@@ -2543,12 +2568,19 @@ export function AccountPage({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-lg text-gray-900">{item.name}</p>
-                    <p className="mt-3 text-base text-gray-600">Оцените товар</p>
+                    <p
+                      className={`mt-3 text-base ${item.rating > 0 ? "text-emerald-700" : "text-gray-600"}`}
+                    >
+                      {item.rating > 0 ? "Спасибо за оценку!" : "Оцените товар"}
+                    </p>
                     {/* Звёзды: наведение подсвечивает оценку, клик сохраняет её без отзыва */}
                     <div className="mt-1 flex items-center gap-1.5">
                       {[1, 2, 3, 4, 5].map((value) => {
-                        const highlighted =
-                          hoveredStars?.productId === item.id && value <= hoveredStars.rating;
+                        const shown =
+                          hoveredStars?.productId === item.id
+                            ? hoveredStars.rating
+                            : item.rating;
+                        const highlighted = value <= shown;
                         return (
                           <button
                             key={value}
@@ -2859,7 +2891,7 @@ export function AccountPage({
               {/* Быстрые действия, как в референсе */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <a
-                  href="/?account=reviews"
+                  href={`/?account=reviews&order=${encodeURIComponent(orderDetails.id)}`}
                   className="rounded-lg bg-[#F7F7F7] px-4 py-3 transition-colors hover:bg-gray-100"
                 >
                   <Star className="size-5 text-[#CC0000]" aria-hidden="true" />
