@@ -7,7 +7,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Truck } from "lucide-react";
+import { CheckCircle2, ChevronLeft, Truck } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -45,8 +45,8 @@ export function AddedToCartDrawer({
   deliveryProgressEnabled = true,
 }: AddedToCartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
-  // Срок доставки основного адреса - строка «Arrives by» в референсе
-  const arrivalTerm = termHeadline("carrier", useDefaultDeliveryInfo());
+  // Срок доставки основного адреса - строки «Arrives by» в референсе
+  const deliveryInfo = useDefaultDeliveryInfo();
   // Шаг панели: сначала выбор получения, после подтверждения - «Добавлено»
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -97,6 +97,17 @@ export function AddedToCartDrawer({
       >
         <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-4 pr-12 sm:px-5">
           {added ? (
+            // Возврат на предыдущий экран панели (выбор получения)
+            <button
+              type="button"
+              onClick={() => setAdded(false)}
+              aria-label="Назад к выбору получения"
+              className="flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 transition-colors hover:bg-gray-50"
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </button>
+          ) : null}
+          {added ? (
             <span
               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#CC0000]"
               aria-hidden="true"
@@ -111,6 +122,22 @@ export function AddedToCartDrawer({
         <SheetDescription className="sr-only">
           {added ? "Товар успешно добавлен в корзину" : "Выберите способ получения"}
         </SheetDescription>
+
+        {added ? (
+          // Способ доставки вверху панели, как в референсе
+          <div className="flex items-start gap-2 border-b border-gray-100 px-4 py-3 sm:px-5">
+            <Truck className="mt-0.5 size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-gray-900">
+                {deliveryMethod === "pickup" ? "Самовывоз" : "Бесплатная доставка"}
+              </p>
+              <p className="text-sm text-emerald-700">
+                {termHeadline(deliveryMethod === "pickup" ? "pickup" : "carrier", deliveryInfo) ||
+                  "Срок уточним при оформлении"}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {product && (
           <>
@@ -177,12 +204,6 @@ export function AddedToCartDrawer({
                         Доставка бесплатная
                       </p>
                     )}
-                    {arrivalTerm ? (
-                      <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600">
-                        <Truck className="size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                        {arrivalTerm}
-                      </p>
-                    ) : null}
                   </div>
                 ) : null}
 
@@ -212,7 +233,7 @@ export function AddedToCartDrawer({
                           <a
                             href={`/?product=${item.id}`}
                             aria-label={item.name}
-                            className="relative block aspect-square w-full overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60"
+                            className="relative mx-auto block aspect-square w-1/2 overflow-hidden rounded-lg bg-[#F7F7F7] ring-1 ring-gray-200/60"
                           >
                             <Image
                               src={item.image}
