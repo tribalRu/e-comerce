@@ -2565,7 +2565,7 @@ export function AccountPage({
                             className="rounded-sm p-0.5 transition-colors disabled:opacity-50"
                           >
                             <Star
-                              className={`size-8 transition-colors ${
+                              className={`size-7 transition-colors ${
                                 highlighted ? "fill-[#CC0000] text-[#CC0000]" : "text-gray-400"
                               }`}
                               aria-hidden="true"
@@ -2577,7 +2577,7 @@ export function AccountPage({
                     <button
                       type="button"
                       onClick={() => onNavigate?.("review", item.id)}
-                      className="mt-3 h-11 rounded-full bg-[#CC0000] px-6 text-base font-bold text-white transition-colors hover:bg-[#A80000]"
+                      className="mt-3 h-10 rounded-full bg-[#CC0000] px-5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
                     >
                       Написать отзыв
                     </button>
