@@ -16,6 +16,7 @@
 
 import { orderStatusLabel } from "./order-status";
 import {
+  ORDER_ADDRESS_CHANGED,
   ORDER_CANCELLED_PAID,
   ORDER_CANCELLED_UNPAID,
   ORDER_CONFIRMED,
@@ -286,7 +287,7 @@ function absoluteImageUrl(image: string | undefined): string {
 }
 
 /** Ссылка на заказ в ЛК (или в аккаунт, если id неизвестен). */
-function orderPageUrl(order: OrderEmailData["order"]): string {
+function orderPageUrl(order: { id?: string }): string {
   const base = shopUrl();
   return order.id
     ? `${base}/?account=order&order=${encodeURIComponent(order.id)}`
@@ -298,9 +299,57 @@ function firstNameOf(name?: string): string {
   return (name ?? "").trim().split(/\s+/)[0] ?? "";
 }
 
+/** Адрес пункта выдачи для самовывоза (тот же, что на сайте). */
+const PICKUP_ADDRESS = "Москва, ул. Кукольная, 7";
+
 /** Адрес для письма: для самовывоза - адрес магазина. */
 function addressOf(order: OrderEmailData["order"]): string {
-  return order.address ?? (order.delivery === "pickup" ? "Самовывоз: Москва, ул. Кукольная, 7" : "");
+  return order.address ?? (order.delivery === "pickup" ? `Самовывоз: ${PICKUP_ADDRESS}` : "");
+}
+
+/** Способ получения так, как его называет покупатель. */
+function deliveryLabel(delivery?: string): string {
+  return delivery === "pickup" ? "Самовывоз" : "Транспортная компания";
+}
+
+/** Адрес для показа: при самовывозе всегда адрес пункта выдачи из системы. */
+function deliveryAddress(delivery: string | undefined, address: string | null | undefined): string {
+  if (delivery === "pickup") return `Самовывоз: ${PICKUP_ADDRESS}`;
+  return address ?? "";
+}
+
+export interface AddressChangedEmailData {
+  name?: string;
+  order: { id?: string; number: string; delivery?: string; address?: string | null };
+  /** Способ доставки до изменения: строку показываем, только если он сменился */
+  previousDelivery?: string;
+}
+
+/** Строка «Способ доставки» для письма; пусто, если способ не менялся. */
+function deliveryRow(previousDelivery: string | undefined, delivery: string | undefined): string {
+  const label = deliveryLabel(delivery);
+  if (deliveryLabel(previousDelivery) === label) return "";
+  return `<tr><td valign="top" style="padding:7px 0;font:700 11px/18px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E;text-transform:uppercase;letter-spacing:.6px;width:38%">Способ доставки</td><td valign="top" style="padding:7px 0;font:800 15px/21px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12">${escapeHtml(label)}</td></tr>`;
+}
+
+/** Письмо о смене адреса или способа доставки заказа из ЛК. */
+export function orderAddressChangedEmail(data: AddressChangedEmailData): {
+  subject: string;
+  html: string;
+} {
+  const { order } = data;
+  const base = shopUrl();
+  const html = fillTemplate(ORDER_ADDRESS_CHANGED, {
+    shop_url: `${base}/`,
+    logo_url: `${base}/images/email/logo.png`,
+    support_email: escapeHtml(supportEmail()),
+    first_name: escapeHtml(firstNameOf(data.name)),
+    order_number: escapeHtml(order.number),
+    order_url: orderPageUrl(order),
+    delivery_row: deliveryRow(data.previousDelivery, order.delivery),
+    new_address: escapeHtml(deliveryAddress(order.delivery, order.address)),
+  });
+  return { subject: `Заказ ${order.number}: доставка изменена`, html };
 }
 
 /** Строки позиций: блок ITEMS_START..ITEMS_END повторяется для каждой. */

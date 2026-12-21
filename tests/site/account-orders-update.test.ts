@@ -12,10 +12,32 @@ let previousOrdersUrl: string | undefined;
 let nextStatus = 200;
 
 beforeAll(async () => {
-  fake = await startFakeOrders(() => ({
-    status: nextStatus,
-    body: nextStatus === 200 ? { order: { id: "o1" } } : { error: { code: "ORDER_LOCKED" } },
-  }));
+  fake = await startFakeOrders((request) => {
+    // Список заказов читается перед изменением - из него берутся старый адрес,
+    // способ доставки, номер и почта покупателя для письма.
+    if (request.method === "GET") {
+      return {
+        body: {
+          orders: [
+            {
+              id: "o1",
+              number: "Z-100",
+              total: 1000,
+              status: "new",
+              delivery: "courier",
+              address: "г. Томск, ул. Ленина, 1",
+              customerName: "Иван",
+              email: "buyer@example.com",
+            },
+          ],
+        },
+      };
+    }
+    return {
+      status: nextStatus,
+      body: nextStatus === 200 ? { order: { id: "o1" } } : { error: { code: "ORDER_LOCKED" } },
+    };
+  });
   previousOrdersUrl = process.env.ORDERS_URL;
   process.env.ORDERS_URL = fake.url;
 });
@@ -126,6 +148,15 @@ describe("PATCH /api/account/orders", () => {
     const sent = JSON.parse(lastPatch()?.body ?? "{}") as Record<string, unknown>;
     expect(sent).toMatchObject({ orderId: "o1", delivery: "pickup" });
     expect(sent.addressParts).toBeUndefined();
+  });
+
+  it("перед изменением читает заказ (для письма о смене доставки)", async () => {
+    const { cookie } = await sessionCookie();
+    if (fake) fake.requests.length = 0;
+    const response = await PATCH(patchRequest(cookie, { orderId: "o1", delivery: "pickup" }));
+    expect(response.status).toBe(200);
+    expect(fake?.requests[0]?.method).toBe("GET");
+    expect(fake?.requests.at(-1)?.method).toBe("PATCH");
   });
 
   it("orders ответил 409 (заказ отгружен) → 409 с текстом", async () => {

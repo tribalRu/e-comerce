@@ -17,7 +17,9 @@ import {
   fetchAccountOrders,
   OrdersUnavailableError,
   updateOrderInOrders,
+  type ServiceOrder,
 } from "@/lib/orders-client";
+import { orderAddressChangedEmail, sendEmail, senderAddress } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -132,6 +134,20 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     }
   }
 
+  // Прежние условия доставки - для письма о смене. Недоступный список заказов
+  // не должен мешать самой смене: письмо в этом случае просто не уйдёт.
+  let previous: ServiceOrder | undefined;
+  try {
+    previous = (await fetchAccountOrders(userId)).orders.find(
+      (order) => order.id === data.orderId,
+    );
+  } catch (error) {
+    console.warn(
+      "Не удалось прочитать заказ для письма о смене доставки:",
+      error instanceof Error ? error.message : error,
+    );
+  }
+
   try {
     await updateOrderInOrders({
       orderId: data.orderId,
@@ -156,6 +172,19 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       return unavailable();
     }
     throw error;
+  }
+
+  // Письмо покупателю о новой доставке: best-effort, сбой почты не ломает смену
+  if (previous?.email) {
+    await sendEmail({
+      to: previous.email,
+      from: senderAddress("orders"),
+      ...orderAddressChangedEmail({
+        name: previous.customerName,
+        order: { id: previous.id, number: previous.number, delivery, address: addressText },
+        previousDelivery: previous.delivery,
+      }),
+    });
   }
 
   return NextResponse.json({ ok: true });

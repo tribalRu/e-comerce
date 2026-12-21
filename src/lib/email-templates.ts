@@ -10,8 +10,8 @@ export const ORDER_CONFIRMED = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Спасибо за заказ {{order_number}}</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -20,6 +20,35 @@ export const ORDER_CONFIRMED = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -133,8 +162,8 @@ export const ORDER_SHIPPED = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Заказ {{order_number}} отправлен</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -143,6 +172,35 @@ export const ORDER_SHIPPED = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -256,8 +314,8 @@ export const ORDER_DELIVERED = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Заказ {{order_number}} доставлен</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -266,6 +324,35 @@ export const ORDER_DELIVERED = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -379,8 +466,8 @@ export const ORDER_CANCELLED_UNPAID = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Заказ {{order_number}} отменён</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -389,6 +476,35 @@ export const ORDER_CANCELLED_UNPAID = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -497,8 +613,8 @@ export const ORDER_CANCELLED_PAID = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Заказ {{order_number}} отменён</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -507,6 +623,35 @@ export const ORDER_CANCELLED_PAID = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -615,8 +760,8 @@ export const PAYMENT_AWAITING = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Ожидаем оплату заказа {{order_number}}</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -625,6 +770,35 @@ export const PAYMENT_AWAITING = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -678,7 +852,7 @@ export const PAYMENT_AWAITING = `<!DOCTYPE html>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px solid #F0E1CB;border-radius:14px"><tr><td style="padding:14px 18px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
         <td style="font:800 15px/22px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12">Оплата</td>
-        <td align="right"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#FFC83D" style="background:#FFC83D;border-radius:12px;padding:3px 10px;font:800 11px/16px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12;white-space:nowrap">Ожидает оплаты</td></tr></table></td>
+        <td align="right"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#FFC83D" style="background:#FFC83D;border-radius:12px;padding:3px 10px;font:800 11px/16px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2b1b12;white-space:nowrap">Ожидает оплаты</td></tr></table></td>
       </tr></table>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="padding-top:6px"><tr><td style="padding:3px 0;font:400 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E">К оплате</td><td align="right" style="padding:3px 0;font:800 16px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#D80000;white-space:nowrap">{{total}}</td></tr><tr><td style="padding:3px 0;font:400 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E">Способ оплаты</td><td align="right" style="padding:3px 0;font:800 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12;white-space:nowrap">{{payment_method}}</td></tr></table>
     </td></tr></table></td></tr>
@@ -745,8 +919,8 @@ export const PAYMENT_PAID = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Заказ {{order_number}} полностью оплачен</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -755,6 +929,35 @@ export const PAYMENT_PAID = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -875,8 +1078,8 @@ export const PAYMENT_PREPAID = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Предоплата по заказу {{order_number}} получена</title>
 <style>
   body{margin:0;padding:0;background:#FFF4E0}
@@ -885,6 +1088,35 @@ export const PAYMENT_PREPAID = `<!DOCTYPE html>
     .pad{padding-left:20px!important;padding-right:20px!important}
     .h1{font-size:24px!important;line-height:30px!important}
   }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#FFF4E0">
@@ -938,7 +1170,7 @@ export const PAYMENT_PREPAID = `<!DOCTYPE html>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px solid #F0E1CB;border-radius:14px"><tr><td style="padding:14px 18px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
         <td style="font:800 15px/22px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12">Оплата</td>
-        <td align="right"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#FFC83D" style="background:#FFC83D;border-radius:12px;padding:3px 10px;font:800 11px/16px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12;white-space:nowrap">Предоплата внесена</td></tr></table></td>
+        <td align="right"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#FFC83D" style="background:#FFC83D;border-radius:12px;padding:3px 10px;font:800 11px/16px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2b1b12;white-space:nowrap">Предоплата внесена</td></tr></table></td>
       </tr></table>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="padding-top:6px"><tr><td style="padding:3px 0;font:400 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E">Внесено</td><td align="right" style="padding:3px 0;font:800 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#1E8E4E;white-space:nowrap">{{paid_amount}}</td></tr><tr><td style="padding:3px 0;font:400 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E">Осталось оплатить</td><td align="right" style="padding:3px 0;font:800 16px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#D80000;white-space:nowrap">{{remaining_amount}}</td></tr><tr><td style="padding:3px 0;font:400 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E">Дата платежа</td><td align="right" style="padding:3px 0;font:800 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12;white-space:nowrap">{{payment_date}}</td></tr></table>
     </td></tr></table></td></tr>
@@ -997,4 +1229,82 @@ export const PAYMENT_PREPAID = `<!DOCTYPE html>
 
 </table>
 </td></tr></table>
+</body></html>`;
+
+/** order-address-changed: смена адреса или способа доставки из ЛК */
+export const ORDER_ADDRESS_CHANGED = `<!DOCTYPE html>
+<html lang="ru" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Доставка заказа {{order_number}} изменена</title>
+<style>
+  body{margin:0;padding:0;background:#FFF4E0}
+  @media only screen and (max-width:620px){ .wrap{width:100%!important} .pad{padding-left:20px!important;padding-right:20px!important} .h1{font-size:24px!important;line-height:30px!important} }
+
+  :root{color-scheme:light dark;supported-color-schemes:light dark}
+  @media (prefers-color-scheme: dark){
+    body,table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [style*="background:#FFF4E0;border"],[style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [style*="background:#ffffff"]{background:#2A1D18!important}
+    [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [style*="background:#E6DACB"]{background:#5A463A!important}
+    [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [style*="color:#D80000"]{color:#FF6B6B!important}
+    [style*="color:#A80000"]{color:#FF9A9A!important}
+    [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [style*="color:#E6DACB"]{color:#6B5648!important}
+    [style*="solid #F0E1CB"]{border-color:#4A382E!important}
+    [style*="solid #E6DACB"]{border-color:#6B5648!important}
+  }
+  /* Outlook.com / Outlook app */
+  [data-ogsc] [style*="color:#2B1B12"]{color:#F5E9DA!important}
+    [data-ogsc] [style*="color:#7A6A5E"]{color:#C9B8A6!important}
+    [data-ogsc] [style*="color:#D80000"]{color:#FF6B6B!important}
+    [data-ogsc] [style*="color:#A80000"]{color:#FF9A9A!important}
+    [data-ogsc] [style*="color:#1E8E4E"]{color:#4CC98A!important}
+    [data-ogsc] [style*="color:#E6DACB"]{color:#6B5648!important}
+  [data-ogsb] body,[data-ogsb] table[style="background:#FFF4E0"]{background:#1A1210!important}
+    [data-ogsb] [style*="background:#FFF4E0;border"],[data-ogsb] [style*="object-fit:cover;background:#FFF4E0"]{background:#3A2A22!important}
+    [data-ogsb] [style*="background:#ffffff"]{background:#2A1D18!important}
+    [data-ogsb] [style*="background:#FDECEC"]{background:#3D1C1C!important}
+    [data-ogsb] [style*="background:#E6DACB"]{background:#5A463A!important}
+</style>
+</head>
+<body style="margin:0;padding:0;background:#FFF4E0">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#FFF4E0">Мы обновили условия доставки вашего заказа.&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF4E0" style="background:#FFF4E0">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;font-family:'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12">
+
+<tr><td align="center" style="padding:4px 0 16px">
+  <a href="{{shop_url}}" style="text-decoration:none"><img src="{{logo_url}}" width="200" alt="Zetashop" style="display:block;width:200px;height:auto;border:0;font:800 28px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#D80000"></a>
+</td></tr>
+
+<tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:20px;border-top:6px solid #D80000;overflow:hidden">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr><td class="pad" style="padding:30px 36px 0">
+    <div class="h1" style="font:800 28px/34px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12;margin:0">Доставка заказа изменена</div>
+    <div style="font:400 15px/23px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E;padding-top:10px">{{first_name}}, мы обновили адрес или способ доставки заказа {{order_number}}.</div>
+  </td></tr>
+  <tr><td class="pad" style="padding:20px 36px 0" align="left"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF4E0" style="background:#FFF4E0;border-radius:14px"><tr><td style="padding:10px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td valign="top" style="padding:7px 0;font:700 11px/18px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E;text-transform:uppercase;letter-spacing:.6px;width:38%">Заказ №</td><td valign="top" style="padding:7px 0;font:800 15px/21px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12">{{order_number}}</td></tr>
+{{delivery_row}}
+<tr><td valign="top" style="padding:7px 0;font:700 11px/18px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E;text-transform:uppercase;letter-spacing:.6px;width:38%">Новый адрес</td><td valign="top" style="padding:7px 0;font:800 15px/21px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12">{{new_address}}</td></tr>
+</table></td></tr></table></td></tr>
+<tr><td class="pad" style="padding:22px 36px 0" align="center"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#D80000" style="background:#D80000;border-radius:12px;border-bottom:3px solid #A80000"><a href="{{order_url}}" style="display:inline-block;padding:14px 40px;font:800 16px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#ffffff;text-decoration:none;border-radius:12px">Посмотреть заказ</a></td></tr></table></td></tr>
+<tr><td class="pad" style="padding:20px 36px 0" align="left"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FDECEC" style="background:#FDECEC;border-radius:14px"><tr><td style="padding:14px 18px"><div style="font:800 14px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#A80000">Это были не вы?</div><div style="font:400 13px/20px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#2B1B12;padding-top:4px">Сразу ответьте на это письмо или напишите нам: пока заказ не отправлен, мы сможем вернуть прежние условия доставки.</div></td></tr></table></td></tr>
+  <tr><td style="padding:0 0 30px;font-size:0;line-height:0">&nbsp;</td></tr>
+</table>
+</td></tr>
+
+<tr><td align="center" class="pad" style="padding:22px 24px 8px">
+  <div style="font:400 12px/19px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E">Вопросы? Просто ответьте на это письмо или напишите на <a href="mailto:{{support_email}}" style="color:#D80000;text-decoration:none">{{support_email}}</a></div>
+  <div style="font:400 12px/19px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#7A6A5E;padding-top:8px">Это автоматическое письмо о вашем заказе.</div>
+  <div style="font:400 12px/19px 'Nunito','Trebuchet MS',Verdana,Arial,sans-serif;color:#A89A8D;padding-top:10px">&copy; Zetashop &middot; <a href="{{shop_url}}" style="color:#A89A8D;text-decoration:underline">zetashop.top</a></div>
+</td></tr>
+</table></td></tr></table>
 </body></html>`;

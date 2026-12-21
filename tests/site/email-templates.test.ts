@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderEmail, passwordChangedEmail } from "@/lib/email";
+import { orderAddressChangedEmail, orderEmail, passwordChangedEmail } from "@/lib/email";
 
 describe("почтовые шаблоны", () => {
   it("письмо о заказе: номер, позиции с миниатюрами, сводка и кнопка на конкретный заказ", () => {
@@ -65,6 +65,30 @@ describe("почтовые шаблоны", () => {
       if (previousAuth === undefined) delete process.env.BETTER_AUTH_URL;
       else process.env.BETTER_AUTH_URL = previousAuth;
     }
+  });
+
+  it("письмо о смене доставки: новый способ и адрес самовывоза из системы, без старого адреса", () => {
+    const mail = orderAddressChangedEmail({
+      name: "Иван",
+      order: { id: "o1", number: "Z-100", delivery: "pickup", address: null },
+      previousDelivery: "courier",
+    });
+    expect(mail.subject).toContain("Z-100");
+    expect(mail.html).toContain("Способ доставки");
+    expect(mail.html).toContain("Самовывоз");
+    expect(mail.html).not.toContain("Транспортная компания");
+    expect(mail.html).toContain("Самовывоз: Москва, ул. Кукольная, 7");
+    expect(mail.html).toContain("account=order&order=o1");
+  });
+
+  it("письмо о смене доставки: без строки способа, если он не менялся; адрес экранируется", () => {
+    const mail = orderAddressChangedEmail({
+      order: { number: "Z-101", delivery: "courier", address: '<b>ул. Мира, 2</b>' },
+      previousDelivery: "courier",
+    });
+    expect(mail.html).not.toContain("Способ доставки");
+    expect(mail.html).not.toContain("<b>");
+    expect(mail.html).toContain("&lt;b&gt;ул. Мира, 2&lt;/b&gt;");
   });
 
   it("письмо о смене пароля без кнопки действия", () => {
