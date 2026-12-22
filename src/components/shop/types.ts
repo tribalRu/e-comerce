@@ -120,6 +120,8 @@ export interface AdminReview {
   photos: string[];
   author: string;
   product: { id: number; name: string; image: string };
+  /** Сколько жалоб на отзыв */
+  reportsCount: number;
 }
 
 /** Автор отзыва для фильтра (GET /api/admin/reviews/authors) */

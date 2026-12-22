@@ -379,9 +379,40 @@ model Review {
   // JSON-массив путей /images/uploads/<файл>
   photos    String   @default("[]")
   createdAt DateTime @default(now())
+  votes     ReviewVote[]
+  reports   ReviewReport[]
 
   @@unique([userId, productId])
   @@index([productId, createdAt])
+}
+
+// Оценка отзыва «полезно / не полезно»: один голос на отзыв от человека,
+// изменить его нельзя (unique). voterKey: user:<id> для вошедших,
+// guest:<uuid> для гостя (анонимная httpOnly-cookie).
+model ReviewVote {
+  id        Int      @id @default(autoincrement())
+  reviewId  Int
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  voterKey  String
+  helpful   Boolean
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, voterKey])
+  @@index([reviewId])
+}
+
+// Жалоба на отзыв: приходит со страницы товара, разбирается в админке.
+// Одна жалоба на отзыв от человека (unique).
+model ReviewReport {
+  id          Int      @id @default(autoincrement())
+  reviewId    Int
+  review      Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporterKey String
+  reason      String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@unique([reviewId, reporterKey])
+  @@index([createdAt])
 }
 
 // Списки покупателя (избранное, «купить позже»): после входа хранятся в аккаунте,

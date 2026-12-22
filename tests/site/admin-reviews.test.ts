@@ -74,6 +74,9 @@ beforeAll(async () => {
     },
   });
   reviewId = review.id;
+  await db.reviewReport.create({
+    data: { reviewId: review.id, reporterKey: "moderator-test", reason: "spam" },
+  });
 });
 
 afterAll(async () => {
@@ -111,6 +114,7 @@ describe("/api/admin/reviews", () => {
         author: "Модератор",
         photos: [photoPath],
         product: expect.objectContaining({ id: productId, name: "Кукла для модерации" }),
+        reportsCount: 1,
       }),
     ]);
   });

@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   ImageOff,
@@ -438,6 +439,7 @@ export function ReviewsTab({ products }: { products: Product[] }) {
                     <TableHead className="w-[110px]">Оценка</TableHead>
                     <TableHead>Отзыв</TableHead>
                     <TableHead className="hidden lg:table-cell">Фото</TableHead>
+                    <TableHead className="w-[90px]">Жалобы</TableHead>
                     <TableHead className="w-[64px] text-right">Действия</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -508,6 +510,16 @@ export function ReviewsTab({ products }: { products: Product[] }) {
                               </a>
                             ))}
                           </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {review.reportsCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FCE8E8] px-2 py-0.5 text-xs font-semibold text-[#CC0000]">
+                            <AlertTriangle className="size-3" aria-hidden="true" />
+                            {review.reportsCount}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-300">—</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right">

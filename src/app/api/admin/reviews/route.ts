@@ -98,6 +98,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           photos: true,
           user: { select: { name: true } },
           product: { select: { id: true, name: true, image: true } },
+          _count: { select: { reports: true } },
         },
       }),
     ]);
@@ -113,6 +114,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           photos: parseReviewPhotos(review.photos),
           author: review.user.name || "Покупатель",
           product: review.product,
+          reportsCount: review._count.reports,
         })),
         total,
       },

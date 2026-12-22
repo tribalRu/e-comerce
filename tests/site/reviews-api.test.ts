@@ -6,6 +6,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { GET as ACCOUNT_GET, POST } from "@/app/api/account/reviews/route";
 import { GET as PRODUCT_GET } from "@/app/api/products/[id]/reviews/route";
+import { POST as VOTE } from "@/app/api/products/[id]/reviews/[reviewId]/vote/route";
+import { POST as REPORT } from "@/app/api/products/[id]/reviews/[reviewId]/report/route";
 import { startFakeOrders, type FakeOrders } from "./helpers/fake-orders";
 
 const ORIGIN = "http://localhost:3000";
@@ -69,6 +71,33 @@ async function createProduct(): Promise<number> {
 // Покупка товара: заказы живут в отдельном сервисе, его и эмулируем
 function markPurchased(userId: string, productId: number): void {
   purchases.set(userId, [...(purchases.get(userId) ?? []), productId]);
+}
+
+function reviewParams(productId: number, reviewId: number) {
+  return { params: Promise.resolve({ id: String(productId), reviewId: String(reviewId) }) };
+}
+
+function reviewsRequest(productId: number, cookie?: string) {
+  return PRODUCT_GET(
+    new NextRequest(`${ORIGIN}/api/products/${productId}/reviews`, {
+      headers: cookie ? { cookie } : {},
+    }),
+    { params: Promise.resolve({ id: String(productId) }) },
+  );
+}
+
+interface PublicReview {
+  helpfulCount: number;
+  notHelpfulCount: number;
+  myVote: string | null;
+  myReported: boolean;
+}
+
+async function publicReview(productId: number, cookie?: string): Promise<PublicReview> {
+  const payload = (await (await reviewsRequest(productId, cookie)).json()) as {
+    reviews: PublicReview[];
+  };
+  return payload.reviews[0];
 }
 
 function jsonRequest(path: string, method: string, cookie: string, body?: unknown) {
@@ -199,5 +228,162 @@ describe("/api/account/reviews", () => {
         )
       ).status,
     ).toBe(400);
+  });
+});
+
+describe("оценка и жалоба на отзыв", () => {
+  it("вошедший: один голос без изменения, счётчики и жалоба", async () => {
+    const { cookie, userId } = await sessionCookie();
+    const productId = await createProduct();
+    markPurchased(userId, productId);
+    const created = await POST(
+      jsonRequest("/api/account/reviews", "POST", cookie, {
+        productId,
+        rating: 5,
+        text: "Полезный отзыв",
+      }),
+    );
+    const reviewId = ((await created.json()) as { review: { id: number } }).review.id;
+
+    expect(await publicReview(productId)).toMatchObject({
+      helpfulCount: 0,
+      notHelpfulCount: 0,
+      myVote: null,
+      myReported: false,
+    });
+
+    expect(
+      (
+        await VOTE(
+          jsonRequest(`/api/products/${productId}/reviews/${reviewId}/vote`, "POST", cookie, {
+            helpful: true,
+          }),
+          reviewParams(productId, reviewId),
+        )
+      ).status,
+    ).toBe(201);
+
+    // Повтор (даже с противоположным значением) отклоняется: editing нет
+    const repeat = await VOTE(
+      jsonRequest(`/api/products/${productId}/reviews/${reviewId}/vote`, "POST", cookie, {
+        helpful: false,
+      }),
+      reviewParams(productId, reviewId),
+    );
+    expect(repeat.status).toBe(409);
+    expect(await repeat.json()).toMatchObject({ myVote: "helpful" });
+
+    expect(await publicReview(productId, cookie)).toMatchObject({
+      helpfulCount: 1,
+      notHelpfulCount: 0,
+      myVote: "helpful",
+    });
+
+    expect(
+      (
+        await REPORT(
+          jsonRequest(`/api/products/${productId}/reviews/${reviewId}/report`, "POST", cookie, {
+            reason: "spam",
+          }),
+          reviewParams(productId, reviewId),
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await REPORT(
+          jsonRequest(`/api/products/${productId}/reviews/${reviewId}/report`, "POST", cookie, {
+            reason: "offensive",
+          }),
+          reviewParams(productId, reviewId),
+        )
+      ).status,
+    ).toBe(409);
+    expect(await publicReview(productId, cookie)).toMatchObject({ myReported: true });
+  });
+
+  it("гость: голос один раз, анонимная cookie переиспользуется", async () => {
+    const { cookie, userId } = await sessionCookie();
+    const productId = await createProduct();
+    markPurchased(userId, productId);
+    const created = await POST(
+      jsonRequest("/api/account/reviews", "POST", cookie, {
+        productId,
+        rating: 4,
+        text: "Отзыв для гостя",
+      }),
+    );
+    const reviewId = ((await created.json()) as { review: { id: number } }).review.id;
+
+    const guestRequest = () =>
+      new NextRequest(`${ORIGIN}/api/products/${productId}/reviews/${reviewId}/vote`, {
+        method: "POST",
+        headers: { origin: ORIGIN, host: "localhost:3000", "content-type": "application/json" },
+        body: JSON.stringify({ helpful: false }),
+      });
+
+    const first = await VOTE(guestRequest(), reviewParams(productId, reviewId));
+    expect(first.status).toBe(201);
+    const voter =
+      first.headers.get("set-cookie")?.match(/km_voter=([^;]+)/)?.[1] ?? "";
+    expect(voter).not.toBe("");
+
+    const second = await VOTE(
+      new NextRequest(`${ORIGIN}/api/products/${productId}/reviews/${reviewId}/vote`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          host: "localhost:3000",
+          "content-type": "application/json",
+          cookie: `km_voter=${voter}`,
+        },
+        body: JSON.stringify({ helpful: true }),
+      }),
+      reviewParams(productId, reviewId),
+    );
+    expect(second.status).toBe(409);
+    expect(await publicReview(productId, `km_voter=${voter}`)).toMatchObject({
+      helpfulCount: 0,
+      notHelpfulCount: 1,
+      myVote: "not_helpful",
+    });
+  });
+
+  it("без Origin → 403, чужой отзыв → 404", async () => {
+    const { cookie, userId } = await sessionCookie();
+    expect(
+      (
+        await VOTE(
+          new NextRequest(`${ORIGIN}/api/products/1/reviews/1/vote`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ helpful: true }),
+          }),
+          reviewParams(1, 1),
+        )
+      ).status,
+    ).toBe(403);
+
+    const productId = await createProduct();
+    const otherProductId = await createProduct();
+    markPurchased(userId, productId);
+    const created = await POST(
+      jsonRequest("/api/account/reviews", "POST", cookie, {
+        productId,
+        rating: 3,
+        text: "Отзыв другого товара",
+      }),
+    );
+    const reviewId = ((await created.json()) as { review: { id: number } }).review.id;
+    expect(
+      (
+        await VOTE(
+          jsonRequest(`/api/products/${otherProductId}/reviews/${reviewId}/vote`, "POST", cookie, {
+            helpful: true,
+          }),
+          reviewParams(otherProductId, reviewId),
+        )
+      ).status,
+    ).toBe(404);
   });
 });

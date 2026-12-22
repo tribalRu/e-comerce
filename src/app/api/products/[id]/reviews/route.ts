@@ -1,16 +1,18 @@
 // GET /api/products/[id]/reviews - отзывы товара для витрины.
 // Ответ: { summary: { rating, count }, reviews: [...] } со средним рейтингом
-// по всем отзывам и последними 100 текстами. Фото - массив путей.
+// по всем отзывам и последними 100 текстами. У отзыва: фото, счётчики
+// «полезно / не полезно», моя оценка (myVote) и отправлена ли мной жалоба.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { parseReviewPhotos } from "@/lib/reviews";
+import { readVoterKey } from "@/lib/review-votes";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   const { id } = await params;
@@ -19,7 +21,7 @@ export async function GET(
     return NextResponse.json({ error: "Некорректный id товара" }, { status: 400 });
   }
 
-  const [aggregate, reviews] = await Promise.all([
+  const [aggregate, reviews, voterKey] = await Promise.all([
     db.review.aggregate({
       where: { productId },
       _avg: { rating: true },
@@ -39,7 +41,42 @@ export async function GET(
         user: { select: { name: true } },
       },
     }),
+    readVoterKey(request),
   ]);
+
+  const reviewIds = reviews.map((review) => review.id);
+  const voteCounts =
+    reviewIds.length > 0
+      ? await db.reviewVote.groupBy({
+          by: ["reviewId", "helpful"],
+          where: { reviewId: { in: reviewIds } },
+          _count: { _all: true },
+        })
+      : [];
+  const myVotes =
+    voterKey && reviewIds.length > 0
+      ? await db.reviewVote.findMany({
+          where: { reviewId: { in: reviewIds }, voterKey },
+          select: { reviewId: true, helpful: true },
+        })
+      : [];
+  const myReports =
+    voterKey && reviewIds.length > 0
+      ? await db.reviewReport.findMany({
+          where: { reviewId: { in: reviewIds }, reporterKey: voterKey },
+          select: { reviewId: true },
+        })
+      : [];
+
+  const helpful = new Map<number, number>();
+  const notHelpful = new Map<number, number>();
+  for (const row of voteCounts) {
+    (row.helpful ? helpful : notHelpful).set(row.reviewId, row._count._all);
+  }
+  const myVote = new Map(
+    myVotes.map((vote) => [vote.reviewId, vote.helpful ? "helpful" : "not_helpful"]),
+  );
+  const reported = new Set(myReports.map((report) => report.reviewId));
 
   return NextResponse.json(
     {
@@ -55,6 +92,10 @@ export async function GET(
         photos: parseReviewPhotos(review.photos),
         createdAt: review.createdAt,
         author: review.user.name || "Покупатель",
+        helpfulCount: helpful.get(review.id) ?? 0,
+        notHelpfulCount: notHelpful.get(review.id) ?? 0,
+        myVote: myVote.get(review.id) ?? null,
+        myReported: reported.has(review.id),
       })),
     },
     { headers: { "cache-control": "no-store" } },
