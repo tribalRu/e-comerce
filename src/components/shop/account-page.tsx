@@ -17,6 +17,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  ImageOff,
   Mail,
   Map as MapIcon,
   MapPin,
@@ -2631,39 +2632,61 @@ export function AccountPage({
                   key={review.id}
                   className="rounded-xl border border-gray-200 bg-white p-5"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StarsRow rating={review.rating} />
-                    <span className="text-sm text-gray-500">
-                      {new Date(review.createdAt).toLocaleDateString("ru-RU")}
-                    </span>
-                    <span className="text-sm font-semibold text-emerald-700">
-                      Подтверждённая покупка
-                    </span>
-                  </div>
-                  <p className="mt-2 text-sm text-gray-500">{review.product.name}</p>
-                  {review.title ? (
-                    <p className="mt-1 text-base font-bold text-gray-900">
-                      {review.title}
-                    </p>
-                  ) : null}
-                  <p className="mt-1 whitespace-pre-line text-base text-gray-700">
-                    {review.text}
-                  </p>
-                  {review.photos.length > 0 ? (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {review.photos.map((photo) => (
+                  <div className="flex gap-4">
+                    {/* Минипостер товара, к которому написан отзыв */}
+                    <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-[#F7F7F7] sm:size-20">
+                      {review.product.image ? (
                         <Image
-                          key={photo}
-                          src={photo}
-                          alt="Фото отзыва"
-                          width={96}
-                          height={96}
+                          src={review.product.image}
+                          alt=""
+                          fill
+                          sizes="80px"
                           unoptimized
-                          className="size-24 rounded-md border border-gray-200 object-cover"
+                          className="object-cover object-center"
                         />
-                      ))}
+                      ) : (
+                        <ImageOff
+                          className="absolute left-1/2 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 text-gray-300"
+                          aria-label="Нет фотографии"
+                        />
+                      )}
                     </div>
-                  ) : null}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StarsRow rating={review.rating} />
+                        <span className="text-sm text-gray-500">
+                          {new Date(review.createdAt).toLocaleDateString("ru-RU")}
+                        </span>
+                        <span className="text-sm font-semibold text-emerald-700">
+                          Подтверждённая покупка
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm text-gray-500">{review.product.name}</p>
+                      {review.title ? (
+                        <p className="mt-1 text-base font-bold text-gray-900">
+                          {review.title}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 whitespace-pre-line text-base text-gray-700">
+                        {review.text}
+                      </p>
+                      {review.photos.length > 0 ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {review.photos.map((photo) => (
+                            <Image
+                              key={photo}
+                              src={photo}
+                              alt="Фото отзыва"
+                              width={96}
+                              height={96}
+                              unoptimized
+                              className="size-24 rounded-md border border-gray-200 object-cover"
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
