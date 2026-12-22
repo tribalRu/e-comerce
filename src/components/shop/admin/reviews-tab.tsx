@@ -262,6 +262,7 @@ export function ReviewsTab({ products }: { products: Product[] }) {
   const [authors, setAuthors] = useState<AdminReviewAuthor[] | null>(null);
   const [authorFilter, setAuthorFilter] = useState<string[]>([]);
   const [ratingFilter, setRatingFilter] = useState("all");
+  const [reportedOnly, setReportedOnly] = useState(false);
   const [page, setPage] = useState(1);
   // Меняется после удаления: перечитываем текущую страницу
   const [reloadKey, setReloadKey] = useState(0);
@@ -286,6 +287,7 @@ export function ReviewsTab({ products }: { products: Product[] }) {
     if (productFilter.length > 0) params.set("productIds", productFilter.join(","));
     if (authorFilter.length > 0) params.set("userIds", authorFilter.join(","));
     if (ratingFilter !== "all") params.set("rating", ratingFilter);
+    if (reportedOnly) params.set("reported", "1");
     params.set("page", String(page));
     params.set("limit", String(PAGE_SIZE));
 
@@ -307,7 +309,7 @@ export function ReviewsTab({ products }: { products: Product[] }) {
       });
 
     return () => controller.abort();
-  }, [productFilter, authorFilter, ratingFilter, page, reloadKey]);
+  }, [productFilter, authorFilter, ratingFilter, reportedOnly, page, reloadKey]);
 
   const pageCount = data === null ? 1 : Math.max(1, Math.ceil(data.total / PAGE_SIZE));
 
@@ -388,6 +390,23 @@ export function ReviewsTab({ products }: { products: Product[] }) {
             ))}
           </SelectContent>
         </Select>
+        <button
+          type="button"
+          aria-pressed={reportedOnly}
+          onClick={() => {
+            setReportedOnly((value) => !value);
+            setPage(1);
+          }}
+          className={cn(
+            "inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors",
+            reportedOnly
+              ? "border-[#CC0000] bg-[#FCE8E8] text-[#CC0000]"
+              : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50",
+          )}
+        >
+          <AlertTriangle className="size-4" aria-hidden="true" />
+          С жалобами
+        </button>
       </div>
 
       <div className="mt-4">
@@ -415,13 +434,13 @@ export function ReviewsTab({ products }: { products: Product[] }) {
             <MessageSquareOff className="size-10 text-gray-300" aria-hidden="true" />
             <p className="text-sm font-bold text-gray-900">
               {data.total === 0 && page === 1
-                ? productFilter.length > 0 || authorFilter || ratingFilter !== "all"
+                ? productFilter.length > 0 || authorFilter.length > 0 || ratingFilter !== "all" || reportedOnly
                   ? "Ничего не нашлось"
                   : "Отзывов пока нет"
                 : "На этой странице пусто"}
             </p>
             <p className="max-w-xs text-xs text-gray-500">
-              {productFilter.length > 0 || authorFilter || ratingFilter !== "all"
+              {productFilter.length > 0 || authorFilter.length > 0 || ratingFilter !== "all" || reportedOnly
                 ? "Попробуйте изменить фильтры."
                 : page > 1
                   ? "Вернитесь на предыдущую страницу."

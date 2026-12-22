@@ -3,6 +3,7 @@
 //   productIds=1,2   - только отзывы на эти товары
 //   userIds=u1,u2    - только отзывы этих авторов (id из /api/admin/reviews/authors)
 //   rating=1..5      - точная оценка
+//   reported=1       - только отзывы с жалобами (0 - все)
 //   page=1           - страница, limit=50 (1..100) - размер страницы
 // Ответ: { items: AdminReview[], total } - total по фильтрам, новые выше.
 // Кривые параметры - 400.
@@ -61,6 +62,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const productIds = parseProductIds(params.get("productIds"));
     const userIds = parseUserIds(params.get("userIds"));
     const rating = parseIntParam(params.get("rating"), 1, 5);
+    const reportedParam = parseIntParam(params.get("reported"), 0, 1);
     const pageParam = parseIntParam(params.get("page"), 1, 1_000_000);
     const limitParam = parseIntParam(params.get("limit"), 1, MAX_LIMIT);
 
@@ -68,6 +70,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       productIds === null ||
       userIds === null ||
       rating === null ||
+      reportedParam === null ||
       pageParam === null ||
       limitParam === null
     ) {
@@ -80,6 +83,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       ...(productIds.length > 0 ? { productId: { in: productIds } } : {}),
       ...(userIds.length > 0 ? { userId: { in: userIds } } : {}),
       ...(rating !== undefined ? { rating } : {}),
+      ...(reportedParam === 1 ? { reports: { some: {} } } : {}),
     };
 
     const [total, reviews] = await Promise.all([

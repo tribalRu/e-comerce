@@ -133,6 +133,45 @@ describe("/api/admin/reviews", () => {
     expect(await total("rating=5")).toBe(0);
   });
 
+  it("фильтр «с жалобами» оставляет только отзывы с жалобой", async () => {
+    const cleanProduct = await db.product.create({
+      data: {
+        slug: `admin-reviews-clean-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: "Товар без жалоб",
+        description: "",
+        price: 100,
+        image: "",
+        status: "published",
+        categoryId,
+      },
+    });
+    await db.review.create({
+      data: {
+        userId,
+        productId: cleanProduct.id,
+        rating: 5,
+        text: "Чистый отзыв без жалоб",
+      },
+    });
+    try {
+      const get = async (query: string) => {
+        const response = await ADMIN_GET(adminRequest(`/api/admin/reviews?${query}`, "GET"));
+        expect(response.status).toBe(200);
+        return (await response.json()) as {
+          items: { reportsCount: number }[];
+          total: number;
+        };
+      };
+      expect((await get("")).total).toBe(2);
+      const reported = await get("reported=1");
+      expect(reported.total).toBe(1);
+      expect(reported.items[0].reportsCount).toBe(1);
+      expect((await get("reported=0")).total).toBe(2);
+    } finally {
+      await db.product.delete({ where: { id: cleanProduct.id } });
+    }
+  });
+
   it("справочник авторов отдаёт только авторов с отзывами", async () => {
     const response = await AUTHORS_GET(adminRequest("/api/admin/reviews/authors", "GET"));
     expect(response.status).toBe(200);
@@ -150,7 +189,7 @@ describe("/api/admin/reviews", () => {
   });
 
   it("некорректные параметры → 400", async () => {
-    for (const query of ["rating=9", "rating=abc", "productIds=abc", "page=0", "limit=101"]) {
+    for (const query of ["rating=9", "rating=abc", "productIds=abc", "reported=2", "page=0", "limit=101"]) {
       expect((await ADMIN_GET(adminRequest(`/api/admin/reviews?${query}`, "GET"))).status).toBe(400);
     }
   });
