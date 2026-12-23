@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Star, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ChevronDown, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +21,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -31,7 +36,14 @@ import { pluralize } from "./utils";
 
 type VoteValue = "helpful" | "not_helpful";
 type ReportReason = "spam" | "offensive" | "off_topic" | "other";
-type SortMode = "new" | "helpful" | "rating";
+type SortMode = "new" | "highest" | "lowest" | "helpful";
+
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: "new", label: "Сначала новые" },
+  { value: "highest", label: "Сначала с высокой оценкой" },
+  { value: "lowest", label: "Сначала с низкой оценкой" },
+  { value: "helpful", label: "Сначала полезные" },
+];
 
 const REPORT_REASONS: { value: ReportReason; label: string }[] = [
   { value: "spam", label: "Спам или реклама" },
@@ -55,6 +67,8 @@ interface ReviewItem {
   notHelpfulCount: number;
   myVote: VoteValue | null;
   myReported: boolean;
+  /** Подтверждённая покупка (сейчас все отзывы такие) */
+  verified: boolean;
 }
 
 interface ReviewSummary {
@@ -84,6 +98,91 @@ function Stars({ rating, size = "size-4" }: { rating: number; size?: string }) {
   );
 }
 
+const pillClass =
+  "inline-flex h-9 items-center gap-2 rounded-full border border-gray-300 bg-white px-3 text-sm text-gray-700 transition-colors hover:bg-gray-50";
+
+/** Сортировка отзывов: одиночный выбор в пилюле, как в референсе */
+function SortDropdown({
+  value,
+  onChange,
+}: {
+  value: SortMode;
+  onChange: (mode: SortMode) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = SORT_OPTIONS.find((option) => option.value === value) ?? SORT_OPTIONS[0];
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" className={pillClass} aria-label="Сортировка отзывов">
+          Сортировка: <span className="font-semibold">{current.label}</span>
+          <ChevronDown className="size-4" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-1">
+        {SORT_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => {
+              onChange(option.value);
+              setOpen(false);
+            }}
+            className={`flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm transition-colors hover:bg-gray-50 ${
+              option.value === value ? "font-semibold text-gray-900" : "text-gray-600"
+            }`}
+          >
+            <span className="w-3 text-[#CC0000]">{option.value === value ? "•" : ""}</span>
+            {option.label}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Фильтр по оценкам: чекбоксы 5…1, можно несколько */
+function RatingsDropdown({
+  value,
+  onChange,
+}: {
+  value: number[];
+  onChange: (ratings: number[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" className={pillClass} aria-label="Фильтр по оценкам">
+          {value.length === 0 ? "Все оценки" : `Оценки: ${[...value].sort((a, b) => b - a).join(", ")}`}
+          <ChevronDown className="size-4" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56 p-2">
+        {[5, 4, 3, 2, 1].map((stars) => (
+          <label
+            key={stars}
+            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+          >
+            <input
+              type="checkbox"
+              checked={value.includes(stars)}
+              onChange={() =>
+                onChange(
+                  value.includes(stars)
+                    ? value.filter((rating) => rating !== stars)
+                    : [...value, stars],
+                )
+              }
+            />
+            {stars} {pluralize(stars, "звезда", "звезды", "звёзд")}
+          </label>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ProductReviews({ productId }: { productId: number }) {
   const [data, setData] = useState<{ summary: ReviewSummary; reviews: ReviewItem[] } | null>(
     null,
@@ -96,8 +195,9 @@ export function ProductReviews({ productId }: { productId: number }) {
   const [reportBusy, setReportBusy] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("new");
   const [withPhotos, setWithPhotos] = useState(false);
-  // Клик по строке распределения оставляет отзывы только с этой оценкой
-  const [ratingFilter, setRatingFilter] = useState<number | null>(null);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  // Клик по строке распределения или чекбокс в «Все оценки» - мультивыбор
+  const [ratingFilter, setRatingFilter] = useState<number[]>([]);
   const [visibleCount, setVisibleCount] = useState(REVIEWS_STEP);
 
   useEffect(() => {
@@ -203,18 +303,21 @@ export function ProductReviews({ productId }: { productId: number }) {
   const shownReviews = useMemo(() => {
     const list = reviews.filter(
       (review) =>
-        (ratingFilter === null || review.rating === ratingFilter) &&
-        (!withPhotos || review.photos.length > 0),
+        (ratingFilter.length === 0 || ratingFilter.includes(review.rating)) &&
+        (!withPhotos || review.photos.length > 0) &&
+        (!verifiedOnly || review.verified),
     );
     if (sortMode === "helpful") {
       list.sort(
         (a, b) => b.helpfulCount - a.helpfulCount || b.rating - a.rating,
       );
-    } else if (sortMode === "rating") {
+    } else if (sortMode === "highest") {
       list.sort((a, b) => b.rating - a.rating);
+    } else if (sortMode === "lowest") {
+      list.sort((a, b) => a.rating - b.rating);
     }
     return list;
-  }, [reviews, sortMode, withPhotos, ratingFilter]);
+  }, [reviews, sortMode, withPhotos, verifiedOnly, ratingFilter]);
 
   const distribution = data?.summary.distribution ?? [0, 0, 0, 0, 0];
 
@@ -262,14 +365,18 @@ export function ProductReviews({ productId }: { productId: number }) {
                   const count = distribution[stars - 1] ?? 0;
                   const percent =
                     data.summary.count > 0 ? Math.round((count / data.summary.count) * 100) : 0;
-                  const active = ratingFilter === stars;
+                  const active = ratingFilter.includes(stars);
                   return (
                     <button
                       key={stars}
                       type="button"
                       aria-pressed={active}
                       onClick={() => {
-                        setRatingFilter(active ? null : stars);
+                        setRatingFilter(
+                          active
+                            ? ratingFilter.filter((rating) => rating !== stars)
+                            : [...ratingFilter, stars],
+                        );
                         setVisibleCount(REVIEWS_STEP);
                       }}
                       className={`flex cursor-pointer items-center gap-2 rounded px-1 text-sm transition-colors ${
@@ -365,50 +472,43 @@ export function ProductReviews({ productId }: { productId: number }) {
 
           {/* Сортировка и фильтр */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="reviews-sort" className="text-sm text-gray-500">
-                Сортировка:
-              </label>
-              <select
-                id="reviews-sort"
+            <div className="flex flex-wrap items-center gap-3">
+              <SortDropdown
                 value={sortMode}
-                onChange={(event) => {
-                  setSortMode(event.target.value as SortMode);
+                onChange={(mode) => {
+                  setSortMode(mode);
                   setVisibleCount(REVIEWS_STEP);
                 }}
-                className="h-9 rounded-full border border-gray-300 bg-white px-3 text-sm"
-              >
-                <option value="new">Сначала новые</option>
-                <option value="helpful">Сначала полезные</option>
-                <option value="rating">По оценке</option>
-              </select>
-              <button
-                type="button"
-                aria-pressed={withPhotos}
-                onClick={() => {
-                  setWithPhotos((value) => !value);
+              />
+              <RatingsDropdown
+                value={ratingFilter}
+                onChange={(ratings) => {
+                  setRatingFilter(ratings);
                   setVisibleCount(REVIEWS_STEP);
                 }}
-                className={`h-9 rounded-full border px-3 text-sm font-semibold transition-colors ${
-                  withPhotos
-                    ? "border-[#CC0000] bg-[#FCE8E8] text-[#CC0000]"
-                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                }`}
-              >
-                Только с фото
-              </button>
-              {ratingFilter !== null ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRatingFilter(null);
+              />
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={withPhotos}
+                  onChange={() => {
+                    setWithPhotos((value) => !value);
                     setVisibleCount(REVIEWS_STEP);
                   }}
-                  className="h-9 rounded-full border border-[#CC0000] bg-[#FCE8E8] px-3 text-sm font-semibold text-[#CC0000]"
-                >
-                  Оценка {ratingFilter} ×
-                </button>
-              ) : null}
+                />
+                Только с фото
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={verifiedOnly}
+                  onChange={() => {
+                    setVerifiedOnly((value) => !value);
+                    setVisibleCount(REVIEWS_STEP);
+                  }}
+                />
+                Только подтверждённые
+              </label>
             </div>
             <p className="text-sm text-gray-500">
               {shownReviews.length}{" "}
@@ -418,7 +518,7 @@ export function ProductReviews({ productId }: { productId: number }) {
 
           {shownReviews.length === 0 ? (
             <p className="mt-4 text-base text-gray-500">
-              {ratingFilter !== null
+              {ratingFilter.length > 0
                 ? "Отзывов с такой оценкой нет."
                 : withPhotos
                   ? "С фото отзывов пока нет."

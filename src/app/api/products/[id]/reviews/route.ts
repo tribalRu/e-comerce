@@ -118,6 +118,8 @@ export async function GET(
         notHelpfulCount: notHelpful.get(review.id) ?? 0,
         myVote: myVote.get(review.id) ?? null,
         myReported: reported.has(review.id),
+        // Отзыв пишет только покупатель товара (проверка в /api/account/reviews)
+        verified: true,
       })),
     },
     { headers: { "cache-control": "no-store" } },
