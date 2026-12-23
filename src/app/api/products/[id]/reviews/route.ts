@@ -95,7 +95,7 @@ export async function GET(
   const recommendPercent =
     recommendedAnswered > 0
       ? Math.round((recommendedYes / recommendedAnswered) * 100)
-      : null;
+      : 0;
 
   return NextResponse.json(
     {
@@ -104,6 +104,7 @@ export async function GET(
         count: total,
         distribution,
         recommendPercent,
+        recommendCount: recommendedYes,
       },
       reviews: reviews.map((review) => ({
         id: review.id,

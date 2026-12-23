@@ -62,8 +62,10 @@ interface ReviewSummary {
   count: number;
   /** По индексам: 0 - 1 звезда … 4 - 5 звёзд */
   distribution: number[];
-  /** Доля ответивших «рекомендую»; null - ещё никто не отвечал */
-  recommendPercent: number | null;
+  /** Доля ответивших «рекомендую» (0, если ответов ещё нет) */
+  recommendPercent: number;
+  /** Сколько раз товар рекомендовали */
+  recommendCount: number;
 }
 
 function Stars({ rating, size = "size-4" }: { rating: number; size?: string }) {
@@ -94,6 +96,8 @@ export function ProductReviews({ productId }: { productId: number }) {
   const [reportBusy, setReportBusy] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("new");
   const [withPhotos, setWithPhotos] = useState(false);
+  // Клик по строке распределения оставляет отзывы только с этой оценкой
+  const [ratingFilter, setRatingFilter] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(REVIEWS_STEP);
 
   useEffect(() => {
@@ -197,7 +201,11 @@ export function ProductReviews({ productId }: { productId: number }) {
     [reviews],
   );
   const shownReviews = useMemo(() => {
-    const list = withPhotos ? reviews.filter((review) => review.photos.length > 0) : [...reviews];
+    const list = reviews.filter(
+      (review) =>
+        (ratingFilter === null || review.rating === ratingFilter) &&
+        (!withPhotos || review.photos.length > 0),
+    );
     if (sortMode === "helpful") {
       list.sort(
         (a, b) => b.helpfulCount - a.helpfulCount || b.rating - a.rating,
@@ -206,7 +214,7 @@ export function ProductReviews({ productId }: { productId: number }) {
       list.sort((a, b) => b.rating - a.rating);
     }
     return list;
-  }, [reviews, sortMode, withPhotos]);
+  }, [reviews, sortMode, withPhotos, ratingFilter]);
 
   const distribution = data?.summary.distribution ?? [0, 0, 0, 0, 0];
 
@@ -230,60 +238,87 @@ export function ProductReviews({ productId }: { productId: number }) {
         <>
           {/* Сводка: средняя оценка, распределение и доля рекомендаций */}
           <div className="mt-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-col gap-6 md:flex-row md:items-start">
-              <div className="shrink-0 md:w-44">
-                <p className="text-sm font-semibold text-gray-900">Общая оценка</p>
-                <div className="mt-1 flex items-end gap-2">
+            <div className="flex flex-col gap-6 md:grid md:grid-cols-3 md:gap-0 md:divide-x md:divide-gray-200">
+              {/* Блок 1: средняя оценка */}
+              <div className="flex flex-col justify-center md:pr-6">
+                <div className="flex items-center gap-3">
                   <span className="text-4xl font-bold leading-none text-gray-900">
                     {data.summary.rating.toFixed(1)}
                   </span>
-                  <span className="pb-0.5 text-sm text-gray-500">
-                    {data.summary.count}{" "}
-                    {pluralize(data.summary.count, "отзыв", "отзыва", "отзывов")}
-                  </span>
-                </div>
-                <div className="mt-2">
-                  <Stars rating={Math.round(data.summary.rating)} size="size-5" />
+                  <div>
+                    <Stars rating={Math.round(data.summary.rating)} size="size-5" />
+                    <p className="mt-1 text-sm text-gray-500">
+                      {data.summary.count}{" "}
+                      {pluralize(data.summary.count, "отзыв", "отзыва", "отзывов")}
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <div className="min-w-0 flex-1 space-y-1.5">
+              {/* Блок 2: распределение, строка - кликабельный фильтр */}
+              <div className="flex flex-col justify-center gap-1 md:px-6">
                 {[5, 4, 3, 2, 1].map((stars) => {
                   const count = distribution[stars - 1] ?? 0;
                   const percent =
                     data.summary.count > 0 ? Math.round((count / data.summary.count) * 100) : 0;
+                  const active = ratingFilter === stars;
                   return (
-                    <div key={stars} className="flex items-center gap-2 text-sm">
-                      <span className="w-3 text-gray-600">{stars}</span>
-                      <div
+                    <button
+                      key={stars}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setRatingFilter(active ? null : stars);
+                        setVisibleCount(REVIEWS_STEP);
+                      }}
+                      className={`flex items-center gap-2 rounded px-1 py-0.5 text-sm transition-colors ${
+                        active
+                          ? "bg-[#FCE8E8] text-[#CC0000]"
+                          : "text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      <span className="w-16 text-left">
+                        {stars} {pluralize(stars, "звезда", "звезды", "звёзд")}
+                      </span>
+                      <span
                         className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"
                         role="img"
-                        aria-label={`${stars} звёзд: ${count}`}
+                        aria-label={`${stars}: ${percent}%`}
                       >
-                        <div
-                          className="h-full rounded-full bg-emerald-600"
+                        <span
+                          className={`block h-full rounded-full ${
+                            active ? "bg-[#CC0000]" : "bg-emerald-600"
+                          }`}
                           style={{ width: `${percent}%` }}
                         />
-                      </div>
-                      <span className="w-8 text-right text-gray-500">{count}</span>
-                    </div>
+                      </span>
+                      <span className="w-10 text-right">{percent}%</span>
+                    </button>
                   );
                 })}
               </div>
 
-              <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
-                {data.summary.recommendPercent !== null ? (
-                  <div className="flex items-center gap-2">
-                    <span className="flex size-12 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700">
-                      {data.summary.recommendPercent}%
-                    </span>
-                    <span className="text-sm leading-tight text-gray-600">
-                      рекомендуют
-                      <br />
-                      товар
-                    </span>
+              {/* Блок 3: рекомендации и отзыв */}
+              <div className="flex flex-col items-start justify-center gap-3 md:pl-6">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-sm font-bold text-emerald-700">
+                    {data.summary.recommendPercent}
+                  </span>
+                  <div className="text-sm leading-tight text-gray-600">
+                    <p className="font-semibold text-gray-900">
+                      {data.summary.recommendPercent}% рекомендуют
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {data.summary.recommendCount}{" "}
+                      {pluralize(
+                        data.summary.recommendCount,
+                        "рекомендация",
+                        "рекомендации",
+                        "рекомендаций",
+                      )}
+                    </p>
                   </div>
-                ) : null}
+                </div>
                 <Link
                   href={`/?account=review&item=${productId}`}
                   className="inline-flex h-10 items-center rounded-full bg-[#CC0000] px-5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
@@ -355,6 +390,18 @@ export function ProductReviews({ productId }: { productId: number }) {
               >
                 Только с фото
               </button>
+              {ratingFilter !== null ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRatingFilter(null);
+                    setVisibleCount(REVIEWS_STEP);
+                  }}
+                  className="h-9 rounded-full border border-[#CC0000] bg-[#FCE8E8] px-3 text-sm font-semibold text-[#CC0000]"
+                >
+                  Оценка {ratingFilter} ×
+                </button>
+              ) : null}
             </div>
             <p className="text-sm text-gray-500">
               {shownReviews.length}{" "}
@@ -363,7 +410,13 @@ export function ProductReviews({ productId }: { productId: number }) {
           </div>
 
           {shownReviews.length === 0 ? (
-            <p className="mt-4 text-base text-gray-500">С фото отзывов пока нет.</p>
+            <p className="mt-4 text-base text-gray-500">
+              {ratingFilter !== null
+                ? "Отзывов с такой оценкой нет."
+                : withPhotos
+                  ? "С фото отзывов пока нет."
+                  : "Отзывов пока нет."}
+            </p>
           ) : (
             <ul className="mt-4 space-y-4">
               {shownReviews.slice(0, visibleCount).map((review) => (

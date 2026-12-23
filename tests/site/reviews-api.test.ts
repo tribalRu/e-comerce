@@ -204,6 +204,7 @@ describe("/api/account/reviews", () => {
         count: number;
         distribution: number[];
         recommendPercent: number;
+        recommendCount: number;
       };
       reviews: { author: string; title: string }[];
     };
@@ -212,6 +213,7 @@ describe("/api/account/reviews", () => {
       count: 1,
       distribution: [0, 0, 0, 0, 1],
       recommendPercent: 100,
+      recommendCount: 1,
     });
     expect(publicData.reviews[0]).toMatchObject({ author: "Отзывы", title: "Хорошая кукла" });
   });
