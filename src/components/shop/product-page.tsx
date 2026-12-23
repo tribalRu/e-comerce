@@ -833,58 +833,51 @@ function ProductInfo({
 function AboutItemSection({ product }: { product: Product }) {
   return (
     <section aria-label="Об этом товаре" className="mt-10 sm:mt-14">
-      {/* Заголовок и «Детали» — на белом фоне страницы (как на референсе) */}
       <div className="shop-container border-t border-gray-200 pt-8 sm:pt-10">
         <h2 className="text-center text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
           Об этом товаре
         </h2>
 
-        <Accordion type="single" collapsible defaultValue="details" className="mt-2 sm:mt-4">
-          <AccordionItem value="details" className="border-gray-200 border-b-0">
-            <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Детали</AccordionTrigger>
-            <AccordionContent className="pb-6 sm:pb-8">
-              <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-                <HighlightsBlock product={product} />
-                <div>
-                  <h3 className="text-[15px] font-bold text-gray-900">Описание</h3>
-                  <p className="mt-3.5 text-sm leading-relaxed text-gray-700">{product.description}</p>
-                  <p className="mt-4 text-xs leading-relaxed text-gray-400">
-                    Производитель: {product.brand}. Комплектация уточнена в разделе «Особенности».
-                  </p>
+        {/* Один блок: «Детали» и остальные разделы на одном уровне, без разрыва */}
+        <div className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-2 sm:px-8 sm:py-3 lg:px-10">
+          <Accordion type="single" collapsible defaultValue="details">
+            <AccordionItem value="details">
+              <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Детали</AccordionTrigger>
+              <AccordionContent className="pb-6 sm:pb-8">
+                <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+                  <HighlightsBlock product={product} />
+                  <div>
+                    <h3 className="text-[15px] font-bold text-gray-900">Описание</h3>
+                    <p className="mt-3.5 text-sm leading-relaxed text-gray-700">{product.description}</p>
+                    <p className="mt-4 text-xs leading-relaxed text-gray-400">
+                      Производитель: {product.brand}. Комплектация уточнена в разделе «Особенности».
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      </div>
+              </AccordionContent>
+            </AccordionItem>
 
-      {/* Серая подложка с белой карточкой свёрнутых разделов (как на референсе) */}
-      <div className="shop-container mt-6 sm:mt-8">
-        <div className="rounded-lg bg-[#F7F7F7] p-3 sm:p-4">
-          <div className="rounded-xl bg-white px-4 py-2 sm:px-8 sm:py-3 lg:px-10">
-            <Accordion type="single" collapsible>
-              <AccordionItem value="specs">
-                <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Характеристики</AccordionTrigger>
-                <AccordionContent className="pb-6 sm:pb-8">
-                  <SpecsBlock product={product} />
-                </AccordionContent>
-              </AccordionItem>
+            <AccordionItem value="specs">
+              <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Характеристики</AccordionTrigger>
+              <AccordionContent className="pb-6 sm:pb-8">
+                <SpecsBlock product={product} />
+              </AccordionContent>
+            </AccordionItem>
 
-              <AccordionItem value="shipping">
-                <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Доставка</AccordionTrigger>
-                <AccordionContent className="pb-6 sm:pb-8">
-                  <ShippingBlock product={product} />
-                </AccordionContent>
-              </AccordionItem>
+            <AccordionItem value="shipping">
+              <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Доставка</AccordionTrigger>
+              <AccordionContent className="pb-6 sm:pb-8">
+                <ShippingBlock product={product} />
+              </AccordionContent>
+            </AccordionItem>
 
-              <AccordionItem value="qa">
-                <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Вопросы и ответы</AccordionTrigger>
-                <AccordionContent className="pb-6 sm:pb-8">
-                  <QaBlock product={product} />
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-          </div>
+            <AccordionItem value="qa">
+              <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Вопросы и ответы</AccordionTrigger>
+              <AccordionContent className="pb-6 sm:pb-8">
+                <QaBlock product={product} />
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         </div>
       </div>
     </section>
