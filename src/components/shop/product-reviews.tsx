@@ -375,7 +375,7 @@ export function ProductReviews({ productId }: { productId: number }) {
 
               {/* Блок 2: распределение, строка - кликабельный фильтр */}
               {/* px-3 вместо px-6: ширина контента как у крайних блоков (track - 24px) */}
-              <div className="flex flex-col justify-center gap-0.5 md:px-3">
+              <div className="flex flex-col justify-center gap-0 md:px-3">
                 {[5, 4, 3, 2, 1].map((stars) => {
                   const count = distribution[stars - 1] ?? 0;
                   const percent =
@@ -394,7 +394,7 @@ export function ProductReviews({ productId }: { productId: number }) {
                         );
                         setVisibleCount(REVIEWS_STEP);
                       }}
-                      className={`flex cursor-pointer items-center gap-2 rounded px-1 text-sm transition-colors ${
+                      className={`flex cursor-pointer items-center gap-2 rounded px-1 text-sm leading-tight transition-colors ${
                         active
                           ? "bg-[#FCE8E8] text-[#CC0000]"
                           : "text-gray-600 hover:bg-gray-50 hover:text-[#CC0000]"

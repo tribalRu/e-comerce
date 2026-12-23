@@ -104,7 +104,7 @@ export function RatingSummaryPopover({
         ) : summary === null ? (
           <p className="mt-3 text-sm text-gray-400">Загружаем…</p>
         ) : (
-          <div className="mt-3 space-y-1">
+          <div className="mt-3 space-y-0">
             {[5, 4, 3, 2, 1].map((stars) => {
               const count = distribution[stars - 1] ?? 0;
               const percent = total > 0 ? Math.round((count / total) * 100) : 0;
@@ -114,7 +114,7 @@ export function RatingSummaryPopover({
                   type="button"
                   onClick={() => filterByRating(stars)}
                   title={`Показать отзывы с оценкой ${stars}`}
-                  className="flex w-full items-center gap-2 rounded px-1 text-sm text-gray-600 transition-colors hover:bg-gray-50 hover:text-[#CC0000]"
+                  className="flex w-full items-center gap-2 rounded px-1 text-sm leading-tight text-gray-600 transition-colors hover:bg-gray-50 hover:text-[#CC0000]"
                 >
                   <span className="w-16 text-left underline decoration-gray-300 underline-offset-2">
                     {stars} {pluralize(stars, "звезда", "звезды", "звёзд")}
