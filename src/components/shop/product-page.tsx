@@ -761,7 +761,7 @@ function ProductInfo({
       {/* Блок покупки: цена → способ получения → степпер + кнопки.
           Контейнер с ref — «маяк» для липкой панели: когда он уходит за шапку,
           панель появляется, когда возвращается — исчезает. */}
-      <div ref={buyBoxRef} className="lg:w-[85%]">
+      <div ref={buyBoxRef} className="lg:w-3/4">
         <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span
             className={cn(
