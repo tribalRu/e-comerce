@@ -62,7 +62,8 @@ interface ReviewSummary {
   count: number;
   /** По индексам: 0 - 1 звезда … 4 - 5 звёзд */
   distribution: number[];
-  recommendPercent: number;
+  /** Доля ответивших «рекомендую»; null - ещё никто не отвечал */
+  recommendPercent: number | null;
 }
 
 function Stars({ rating, size = "size-4" }: { rating: number; size?: string }) {
@@ -271,16 +272,18 @@ export function ProductReviews({ productId }: { productId: number }) {
               </div>
 
               <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
-                <div className="flex items-center gap-2">
-                  <span className="flex size-12 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700">
-                    {data.summary.recommendPercent}%
-                  </span>
-                  <span className="text-sm leading-tight text-gray-600">
-                    рекомендуют
-                    <br />
-                    товар
-                  </span>
-                </div>
+                {data.summary.recommendPercent !== null ? (
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-12 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700">
+                      {data.summary.recommendPercent}%
+                    </span>
+                    <span className="text-sm leading-tight text-gray-600">
+                      рекомендуют
+                      <br />
+                      товар
+                    </span>
+                  </div>
+                ) : null}
                 <Link
                   href={`/?account=review&item=${productId}`}
                   className="inline-flex h-10 items-center rounded-full bg-[#CC0000] px-5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"

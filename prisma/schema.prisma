@@ -378,6 +378,8 @@ model Review {
   text      String
   // JSON-массив путей /images/uploads/<файл>
   photos    String   @default("[]")
+  // Рекомендует ли покупатель товар; null - не отвечал (старые отзывы)
+  recommended Boolean?
   createdAt DateTime @default(now())
   votes     ReviewVote[]
   reports   ReviewReport[]

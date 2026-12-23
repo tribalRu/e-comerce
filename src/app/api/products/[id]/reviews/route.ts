@@ -21,33 +21,37 @@ export async function GET(
     return NextResponse.json({ error: "Некорректный id товара" }, { status: 400 });
   }
 
-  const [aggregate, ratingCounts, reviews, voterKey] = await Promise.all([
-    db.review.aggregate({
-      where: { productId },
-      _avg: { rating: true },
-      _count: { _all: true },
-    }),
-    db.review.groupBy({
-      by: ["rating"],
-      where: { productId },
-      _count: { _all: true },
-    }),
-    db.review.findMany({
-      where: { productId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      select: {
-        id: true,
-        rating: true,
-        title: true,
-        text: true,
-        photos: true,
-        createdAt: true,
-        user: { select: { name: true } },
-      },
-    }),
-    readVoterKey(request),
-  ]);
+  const [aggregate, ratingCounts, recommendedYes, recommendedAnswered, reviews, voterKey] =
+    await Promise.all([
+      db.review.aggregate({
+        where: { productId },
+        _avg: { rating: true },
+        _count: { _all: true },
+      }),
+      db.review.groupBy({
+        by: ["rating"],
+        where: { productId },
+        _count: { _all: true },
+      }),
+      // Рекомендация спрашивается в форме отзыва; без ответов процент не показываем
+      db.review.count({ where: { productId, recommended: true } }),
+      db.review.count({ where: { productId, recommended: { not: null } } }),
+      db.review.findMany({
+        where: { productId },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: {
+          id: true,
+          rating: true,
+          title: true,
+          text: true,
+          photos: true,
+          createdAt: true,
+          user: { select: { name: true } },
+        },
+      }),
+      readVoterKey(request),
+    ]);
 
   const reviewIds = reviews.map((review) => review.id);
   const voteCounts =
@@ -88,9 +92,10 @@ export async function GET(
     (rating) => ratingCounts.find((row) => row.rating === rating)?._count._all ?? 0,
   );
   const total = aggregate._count._all;
-  // «Рекомендуют» = доля оценок 4-5
   const recommendPercent =
-    total > 0 ? Math.round(((distribution[3] + distribution[4]) / total) * 100) : 0;
+    recommendedAnswered > 0
+      ? Math.round((recommendedYes / recommendedAnswered) * 100)
+      : null;
 
   return NextResponse.json(
     {

@@ -169,6 +169,8 @@ interface AccountReview {
   title: string;
   text: string;
   photos: string[];
+  /** Рекомендует ли товар; null - не отвечал */
+  recommended: boolean | null;
   createdAt: string;
   product: ReviewProduct;
 }
@@ -476,6 +478,7 @@ export function AccountPage({
   const [reviewTitle, setReviewTitle] = useState("");
   const [reviewText, setReviewText] = useState("");
   const [reviewPhotos, setReviewPhotos] = useState<string[]>([]);
+  const [reviewRecommended, setReviewRecommended] = useState<boolean | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   // Наведение на звёзды в списке «Оценить»: подсветка до выбранной
@@ -597,6 +600,7 @@ export function AccountPage({
     setReviewTitle(existing?.title ?? "");
     setReviewText(existing?.text ?? "");
     setReviewPhotos(existing?.photos ?? []);
+    setReviewRecommended(existing?.recommended ?? null);
     setReviewError(null);
   }, [view, productId, reviewsData]);
 
@@ -849,6 +853,7 @@ export function AccountPage({
           title: reviewTitle.trim(),
           text: reviewText.trim(),
           photos: reviewPhotos,
+          ...(reviewRecommended !== null ? { recommended: reviewRecommended } : {}),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -3314,6 +3319,41 @@ export function AccountPage({
           ) : null}
         </div>
       </div>
+
+      {/* Как в референсе: необязательный вопрос о рекомендации товара */}
+      <fieldset>
+        <legend className="text-sm font-semibold text-gray-700">
+          Рекомендуете товар? (необязательно)
+        </legend>
+        <div className="mt-2 flex flex-wrap items-center gap-4">
+          {(
+            [
+              { value: true, label: "Да, конечно" },
+              { value: false, label: "Нет, не рекомендую" },
+            ] as const
+          ).map((option) => (
+            <label key={option.label} className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="radio"
+                name="review-recommended"
+                checked={reviewRecommended === option.value}
+                onChange={() => setReviewRecommended(option.value)}
+                className="size-4"
+              />
+              {option.label}
+            </label>
+          ))}
+          {reviewRecommended !== null ? (
+            <button
+              type="button"
+              onClick={() => setReviewRecommended(null)}
+              className="text-xs text-gray-500 underline underline-offset-2 hover:text-gray-900"
+            >
+              Сбросить
+            </button>
+          ) : null}
+        </div>
+      </fieldset>
 
       {reviewError ? (
         <p role="alert" className="text-sm text-[#A80000]">

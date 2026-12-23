@@ -26,6 +26,8 @@ const reviewSchema = z.object({
   // Пустой текст - оценка без отзыва (звёзды на странице «Оценить»)
   text: z.string().trim().max(4000).default(""),
   photos: z.array(z.string().trim().max(300)).max(MAX_REVIEW_PHOTOS).optional(),
+  // Рекомендация товара: необязательный ответ из формы отзыва
+  recommended: z.boolean().optional(),
 });
 
 async function currentUserId(request: Request): Promise<string | null> {
@@ -79,6 +81,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         title: review.title,
         text: review.text,
         photos: parseReviewPhotos(review.photos),
+        recommended: review.recommended,
         createdAt: review.createdAt,
         product: review.product,
       })),
@@ -103,7 +106,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { status: 400 },
     );
   }
-  const { productId, rating, title, text } = parsed.data;
+  const { productId, rating, title, text, recommended } = parsed.data;
   const photos = [...new Set(parsed.data.photos ?? [])];
   if (photos.some((photo) => !REVIEW_PHOTO_PATH.test(photo))) {
     return NextResponse.json({ error: "Некорректный путь фото" }, { status: 400 });
@@ -153,6 +156,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             ...(title !== undefined ? { title } : {}),
             ...(text ? { text } : {}),
             ...(photos.length > 0 ? { photos: JSON.stringify(photos) } : {}),
+            ...(recommended !== undefined ? { recommended } : {}),
           },
         })
       : await tx.review.create({
@@ -163,6 +167,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             title: title ?? "",
             text,
             photos: JSON.stringify(photos),
+            recommended: recommended ?? null,
           },
         });
     // Витрина показывает средний рейтинг и число отзывов из Product

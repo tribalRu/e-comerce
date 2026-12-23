@@ -161,6 +161,7 @@ describe("/api/account/reviews", () => {
         title: "Хорошая кукла",
         text: "Отличная кукла, ребёнок доволен",
         photos: [],
+        recommended: true,
       }),
     );
     expect(created.status).toBe(201);
@@ -184,9 +185,14 @@ describe("/api/account/reviews", () => {
     // Список в ЛК: товар больше не ждёт отзыва, отзыв на месте
     const account = (await (
       await ACCOUNT_GET(jsonRequest("/api/account/reviews", "GET", cookie))
-    ).json()) as { pending: { id: number }[]; reviews: { rating: number }[] };
+    ).json()) as {
+      pending: { id: number }[];
+      reviews: { rating: number; recommended: boolean | null }[];
+    };
     expect(account.pending).toHaveLength(0);
-    expect(account.reviews).toEqual([expect.objectContaining({ rating: 5 })]);
+    expect(account.reviews).toEqual([
+      expect.objectContaining({ rating: 5, recommended: true }),
+    ]);
 
     // Публичный список на странице товара
     const publicResponse = await PRODUCT_GET(new NextRequest(`${ORIGIN}/api/products/${productId}/reviews`), {
