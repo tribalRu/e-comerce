@@ -256,7 +256,8 @@ export function ProductReviews({ productId }: { productId: number }) {
               </div>
 
               {/* Блок 2: распределение, строка - кликабельный фильтр */}
-              <div className="flex flex-col justify-center gap-1 md:px-6">
+              {/* px-3 вместо px-6: ширина контента как у крайних блоков (track - 24px) */}
+              <div className="flex flex-col justify-center gap-0.5 md:px-3">
                 {[5, 4, 3, 2, 1].map((stars) => {
                   const count = distribution[stars - 1] ?? 0;
                   const percent =
@@ -271,13 +272,14 @@ export function ProductReviews({ productId }: { productId: number }) {
                         setRatingFilter(active ? null : stars);
                         setVisibleCount(REVIEWS_STEP);
                       }}
-                      className={`flex items-center gap-2 rounded px-1 py-0.5 text-sm transition-colors ${
+                      className={`flex cursor-pointer items-center gap-2 rounded px-1 text-sm transition-colors ${
                         active
                           ? "bg-[#FCE8E8] text-[#CC0000]"
-                          : "text-gray-600 hover:bg-gray-50"
+                          : "text-gray-600 hover:bg-gray-50 hover:text-[#CC0000]"
                       }`}
                     >
-                      <span className="w-16 text-left">
+                      {/* Подчёркивание как у ссылки: строка кликабельна */}
+                      <span className="w-16 text-left underline decoration-gray-300 underline-offset-2">
                         {stars} {pluralize(stars, "звезда", "звезды", "звёзд")}
                       </span>
                       <span
