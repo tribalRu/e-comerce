@@ -834,13 +834,12 @@ function AboutItemSection({ product }: { product: Product }) {
   return (
     <section aria-label="Об этом товаре" className="mt-10 sm:mt-14">
       <div className="shop-container border-t border-gray-200 pt-8 sm:pt-10">
-        <h2 className="text-center text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
-          Об этом товаре
-        </h2>
-
-        {/* Один блок: светло-серая подложка и все разделы на одном уровне */}
-        <div className="mt-4 rounded-lg bg-[#F7F7F7] p-3 sm:p-4">
-          <div className="rounded-xl bg-white px-4 py-2 sm:px-8 sm:py-3 lg:px-10">
+        {/* Один блок: подложка захватывает и заголовок, и все разделы */}
+        <div className="rounded-lg bg-[#F7F7F7] p-3 sm:p-4">
+          <h2 className="py-2 text-center text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
+            Об этом товаре
+          </h2>
+          <div className="mt-2 rounded-xl bg-white px-4 py-2 sm:px-8 sm:py-3 lg:px-10">
           <Accordion type="single" collapsible defaultValue="details">
             <AccordionItem value="details">
               <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Детали</AccordionTrigger>
