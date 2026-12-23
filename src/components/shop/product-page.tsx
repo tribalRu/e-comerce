@@ -415,8 +415,6 @@ export function ProductPage({
       <div className="pb-6">
         <AboutItemSection product={product} />
 
-        <ProductReviews productId={product.id} />
-
         {related.length > 0 && (
           <section className="shop-container mt-10 sm:mt-14" aria-label="Похожие товары">
             <SectionHeader
@@ -471,6 +469,9 @@ export function ProductPage({
             </div>
           </section>
         )}
+
+        {/* Отзывы и оценки - последний блок страницы */}
+        <ProductReviews productId={product.id} />
       </div>
     </>
   );
