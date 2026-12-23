@@ -338,10 +338,12 @@ export function ProductReviews({ productId }: { productId: number }) {
       className="shop-container mt-10 scroll-mt-24 sm:mt-14"
       aria-label="Отзывы покупателей"
     >
-      <h2 className="text-center text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
-        Отзывы и оценки
-      </h2>
-
+      {/* Как у «Об этом товаре»: подложка захватывает заголовок и содержимое */}
+      <div className="rounded-lg bg-[#F7F7F7] p-3 sm:p-4">
+        <h2 className="py-2 text-center text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
+          Отзывы и оценки
+        </h2>
+        <div className="mt-2">
       {error ? (
         <p className="mt-3 text-base text-gray-500">
           Не удалось загрузить отзывы. Обновите страницу позже.
@@ -668,6 +670,8 @@ export function ProductReviews({ productId }: { productId: number }) {
           ) : null}
         </>
       )}
+        </div>
+      </div>
 
       <AlertDialog
         open={reporting !== null}
