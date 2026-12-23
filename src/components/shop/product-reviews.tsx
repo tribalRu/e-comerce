@@ -216,88 +216,93 @@ export function ProductReviews({ productId }: { productId: number }) {
                 key={review.id}
                 className="rounded-xl border border-gray-200 bg-white p-5"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Stars rating={review.rating} />
-                  <span className="text-sm text-gray-500">
-                    {new Date(review.createdAt).toLocaleDateString("ru-RU")}
-                  </span>
-                  <span className="text-sm font-semibold text-emerald-700">
-                    Подтверждённая покупка
-                  </span>
-                </div>
-                {review.title ? (
-                  <p className="mt-2 text-base font-bold text-gray-900">{review.title}</p>
-                ) : null}
-                <p className="mt-1 whitespace-pre-line text-base text-gray-700">
-                  {review.text}
-                </p>
-                {review.photos.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {review.photos.map((photo) => (
-                      <Image
-                        key={photo}
-                        src={photo}
-                        alt="Фото отзыва"
-                        width={96}
-                        height={96}
-                        unoptimized
-                        className="size-24 rounded-md border border-gray-200 object-cover"
-                      />
-                    ))}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Stars rating={review.rating} />
+                      <span className="text-sm text-gray-500">
+                        {new Date(review.createdAt).toLocaleDateString("ru-RU")}
+                      </span>
+                      <span className="text-sm font-semibold text-emerald-700">
+                        Подтверждённая покупка
+                      </span>
+                    </div>
+                    {review.title ? (
+                      <p className="mt-2 text-base font-bold text-gray-900">{review.title}</p>
+                    ) : null}
+                    <p className="mt-1 whitespace-pre-line text-base text-gray-700">
+                      {review.text}
+                    </p>
+                    {review.photos.length > 0 ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {review.photos.map((photo) => (
+                          <Image
+                            key={photo}
+                            src={photo}
+                            alt="Фото отзыва"
+                            width={96}
+                            height={96}
+                            unoptimized
+                            className="size-24 rounded-md border border-gray-200 object-cover"
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    <p className="mt-2 text-sm text-gray-500">{review.author}</p>
                   </div>
-                ) : null}
-                <p className="mt-2 text-sm text-gray-500">{review.author}</p>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm text-gray-500">Отзыв был полезен?</span>
-                    {(
-                      [
-                        { helpful: true, label: "Полезно", count: review.helpfulCount },
-                        {
-                          helpful: false,
-                          label: "Не полезно",
-                          count: review.notHelpfulCount,
-                        },
-                      ] as const
-                    ).map((option) => {
-                      const selected =
-                        review.myVote === (option.helpful ? "helpful" : "not_helpful");
-                      return (
-                        <button
-                          key={option.label}
-                          type="button"
-                          aria-pressed={selected}
-                          disabled={review.myVote !== null || voteBusy === review.id}
-                          onClick={() => void vote(review, option.helpful)}
-                          className={`h-8 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
-                            selected
-                              ? "border-gray-300 bg-gray-200 text-gray-900"
-                              : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                          }`}
-                        >
-                          {option.label} ({option.count})
-                        </button>
-                      );
-                    })}
+                  {/* Оценка отзыва справа, как в референсе; на узком экране - под текстом */}
+                  <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                    <p className="text-sm text-gray-500">Отзыв был полезен?</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(
+                        [
+                          { helpful: true, label: "Полезно", count: review.helpfulCount },
+                          {
+                            helpful: false,
+                            label: "Не полезно",
+                            count: review.notHelpfulCount,
+                          },
+                        ] as const
+                      ).map((option) => {
+                        const selected =
+                          review.myVote === (option.helpful ? "helpful" : "not_helpful");
+                        return (
+                          <button
+                            key={option.label}
+                            type="button"
+                            aria-pressed={selected}
+                            disabled={review.myVote !== null || voteBusy === review.id}
+                            onClick={() => void vote(review, option.helpful)}
+                            className={`h-8 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
+                              selected
+                                ? "border-gray-300 bg-gray-200 text-gray-900"
+                                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            }`}
+                          >
+                            {option.label} ({option.count})
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        disabled={review.myReported}
+                        onClick={() => {
+                          setReportReason("spam");
+                          setReporting(review);
+                        }}
+                        className="text-sm text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-900 disabled:cursor-default disabled:no-underline disabled:opacity-60 sm:ml-3"
+                      >
+                        {review.myReported ? "Жалоба отправлена" : "Пожаловаться"}
+                      </button>
+                    </div>
+                    {notice?.reviewId === review.id ? (
+                      <p className="text-sm text-[#CC0000]" role="status">
+                        {notice.text}
+                      </p>
+                    ) : null}
                   </div>
-                  <button
-                    type="button"
-                    disabled={review.myReported}
-                    onClick={() => {
-                      setReportReason("spam");
-                      setReporting(review);
-                    }}
-                    className="text-sm text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-900 disabled:cursor-default disabled:no-underline disabled:opacity-60"
-                  >
-                    {review.myReported ? "Жалоба отправлена" : "Пожаловаться"}
-                  </button>
                 </div>
-                {notice?.reviewId === review.id ? (
-                  <p className="mt-2 text-sm text-[#CC0000]" role="status">
-                    {notice.text}
-                  </p>
-                ) : null}
               </li>
             ))}
           </ul>
