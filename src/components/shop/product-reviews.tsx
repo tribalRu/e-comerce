@@ -1,12 +1,14 @@
 "use client";
 
-// Отзывы товара на витрине: сводка, список с фото и оценка отзывов.
+// Отзывы товара на витрине: сводка с распределением оценок, галерея фото,
+// сортировка/фильтр и список отзывов с оценкой «полезно / не полезно».
 // Данные - GET /api/products/[id]/reviews; пишут отзывы в личном кабинете.
-// Оценка отзыва (полезно / не полезно) - один раз и без изменения:
-// POST /api/products/[id]/reviews/[reviewId]/vote. Жалоба - .../report.
+// Оценка отзыва - один раз и без изменения: POST .../reviews/[reviewId]/vote.
+// Жалоба - POST .../reviews/[reviewId]/report.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import {
   AlertDialog,
@@ -25,9 +27,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { pluralize } from "./utils";
 
 type VoteValue = "helpful" | "not_helpful";
 type ReportReason = "spam" | "offensive" | "off_topic" | "other";
+type SortMode = "new" | "helpful" | "rating";
 
 const REPORT_REASONS: { value: ReportReason; label: string }[] = [
   { value: "spam", label: "Спам или реклама" },
@@ -35,6 +39,9 @@ const REPORT_REASONS: { value: ReportReason; label: string }[] = [
   { value: "off_topic", label: "Не относится к товару" },
   { value: "other", label: "Другое" },
 ];
+
+// Сколько отзывов показываем сразу; остальные - по кнопке
+const REVIEWS_STEP = 5;
 
 interface ReviewItem {
   id: number;
@@ -53,6 +60,9 @@ interface ReviewItem {
 interface ReviewSummary {
   rating: number;
   count: number;
+  /** По индексам: 0 - 1 звезда … 4 - 5 звёзд */
+  distribution: number[];
+  recommendPercent: number;
 }
 
 function Stars({ rating, size = "size-4" }: { rating: number; size?: string }) {
@@ -81,6 +91,9 @@ export function ProductReviews({ productId }: { productId: number }) {
   const [reporting, setReporting] = useState<ReviewItem | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportBusy, setReportBusy] = useState(false);
+  const [sortMode, setSortMode] = useState<SortMode>("new");
+  const [withPhotos, setWithPhotos] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(REVIEWS_STEP);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -177,10 +190,29 @@ export function ProductReviews({ productId }: { productId: number }) {
     }
   };
 
+  const reviews = data?.reviews ?? [];
+  const photoGallery = useMemo(
+    () => reviews.flatMap((review) => review.photos).slice(0, 12),
+    [reviews],
+  );
+  const shownReviews = useMemo(() => {
+    const list = withPhotos ? reviews.filter((review) => review.photos.length > 0) : [...reviews];
+    if (sortMode === "helpful") {
+      list.sort(
+        (a, b) => b.helpfulCount - a.helpfulCount || b.rating - a.rating,
+      );
+    } else if (sortMode === "rating") {
+      list.sort((a, b) => b.rating - a.rating);
+    }
+    return list;
+  }, [reviews, sortMode, withPhotos]);
+
+  const distribution = data?.summary.distribution ?? [0, 0, 0, 0, 0];
+
   return (
     <section className="shop-container mt-10 sm:mt-14" aria-label="Отзывы покупателей">
       <h2 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
-        Отзывы покупателей
+        Отзывы и оценки
       </h2>
 
       {error ? (
@@ -195,131 +227,264 @@ export function ProductReviews({ productId }: { productId: number }) {
         </p>
       ) : (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Stars rating={Math.round(data.summary.rating)} size="size-5" />
-            <span className="text-base font-semibold text-gray-800">
-              {data.summary.rating.toFixed(1)}
-            </span>
-            <span className="text-sm text-gray-500">
-              {data.summary.count}{" "}
-              {data.summary.count === 1
-                ? "отзыв"
-                : data.summary.count < 5
-                  ? "отзыва"
-                  : "отзывов"}
-            </span>
+          {/* Сводка: средняя оценка, распределение и доля рекомендаций */}
+          <div className="mt-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+            <div className="flex flex-col gap-6 md:flex-row md:items-start">
+              <div className="shrink-0 md:w-44">
+                <p className="text-sm font-semibold text-gray-900">Общая оценка</p>
+                <div className="mt-1 flex items-end gap-2">
+                  <span className="text-4xl font-bold leading-none text-gray-900">
+                    {data.summary.rating.toFixed(1)}
+                  </span>
+                  <span className="pb-0.5 text-sm text-gray-500">
+                    {data.summary.count}{" "}
+                    {pluralize(data.summary.count, "отзыв", "отзыва", "отзывов")}
+                  </span>
+                </div>
+                <div className="mt-2">
+                  <Stars rating={Math.round(data.summary.rating)} size="size-5" />
+                </div>
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                {[5, 4, 3, 2, 1].map((stars) => {
+                  const count = distribution[stars - 1] ?? 0;
+                  const percent =
+                    data.summary.count > 0 ? Math.round((count / data.summary.count) * 100) : 0;
+                  return (
+                    <div key={stars} className="flex items-center gap-2 text-sm">
+                      <span className="w-3 text-gray-600">{stars}</span>
+                      <div
+                        className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"
+                        role="img"
+                        aria-label={`${stars} звёзд: ${count}`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-emerald-600"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+                      <span className="w-8 text-right text-gray-500">{count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-12 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700">
+                    {data.summary.recommendPercent}%
+                  </span>
+                  <span className="text-sm leading-tight text-gray-600">
+                    рекомендуют
+                    <br />
+                    товар
+                  </span>
+                </div>
+                <Link
+                  href={`/?account=review&item=${productId}`}
+                  className="inline-flex h-10 items-center rounded-full bg-[#CC0000] px-5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                >
+                  Написать отзыв
+                </Link>
+              </div>
+            </div>
+
+            {photoGallery.length > 0 ? (
+              <div className="mt-5 border-t border-gray-100 pt-4">
+                <p className="text-sm font-semibold text-gray-900">Отзывы с фото</p>
+                <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                  {photoGallery.map((photo, index) => (
+                    <a
+                      key={`${photo}-${index}`}
+                      href={photo}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="relative size-20 shrink-0 overflow-hidden rounded-md border border-gray-200"
+                      title="Открыть фото"
+                    >
+                      <Image
+                        src={photo}
+                        alt="Фото из отзыва"
+                        fill
+                        sizes="80px"
+                        unoptimized
+                        className="object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          <ul className="mt-5 space-y-4">
-            {data.reviews.map((review) => (
-              <li
-                key={review.id}
-                className="rounded-xl border border-gray-200 bg-white p-5"
+          {/* Сортировка и фильтр */}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="reviews-sort" className="text-sm text-gray-500">
+                Сортировка:
+              </label>
+              <select
+                id="reviews-sort"
+                value={sortMode}
+                onChange={(event) => {
+                  setSortMode(event.target.value as SortMode);
+                  setVisibleCount(REVIEWS_STEP);
+                }}
+                className="h-9 rounded-full border border-gray-300 bg-white px-3 text-sm"
               >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Stars rating={review.rating} />
-                      <span className="text-sm text-gray-500">
-                        {new Date(review.createdAt).toLocaleDateString("ru-RU")}
-                      </span>
-                      <span className="text-sm font-semibold text-emerald-700">
-                        Подтверждённая покупка
-                      </span>
-                    </div>
-                    {review.title ? (
-                      <p className="mt-2 text-base font-bold text-gray-900">{review.title}</p>
-                    ) : null}
-                    <p className="mt-1 whitespace-pre-line text-base text-gray-700">
-                      {review.text}
-                    </p>
-                    {review.photos.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {review.photos.map((photo) => (
-                          <Image
-                            key={photo}
-                            src={photo}
-                            alt="Фото отзыва"
-                            width={96}
-                            height={96}
-                            unoptimized
-                            className="size-24 rounded-md border border-gray-200 object-cover"
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                    <p className="mt-2 text-sm text-gray-500">{review.author}</p>
-                  </div>
+                <option value="new">Сначала новые</option>
+                <option value="helpful">Сначала полезные</option>
+                <option value="rating">По оценке</option>
+              </select>
+              <button
+                type="button"
+                aria-pressed={withPhotos}
+                onClick={() => {
+                  setWithPhotos((value) => !value);
+                  setVisibleCount(REVIEWS_STEP);
+                }}
+                className={`h-9 rounded-full border px-3 text-sm font-semibold transition-colors ${
+                  withPhotos
+                    ? "border-[#CC0000] bg-[#FCE8E8] text-[#CC0000]"
+                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                }`}
+              >
+                Только с фото
+              </button>
+            </div>
+            <p className="text-sm text-gray-500">
+              {shownReviews.length}{" "}
+              {pluralize(shownReviews.length, "отзыв", "отзыва", "отзывов")}
+            </p>
+          </div>
 
-                  {/* Оценка отзыва справа, как в референсе; на узком экране - под текстом */}
-                  <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-                    <div className="flex flex-wrap items-end gap-4">
-                      {/* Надпись строго над иконками: они в одной колонке */}
-                      <div className="flex flex-col gap-2">
-                        <p className="text-sm text-gray-500">Отзыв был полезен?</p>
-                        <div className="flex items-center gap-2">
-                          {(
-                            [
-                              {
-                                helpful: true,
-                                label: "Полезно",
-                                Icon: ThumbsUp,
-                                count: review.helpfulCount,
-                              },
-                              {
-                                helpful: false,
-                                label: "Не полезно",
-                                Icon: ThumbsDown,
-                                count: review.notHelpfulCount,
-                              },
-                            ] as const
-                          ).map((option) => {
-                            const selected =
-                              review.myVote === (option.helpful ? "helpful" : "not_helpful");
-                            return (
-                              <button
-                                key={option.label}
-                                type="button"
-                                aria-label={option.label}
-                                title={option.label}
-                                aria-pressed={selected}
-                                disabled={review.myVote !== null || voteBusy === review.id}
-                                onClick={() => void vote(review, option.helpful)}
-                                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
-                                  selected
-                                    ? "border-gray-300 bg-gray-200 text-gray-900"
-                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                                }`}
-                              >
-                                <option.Icon className="size-4" aria-hidden="true" />
-                                {option.count}
-                              </button>
-                            );
-                          })}
-                        </div>
+          {shownReviews.length === 0 ? (
+            <p className="mt-4 text-base text-gray-500">С фото отзывов пока нет.</p>
+          ) : (
+            <ul className="mt-4 space-y-4">
+              {shownReviews.slice(0, visibleCount).map((review) => (
+                <li
+                  key={review.id}
+                  className="rounded-xl border border-gray-200 bg-white p-5"
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Stars rating={review.rating} />
+                        <span className="text-sm text-gray-500">
+                          {new Date(review.createdAt).toLocaleDateString("ru-RU")}
+                        </span>
+                        <span className="text-sm font-semibold text-emerald-700">
+                          Подтверждённая покупка
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        disabled={review.myReported}
-                        onClick={() => {
-                          setReportReason("spam");
-                          setReporting(review);
-                        }}
-                        className="h-8 text-sm text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-900 disabled:cursor-default disabled:no-underline disabled:opacity-60"
-                      >
-                        {review.myReported ? "Жалоба отправлена" : "Пожаловаться"}
-                      </button>
-                    </div>
-                    {notice?.reviewId === review.id ? (
-                      <p className="text-sm text-[#CC0000]" role="status">
-                        {notice.text}
+                      {review.title ? (
+                        <p className="mt-2 text-base font-bold text-gray-900">{review.title}</p>
+                      ) : null}
+                      <p className="mt-1 whitespace-pre-line text-base text-gray-700">
+                        {review.text}
                       </p>
-                    ) : null}
+                      {review.photos.length > 0 ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {review.photos.map((photo) => (
+                            <Image
+                              key={photo}
+                              src={photo}
+                              alt="Фото отзыва"
+                              width={96}
+                              height={96}
+                              unoptimized
+                              className="size-24 rounded-md border border-gray-200 object-cover"
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                      <p className="mt-2 text-sm text-gray-500">{review.author}</p>
+                    </div>
+
+                    {/* Оценка отзыва справа; на узком экране - под текстом */}
+                    <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                      <div className="flex flex-wrap items-end gap-4">
+                        {/* Надпись строго над иконками: они в одной колонке */}
+                        <div className="flex flex-col gap-2">
+                          <p className="text-sm text-gray-500">Отзыв был полезен?</p>
+                          <div className="flex items-center gap-2">
+                            {(
+                              [
+                                {
+                                  helpful: true,
+                                  label: "Полезно",
+                                  Icon: ThumbsUp,
+                                  count: review.helpfulCount,
+                                },
+                                {
+                                  helpful: false,
+                                  label: "Не полезно",
+                                  Icon: ThumbsDown,
+                                  count: review.notHelpfulCount,
+                                },
+                              ] as const
+                            ).map((option) => {
+                              const selected =
+                                review.myVote === (option.helpful ? "helpful" : "not_helpful");
+                              return (
+                                <button
+                                  key={option.label}
+                                  type="button"
+                                  aria-label={option.label}
+                                  title={option.label}
+                                  aria-pressed={selected}
+                                  disabled={review.myVote !== null || voteBusy === review.id}
+                                  onClick={() => void vote(review, option.helpful)}
+                                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
+                                    selected
+                                      ? "border-gray-300 bg-gray-200 text-gray-900"
+                                      : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                  }`}
+                                >
+                                  <option.Icon className="size-4" aria-hidden="true" />
+                                  {option.count}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={review.myReported}
+                          onClick={() => {
+                            setReportReason("spam");
+                            setReporting(review);
+                          }}
+                          className="h-8 text-sm text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-900 disabled:cursor-default disabled:no-underline disabled:opacity-60"
+                        >
+                          {review.myReported ? "Жалоба отправлена" : "Пожаловаться"}
+                        </button>
+                      </div>
+                      {notice?.reviewId === review.id ? (
+                        <p className="text-sm text-[#CC0000]" role="status">
+                          {notice.text}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {shownReviews.length > visibleCount ? (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((count) => count + REVIEWS_STEP)}
+                className="h-10 rounded-full border border-gray-300 bg-white px-6 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                Показать ещё отзывы
+              </button>
+            </div>
+          ) : null}
         </>
       )}
 

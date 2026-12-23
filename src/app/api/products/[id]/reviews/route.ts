@@ -21,10 +21,15 @@ export async function GET(
     return NextResponse.json({ error: "Некорректный id товара" }, { status: 400 });
   }
 
-  const [aggregate, reviews, voterKey] = await Promise.all([
+  const [aggregate, ratingCounts, reviews, voterKey] = await Promise.all([
     db.review.aggregate({
       where: { productId },
       _avg: { rating: true },
+      _count: { _all: true },
+    }),
+    db.review.groupBy({
+      by: ["rating"],
+      where: { productId },
       _count: { _all: true },
     }),
     db.review.findMany({
@@ -78,11 +83,22 @@ export async function GET(
   );
   const reported = new Set(myReports.map((report) => report.reviewId));
 
+  // Распределение оценок: индекс 0 - 1 звезда … 4 - 5 звёзд
+  const distribution = [1, 2, 3, 4, 5].map(
+    (rating) => ratingCounts.find((row) => row.rating === rating)?._count._all ?? 0,
+  );
+  const total = aggregate._count._all;
+  // «Рекомендуют» = доля оценок 4-5
+  const recommendPercent =
+    total > 0 ? Math.round(((distribution[3] + distribution[4]) / total) * 100) : 0;
+
   return NextResponse.json(
     {
       summary: {
         rating: Math.round((aggregate._avg.rating ?? 0) * 10) / 10,
-        count: aggregate._count._all,
+        count: total,
+        distribution,
+        recommendPercent,
       },
       reviews: reviews.map((review) => ({
         id: review.id,

@@ -193,10 +193,20 @@ describe("/api/account/reviews", () => {
       params: Promise.resolve({ id: String(productId) }),
     });
     const publicData = (await publicResponse.json()) as {
-      summary: { rating: number; count: number };
+      summary: {
+        rating: number;
+        count: number;
+        distribution: number[];
+        recommendPercent: number;
+      };
       reviews: { author: string; title: string }[];
     };
-    expect(publicData.summary).toEqual({ rating: 5, count: 1 });
+    expect(publicData.summary).toEqual({
+      rating: 5,
+      count: 1,
+      distribution: [0, 0, 0, 0, 1],
+      recommendPercent: 100,
+    });
     expect(publicData.reviews[0]).toMatchObject({ author: "Отзывы", title: "Хорошая кукла" });
   });
 
