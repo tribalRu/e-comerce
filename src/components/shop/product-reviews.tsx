@@ -253,46 +253,51 @@ export function ProductReviews({ productId }: { productId: number }) {
 
                   {/* Оценка отзыва справа, как в референсе; на узком экране - под текстом */}
                   <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-                    <p className="text-sm text-gray-500">Отзыв был полезен?</p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(
-                        [
-                          {
-                            helpful: true,
-                            label: "Полезно",
-                            Icon: ThumbsUp,
-                            count: review.helpfulCount,
-                          },
-                          {
-                            helpful: false,
-                            label: "Не полезно",
-                            Icon: ThumbsDown,
-                            count: review.notHelpfulCount,
-                          },
-                        ] as const
-                      ).map((option) => {
-                        const selected =
-                          review.myVote === (option.helpful ? "helpful" : "not_helpful");
-                        return (
-                          <button
-                            key={option.label}
-                            type="button"
-                            aria-label={option.label}
-                            title={option.label}
-                            aria-pressed={selected}
-                            disabled={review.myVote !== null || voteBusy === review.id}
-                            onClick={() => void vote(review, option.helpful)}
-                            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
-                              selected
-                                ? "border-gray-300 bg-gray-200 text-gray-900"
-                                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                            }`}
-                          >
-                            <option.Icon className="size-4" aria-hidden="true" />
-                            {option.count}
-                          </button>
-                        );
-                      })}
+                    <div className="flex flex-wrap items-end gap-4">
+                      {/* Надпись строго над иконками: они в одной колонке */}
+                      <div className="flex flex-col gap-2">
+                        <p className="text-sm text-gray-500">Отзыв был полезен?</p>
+                        <div className="flex items-center gap-2">
+                          {(
+                            [
+                              {
+                                helpful: true,
+                                label: "Полезно",
+                                Icon: ThumbsUp,
+                                count: review.helpfulCount,
+                              },
+                              {
+                                helpful: false,
+                                label: "Не полезно",
+                                Icon: ThumbsDown,
+                                count: review.notHelpfulCount,
+                              },
+                            ] as const
+                          ).map((option) => {
+                            const selected =
+                              review.myVote === (option.helpful ? "helpful" : "not_helpful");
+                            return (
+                              <button
+                                key={option.label}
+                                type="button"
+                                aria-label={option.label}
+                                title={option.label}
+                                aria-pressed={selected}
+                                disabled={review.myVote !== null || voteBusy === review.id}
+                                onClick={() => void vote(review, option.helpful)}
+                                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
+                                  selected
+                                    ? "border-gray-300 bg-gray-200 text-gray-900"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                }`}
+                              >
+                                <option.Icon className="size-4" aria-hidden="true" />
+                                {option.count}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                       <button
                         type="button"
                         disabled={review.myReported}
@@ -300,7 +305,7 @@ export function ProductReviews({ productId }: { productId: number }) {
                           setReportReason("spam");
                           setReporting(review);
                         }}
-                        className="text-sm text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-900 disabled:cursor-default disabled:no-underline disabled:opacity-60 sm:ml-3"
+                        className="h-8 text-sm text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-900 disabled:cursor-default disabled:no-underline disabled:opacity-60"
                       >
                         {review.myReported ? "Жалоба отправлена" : "Пожаловаться"}
                       </button>
