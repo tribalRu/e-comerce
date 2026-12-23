@@ -838,8 +838,9 @@ function AboutItemSection({ product }: { product: Product }) {
           Об этом товаре
         </h2>
 
-        {/* Один блок: «Детали» и остальные разделы на одном уровне, без разрыва */}
-        <div className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-2 sm:px-8 sm:py-3 lg:px-10">
+        {/* Один блок: светло-серая подложка и все разделы на одном уровне */}
+        <div className="mt-4 rounded-lg bg-[#F7F7F7] p-3 sm:p-4">
+          <div className="rounded-xl bg-white px-4 py-2 sm:px-8 sm:py-3 lg:px-10">
           <Accordion type="single" collapsible defaultValue="details">
             <AccordionItem value="details">
               <AccordionTrigger className={ACCORDION_TRIGGER_CLASS}>Детали</AccordionTrigger>
@@ -877,7 +878,8 @@ function AboutItemSection({ product }: { product: Product }) {
                 <QaBlock product={product} />
               </AccordionContent>
             </AccordionItem>
-          </Accordion>
+            </Accordion>
+          </div>
         </div>
       </div>
     </section>
