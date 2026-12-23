@@ -418,7 +418,8 @@ export function ProductReviews({ productId }: { productId: number }) {
                   >
                     {data.summary.recommendPercent}%
                   </span>
-                  <div className="text-sm leading-tight text-gray-600">
+                  {/* Группа центрирована в блоке, но строки текста выровнены по левому краю */}
+                  <div className="text-left text-sm leading-tight text-gray-600">
                     <p className="font-semibold text-gray-900">
                       {data.summary.recommendPercent}% рекомендуют
                     </p>
