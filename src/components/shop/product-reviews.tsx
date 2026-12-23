@@ -301,7 +301,7 @@ export function ProductReviews({ productId }: { productId: number }) {
               </div>
 
               {/* Блок 3: рекомендации и отзыв */}
-              <div className="flex flex-col items-start justify-center gap-3 md:pl-6">
+              <div className="flex flex-col items-center justify-center gap-3 text-center">
                 <div className="flex items-center gap-2">
                   {/* Круг нейтральный, зелёным выделен только процент рекомендаций */}
                   <span
