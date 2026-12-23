@@ -487,28 +487,30 @@ export function ProductReviews({ productId }: { productId: number }) {
                   setVisibleCount(REVIEWS_STEP);
                 }}
               />
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={withPhotos}
-                  onChange={() => {
-                    setWithPhotos((value) => !value);
-                    setVisibleCount(REVIEWS_STEP);
-                  }}
-                />
-                Только с фото
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={verifiedOnly}
-                  onChange={() => {
-                    setVerifiedOnly((value) => !value);
-                    setVisibleCount(REVIEWS_STEP);
-                  }}
-                />
-                Только подтверждённые
-              </label>
+              <div className="flex flex-col gap-1.5">
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={withPhotos}
+                    onChange={() => {
+                      setWithPhotos((value) => !value);
+                      setVisibleCount(REVIEWS_STEP);
+                    }}
+                  />
+                  Только с фото
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={verifiedOnly}
+                    onChange={() => {
+                      setVerifiedOnly((value) => !value);
+                      setVisibleCount(REVIEWS_STEP);
+                    }}
+                  />
+                  Только подтверждённые
+                </label>
+              </div>
             </div>
             <p className="text-sm text-gray-500">
               {shownReviews.length}{" "}
