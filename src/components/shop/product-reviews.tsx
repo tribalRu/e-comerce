@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Star } from "lucide-react";
+import { Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -257,10 +257,16 @@ export function ProductReviews({ productId }: { productId: number }) {
                     <div className="flex flex-wrap items-center gap-2">
                       {(
                         [
-                          { helpful: true, label: "Полезно", count: review.helpfulCount },
+                          {
+                            helpful: true,
+                            label: "Полезно",
+                            Icon: ThumbsUp,
+                            count: review.helpfulCount,
+                          },
                           {
                             helpful: false,
                             label: "Не полезно",
+                            Icon: ThumbsDown,
                             count: review.notHelpfulCount,
                           },
                         ] as const
@@ -271,16 +277,19 @@ export function ProductReviews({ productId }: { productId: number }) {
                           <button
                             key={option.label}
                             type="button"
+                            aria-label={option.label}
+                            title={option.label}
                             aria-pressed={selected}
                             disabled={review.myVote !== null || voteBusy === review.id}
                             onClick={() => void vote(review, option.helpful)}
-                            className={`h-8 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors disabled:cursor-default ${
                               selected
                                 ? "border-gray-300 bg-gray-200 text-gray-900"
                                 : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                             }`}
                           >
-                            {option.label} ({option.count})
+                            <option.Icon className="size-4" aria-hidden="true" />
+                            {option.count}
                           </button>
                         );
                       })}
