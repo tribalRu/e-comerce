@@ -65,8 +65,8 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "./product-card";
 import { ProductReviews } from "./product-reviews";
+import { RatingSummaryPopover } from "./rating-summary-popover";
 import { SectionHeader } from "./section-header";
-import { Stars } from "./stars";
 import { StickyBuyBar } from "./sticky-buy-bar";
 import { BADGE_LABELS, clamp, formatPrice, pluralize } from "./utils";
 import { effectiveBadge } from "@/lib/product-badges";
@@ -716,16 +716,11 @@ function ProductInfo({
         {product.name}
       </h1>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Stars rating={product.rating} />
-        <span className="text-sm font-semibold text-gray-800">{product.rating.toFixed(1)}</span>
-        <span className="text-sm text-gray-400" aria-hidden="true">
-          ·
-        </span>
-        <span className="text-sm text-gray-500">
-          {product.reviewsCount} {pluralize(product.reviewsCount, "отзыв", "отзыва", "отзывов")}
-        </span>
-      </div>
+      <RatingSummaryPopover
+        productId={product.id}
+        rating={product.rating}
+        reviewsCount={product.reviewsCount}
+      />
 
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         {badgeLabel && (

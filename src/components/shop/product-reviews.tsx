@@ -213,6 +213,17 @@ export function ProductReviews({ productId }: { productId: number }) {
     return () => controller.abort();
   }, [productId]);
 
+  // Фильтр из меню рейтинга в шапке товара: оценка или сброс (null)
+  useEffect(() => {
+    const onFilter = (event: Event) => {
+      const rating = (event as CustomEvent<number | null>).detail;
+      setRatingFilter(rating === null ? [] : [rating]);
+      setVisibleCount(REVIEWS_STEP);
+    };
+    window.addEventListener("product-reviews:filter", onFilter);
+    return () => window.removeEventListener("product-reviews:filter", onFilter);
+  }, []);
+
   const patchReview = (reviewId: number, patch: Partial<ReviewItem>) => {
     setData((previous) =>
       previous
@@ -322,7 +333,11 @@ export function ProductReviews({ productId }: { productId: number }) {
   const distribution = data?.summary.distribution ?? [0, 0, 0, 0, 0];
 
   return (
-    <section className="shop-container mt-10 sm:mt-14" aria-label="Отзывы покупателей">
+    <section
+      id="product-reviews"
+      className="shop-container mt-10 scroll-mt-24 sm:mt-14"
+      aria-label="Отзывы покупателей"
+    >
       <h2 className="text-center text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
         Отзывы и оценки
       </h2>
