@@ -281,7 +281,7 @@ export function ProductReviews({ productId }: { productId: number }) {
                         {stars} {pluralize(stars, "звезда", "звезды", "звёзд")}
                       </span>
                       <span
-                        className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"
+                        className="h-3 flex-1 overflow-hidden rounded-full bg-gray-100"
                         role="img"
                         aria-label={`${stars}: ${percent}%`}
                       >
@@ -301,8 +301,13 @@ export function ProductReviews({ productId }: { productId: number }) {
               {/* Блок 3: рекомендации и отзыв */}
               <div className="flex flex-col items-start justify-center gap-3 md:pl-6">
                 <div className="flex items-center gap-2">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-sm font-bold text-emerald-700">
-                    {data.summary.recommendPercent}
+                  {/* Круг нейтральный, зелёным выделен только процент рекомендаций */}
+                  <span
+                    className={`flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-gray-300 bg-white text-sm font-bold ${
+                      data.summary.recommendCount > 0 ? "text-emerald-700" : "text-gray-400"
+                    }`}
+                  >
+                    {data.summary.recommendPercent}%
                   </span>
                   <div className="text-sm leading-tight text-gray-600">
                     <p className="font-semibold text-gray-900">
