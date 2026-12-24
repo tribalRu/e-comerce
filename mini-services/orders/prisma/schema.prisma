@@ -57,6 +57,8 @@ model Order {
   createdAt      DateTime    @default(now())
   items          OrderItem[]
   payments       Payment[]
+  // Последний выданный номер инвойса (не уменьшается при удалении платежей)
+  paymentSeq     Int         @default(0)
 
   @@index([userId])
   @@index([status])

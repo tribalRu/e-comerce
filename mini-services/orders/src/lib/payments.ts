@@ -31,7 +31,7 @@ export async function recordPayment(input: {
   return db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: input.orderId },
-      select: { id: true },
+      select: { id: true, paymentSeq: true },
     });
     if (!order) return null;
 
@@ -39,10 +39,12 @@ export async function recordPayment(input: {
       where: { orderId: input.orderId },
       _max: { sequence: true },
     });
+    // Номера не переиспользуются: учитываем и удалённые (paymentSeq заказа)
+    const sequence = Math.max(order.paymentSeq, last._max.sequence ?? 0) + 1;
     const payment = await tx.payment.create({
       data: {
         orderId: input.orderId,
-        sequence: (last._max.sequence ?? 0) + 1,
+        sequence,
         amount: input.amount,
         kind: input.kind ?? "manual",
         bank: input.bank ?? "",
@@ -55,7 +57,10 @@ export async function recordPayment(input: {
       _sum: { amount: true },
     });
     const paidAmount = sum._sum.amount ?? 0;
-    await tx.order.update({ where: { id: input.orderId }, data: { paidAmount } });
+    await tx.order.update({
+      where: { id: input.orderId },
+      data: { paidAmount, paymentSeq: sequence },
+    });
     return { payment, paidAmount };
   });
 }

@@ -89,4 +89,22 @@ describe("recordPayment", () => {
     expect(await db.payment.count({ where: { orderId: order.id } })).toBe(1);
     expect(await deletePayment({ orderId: order.id, paymentId: first!.payment.id })).toBe(false);
   });
+
+  it("номер удалённого инвойса не переиспользуется", async () => {
+    const order = await createOrder();
+    await recordPayment({ orderId: order.id, amount: 100 });
+    const second = await recordPayment({ orderId: order.id, amount: 100 });
+    expect(second?.payment.sequence).toBe(2);
+    expect(await deletePayment({ orderId: order.id, paymentId: second!.payment.id })).toBe(true);
+    const third = await recordPayment({ orderId: order.id, amount: 100 });
+    expect(third?.payment.sequence).toBe(3);
+    // Даже если удалить все платежи, следующий номер продолжает счёт
+    await deletePayment({ orderId: order.id, paymentId: third!.payment.id });
+    const remaining = await db.payment.findMany({ where: { orderId: order.id } });
+    for (const payment of remaining) {
+      await deletePayment({ orderId: order.id, paymentId: payment.id });
+    }
+    const fourth = await recordPayment({ orderId: order.id, amount: 100 });
+    expect(fourth?.payment.sequence).toBe(4);
+  });
 });
