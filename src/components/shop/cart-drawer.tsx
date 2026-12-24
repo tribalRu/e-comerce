@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { termHeadline } from "@/lib/delivery-term";
+import { DeliveryTermRows } from "./delivery-terms";
 import { QuantityStepper } from "./quantity-stepper";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import { FREE_DELIVERY_FROM, formatPrice } from "./utils";
@@ -39,7 +39,7 @@ export function CartDrawer({
 }: CartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
   // Срок доставки основного адреса - как «Arrives by» в референсе
-  const arrivalTerm = termHeadline("carrier", useDefaultDeliveryInfo());
+  const deliveryInfo = useDefaultDeliveryInfo();
 
   // Рекомендации «С этим покупают»: товары витрины, пока панель открыта
   const [suggested, setSuggested] = useState<Product[]>([]);
@@ -105,12 +105,10 @@ export function CartDrawer({
                     Поздравляем — доставка бесплатная
                   </p>
                 )}
-                {arrivalTerm ? (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600">
-                    <Truck className="size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                    {arrivalTerm}
-                  </p>
-                ) : null}
+                <div className="mt-1.5 flex items-start gap-1.5 text-xs text-gray-600">
+                  <Truck className="mt-0.5 size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
+                  <DeliveryTermRows deliveryInfo={deliveryInfo} />
+                </div>
               </div>
             ) : null}
 

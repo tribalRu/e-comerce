@@ -82,7 +82,8 @@ import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
-import { addressTermLabel } from "@/lib/delivery-term";
+import { PICKUP_TERM } from "@/lib/delivery-term";
+import { DeliveryTermRows } from "./delivery-terms";
 import { orderStatusLabel } from "@/lib/order-status";
 
 interface AccountOrder {
@@ -2413,12 +2414,16 @@ export function AccountPage({
             </select>
           </AddressField>
 
-          {addressTermLabel(addressMethod, addressDeliveryInfo) ? (
+          {addressMethod === "pickup" ? (
             <p className="-mt-2 text-sm text-gray-600">
-              Предварительный срок доставки:{" "}
-              {addressTermLabel(addressMethod, addressDeliveryInfo)}
+              Предварительный срок доставки: {PICKUP_TERM}
             </p>
-          ) : null}
+          ) : (
+            <div className="-mt-2 text-sm text-gray-600">
+              <p>Предварительный срок доставки:</p>
+              <DeliveryTermRows deliveryInfo={addressDeliveryInfo} />
+            </div>
+          )}
 
           <AddressField label="Название (необязательно)" htmlFor="address-label">
             <Input

@@ -16,6 +16,7 @@ import { SectionHeader } from "./section-header";
 import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { cn } from "@/lib/utils";
+import { DeliveryTermRows } from "./delivery-terms";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import type { CartApi } from "./use-cart";
 import { useProductLists } from "./product-lists";
@@ -67,7 +68,6 @@ export function CartPage({
   // Подписи срока под способом получения: доставка - срок адреса по умолчанию,
   // самовывоз - готовность магазина
   const deliveryInfo = useDefaultDeliveryInfo();
-  const deliveryTerm = termHeadline("carrier", deliveryInfo);
   const pickupTerm = termHeadline("pickup", "");
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
@@ -240,9 +240,7 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Доставка</span>
-                          <span className={deliveryTerm ? "block text-emerald-600" : "text-gray-500"}>
-                            {deliveryTerm || "По тарифам ТК"}
-                          </span>
+                          <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs" />
                         </span>
                       </label>
                       <label className="flex cursor-pointer items-start gap-1.5">
@@ -273,9 +271,7 @@ export function CartPage({
                       />
                       <span>
                         <span className="block font-semibold text-gray-900">Доставка</span>
-                        <span className={deliveryTerm ? "block text-emerald-600" : "text-gray-500"}>
-                          {deliveryTerm || "По тарифам ТК"}
-                        </span>
+                        <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs" />
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-start gap-2">

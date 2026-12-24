@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
+import { DeliveryTermRows } from "./delivery-terms";
 import { parseAddressParts } from "@/lib/address";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
@@ -173,8 +174,8 @@ export function CheckoutDialog({
   // Адрес по умолчанию: единственный адрес считается основным
   const selectedAddress =
     savedAddresses.find((address) => address.id === selectedAddressId) ?? savedAddresses[0] ?? null;
-  // Срок доставки: у самовывоза - готовность магазина, иначе срок адреса
-  const term = termHeadline(delivery === "pickup" ? "pickup" : "carrier", deliveryInfo);
+  // Срок доставки: у самовывоза - готовность магазина, иначе две составляющие ТК
+  const pickupTerm = termHeadline("pickup", "");
 
   const set =
     (key: keyof FormState) =>
@@ -297,9 +298,11 @@ export function CheckoutDialog({
                 </button>
               </div>
             ) : null}
-            {term ? (
-              <p className="mt-3 text-sm font-semibold text-emerald-600">{term}</p>
-            ) : null}
+            {delivery === "pickup" ? (
+              <p className="mt-3 text-sm font-semibold text-emerald-600">{pickupTerm}</p>
+            ) : (
+              <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-3 text-sm text-gray-600" />
+            )}
             {cart.items.length === 0 ? (
               <p className="mt-3 rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-sm text-gray-600">
                 Корзина пуста — добавьте товары из каталога.

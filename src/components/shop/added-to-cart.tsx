@@ -18,6 +18,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { DeliveryChoice, type DeliveryMethod } from "./delivery-choice";
+import { DeliveryTermRows } from "./delivery-terms";
 import { InCartQuantity } from "./in-cart-quantity";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import { FREE_DELIVERY_FROM, formatPrice, pluralize } from "./utils";
@@ -131,10 +132,13 @@ export function AddedToCartDrawer({
               <p className="text-sm font-bold text-gray-900">
                 {deliveryMethod === "pickup" ? "Самовывоз" : "Бесплатная доставка"}
               </p>
-              <p className="text-sm text-emerald-700">
-                {termHeadline(deliveryMethod === "pickup" ? "pickup" : "carrier", deliveryInfo) ||
-                  "Срок уточним при оформлении"}
-              </p>
+              {deliveryMethod === "pickup" ? (
+                <p className="text-sm text-emerald-700">
+                  {termHeadline("pickup", "")}
+                </p>
+              ) : (
+                <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs text-gray-600" />
+              )}
             </div>
           </div>
         ) : null}

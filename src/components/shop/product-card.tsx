@@ -12,6 +12,7 @@ import { BADGE_LABELS, formatPrice } from "./utils";
 import { effectiveBadge } from "@/lib/product-badges";
 import { useFavorites } from "./use-favorites";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
+import { DeliveryTermRows } from "./delivery-terms";
 import type { Product } from "./types";
 
 const BADGE_STYLES: Record<string, string> = {
@@ -150,10 +151,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           </span>
         ) : null}
         {deliveryInfo ? (
-          <p className="mt-1.5 text-xs text-gray-600">
-            Доставка:{" "}
-            <span className="font-semibold text-emerald-600">{deliveryInfo}</span>
-          </p>
+          <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-1.5 text-xs text-gray-600" />
         ) : null}
         <div className="mt-auto flex w-full items-center gap-2 pt-2">
           {canAdd && (

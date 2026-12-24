@@ -8,6 +8,7 @@ import { MapPin, Store, Truck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { termHeadline } from "@/lib/delivery-term";
+import { DeliveryTermRows } from "./delivery-terms";
 import {
   defaultCustomerAddress,
   loadCustomerAddresses,
@@ -65,7 +66,6 @@ export function DeliveryChoice({
         {(["pickup", "courier"] as const).map((method) => {
           const active = value === method;
           const Icon = method === "pickup" ? MapPin : Truck;
-          const term = termHeadline(method === "pickup" ? "pickup" : "carrier", deliveryInfo);
           return (
             <button
               key={method}
@@ -83,11 +83,13 @@ export function DeliveryChoice({
                 <Icon className="size-4 text-[#CC0000]" aria-hidden="true" />
                 {method === "pickup" ? "Самовывоз" : "Доставка"}
               </span>
-              <span
-                className={cn("mt-0.5 block text-xs", term ? "text-emerald-600" : "text-gray-500")}
-              >
-                {term || "По тарифам ТК"}
-              </span>
+              {method === "pickup" ? (
+                <span className="mt-0.5 block text-xs text-emerald-600">
+                  {termHeadline("pickup", "")}
+                </span>
+              ) : (
+                <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs" />
+              )}
             </button>
           );
         })}

@@ -5,11 +5,15 @@
 
 import { Mail, MapPin, Phone } from "lucide-react";
 import type { MouseEvent } from "react";
+import { formatUsRussiaDeliveryWeeks } from "@/lib/delivery-term";
 import { ShopLogo } from "./logo";
 import type { CategoryWithCount } from "./types";
 
 const BUYER_INFO = [
-  { title: "Доставка", text: "Транспортной компанией по России 2–4 дня, бесплатно от 3 000 ₽" },
+  {
+    title: "Доставка",
+    text: `По России — ТК 2–4 дня, бесплатно от 3 000 ₽. США → Россия — ${formatUsRussiaDeliveryWeeks()}`,
+  },
   { title: "Оплата", text: "Картой онлайн или при получении" },
   { title: "Гарантия", text: "Все куклы сертифицированы" },
 ];
