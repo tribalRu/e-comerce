@@ -21,7 +21,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Банк не найден" }, { status: 404 });
   }
   const list = await db.paymentBank.findMany({
-    orderBy: { createdAt: "asc" },
+    orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
   return NextResponse.json({ banks: list }, { headers: { "cache-control": "no-store" } });

@@ -1,4 +1,4 @@
-// GET  /api/admin/banks - справочник банков для платежей (порядок добавления).
+// GET  /api/admin/banks - справочник банков для платежей (по алфавиту).
 // POST /api/admin/banks - добавить банк: { name }.
 // Список общий для всех заказов; платежи хранят название строкой.
 
@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 
 async function banks(): Promise<NextResponse> {
   const list = await db.paymentBank.findMany({
-    orderBy: { createdAt: "asc" },
+    orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
   return NextResponse.json({ banks: list }, { headers: { "cache-control": "no-store" } });

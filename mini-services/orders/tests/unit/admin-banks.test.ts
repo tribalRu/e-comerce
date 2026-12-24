@@ -35,7 +35,10 @@ describe("справочник банков", () => {
 
     const added = await POST(postRequest({ name: " Сбербанк " }));
     expect(added.status).toBe(200);
-    expect((await added.json()).banks.map((bank: { name: string }) => bank.name)).toEqual([
+    const addedSecond = await POST(postRequest({ name: "Альфа-Банк" }));
+    expect(addedSecond.status).toBe(200);
+    expect((await addedSecond.json()).banks.map((bank: { name: string }) => bank.name)).toEqual([
+      "Альфа-Банк",
       "Сбербанк",
     ]);
 
@@ -46,7 +49,7 @@ describe("справочник банков", () => {
     expect(empty.status).toBe(400);
 
     const list = await GET(new NextRequest(`${ORIGIN}/api/admin/banks`, { headers: COOKIE_HEADERS }));
-    expect((await list.json()).banks).toHaveLength(1);
+    expect((await list.json()).banks).toHaveLength(2);
   });
 
   it("удаление банка не трогает уже записанные платежи", async () => {
