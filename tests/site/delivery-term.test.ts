@@ -5,10 +5,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addressTermLabel,
   deliveryTermRows,
+  formatArrivalDate,
   formatDaysTerm,
   formatUsRussiaDeliveryWeeks,
   offerTerm,
+  parseDaysTerm,
   PICKUP_TERM,
+  termHeadline,
   waitForTerm,
   yandexDeliveryDays,
 } from "@/lib/delivery-term";
@@ -107,23 +110,45 @@ describe("formatUsRussiaDeliveryWeeks", () => {
   });
 });
 
+describe("formatArrivalDate / parseDaysTerm", () => {
+  it("дата = сегодня + дни доставки", () => {
+    expect(formatArrivalDate(4, NOW)).toBe("к 23 декабря");
+    expect(formatArrivalDate(4, new Date(2026, 11, 20, 12))).toBe("к 24 декабря");
+  });
+
+  it("разбирает сохранённую длительность", () => {
+    expect(parseDaysTerm("4 дня")).toBe(4);
+    expect(parseDaysTerm("1 день")).toBe(1);
+    expect(parseDaysTerm("11 дней")).toBe(11);
+    expect(parseDaysTerm("сегодня")).toBe(0);
+    expect(parseDaysTerm("к 23 декабря")).toBeNull();
+  });
+});
+
 describe("deliveryTermRows", () => {
   it("две строки: США → Россия и по России", () => {
-    expect(deliveryTermRows("4 дня")).toEqual([
+    expect(deliveryTermRows("4 дня", undefined, true, false, NOW)).toEqual([
       { label: "Доставка США → Россия", term: "3-6 нед", known: true },
-      { label: "Доставка по России", term: "4 дня", known: true },
+      { label: "Доставка по России", term: "к 23 декабря", known: true },
     ]);
   });
 
+  it("дата сдвигается вместе с текущим днём", () => {
+    const tomorrow = new Date(2026, 11, 20, 12);
+    expect(deliveryTermRows("4 дня", undefined, false, false, tomorrow)[0]?.term).toBe(
+      "к 24 декабря",
+    );
+  });
+
   it("без срока по России - фолбэк по тарифам ТК", () => {
-    expect(deliveryTermRows("")).toEqual([
+    expect(deliveryTermRows("", undefined, true, false, NOW)).toEqual([
       { label: "Доставка США → Россия", term: "3-6 нед", known: true },
       { label: "Доставка по России", term: "По тарифам ТК", known: false },
     ]);
   });
 
   it("старая замороженная дата «к 23 декабря» не показывается", () => {
-    expect(deliveryTermRows("к 23 декабря")[1]).toEqual({
+    expect(deliveryTermRows("к 23 декабря", undefined, true, false, NOW)[1]).toEqual({
       label: "Доставка по России",
       term: "По тарифам ТК",
       known: false,
@@ -131,19 +156,21 @@ describe("deliveryTermRows", () => {
   });
 
   it("принимает мин-макс из закупок", () => {
-    expect(deliveryTermRows("4 дня", { min: 4, max: 9 })[0]?.term).toBe("4-9 нед");
+    expect(deliveryTermRows("4 дня", { min: 4, max: 9 }, true, false, NOW)[0]?.term).toBe(
+      "4-9 нед",
+    );
   });
 
   it("без статуса «Под заказ» — только строка по России", () => {
-    expect(deliveryTermRows("4 дня", undefined, false)).toEqual([
-      { label: "Доставка по России", term: "4 дня", known: true },
+    expect(deliveryTermRows("4 дня", undefined, false, false, NOW)).toEqual([
+      { label: "Доставка по России", term: "к 23 декабря", known: true },
     ]);
   });
 
   it("короткие подписи, когда слово «Доставка» уже есть", () => {
-    expect(deliveryTermRows("4 дня", undefined, true, true)).toEqual([
+    expect(deliveryTermRows("4 дня", undefined, true, true, NOW)).toEqual([
       { label: "США → Россия", term: "3-6 нед", known: true },
-      { label: "По России", term: "4 дня", known: true },
+      { label: "По России", term: "к 23 декабря", known: true },
     ]);
   });
 });
@@ -153,9 +180,13 @@ describe("addressTermLabel", () => {
     expect(addressTermLabel("pickup", "")).toBe(PICKUP_TERM);
   });
 
-  it("перевозчик показывает сохранённый срок, старую дату скрывает", () => {
-    expect(addressTermLabel("carrier", "4 дня")).toBe("4 дня");
-    expect(addressTermLabel("carrier", "к 23 декабря")).toBe("");
-    expect(addressTermLabel("carrier", "")).toBe("");
+  it("перевозчик показывает дату по сохранённой длительности, старую дату скрывает", () => {
+    expect(addressTermLabel("carrier", "4 дня", NOW)).toBe("к 23 декабря");
+    expect(addressTermLabel("carrier", "к 23 декабря", NOW)).toBe("");
+    expect(addressTermLabel("carrier", "", NOW)).toBe("");
+  });
+
+  it("termHeadline показывает дату прибытия", () => {
+    expect(termHeadline("carrier", "4 дня", NOW)).toBe("Прибудет к 23 декабря");
   });
 });

@@ -50,9 +50,10 @@ export function deliveryTermRows(
   weeks: UsRussiaDeliveryWeeks = US_RUSSIA_DELIVERY_WEEKS,
   showUs = true,
   short = false,
+  now: Date = new Date(),
 ): DeliveryTermRow[] {
   const usTerm = showUs ? formatUsRussiaDeliveryWeeks(weeks) : "";
-  const russiaTerm = addressTermLabel("carrier", deliveryInfo);
+  const russiaTerm = addressTermLabel("carrier", deliveryInfo, now);
   const rows: DeliveryTermRow[] = [];
   if (usTerm) {
     rows.push({
@@ -125,16 +126,37 @@ export async function waitForTerm(
   }
 }
 
-/** Подпись срока для карточки и формы: самовывоз - всегда база магазина. */
-export function addressTermLabel(method: AddressMethod, deliveryInfo: string): string {
-  if (method === "pickup") return PICKUP_TERM;
-  // Старый формат — дата «к 26 декабря», замерзавшая на дне выбора: не показываем
-  return /^к \d{1,2} \p{L}+$/u.test(deliveryInfo) ? "" : deliveryInfo;
+/** «к 26 декабря»: дата готовности = сегодня + длительность доставки. */
+export function formatArrivalDate(days: number, now: Date = new Date()): string {
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return `к ${target.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
 }
 
-/** Готовая подпись срока: «Готово к выдаче от 3 часов» (для ТК теперь строки DeliveryTermRows). */
-export function termHeadline(method: AddressMethod, deliveryInfo: string): string {
-  const term = addressTermLabel(method, deliveryInfo);
+/** Обратно к длительности из сохранённого «4 дня» / «сегодня». */
+export function parseDaysTerm(text: string): number | null {
+  if (text === "сегодня") return 0;
+  const match = /^(\d+)\s+(день|дня|дней)$/.exec(text.trim());
+  return match ? Number(match[1]) : null;
+}
+
+/** Подпись срока для карточки и формы: самовывоз - всегда база магазина. */
+export function addressTermLabel(
+  method: AddressMethod,
+  deliveryInfo: string,
+  now: Date = new Date(),
+): string {
+  if (method === "pickup") return PICKUP_TERM;
+  const days = parseDaysTerm(deliveryInfo);
+  return days === null ? "" : formatArrivalDate(days, now);
+}
+
+/** Готовая подпись срока: «Прибудет к 26 декабря» / «Готово к выдаче от 3 часов». */
+export function termHeadline(
+  method: AddressMethod,
+  deliveryInfo: string,
+  now: Date = new Date(),
+): string {
+  const term = addressTermLabel(method, deliveryInfo, now);
   if (!term) return "";
-  return method === "pickup" ? `Готово к выдаче ${term}` : `Прибудет через ${term}`;
+  return method === "pickup" ? `Готово к выдаче ${term}` : `Прибудет ${term}`;
 }
