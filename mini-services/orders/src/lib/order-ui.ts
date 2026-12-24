@@ -20,6 +20,7 @@ export interface AdminOrderPayment {
   sequence: number;
   amount: number;
   kind: string;
+  bank: string;
   comment: string;
   createdAt: string;
 }

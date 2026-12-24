@@ -73,10 +73,20 @@ model Payment {
   amount    Int
   // prepayment - предоплата, manual - ручная сумма, final - доплата
   kind      String   @default("manual")
+  // Банк, на карту которого пришёл платёж (название из справочника PaymentBank;
+  // храним строкой, чтобы удаление банка из списка не ломало историю)
+  bank      String   @default("")
   comment   String   @default("")
   createdAt DateTime @default(now())
 
   @@unique([orderId, sequence])
+}
+
+// Настраиваемый справочник банков для выбора при записи платежа
+model PaymentBank {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
 }
 
 model OrderItem {

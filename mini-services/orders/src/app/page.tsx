@@ -187,17 +187,30 @@ export default function OrdersAdminPage() {
           </>
         }
         extra={
-          <a
-            href="/analytics"
-            style={{
-              ...secondary,
-              display: "inline-flex",
-              alignItems: "center",
-              textDecoration: "none",
-            }}
-          >
-            Аналитика
-          </a>
+          <>
+            <a
+              href="/analytics"
+              style={{
+                ...secondary,
+                display: "inline-flex",
+                alignItems: "center",
+                textDecoration: "none",
+              }}
+            >
+              Аналитика
+            </a>
+            <a
+              href="/banks"
+              style={{
+                ...secondary,
+                display: "inline-flex",
+                alignItems: "center",
+                textDecoration: "none",
+              }}
+            >
+              Банки
+            </a>
+          </>
         }
         dark={dark}
         p={p}

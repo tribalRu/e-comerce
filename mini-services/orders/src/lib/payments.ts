@@ -9,6 +9,7 @@ export interface RecordedPayment {
   sequence: number;
   amount: number;
   kind: string;
+  bank: string;
   comment: string;
   createdAt: Date;
 }
@@ -21,6 +22,8 @@ export async function recordPayment(input: {
   orderId: string;
   amount: number;
   kind?: string;
+  // Название банка из справочника (строка-снимок, не FK)
+  bank?: string;
   comment?: string;
   // Дата совершения платежа: ручной ввод исторических данных (по умолчанию now)
   createdAt?: Date;
@@ -42,6 +45,7 @@ export async function recordPayment(input: {
         sequence: (last._max.sequence ?? 0) + 1,
         amount: input.amount,
         kind: input.kind ?? "manual",
+        bank: input.bank ?? "",
         comment: input.comment ?? "",
         ...(input.createdAt ? { createdAt: input.createdAt } : {}),
       },

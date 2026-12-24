@@ -16,6 +16,8 @@ export const runtime = "nodejs";
 const paymentSchema = z.object({
   amount: z.number().int().refine((value) => value !== 0, "Сумма не может быть нулевой"),
   kind: z.enum(["prepayment", "manual", "final"]).default("manual"),
+  // Название банка из настраиваемого справочника (пусто - не указан)
+  bank: z.string().trim().max(60).default(""),
   comment: z.string().trim().max(200).default(""),
   // Дата платежа из формы (ISO): исторические данные вместо now
   createdAt: z.coerce.date().optional(),

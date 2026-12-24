@@ -50,4 +50,12 @@ describe("recordPayment", () => {
     const stored = await db.payment.findUnique({ where: { id: result!.payment.id } });
     expect(stored?.createdAt).toEqual(paidAt);
   });
+
+  it("банк платежа сохраняется в журнале", async () => {
+    const order = await createOrder();
+    const result = await recordPayment({ orderId: order.id, amount: 100, bank: "Сбербанк" });
+    expect(result?.payment.bank).toBe("Сбербанк");
+    const stored = await db.payment.findUnique({ where: { id: result!.payment.id } });
+    expect(stored?.bank).toBe("Сбербанк");
+  });
 });

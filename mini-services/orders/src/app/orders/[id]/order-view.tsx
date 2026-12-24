@@ -268,9 +268,11 @@ export function OrderView({ orderId }: { orderId: string }) {
   const [notifyTelegram, setNotifyTelegram] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // Ручная оплата: сумма и дата совершения (по умолчанию сейчас)
+  // Ручная оплата: сумма, дата совершения (по умолчанию сейчас) и банк
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => toDateTimeLocal(new Date()));
+  const [banks, setBanks] = useState<string[]>([]);
+  const [paymentBank, setPaymentBank] = useState("");
   // Черновики полей доставки и трек-номера
   const [deliveryCostInput, setDeliveryCostInput] = useState("");
   const [trackNumberInput, setTrackNumberInput] = useState("");
@@ -296,6 +298,16 @@ export function OrderView({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Справочник банков для выбора при записи платежа
+  useEffect(() => {
+    fetch("/api/admin/banks", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((data: { banks: { name: string }[] }) =>
+        setBanks(data.banks.map((bank) => bank.name)),
+      )
+      .catch(() => {});
+  }, []);
 
   // Тип записи платежа: отрицательная сумма - сторно
   const paymentKindLabel = (kind: string, amount: number): string =>
@@ -333,6 +345,7 @@ export function OrderView({ orderId }: { orderId: string }) {
       body: JSON.stringify({
         amount,
         kind,
+        bank: paymentBank,
         ...(withDate && paymentDate
           ? { createdAt: new Date(paymentDate).toISOString() }
           : {}),
@@ -983,6 +996,7 @@ export function OrderView({ orderId }: { orderId: string }) {
                         </strong>
                         <span style={{ color: p.muted, fontSize: 13 }}>
                           {formatDateTime(payment.createdAt)}
+                          {payment.bank ? ` · Банк: ${payment.bank}` : ""}
                           {payment.comment ? ` · ${payment.comment}` : ""}
                         </span>
                       </div>
@@ -1052,6 +1066,33 @@ export function OrderView({ orderId }: { orderId: string }) {
                 {/* Запись платежа: быстрые кнопки или своя сумма с датой */}
                 <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
                   <strong style={{ fontSize: 15 }}>Записать платёж</strong>
+                  <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                    Банк, на карту которого пришла оплата
+                    <select
+                      value={paymentBank}
+                      onChange={(event) => setPaymentBank(event.target.value)}
+                      aria-label="Банк платежа"
+                      style={{ ...input, width: "100%" }}
+                    >
+                      <option value="">Банк не указан</option>
+                      {paymentBank && !banks.includes(paymentBank) ? (
+                        <option value={paymentBank}>{paymentBank} (нет в списке)</option>
+                      ) : null}
+                      {banks.map((bank) => (
+                        <option key={bank} value={bank}>
+                          {bank}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {banks.length === 0 ? (
+                    <span style={smallMuted}>
+                      Список банков пуст.{" "}
+                      <a href="/banks" style={{ color: p.accent, textDecoration: "underline" }}>
+                        Настроить список банков
+                      </a>
+                    </span>
+                  ) : null}
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {order.prepaymentExpected > 0 && goodsRemaining > 0 ? (
                       <button
