@@ -1,0 +1,252 @@
+"use client";
+
+// Справочник сроков доставки: список строк (ТК, регион, город, дни),
+// добавление, правка и удаление. Ручная правка помечает строку manual,
+// auto-строки уточняются по доставленным заказам.
+
+import { useCallback, useEffect, useState } from "react";
+import { AdminHeader } from "@/components/admin-header";
+import { adminStyles, useAdminTheme } from "@/lib/admin-theme";
+
+interface Term {
+  id: string;
+  carrier: string;
+  region: string;
+  city: string;
+  days: number;
+  source: string;
+  samples: number;
+}
+
+const CARRIERS: [string, string][] = [
+  ["post", "Почта России"],
+  ["yandex", "Яндекс Доставка"],
+  ["ozon", "OZON Доставка"],
+];
+
+export function DeliveryTermsView() {
+  const { dark, p, toggleTheme } = useAdminTheme();
+  const [terms, setTerms] = useState<Term[] | null>(null);
+  const [carrier, setCarrier] = useState("post");
+  const [region, setRegion] = useState("");
+  const [city, setCity] = useState("");
+  const [days, setDays] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { page, card, input, button, secondary } = adminStyles(p);
+
+  const apply = (data: { terms: Term[] }) => {
+    setTerms(data.terms);
+    setError(null);
+  };
+
+  const load = useCallback(() => {
+    fetch("/api/admin/delivery-terms", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then(apply)
+      .catch(() => setError("Не удалось загрузить справочник сроков"));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setCarrier("post");
+    setRegion("");
+    setCity("");
+    setDays("");
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const parsedDays = Number(days);
+    if (!region.trim() || !city.trim() || !Number.isInteger(parsedDays) || parsedDays < 0) {
+      setError("Укажите регион, город и целое число дней");
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        editingId ? `/api/admin/delivery-terms/${editingId}` : "/api/admin/delivery-terms",
+        {
+          method: editingId ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            carrier,
+            region: region.trim(),
+            city: city.trim(),
+            days: parsedDays,
+          }),
+        },
+      );
+      const data = (await res.json().catch(() => null)) as
+        | { terms?: Term[]; error?: string }
+        | null;
+      if (!res.ok || !data?.terms) {
+        setError(data?.error ?? "Не удалось сохранить срок");
+        return;
+      }
+      apply({ terms: data.terms });
+      resetForm();
+    } catch {
+      setError("Не удалось сохранить срок");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEdit = (term: Term) => {
+    setEditingId(term.id);
+    setCarrier(term.carrier);
+    setRegion(term.region);
+    setCity(term.city);
+    setDays(String(term.days));
+    setError(null);
+  };
+
+  const remove = async (id: string) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/delivery-terms/${id}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => null)) as
+        | { terms?: Term[]; error?: string }
+        | null;
+      if (!res.ok || !data?.terms) {
+        setError(data?.error ?? "Не удалось удалить срок");
+        return;
+      }
+      apply({ terms: data.terms });
+      if (editingId === id) resetForm();
+    } catch {
+      setError("Не удалось удалить срок");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main style={page}>
+      <AdminHeader
+        title="Сроки доставки по ТК"
+        back={{ href: "/", label: "← Заказы" }}
+        dark={dark}
+        p={p}
+        toggleTheme={toggleTheme}
+      />
+
+      <section style={{ ...card, display: "grid", gap: 12 }}>
+        <form onSubmit={(event) => void submit(event)} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <select
+            value={carrier}
+            onChange={(event) => setCarrier(event.target.value)}
+            aria-label="Транспортная компания"
+            style={{ ...input, width: 170 }}
+          >
+            {CARRIERS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <input
+            value={region}
+            onChange={(event) => setRegion(event.target.value)}
+            placeholder="Регион, например Омская область"
+            aria-label="Регион"
+            maxLength={200}
+            style={{ ...input, flex: 1, minWidth: 180 }}
+          />
+          <input
+            value={city}
+            onChange={(event) => setCity(event.target.value)}
+            placeholder="Город"
+            aria-label="Город"
+            maxLength={200}
+            style={{ ...input, flex: 1, minWidth: 140 }}
+          />
+          <input
+            value={days}
+            onChange={(event) => setDays(event.target.value)}
+            placeholder="Дней"
+            aria-label="Срок в днях"
+            inputMode="numeric"
+            style={{ ...input, width: 90 }}
+          />
+          <button type="submit" disabled={busy} style={{ ...button, opacity: busy ? 0.6 : 1 }}>
+            {editingId ? "Сохранить" : "Добавить"}
+          </button>
+          {editingId ? (
+            <button type="button" onClick={resetForm} style={{ ...secondary }}>
+              Отмена
+            </button>
+          ) : null}
+        </form>
+        <span style={{ color: p.muted, fontSize: 13 }}>
+          Сроки для сайта и гостевого расчёта. Ручные строки не перезаписываются авто-уточнением.
+        </span>
+        {error ? <p style={{ margin: 0, color: "#A80000" }}>{error}</p> : null}
+      </section>
+
+      <section style={{ ...card }}>
+        {terms === null ? (
+          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
+        ) : terms.length === 0 ? (
+          <p style={{ margin: 0, color: p.muted }}>Строк пока нет — добавьте первую выше.</p>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {terms.map((term) => (
+              <div
+                key={term.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  padding: "10px 12px",
+                  border: `1px solid ${p.border}`,
+                  borderRadius: 10,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <strong style={{ fontSize: 15 }}>
+                    {CARRIERS.find(([value]) => value === term.carrier)?.[1] ?? term.carrier}
+                  </strong>
+                  <span>
+                    {term.region}, {term.city}
+                  </span>
+                  <span style={{ fontWeight: 600 }}>{term.days} дн.</span>
+                  <span style={{ color: p.muted, fontSize: 13 }}>
+                    {term.source === "manual" ? "вручную" : `авто (заказов: ${term.samples})`}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(term)}
+                    disabled={busy}
+                    style={{ ...secondary, height: 32, padding: "0 12px" }}
+                  >
+                    Изменить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void remove(term.id)}
+                    disabled={busy}
+                    style={{ ...secondary, height: 32, padding: "0 12px" }}
+                  >
+                    Удалить
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

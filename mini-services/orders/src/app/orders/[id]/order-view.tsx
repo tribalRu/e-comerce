@@ -751,6 +751,11 @@ export function OrderView({ orderId }: { orderId: string }) {
                 <span style={chip}>
                   <ClockIcon /> {formatDateTime(order.createdAt)}
                 </span>
+                {order.deliveredAt ? (
+                  <span style={chip}>
+                    <ClockIcon /> Получен: {formatDateTime(order.deliveredAt)}
+                  </span>
+                ) : null}
                 <span style={chip}>
                   <PackageIcon /> {deliveryLabel(order)}
                 </span>

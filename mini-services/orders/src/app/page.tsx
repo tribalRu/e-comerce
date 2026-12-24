@@ -234,6 +234,17 @@ export default function OrdersAdminPage() {
             >
               Банки
             </a>
+            <a
+              href="/delivery-terms"
+              style={{
+                ...secondary,
+                display: "inline-flex",
+                alignItems: "center",
+                textDecoration: "none",
+              }}
+            >
+              Сроки
+            </a>
           </>
         }
         dark={dark}

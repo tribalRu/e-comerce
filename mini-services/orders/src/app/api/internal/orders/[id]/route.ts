@@ -28,6 +28,7 @@ const updateSchema = z.object({
     .optional(),
   delivery: z.enum(["courier", "pickup"]).optional(),
   carrier: z.string().max(30).optional(),
+  deliveryInfo: z.string().trim().max(200).optional(),
   pointId: z.string().max(64).nullable().optional(),
 });
 
@@ -75,6 +76,7 @@ export async function PATCH(
         : {}),
       ...(data.delivery !== undefined ? { delivery: data.delivery } : {}),
       ...(data.carrier !== undefined ? { carrier: data.carrier } : {}),
+      ...(data.deliveryInfo !== undefined ? { deliveryInfo: data.deliveryInfo } : {}),
       ...(data.pointId !== undefined ? { pointId: data.pointId } : {}),
     },
     include: { items: true },

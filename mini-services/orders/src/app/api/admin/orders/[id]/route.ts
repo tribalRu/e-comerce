@@ -13,6 +13,7 @@ import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
 import { ORDER_STATUSES } from "@/lib/order-status";
 import { notifySiteOrderStatus, notifySitePayment, orderNotifyContext } from "@/lib/site-client";
+import { refineTermFromDelivered } from "@/lib/delivery-terms";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -89,6 +90,9 @@ export async function PATCH(
     // Дата отмены: фиксируем при переходе в cancelled, сбрасываем при возврате
     if (data.status === "cancelled" && order.status !== "cancelled") update.cancelledAt = new Date();
     if (data.status !== "cancelled") update.cancelledAt = null;
+    // Дата получения: фиксируем при переходе в delivered, сбрасываем при выходе
+    if (data.status === "delivered" && order.status !== "delivered") update.deliveredAt = new Date();
+    if (data.status !== "delivered") update.deliveredAt = null;
   }
   if (data.trackNumber !== undefined) update.trackNumber = data.trackNumber;
   if (data.deliveryCost !== undefined) {
@@ -106,6 +110,15 @@ export async function PATCH(
     data: update,
     include: orderInclude,
   });
+
+  // Уточнение справочника сроков по доставленному заказу: сбой не ломает ответ
+  if (data.status === "delivered" && order.status !== "delivered") {
+    try {
+      await refineTermFromDelivered(updated);
+    } catch (error) {
+      console.error("refineTermFromDelivered:", error);
+    }
+  }
 
   // Все изменения статуса и оплаты уходят покупателю: Telegram и почту
   // отправляет сайт (там живут User и привязка чатов). Сбой сайта не ломает ответ.

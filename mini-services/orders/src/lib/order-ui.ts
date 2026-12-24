@@ -57,6 +57,8 @@ export interface AdminOrder {
   createdAt: string;
   // Дата отмены заказа (null - не отменён)
   cancelledAt?: string | null;
+  // Дата получения (ставится при статусе delivered)
+  deliveredAt?: string | null;
   items: AdminOrderItem[];
 }
 

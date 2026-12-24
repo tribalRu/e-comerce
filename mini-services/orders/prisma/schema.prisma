@@ -37,6 +37,10 @@ model Order {
   payment        String      @default("card") // card | cash
   // Транспортная компания: post | yandex | ozon (пусто - не выбрана)
   carrier        String      @default("")
+  // Ожидаемый срок доставки на момент оформления (снимок для уточнения)
+  deliveryInfo   String      @default("")
+  // Дата получения (ставится при переходе в delivered)
+  deliveredAt    DateTime?
   // Ожидаемая предоплата по заказу (сумма предоплат позиций), ₽
   prepaymentExpected Int    @default(0)
   // Учтено оплат по журналу Payment (денормализация суммы)
@@ -112,6 +116,23 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+}
+
+// Справочник сроков доставки по областям/городам для ТК.
+// auto уточняется по доставленным заказам, manual не перезаписывается.
+model DeliveryTerm {
+  id        String   @id @default(cuid())
+  carrier   String
+  region    String
+  city      String
+  days      Int
+  source    String   @default("manual") // manual | auto
+  samples   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([carrier, region, city])
+  @@index([carrier, city])
 }
 
 // Атомарные счётчики сквозной нумерации (номера заказов)

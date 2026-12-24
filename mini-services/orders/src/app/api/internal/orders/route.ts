@@ -50,6 +50,8 @@ const createSchema = z.object({
   pointId: z.string().max(64).nullable().optional(),
   // ТК: post | yandex | ozon (пусто - не выбрана)
   carrier: z.string().max(30).default(""),
+  // Ожидаемый срок доставки на момент оформления
+  deliveryInfo: z.string().trim().max(200).default(""),
   delivery: z.enum(["courier", "pickup"]),
   payment: z.enum(["card", "cash"]),
   comment: z.string().max(1000).nullable().optional(),
@@ -116,6 +118,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           delivery: data.delivery,
           payment: data.payment,
           carrier: data.carrier,
+          deliveryInfo: data.deliveryInfo,
           comment: data.comment ?? null,
           total: data.total,
           idempotencyKey: data.idempotencyKey,
