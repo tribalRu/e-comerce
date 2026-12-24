@@ -103,6 +103,12 @@ describe("deliveryTermRows", () => {
   it("принимает мин-макс из закупок", () => {
     expect(deliveryTermRows("к 23 декабря", { min: 4, max: 9 })[0]?.term).toBe("4-9 нед");
   });
+
+  it("без статуса «Под заказ» — только строка по России", () => {
+    expect(deliveryTermRows("к 23 декабря", undefined, false)).toEqual([
+      { label: "Доставка по России", term: "к 23 декабря", known: true },
+    ]);
+  });
 });
 
 describe("addressTermLabel", () => {

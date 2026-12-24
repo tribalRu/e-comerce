@@ -46,8 +46,9 @@ export interface DeliveryTermRow {
 export function deliveryTermRows(
   deliveryInfo: string,
   weeks: UsRussiaDeliveryWeeks = US_RUSSIA_DELIVERY_WEEKS,
+  showUs = true,
 ): DeliveryTermRow[] {
-  const usTerm = formatUsRussiaDeliveryWeeks(weeks);
+  const usTerm = showUs ? formatUsRussiaDeliveryWeeks(weeks) : "";
   const russiaTerm = addressTermLabel("carrier", deliveryInfo);
   const rows: DeliveryTermRow[] = [];
   if (usTerm) rows.push({ label: US_RUSSIA_DELIVERY_LABEL, term: usTerm, known: true });

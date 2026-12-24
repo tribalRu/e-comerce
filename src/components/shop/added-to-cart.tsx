@@ -137,7 +137,11 @@ export function AddedToCartDrawer({
                   {termHeadline("pickup", "")}
                 </p>
               ) : (
-                <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs text-gray-600" />
+                <DeliveryTermRows
+                  deliveryInfo={deliveryInfo}
+                  showUs={Boolean(product?.orderable)}
+                  className="mt-0.5 text-xs text-gray-600"
+                />
               )}
             </div>
           </div>
@@ -270,7 +274,11 @@ export function AddedToCartDrawer({
               <>
                 {/* Шаг выбора получения и подтверждения */}
                 <div className="border-t border-gray-100 px-4 py-4 sm:px-5">
-                  <DeliveryChoice value={deliveryMethod} onChange={setDeliveryMethod} />
+                  <DeliveryChoice
+                    value={deliveryMethod}
+                    onChange={setDeliveryMethod}
+                    showUsDelivery={Boolean(product?.orderable)}
+                  />
                 </div>
                 <div className="mt-auto space-y-2 border-t border-gray-200 px-4 py-4 sm:px-5">
                   {cartItem ? (

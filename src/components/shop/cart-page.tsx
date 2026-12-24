@@ -240,7 +240,11 @@ export function CartPage({
                         />
                         <span>
                           <span className="block font-semibold text-gray-900">Доставка</span>
-                          <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs" />
+                          <DeliveryTermRows
+                            deliveryInfo={deliveryInfo}
+                            showUs={item.product.orderable}
+                            className="mt-0.5 text-xs"
+                          />
                         </span>
                       </label>
                       <label className="flex cursor-pointer items-start gap-1.5">
@@ -271,7 +275,11 @@ export function CartPage({
                       />
                       <span>
                         <span className="block font-semibold text-gray-900">Доставка</span>
-                        <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs" />
+                        <DeliveryTermRows
+                          deliveryInfo={deliveryInfo}
+                          showUs={item.product.orderable}
+                          className="mt-0.5 text-xs"
+                        />
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-start gap-2">

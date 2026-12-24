@@ -301,7 +301,11 @@ export function CheckoutDialog({
             {delivery === "pickup" ? (
               <p className="mt-3 text-sm font-semibold text-emerald-600">{pickupTerm}</p>
             ) : (
-              <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-3 text-sm text-gray-600" />
+              <DeliveryTermRows
+                deliveryInfo={deliveryInfo}
+                showUs={cart.items.some((item) => item.product.orderable)}
+                className="mt-3 text-sm text-gray-600"
+              />
             )}
             {cart.items.length === 0 ? (
               <p className="mt-3 rounded-lg bg-[#F7F7F7] px-3 py-2.5 text-sm text-gray-600">

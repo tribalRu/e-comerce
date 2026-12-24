@@ -151,7 +151,11 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
           </span>
         ) : null}
         {deliveryInfo ? (
-          <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-1.5 text-xs text-gray-600" />
+          <DeliveryTermRows
+            deliveryInfo={deliveryInfo}
+            showUs={Boolean(product.orderable)}
+            className="mt-1.5 text-xs text-gray-600"
+          />
         ) : null}
         <div className="mt-auto flex w-full items-center gap-2 pt-2">
           {canAdd && (

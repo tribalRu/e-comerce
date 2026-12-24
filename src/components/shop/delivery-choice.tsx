@@ -20,10 +20,13 @@ export type DeliveryMethod = "pickup" | "courier";
 export function DeliveryChoice({
   value,
   onChange,
+  showUsDelivery = true,
 }: {
   /** Выбранный способ получения */
   value: DeliveryMethod;
   onChange: (method: DeliveryMethod) => void;
+  /** Позиция «Под заказ»: показываем строку доставки США → Россия */
+  showUsDelivery?: boolean;
 }) {
   // Адреса покупателя: индекс и срок доставки основного адреса
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
@@ -88,7 +91,11 @@ export function DeliveryChoice({
                   {termHeadline("pickup", "")}
                 </span>
               ) : (
-                <DeliveryTermRows deliveryInfo={deliveryInfo} className="mt-0.5 text-xs" />
+                <DeliveryTermRows
+                  deliveryInfo={deliveryInfo}
+                  showUs={showUsDelivery}
+                  className="mt-0.5 text-xs"
+                />
               )}
             </button>
           );

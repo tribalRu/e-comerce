@@ -785,7 +785,11 @@ function ProductInfo({
         )}
 
         <div className="mt-4">
-          <DeliveryChoice value={deliveryMethod} onChange={setDeliveryMethod} />
+          <DeliveryChoice
+            value={deliveryMethod}
+            onChange={setDeliveryMethod}
+            showUsDelivery={product.orderable}
+          />
         </div>
 
         {cartEnabled ? (

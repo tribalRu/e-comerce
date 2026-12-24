@@ -107,7 +107,10 @@ export function CartDrawer({
                 )}
                 <div className="mt-1.5 flex items-start gap-1.5 text-xs text-gray-600">
                   <Truck className="mt-0.5 size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
-                  <DeliveryTermRows deliveryInfo={deliveryInfo} />
+                  <DeliveryTermRows
+                    deliveryInfo={deliveryInfo}
+                    showUs={cart.items.some((item) => item.product.orderable)}
+                  />
                 </div>
               </div>
             ) : null}
