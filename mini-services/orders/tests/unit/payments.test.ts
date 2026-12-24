@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { recordPayment } from "@/lib/payments";
+import { deletePayment, recordPayment, updatePayment } from "@/lib/payments";
 
 beforeEach(async () => {
   await db.payment.deleteMany();
@@ -57,5 +57,36 @@ describe("recordPayment", () => {
     expect(result?.payment.bank).toBe("Сбербанк");
     const stored = await db.payment.findUnique({ where: { id: result!.payment.id } });
     expect(stored?.bank).toBe("Сбербанк");
+  });
+
+  it("изменение записи пересчитывает paidAmount и не трогает sequence", async () => {
+    const order = await createOrder();
+    const first = await recordPayment({ orderId: order.id, amount: 300 });
+    const second = await recordPayment({ orderId: order.id, amount: 200 });
+    const updated = await updatePayment({
+      orderId: order.id,
+      paymentId: first!.payment.id,
+      amount: 500,
+      bank: "ВТБ",
+      comment: "исправлено",
+    });
+    expect(updated?.sequence).toBe(1);
+    expect(updated?.amount).toBe(500);
+    expect(updated?.bank).toBe("ВТБ");
+    expect((await db.order.findUnique({ where: { id: order.id } }))?.paidAmount).toBe(700);
+    // Чужой заказ или несуществующий платёж - null
+    expect(
+      await updatePayment({ orderId: "other", paymentId: second!.payment.id, amount: 1 }),
+    ).toBeNull();
+  });
+
+  it("удаление записи пересчитывает paidAmount", async () => {
+    const order = await createOrder();
+    const first = await recordPayment({ orderId: order.id, amount: 300 });
+    await recordPayment({ orderId: order.id, amount: 200 });
+    expect(await deletePayment({ orderId: order.id, paymentId: first!.payment.id })).toBe(true);
+    expect((await db.order.findUnique({ where: { id: order.id } }))?.paidAmount).toBe(200);
+    expect(await db.payment.count({ where: { orderId: order.id } })).toBe(1);
+    expect(await deletePayment({ orderId: order.id, paymentId: first!.payment.id })).toBe(false);
   });
 });

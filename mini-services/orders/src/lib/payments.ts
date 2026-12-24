@@ -59,3 +59,71 @@ export async function recordPayment(input: {
     return { payment, paidAmount };
   });
 }
+
+/**
+ * Изменить запись журнала (сумма, тип, банк, комментарий, дата) без
+ * уведомления покупателя. Пересчитывает paidAmount заказа.
+ * null - заказ или платёж не найдены.
+ */
+export async function updatePayment(input: {
+  orderId: string;
+  paymentId: string;
+  amount: number;
+  kind?: string;
+  bank?: string;
+  comment?: string;
+  createdAt?: Date;
+}): Promise<RecordedPayment | null> {
+  return db.$transaction(async (tx) => {
+    const existing = await tx.payment.findFirst({
+      where: { id: input.paymentId, orderId: input.orderId },
+      select: { id: true },
+    });
+    if (!existing) return null;
+
+    const payment = await tx.payment.update({
+      where: { id: input.paymentId },
+      data: {
+        amount: input.amount,
+        ...(input.kind !== undefined ? { kind: input.kind } : {}),
+        ...(input.bank !== undefined ? { bank: input.bank } : {}),
+        ...(input.comment !== undefined ? { comment: input.comment } : {}),
+        ...(input.createdAt ? { createdAt: input.createdAt } : {}),
+      },
+    });
+    const sum = await tx.payment.aggregate({
+      where: { orderId: input.orderId },
+      _sum: { amount: true },
+    });
+    await tx.order.update({
+      where: { id: input.orderId },
+      data: { paidAmount: sum._sum.amount ?? 0 },
+    });
+    return payment;
+  });
+}
+
+/**
+ * Удалить запись журнала без уведомления покупателя и пересчитать paidAmount.
+ * true - запись удалена; false - заказ/платёж не найдены.
+ */
+export async function deletePayment(input: {
+  orderId: string;
+  paymentId: string;
+}): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const removed = await tx.payment.deleteMany({
+      where: { id: input.paymentId, orderId: input.orderId },
+    });
+    if (removed.count === 0) return false;
+    const sum = await tx.payment.aggregate({
+      where: { orderId: input.orderId },
+      _sum: { amount: true },
+    });
+    await tx.order.update({
+      where: { id: input.orderId },
+      data: { paidAmount: sum._sum.amount ?? 0 },
+    });
+    return true;
+  });
+}
