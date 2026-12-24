@@ -21,6 +21,11 @@ export interface CustomerAddress {
 // нужен перезаход; когда появится живое обновление адресов - подписаться на него.
 let addressesPromise: Promise<CustomerAddress[]> | null = null;
 
+/** Сброс общего кэша адресов после правки/удаления в ЛК. */
+export function invalidateCustomerAddresses(): void {
+  addressesPromise = null;
+}
+
 /** Список адресов покупателя (пустой для гостя). */
 export function loadCustomerAddresses(): Promise<CustomerAddress[]> {
   addressesPromise ??= fetch("/api/account/addresses", { cache: "no-store" })

@@ -82,6 +82,7 @@ import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
+import { invalidateCustomerAddresses } from "./use-delivery-info";
 import { PICKUP_TERM } from "@/lib/delivery-term";
 import { DeliveryTermRows } from "./delivery-terms";
 import { orderStatusLabel } from "@/lib/order-status";
@@ -416,6 +417,8 @@ export function AccountPage({
   const [addressMethod, setAddressMethod] = useState<"pickup" | "carrier">("pickup");
   const [addressCarrier, setAddressCarrier] = useState<"post" | "yandex" | "ozon" | "">("");
   const [addressPointId, setAddressPointId] = useState("");
+  // ПВЗ выбран виджетом в этой правке формы (срок относится к новому адресу)
+  const [addressPointPicked, setAddressPointPicked] = useState(false);
   // Срок доставки ТК (из виджета) — сохраняем в адресе, показываем позже в корзине/шапке
   const [addressDeliveryInfo, setAddressDeliveryInfo] = useState("");
   const [addressIsDefault, setAddressIsDefault] = useState(false);
@@ -623,6 +626,7 @@ export function AccountPage({
         : "",
     );
     setAddressPointId(address?.pointId ?? "");
+    setAddressPointPicked(false);
     setAddressDeliveryInfo(address?.deliveryInfo ?? "");
     setAddressIsDefault(address?.isDefault ?? false);
     const parts = (address?.recipient ?? "").split(/\s+/).filter(Boolean);
@@ -705,6 +709,17 @@ export function AccountPage({
       }
     }
     setAddressBusy(true);
+    // Адрес изменили вручную, новый ПВЗ на карте не выбран - старый срок недействителен
+    const addressChanged =
+      !!addressEditing &&
+      (addressEditing.region !== addressRegion.trim() ||
+        addressEditing.city !== addressCity.trim() ||
+        addressEditing.street !== addressText.trim() ||
+        addressEditing.line2 !== addressLine2.trim() ||
+        addressEditing.postalCode !== addressPostalCode.trim() ||
+        addressEditing.carrier !== addressCarrier);
+    const clearPoint =
+      addressMethod === "carrier" && addressChanged && !addressPointPicked;
     try {
       const response = await fetch("/api/account/addresses", {
         method: addressEditing ? "PATCH" : "POST",
@@ -724,11 +739,13 @@ export function AccountPage({
           ...(addressMethod === "carrier" && addressCarrier
             ? { carrier: addressCarrier }
             : {}),
-          ...(addressMethod === "carrier" && addressPointId
-            ? { pointId: addressPointId }
-            : {}),
-          ...(addressMethod === "carrier" && addressDeliveryInfo
-            ? { deliveryInfo: addressDeliveryInfo }
+          ...(addressMethod === "carrier"
+            ? clearPoint
+              ? { pointId: "", deliveryInfo: "" }
+              : {
+                  ...(addressPointId ? { pointId: addressPointId } : {}),
+                  ...(addressDeliveryInfo ? { deliveryInfo: addressDeliveryInfo } : {}),
+                }
             : {}),
           isDefault: addressIsDefault,
           recipient: [addressSurname, addressName, addressPatronymic]
@@ -747,6 +764,7 @@ export function AccountPage({
         return;
       }
       const saved = data.address;
+      invalidateCustomerAddresses();
       setAddresses((current) => {
         const next = addressEditing
           ? (current ?? []).map((address) => (address.id === saved.id ? saved : address))
@@ -904,6 +922,7 @@ export function AccountPage({
       body: JSON.stringify({ id }),
     }).catch(() => null);
     if (response?.ok) {
+      invalidateCustomerAddresses();
       setAddresses((current) => (current ?? []).filter((address) => address.id !== id));
     } else {
       // Не молчим при сбое: показываем реальное состояние списка
@@ -1177,6 +1196,7 @@ export function AccountPage({
       body: JSON.stringify({ id }),
     }).catch(() => null);
     if (!response?.ok) return;
+    invalidateCustomerAddresses();
     setAddresses((current) =>
       (current ?? []).map((address) => ({ ...address, isDefault: address.id === id })),
     );
@@ -2493,6 +2513,7 @@ export function AccountPage({
                   setAddressText(parsed.address || point.address);
                   setAddressLine2(parsed.extra);
                   setAddressPointId(point.id);
+                  setAddressPointPicked(true);
                   // Всегда перезаписываем: срок относится к выбранной точке, а не к прошлой
                   setAddressDeliveryInfo(point.term);
                   setAddressMapOpen(false);
@@ -2510,6 +2531,7 @@ export function AccountPage({
                   setAddressText(parsed.address || point.address);
                   setAddressLine2(parsed.extra);
                   if (point.id) setAddressPointId(point.id);
+                  setAddressPointPicked(true);
                   if (point.index) setAddressPostalCode(point.index);
                   setAddressDeliveryInfo(point.deliveryInfo);
                   setAddressMapOpen(false);
