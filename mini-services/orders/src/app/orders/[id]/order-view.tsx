@@ -320,6 +320,16 @@ export function OrderView({ orderId }: { orderId: string }) {
       .catch(() => {});
   }, []);
 
+  // Модалка редактирования платежа закрывается по Esc
+  useEffect(() => {
+    if (!editingPayment) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !paymentBusy) setEditingPayment(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingPayment, paymentBusy]);
+
   // Тип записи платежа: отрицательная сумма - сторно
   const paymentKindLabel = (kind: string, amount: number): string =>
     amount < 0 ? "Сторно" : (PAYMENT_KIND_LABELS[kind] ?? kind);
@@ -1068,168 +1078,56 @@ export function OrderView({ orderId }: { orderId: string }) {
                     <div
                       key={payment.id}
                       style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                        flexWrap: "wrap",
                         padding: "10px 12px",
                         borderRadius: 10,
                         border: `1px solid ${p.border}`,
                       }}
                     >
-                      {editingPayment?.id === payment.id ? (
-                        <div style={{ display: "grid", gap: 8 }}>
-                          <div
-                            style={{
-                              display: "grid",
-                              gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(150px, 1fr))",
-                              gap: 8,
-                            }}
-                          >
-                            <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                              Сумма, ₽
-                              <input
-                                type="number"
-                                value={editingPayment.amount}
-                                onChange={(event) =>
-                                  setEditingPayment({ ...editingPayment, amount: event.target.value })
-                                }
-                                aria-label="Сумма платежа"
-                                style={{ ...input, width: "100%" }}
-                              />
-                            </label>
-                            <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                              Дата платежа
-                              <input
-                                type="datetime-local"
-                                value={editingPayment.date}
-                                onChange={(event) =>
-                                  setEditingPayment({ ...editingPayment, date: event.target.value })
-                                }
-                                aria-label="Дата платежа"
-                                style={{ ...input, width: "100%" }}
-                              />
-                            </label>
-                            <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                              Тип
-                              <select
-                                value={editingPayment.kind}
-                                onChange={(event) =>
-                                  setEditingPayment({ ...editingPayment, kind: event.target.value })
-                                }
-                                aria-label="Тип платежа"
-                                style={{ ...input, width: "100%" }}
-                              >
-                                {(["prepayment", "final", "manual"] as const).map((kind) => (
-                                  <option key={kind} value={kind}>
-                                    {PAYMENT_KIND_LABELS[kind]}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                              Банк
-                              <select
-                                value={editingPayment.bank}
-                                onChange={(event) =>
-                                  setEditingPayment({ ...editingPayment, bank: event.target.value })
-                                }
-                                aria-label="Банк платежа"
-                                style={{ ...input, width: "100%" }}
-                              >
-                                <option value="">Банк не указан</option>
-                                {editingPayment.bank && !banks.includes(editingPayment.bank) ? (
-                                  <option value={editingPayment.bank}>
-                                    {editingPayment.bank} (нет в списке)
-                                  </option>
-                                ) : null}
-                                {banks.map((bank) => (
-                                  <option key={bank} value={bank}>
-                                    {bank}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                              Комментарий
-                              <input
-                                value={editingPayment.comment}
-                                onChange={(event) =>
-                                  setEditingPayment({ ...editingPayment, comment: event.target.value })
-                                }
-                                aria-label="Комментарий к платежу"
-                                maxLength={200}
-                                style={{ ...input, width: "100%" }}
-                              />
-                            </label>
-                          </div>
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            <button
-                              type="button"
-                              onClick={() => void savePayment()}
-                              disabled={paymentBusy}
-                              style={{ ...button, height: 32, padding: "0 12px" }}
-                            >
-                              Сохранить
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingPayment(null)}
-                              disabled={paymentBusy}
-                              style={{ ...secondary, height: 32, padding: "0 12px" }}
-                            >
-                              Отмена
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div
+                      <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
+                        <strong style={{ fontSize: 15 }}>
+                          Инвойс {order.number}/{payment.sequence}
+                        </strong>
+                        <span style={{ color: p.muted, fontSize: 13 }}>
+                          {formatDateTime(payment.createdAt)}
+                          {payment.bank ? ` · Банк: ${payment.bank}` : ""}
+                          {payment.comment ? ` · ${payment.comment}` : ""}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span style={kindBadge(payment.kind, payment.amount)}>
+                          {paymentKindLabel(payment.kind, payment.amount)}
+                        </span>
+                        <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {formatRub(payment.amount)}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => startEditPayment(payment)}
+                          disabled={paymentBusy}
+                          style={{ ...secondary, height: 28, padding: "0 10px", fontSize: 13 }}
+                        >
+                          Изменить
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void removePayment(payment.id)}
+                          disabled={paymentBusy}
                           style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            gap: 12,
-                            flexWrap: "wrap",
+                            ...secondary,
+                            height: 28,
+                            padding: "0 10px",
+                            fontSize: 13,
+                            color: p.accent,
                           }}
                         >
-                          <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                            <strong style={{ fontSize: 15 }}>
-                              Инвойс {order.number}/{payment.sequence}
-                            </strong>
-                            <span style={{ color: p.muted, fontSize: 13 }}>
-                              {formatDateTime(payment.createdAt)}
-                              {payment.bank ? ` · Банк: ${payment.bank}` : ""}
-                              {payment.comment ? ` · ${payment.comment}` : ""}
-                            </span>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                            <span style={kindBadge(payment.kind, payment.amount)}>
-                              {paymentKindLabel(payment.kind, payment.amount)}
-                            </span>
-                            <strong style={{ fontVariantNumeric: "tabular-nums" }}>
-                              {formatRub(payment.amount)}
-                            </strong>
-                            <button
-                              type="button"
-                              onClick={() => startEditPayment(payment)}
-                              disabled={paymentBusy}
-                              style={{ ...secondary, height: 28, padding: "0 10px", fontSize: 13 }}
-                            >
-                              Изменить
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void removePayment(payment.id)}
-                              disabled={paymentBusy}
-                              style={{
-                                ...secondary,
-                                height: 28,
-                                padding: "0 10px",
-                                fontSize: 13,
-                                color: p.accent,
-                              }}
-                            >
-                              Удалить
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                          Удалить
+                        </button>
+                      </div>
                     </div>
                   ))}
                   {paymentError ? (
@@ -1622,6 +1520,148 @@ export function OrderView({ orderId }: { orderId: string }) {
               </section>
             </div>
           </div>
+
+          {/* Модалка редактирования записи журнала платежей */}
+          {editingPayment ? (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Изменить платёж"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !paymentBusy) setEditingPayment(null);
+              }}
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 50,
+                background: "rgba(0, 0, 0, 0.55)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 16,
+              }}
+            >
+              <div
+                style={{
+                  background: p.card,
+                  color: p.text,
+                  border: `1px solid ${p.border}`,
+                  borderRadius: 14,
+                  padding: 20,
+                  width: "min(520px, 100%)",
+                  maxHeight: "90vh",
+                  overflowY: "auto",
+                  display: "grid",
+                  gap: 14,
+                  boxShadow: "0 20px 50px rgba(0, 0, 0, 0.35)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+                  <h2 style={{ margin: 0, fontSize: 18 }}>Изменить платёж</h2>
+                  <span style={{ color: p.muted, fontSize: 13 }}>
+                    Инвойс {order.number}/
+                    {payments.find((item) => item.id === editingPayment.id)?.sequence ?? ""}
+                  </span>
+                </div>
+
+                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                  Сумма, ₽
+                  <input
+                    type="number"
+                    value={editingPayment.amount}
+                    autoFocus
+                    onChange={(event) =>
+                      setEditingPayment({ ...editingPayment, amount: event.target.value })
+                    }
+                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                  Дата платежа
+                  <input
+                    type="datetime-local"
+                    value={editingPayment.date}
+                    onChange={(event) =>
+                      setEditingPayment({ ...editingPayment, date: event.target.value })
+                    }
+                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                  Тип
+                  <select
+                    value={editingPayment.kind}
+                    onChange={(event) =>
+                      setEditingPayment({ ...editingPayment, kind: event.target.value })
+                    }
+                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                  >
+                    {(["prepayment", "final", "manual"] as const).map((kind) => (
+                      <option key={kind} value={kind}>
+                        {PAYMENT_KIND_LABELS[kind]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                  Банк
+                  <select
+                    value={editingPayment.bank}
+                    onChange={(event) =>
+                      setEditingPayment({ ...editingPayment, bank: event.target.value })
+                    }
+                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                  >
+                    <option value="">Банк не указан</option>
+                    {editingPayment.bank && !banks.includes(editingPayment.bank) ? (
+                      <option value={editingPayment.bank}>
+                        {editingPayment.bank} (нет в списке)
+                      </option>
+                    ) : null}
+                    {banks.map((bank) => (
+                      <option key={bank} value={bank}>
+                        {bank}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                  Комментарий
+                  <input
+                    value={editingPayment.comment}
+                    maxLength={200}
+                    onChange={(event) =>
+                      setEditingPayment({ ...editingPayment, comment: event.target.value })
+                    }
+                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                  />
+                </label>
+
+                {paymentError ? (
+                  <p style={{ margin: 0, color: "#A80000", fontSize: 13 }}>{paymentError}</p>
+                ) : null}
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPayment(null)}
+                    disabled={paymentBusy}
+                    style={secondary}
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void savePayment()}
+                    disabled={paymentBusy}
+                    style={{ ...button, opacity: paymentBusy ? 0.6 : 1 }}
+                  >
+                    Сохранить
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </>
       )}
     </main>
