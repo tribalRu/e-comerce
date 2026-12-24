@@ -520,6 +520,14 @@ export function OrderView({ orderId }: { orderId: string }) {
   const hasCarrier = order ? order.delivery !== "pickup" && Boolean(order.carrier) : false;
   const delivery: DeliveryStatus = order ? deliveryStatus(order) : "none";
   const payments = [...(order?.payments ?? [])].sort((a, b) => a.sequence - b.sequence);
+  // Остаток по инвойсу при редактировании: сумма товаров минус все прочие оплаты
+  const editingPaymentOriginal = editingPayment
+    ? payments.find((payment) => payment.id === editingPayment.id)
+    : undefined;
+  const editingRemaining =
+    editingPaymentOriginal && order
+      ? Math.max(0, itemsSum - (order.paidAmount - editingPaymentOriginal.amount))
+      : 0;
 
   // Адрес ПВЗ/доставки: готовая строка заказа, иначе части адреса.
   // Индекс добавляется только если его нет в строке.
@@ -1521,7 +1529,7 @@ export function OrderView({ orderId }: { orderId: string }) {
             </div>
           </div>
 
-          {/* Модалка редактирования записи журнала платежей */}
+          {/* Модалка редактирования записи журнала платежей (макет формы) */}
           {editingPayment ? (
             <div
               role="dialog"
@@ -1546,55 +1554,128 @@ export function OrderView({ orderId }: { orderId: string }) {
                   background: p.card,
                   color: p.text,
                   border: `1px solid ${p.border}`,
-                  borderRadius: 14,
-                  padding: 20,
-                  width: "min(520px, 100%)",
-                  maxHeight: "90vh",
+                  borderRadius: 16,
+                  padding: 24,
+                  width: "min(560px, 100%)",
+                  maxHeight: "92vh",
                   overflowY: "auto",
                   display: "grid",
-                  gap: 14,
+                  gap: 16,
+                  boxSizing: "border-box",
                   boxShadow: "0 20px 50px rgba(0, 0, 0, 0.35)",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-                  <h2 style={{ margin: 0, fontSize: 18 }}>Изменить платёж</h2>
-                  <span style={{ color: p.muted, fontSize: 13 }}>
-                    Инвойс {order.number}/
-                    {payments.find((item) => item.id === editingPayment.id)?.sequence ?? ""}
-                  </span>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Изменить платёж</h2>
+                    <div style={{ marginTop: 4, color: p.muted, fontSize: 13 }}>
+                      Инвойс {order.number}/
+                      {payments.find((item) => item.id === editingPayment.id)?.sequence ?? ""}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPayment(null)}
+                    disabled={paymentBusy}
+                    aria-label="Закрыть"
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: p.muted,
+                      fontSize: 24,
+                      lineHeight: 1,
+                      cursor: paymentBusy ? "not-allowed" : "pointer",
+                      padding: 0,
+                      flexShrink: 0,
+                    }}
+                  >
+                    ×
+                  </button>
                 </div>
 
-                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                  Сумма, ₽
-                  <input
-                    type="number"
-                    value={editingPayment.amount}
-                    autoFocus
-                    onChange={(event) =>
-                      setEditingPayment({ ...editingPayment, amount: event.target.value })
-                    }
-                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
-                  />
-                </label>
-                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                  Дата платежа
-                  <input
-                    type="datetime-local"
-                    value={editingPayment.date}
-                    onChange={(event) =>
-                      setEditingPayment({ ...editingPayment, date: event.target.value })
-                    }
-                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
-                  />
-                </label>
-                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+                {/* Сумма: крупное поле + остаток по инвойсу */}
+                <div
+                  style={{
+                    border: `1px solid ${p.border}`,
+                    borderRadius: 12,
+                    background: p.inputBg,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div style={{ padding: "14px 16px 12px" }}>
+                    <label htmlFor="payment-edit-amount" style={{ display: "block", fontSize: 13, color: p.muted }}>
+                      Сумма, ₽
+                    </label>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                      <input
+                        id="payment-edit-amount"
+                        type="number"
+                        value={editingPayment.amount}
+                        autoFocus
+                        onChange={(event) =>
+                          setEditingPayment({ ...editingPayment, amount: event.target.value })
+                        }
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          border: "none",
+                          outline: "none",
+                          background: "transparent",
+                          color: p.text,
+                          fontSize: 34,
+                          fontWeight: 800,
+                          fontVariantNumeric: "tabular-nums",
+                          padding: 0,
+                        }}
+                      />
+                      <span style={{ fontSize: 28, fontWeight: 700, color: p.text }}>₽</span>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 12,
+                      flexWrap: "wrap",
+                      padding: "10px 16px",
+                      borderTop: `1px solid ${p.border}`,
+                    }}
+                  >
+                    <span style={{ color: p.muted, fontSize: 13 }}>
+                      Остаток по инвойсу:{" "}
+                      <strong style={{ color: p.text, fontSize: 15 }}>{formatRub(editingRemaining)}</strong>
+                    </span>
+                    {editingRemaining > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingPayment({ ...editingPayment, amount: String(editingRemaining) })
+                        }
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          padding: 0,
+                          color: p.accent,
+                          fontWeight: 700,
+                          fontSize: 13,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Внести весь остаток
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <label style={{ display: "grid", gap: 6, fontSize: 13, color: p.muted }}>
                   Тип
                   <select
                     value={editingPayment.kind}
                     onChange={(event) =>
                       setEditingPayment({ ...editingPayment, kind: event.target.value })
                     }
-                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                    style={{ ...input, width: "100%", height: 46, boxSizing: "border-box" }}
                   >
                     {(["prepayment", "final", "manual"] as const).map((kind) => (
                       <option key={kind} value={kind}>
@@ -1603,37 +1684,70 @@ export function OrderView({ orderId }: { orderId: string }) {
                     ))}
                   </select>
                 </label>
-                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
-                  Банк
-                  <select
-                    value={editingPayment.bank}
-                    onChange={(event) =>
-                      setEditingPayment({ ...editingPayment, bank: event.target.value })
-                    }
-                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
-                  >
-                    <option value="">Банк не указан</option>
-                    {editingPayment.bank && !banks.includes(editingPayment.bank) ? (
-                      <option value={editingPayment.bank}>
-                        {editingPayment.bank} (нет в списке)
-                      </option>
-                    ) : null}
-                    {banks.map((bank) => (
-                      <option key={bank} value={bank}>
-                        {bank}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label style={{ display: "grid", gap: 4, fontSize: 13, color: p.muted }}>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
+                    gap: 14,
+                  }}
+                >
+                  <label style={{ display: "grid", gap: 6, fontSize: 13, color: p.muted }}>
+                    Дата платежа
+                    <input
+                      type="datetime-local"
+                      value={editingPayment.date}
+                      onChange={(event) =>
+                        setEditingPayment({ ...editingPayment, date: event.target.value })
+                      }
+                      style={{ ...input, width: "100%", height: 46, boxSizing: "border-box" }}
+                    />
+                  </label>
+                  <label style={{ display: "grid", gap: 6, fontSize: 13, color: p.muted }}>
+                    Банк
+                    <select
+                      value={editingPayment.bank}
+                      onChange={(event) =>
+                        setEditingPayment({ ...editingPayment, bank: event.target.value })
+                      }
+                      style={{ ...input, width: "100%", height: 46, boxSizing: "border-box" }}
+                    >
+                      <option value="">Банк не указан</option>
+                      {editingPayment.bank && !banks.includes(editingPayment.bank) ? (
+                        <option value={editingPayment.bank}>
+                          {editingPayment.bank} (нет в списке)
+                        </option>
+                      ) : null}
+                      {banks.map((bank) => (
+                        <option key={bank} value={bank}>
+                          {bank}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label style={{ display: "grid", gap: 6, fontSize: 13, color: p.muted }}>
                   Комментарий
-                  <input
+                  <textarea
                     value={editingPayment.comment}
                     maxLength={200}
+                    rows={3}
+                    placeholder="Например, номер платёжки"
                     onChange={(event) =>
                       setEditingPayment({ ...editingPayment, comment: event.target.value })
                     }
-                    style={{ ...input, width: "100%", boxSizing: "border-box" }}
+                    style={{
+                      ...input,
+                      height: "auto",
+                      minHeight: 78,
+                      padding: "10px 12px",
+                      width: "100%",
+                      boxSizing: "border-box",
+                      fontFamily: "inherit",
+                      lineHeight: 1.4,
+                      resize: "vertical",
+                    }}
                   />
                 </label>
 
@@ -1641,12 +1755,21 @@ export function OrderView({ orderId }: { orderId: string }) {
                   <p style={{ margin: 0, color: "#A80000", fontSize: 13 }}>{paymentError}</p>
                 ) : null}
 
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: 10,
+                    flexWrap: "wrap",
+                    borderTop: `1px solid ${p.border}`,
+                    paddingTop: 16,
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => setEditingPayment(null)}
                     disabled={paymentBusy}
-                    style={secondary}
+                    style={{ ...secondary, height: 44, padding: "0 20px" }}
                   >
                     Отмена
                   </button>
@@ -1654,9 +1777,14 @@ export function OrderView({ orderId }: { orderId: string }) {
                     type="button"
                     onClick={() => void savePayment()}
                     disabled={paymentBusy}
-                    style={{ ...button, opacity: paymentBusy ? 0.6 : 1 }}
+                    style={{
+                      ...button,
+                      height: 44,
+                      padding: "0 22px",
+                      opacity: paymentBusy ? 0.6 : 1,
+                    }}
                   >
-                    Сохранить
+                    Сохранить изменения
                   </button>
                 </div>
               </div>
