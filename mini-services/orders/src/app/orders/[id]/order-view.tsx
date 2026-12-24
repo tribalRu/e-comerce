@@ -218,6 +218,12 @@ function toDateTimeLocal(date: Date): string {
   )}:${pad(date.getMinutes())}`;
 }
 
+// Значение для input[type=date] в локальном времени
+function toDateInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString("ru-RU", {
     day: "2-digit",
@@ -225,6 +231,14 @@ function formatDateTime(value: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+  });
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
   });
 }
 
@@ -288,6 +302,11 @@ export function OrderView({ orderId }: { orderId: string }) {
   const [deliveryCostInput, setDeliveryCostInput] = useState("");
   const [trackNumberInput, setTrackNumberInput] = useState("");
   const [savingDelivery, setSavingDelivery] = useState(false);
+  // Ручная правка даты получения (статус «Доставлено» ставится вручную)
+  const [editingDeliveredAt, setEditingDeliveredAt] = useState(false);
+  const [deliveredAtInput, setDeliveredAtInput] = useState("");
+  const [savingDeliveredAt, setSavingDeliveredAt] = useState(false);
+  const [deliveredAtError, setDeliveredAtError] = useState<string | null>(null);
 
   const applyOrder = useCallback((next: AdminOrder) => {
     setOrder(next);
@@ -352,10 +371,38 @@ export function OrderView({ orderId }: { orderId: string }) {
     }
   };
 
+  // Ручная правка даты получения: статус ставится вручную, дату уточняет менеджер.
+  // Справочник сроков уточнит API по исправленной дате.
+  const saveDeliveredAt = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!order || !deliveredAtInput) return;
+    setSavingDeliveredAt(true);
+    setDeliveredAtError(null);
+    try {
+      const response = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveredAt: deliveredAtInput, notifyTelegram: false }),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { order?: AdminOrder; error?: string }
+        | null;
+      if (!response.ok || !data?.order) {
+        setDeliveredAtError(data?.error ?? "Не удалось сохранить дату");
+        return;
+      }
+      applyOrder(data.order);
+      setEditingDeliveredAt(false);
+    } catch {
+      setDeliveredAtError("Сервер недоступен — попробуйте ещё раз");
+    } finally {
+      setSavingDeliveredAt(false);
+    }
+  };
+
   // withDate - записать платёж с датой из формы (исторические данные);
   // kind - тип платежа для письма покупателю (предоплата/доплата/ручная сумма)
-  const recordOrderPayment = async (
-    amount: number,
+  const recordOrderPayment = async (    amount: number,
     withDate: boolean,
     kind: "prepayment" | "final" | "manual" = "manual",
   ) => {
@@ -753,8 +800,25 @@ export function OrderView({ orderId }: { orderId: string }) {
                 </span>
                 {order.deliveredAt ? (
                   <span style={chip}>
-                    <ClockIcon /> Получен: {formatDateTime(order.deliveredAt)}
+                    <ClockIcon /> Получен: {formatDate(order.deliveredAt)}
                   </span>
+                ) : null}
+                {order.status === "delivered" && !editingDeliveredAt ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeliveredAtInput(
+                        order.deliveredAt
+                          ? toDateInput(new Date(order.deliveredAt))
+                          : toDateInput(new Date()),
+                      );
+                      setDeliveredAtError(null);
+                      setEditingDeliveredAt(true);
+                    }}
+                    style={{ ...chip, cursor: "pointer", background: "transparent" }}
+                  >
+                    Изменить дату
+                  </button>
                 ) : null}
                 <span style={chip}>
                   <PackageIcon /> {deliveryLabel(order)}
@@ -763,6 +827,37 @@ export function OrderView({ orderId }: { orderId: string }) {
                   <CardIcon /> {PAYMENT_LABELS[order.payment] ?? order.payment}
                 </span>
               </div>
+              {editingDeliveredAt && order.status === "delivered" ? (
+                <form
+                  onSubmit={(event) => void saveDeliveredAt(event)}
+                  style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+                >
+                  <input
+                    type="date"
+                    value={deliveredAtInput}
+                    onChange={(event) => setDeliveredAtInput(event.target.value)}
+                    aria-label="Дата получения заказа"
+                    min={toDateInput(new Date(order.createdAt))}
+                    max={toDateInput(new Date())}
+                    style={{ ...input, width: 170 }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingDeliveredAt || !deliveredAtInput}
+                    style={{ ...button, height: 36, opacity: savingDeliveredAt ? 0.6 : 1 }}
+                  >
+                    Сохранить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingDeliveredAt(false)}
+                    style={{ ...secondary, height: 36 }}
+                  >
+                    Отмена
+                  </button>
+                  {deliveredAtError ? <span style={{ color: RED }}>{deliveredAtError}</span> : null}
+                </form>
+              ) : null}
             </div>
             <div
               style={

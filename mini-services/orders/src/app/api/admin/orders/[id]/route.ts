@@ -52,15 +52,31 @@ const patchSchema = z
     deliveryCost: z.number().int().min(0).max(10_000_000).optional(),
     // Отметить доставку оплаченной
     deliveryPaid: z.boolean().optional(),
+    // Ручная правка даты получения (статус «Доставлено»): YYYY-MM-DD или ISO
+    deliveredAt: z.string().trim().min(4).max(40).optional(),
   })
   .refine(
     (value) =>
       value.status !== undefined ||
       value.trackNumber !== undefined ||
       value.deliveryCost !== undefined ||
-      value.deliveryPaid !== undefined,
+      value.deliveryPaid !== undefined ||
+      value.deliveredAt !== undefined,
     "Нет изменений заказа",
   );
+
+// Дата из input[type=date] (YYYY-MM-DD) — полдень локального дня, чтобы
+// календарная дата не съехала между поясами; полная ISO-строка — как есть.
+function parseDeliveredAt(value: string): Date | null {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T12:00:00`)
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
 
 export async function PATCH(
   request: NextRequest,
@@ -84,6 +100,35 @@ export async function PATCH(
     return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
   }
 
+  // Ручная правка даты получения: только у доставленного заказа и в разумных
+  // пределах — не раньше создания и не в будущем (статус ставится вручную)
+  let parsedDeliveredAt: Date | undefined;
+  if (data.deliveredAt !== undefined) {
+    if (order.status !== "delivered") {
+      return NextResponse.json(
+        { error: "Дату доставки можно изменить только у доставленного заказа" },
+        { status: 400 },
+      );
+    }
+    const candidate = parseDeliveredAt(data.deliveredAt);
+    if (!candidate) {
+      return NextResponse.json({ error: "Некорректная дата доставки" }, { status: 400 });
+    }
+    parsedDeliveredAt = candidate;
+    if (parsedDeliveredAt.getTime() > Date.now()) {
+      return NextResponse.json(
+        { error: "Дата доставки не может быть в будущем" },
+        { status: 400 },
+      );
+    }
+    if (parsedDeliveredAt.getTime() < startOfDay(order.createdAt)) {
+      return NextResponse.json(
+        { error: "Дата доставки не может быть раньше даты заказа" },
+        { status: 400 },
+      );
+    }
+  }
+
   const update: Prisma.OrderUpdateInput = {};
   if (data.status !== undefined) {
     update.status = data.status;
@@ -104,6 +149,7 @@ export async function PATCH(
     const cost = data.deliveryCost ?? order.deliveryCost;
     if (cost > 0) update.deliveryPaidAmount = cost;
   }
+  if (parsedDeliveredAt) update.deliveredAt = parsedDeliveredAt;
 
   const updated = await db.order.update({
     where: { id },
@@ -111,8 +157,16 @@ export async function PATCH(
     include: orderInclude,
   });
 
-  // Уточнение справочника сроков по доставленному заказу: сбой не ломает ответ
-  if (data.status === "delivered" && order.status !== "delivered") {
+  // Уточнение справочника сроков по доставленному заказу: сбой не ломает ответ.
+  // Правка даты получения уточняет заново (приближение: среднее считается от
+  // прежнего значения, историю вкладов отдельного заказа справочник не хранит).
+  const deliveredAtChanged =
+    parsedDeliveredAt !== undefined &&
+    order.deliveredAt?.getTime() !== updated.deliveredAt?.getTime();
+  if (
+    (data.status === "delivered" && order.status !== "delivered") ||
+    (deliveredAtChanged && updated.status === "delivered")
+  ) {
     try {
       await refineTermFromDelivered(updated);
     } catch (error) {

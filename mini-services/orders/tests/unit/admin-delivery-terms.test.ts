@@ -243,4 +243,54 @@ describe("справочник сроков доставки (админка + �
     expect(cancelled.status).toBe(200);
     expect((await db.order.findUnique({ where: { id: order.id } }))?.deliveredAt).toBeNull();
   });
+
+  it("PATCH заказа: дату получения можно поправить вручную у доставленного заказа", async () => {
+    // Заказ создан 4 дня назад, доставлен сейчас → auto-строка с 4 днями
+    const createdAt = new Date(Date.now() - 4 * 86_400_000);
+    const order = await createOrder({
+      carrier: "yandex",
+      delivery: "courier",
+      addressRegion: "Омская область",
+      addressCity: "Омск",
+      createdAt,
+    });
+    const patch = (body: unknown) =>
+      PATCH_ORDER(mutation(`/api/admin/orders/${order.id}`, "PATCH", body), {
+        params: Promise.resolve({ id: order.id }),
+      });
+    expect((await patch({ status: "delivered" })).status).toBe(200);
+    expect((await db.deliveryTerm.findFirst())?.days).toBe(4);
+
+    // Правка даты: значение из input[type=date] (YYYY-MM-DD), 2 дня назад
+    const corrected = new Date(Date.now() - 2 * 86_400_000);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const dateOnly = `${corrected.getFullYear()}-${pad(corrected.getMonth() + 1)}-${pad(
+      corrected.getDate(),
+    )}`;
+    const edited = await patch({ deliveredAt: dateOnly, notifyTelegram: false });
+    expect(edited.status).toBe(200);
+    const updated = await db.order.findUnique({ where: { id: order.id } });
+    expect(new Date(updated?.deliveredAt as unknown as string).getDate()).toBe(corrected.getDate());
+
+    // Справочник уточняется по исправленной дате: (4*1 + 2) / 2 = 3
+    const term = await db.deliveryTerm.findFirst();
+    expect(term).toMatchObject({ days: 3, samples: 2, source: "auto" });
+
+    // Некорректные значения отклоняются
+    expect(
+      (await patch({ deliveredAt: "не дата" })).status,
+    ).toBe(400);
+    expect(
+      (await patch({ deliveredAt: "2020-01-01" })).status,
+    ).toBe(400);
+    expect(
+      (await patch({ deliveredAt: "2099-01-01" })).status,
+    ).toBe(400);
+
+    // Недоставленному заказу дату задать нельзя
+    await patch({ status: "shipped" });
+    expect(
+      (await patch({ deliveredAt: dateOnly })).status,
+    ).toBe(400);
+  });
 });
