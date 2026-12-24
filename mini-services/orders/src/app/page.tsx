@@ -23,6 +23,27 @@ interface ProductOption {
   name: string;
 }
 
+// Пиктограммы глаза для переключателя «Скрывать отменённые» (без зависимостей)
+function EyeIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9.9 4.24A10.4 10.4 0 0 1 12 4c6.5 0 10 7 10 7a17.7 17.7 0 0 1-3.06 4.24" />
+      <path d="M6.6 6.6A17.6 17.6 0 0 0 2 11s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6" />
+      <path d="M14.12 14.12A3 3 0 0 1 9.88 9.88" />
+      <path d="m2 2 20 20" />
+    </svg>
+  );
+}
+
 export default function OrdersAdminPage() {
   const { dark, p, toggleTheme } = useAdminTheme();
   const [admin, setAdmin] = useState<boolean | null>(null);
@@ -35,6 +56,8 @@ export default function OrdersAdminPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
+  // Переключатель-глаз: скрывать отменённые заказы из списка
+  const [hideCancelled, setHideCancelled] = useState(false);
   // Пустой массив - все товары, иначе заказы с любым из выбранных
   const [productFilter, setProductFilter] = useState<number[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
@@ -48,6 +71,7 @@ export default function OrdersAdminPage() {
       setError(false);
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.set("status", statusFilter);
+      if (hideCancelled) params.set("hideCancelled", "1");
       if (search) params.set("q", search);
       if (productFilter.length > 0) params.set("productIds", productFilter.join(","));
       if (deliveryFilter === "pickup" || deliveryFilter === "courier") {
@@ -79,7 +103,7 @@ export default function OrdersAdminPage() {
         .then((data: { count: number }) => setNewCount(data.count))
         .catch(() => {});
     },
-    [statusFilter, search, deliveryFilter, productFilter],
+    [statusFilter, search, deliveryFilter, productFilter, hideCancelled],
   );
 
   useEffect(() => {
@@ -238,7 +262,11 @@ export default function OrdersAdminPage() {
         </form>
         <select
           value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
+            // Явно выбранные «Отменённые» не должны скрываться переключателем
+            if (event.target.value === "cancelled") setHideCancelled(false);
+          }}
           aria-label="Фильтр по статусу"
           style={input}
         >
@@ -261,6 +289,26 @@ export default function OrdersAdminPage() {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          onClick={() => setHideCancelled((value) => !value)}
+          title="Скрывать отменённые"
+          aria-label="Скрывать отменённые"
+          aria-pressed={hideCancelled}
+          style={{
+            ...secondary,
+            width: 38,
+            padding: 0,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: hideCancelled ? p.accent : secondary.background,
+            color: hideCancelled ? "#fff" : secondary.color,
+            borderColor: hideCancelled ? p.accent : p.inputBorder,
+          }}
+        >
+          {hideCancelled ? <EyeOffIcon /> : <EyeIcon />}
+        </button>
         <ProductMultiCombobox
           products={products}
           value={productFilter}

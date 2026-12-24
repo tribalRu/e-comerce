@@ -350,6 +350,27 @@ describe("админка orders API", () => {
     expect(badStatus.status).toBe(400);
     expect((await db.order.findUnique({ where: { id: order.id } }))?.status).toBe("new");
   });
+
+  it("hideCancelled=1 скрывает отменённые, явный статус имеет приоритет", async () => {
+    const active = await createOrder({ number: "КМ-720001", status: "new" });
+    await createOrder({ number: "КМ-720002", status: "cancelled" });
+
+    const hidden = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?hideCancelled=1`, { headers: COOKIE_HEADERS }),
+    );
+    const hiddenBody = (await hidden.json()) as { orders: { id: string }[]; total: number };
+    expect(hiddenBody.total).toBe(1);
+    expect(hiddenBody.orders.map((order) => order.id)).toEqual([active.id]);
+
+    const explicit = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/orders?status=cancelled&hideCancelled=1`, {
+        headers: COOKIE_HEADERS,
+      }),
+    );
+    const explicitBody = (await explicit.json()) as { orders: { status: string }[]; total: number };
+    expect(explicitBody.total).toBe(1);
+    expect(explicitBody.orders[0]?.status).toBe("cancelled");
+  });
 });
 
 afterEach(() => {

@@ -67,6 +67,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const where: Prisma.OrderWhereInput = {};
   if (isOrderStatus(status)) where.status = status;
+  // Глаз в списке: скрыть отменённые при выбранном «все статусы»/другом статусе
+  if (request.nextUrl.searchParams.get("hideCancelled") === "1" && !where.status) {
+    where.status = { not: "cancelled" };
+  }
   if (delivery === "courier" || delivery === "pickup") where.delivery = delivery;
   if ((CARRIERS as readonly string[]).includes(carrier)) where.carrier = carrier;
   if (productIds.length > 0) where.items = { some: { productId: { in: productIds } } };
