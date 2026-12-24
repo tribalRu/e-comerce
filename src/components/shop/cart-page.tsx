@@ -243,6 +243,7 @@ export function CartPage({
                           <DeliveryTermRows
                             deliveryInfo={deliveryInfo}
                             showUs={item.product.orderable}
+                            short
                             className="mt-0.5 text-xs"
                           />
                         </span>
@@ -278,6 +279,7 @@ export function CartPage({
                         <DeliveryTermRows
                           deliveryInfo={deliveryInfo}
                           showUs={item.product.orderable}
+                          short
                           className="mt-0.5 text-xs"
                         />
                       </span>

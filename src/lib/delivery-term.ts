@@ -13,6 +13,8 @@ export const PICKUP_TERM = "от 3 часов";
 /** Подписи двух составляющих доставки ТК. */
 export const US_RUSSIA_DELIVERY_LABEL = "Доставка США → Россия";
 export const RUSSIA_DELIVERY_LABEL = "Доставка по России";
+export const US_RUSSIA_DELIVERY_SHORT_LABEL = "США → Россия";
+export const RUSSIA_DELIVERY_SHORT_LABEL = "По России";
 export const RUSSIA_DELIVERY_FALLBACK = "По тарифам ТК";
 
 /** Срок доставки США → Россия в неделях: позже приходит из «Управления закупками». */
@@ -47,13 +49,20 @@ export function deliveryTermRows(
   deliveryInfo: string,
   weeks: UsRussiaDeliveryWeeks = US_RUSSIA_DELIVERY_WEEKS,
   showUs = true,
+  short = false,
 ): DeliveryTermRow[] {
   const usTerm = showUs ? formatUsRussiaDeliveryWeeks(weeks) : "";
   const russiaTerm = addressTermLabel("carrier", deliveryInfo);
   const rows: DeliveryTermRow[] = [];
-  if (usTerm) rows.push({ label: US_RUSSIA_DELIVERY_LABEL, term: usTerm, known: true });
+  if (usTerm) {
+    rows.push({
+      label: short ? US_RUSSIA_DELIVERY_SHORT_LABEL : US_RUSSIA_DELIVERY_LABEL,
+      term: usTerm,
+      known: true,
+    });
+  }
   rows.push({
-    label: RUSSIA_DELIVERY_LABEL,
+    label: short ? RUSSIA_DELIVERY_SHORT_LABEL : RUSSIA_DELIVERY_LABEL,
     term: russiaTerm || RUSSIA_DELIVERY_FALLBACK,
     known: Boolean(russiaTerm),
   });
@@ -68,18 +77,38 @@ export interface YandexOffer {
 }
 
 /**
- * Абсолютная дата «к 23 декабря»: относительное «от N дней» со временем
- * врало бы, поэтому в адресе храним именно дату.
+ * Количество календарных дней от now до даты готовности из виджета.
+ * Виджет отдаёт абсолютную дату на момент выбора точки; дальше храним
+ * длительность, чтобы срок не «замерзал» на дате выбора.
  */
-export function formatYandexTerm(iso: string): string {
-  if (!iso) return "";
+export function yandexDeliveryDays(iso: string, now: Date = new Date()): number | null {
+  if (!iso) return null;
   const target = new Date(iso);
-  if (Number.isNaN(target.getTime())) return "";
-  return `к ${target.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
+  if (Number.isNaN(target.getTime())) return null;
+  const targetDay = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((targetDay - today) / 86_400_000);
 }
 
-export function offerTerm(offer: YandexOffer | undefined): string {
-  return formatYandexTerm(offer?.delivery_interval_min ?? "");
+/** «4 дня» / «6 дней» / «1 день»; 0 — «сегодня», отрицательные — пусто. */
+export function formatDaysTerm(days: number): string {
+  if (!Number.isFinite(days) || days < 0) return "";
+  const n = Math.trunc(days);
+  if (n === 0) return "сегодня";
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? "день"
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? "дня"
+        : "дней";
+  return `${n} ${word}`;
+}
+
+export function offerTerm(offer: YandexOffer | undefined, now: Date = new Date()): string {
+  const days = yandexDeliveryDays(offer?.delivery_interval_min ?? "", now);
+  return days === null ? "" : formatDaysTerm(days);
 }
 
 /** Опрос кэша виджета: срок считается асинхронно, ждём до ~3 с. */
@@ -98,12 +127,14 @@ export async function waitForTerm(
 
 /** Подпись срока для карточки и формы: самовывоз - всегда база магазина. */
 export function addressTermLabel(method: AddressMethod, deliveryInfo: string): string {
-  return method === "pickup" ? PICKUP_TERM : deliveryInfo;
+  if (method === "pickup") return PICKUP_TERM;
+  // Старый формат — дата «к 26 декабря», замерзавшая на дне выбора: не показываем
+  return /^к \d{1,2} \p{L}+$/u.test(deliveryInfo) ? "" : deliveryInfo;
 }
 
-/** Готовая подпись срока: «Прибудет к 23 декабря» / «Готово к выдаче от 3 часов». */
+/** Готовая подпись срока: «Готово к выдаче от 3 часов» (для ТК теперь строки DeliveryTermRows). */
 export function termHeadline(method: AddressMethod, deliveryInfo: string): string {
   const term = addressTermLabel(method, deliveryInfo);
   if (!term) return "";
-  return method === "pickup" ? `Готово к выдаче ${term}` : `Прибудет ${term}`;
+  return method === "pickup" ? `Готово к выдаче ${term}` : `Прибудет через ${term}`;
 }

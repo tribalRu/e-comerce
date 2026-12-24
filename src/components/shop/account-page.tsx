@@ -2421,7 +2421,7 @@ export function AccountPage({
           ) : (
             <div className="-mt-2 text-sm text-gray-600">
               <p>Предварительный срок доставки:</p>
-              <DeliveryTermRows deliveryInfo={addressDeliveryInfo} />
+              <DeliveryTermRows deliveryInfo={addressDeliveryInfo} short />
             </div>
           )}
 

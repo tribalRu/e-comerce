@@ -94,6 +94,7 @@ export function DeliveryChoice({
                 <DeliveryTermRows
                   deliveryInfo={deliveryInfo}
                   showUs={showUsDelivery}
+                  short
                   className="mt-0.5 text-xs"
                 />
               )}

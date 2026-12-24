@@ -140,6 +140,7 @@ export function AddedToCartDrawer({
                 <DeliveryTermRows
                   deliveryInfo={deliveryInfo}
                   showUs={Boolean(product?.orderable)}
+                  short
                   className="mt-0.5 text-xs text-gray-600"
                 />
               )}

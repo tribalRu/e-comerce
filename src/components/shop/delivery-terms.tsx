@@ -10,6 +10,7 @@ export function DeliveryTermRows({
   deliveryInfo,
   weeks,
   showUs = true,
+  short = false,
   className,
 }: {
   deliveryInfo: string;
@@ -17,16 +18,18 @@ export function DeliveryTermRows({
   weeks?: UsRussiaDeliveryWeeks;
   /** Строка США → Россия только у позиций «Под заказ» */
   showUs?: boolean;
+  /** Короткие подписи «США → Россия» / «По России», если слово «Доставка» уже есть */
+  short?: boolean;
   className?: string;
 }) {
   return (
     <span className={cn("block space-y-0.5", className)}>
-      {deliveryTermRows(deliveryInfo, weeks, showUs).map((row) => (
-        <span key={row.label} className="block">
-          {row.label}:{" "}
-          <span className={row.known ? "font-semibold text-emerald-600" : "text-gray-500"}>
-            {row.term}
-          </span>
+      {deliveryTermRows(deliveryInfo, weeks, showUs, short).map((row) => (
+        <span
+          key={row.label}
+          className={cn("block", row.known ? "text-emerald-600" : "text-gray-500")}
+        >
+          {row.label}: <span className="font-semibold">{row.term}</span>
         </span>
       ))}
     </span>
