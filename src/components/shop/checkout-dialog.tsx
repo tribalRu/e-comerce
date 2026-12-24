@@ -231,6 +231,7 @@ export function CheckoutDialog({
           address: form.address.trim() || undefined,
           addressParts,
           delivery,
+          deliveryInfo: delivery === "courier" ? deliveryInfo || undefined : undefined,
           payment,
           comment: form.comment.trim() || undefined,
         }),

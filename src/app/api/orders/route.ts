@@ -16,6 +16,7 @@ import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
 import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
+import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
 import { orderEmail, sendEmail, senderAddress } from "@/lib/email";
 
 // Снапшот картинки должен открываться из админки orders (другой порт),
@@ -34,6 +35,7 @@ type OrderBody = {
   addressParts?: unknown;
   pointId?: unknown;
   carrier?: unknown;
+  deliveryInfo?: unknown;
   delivery?: unknown;
   payment?: unknown;
   comment?: unknown;
@@ -160,6 +162,22 @@ export async function POST(request: NextRequest) {
         ? data.carrier
         : "";
 
+    // Снимок ожидаемого срока: из выбранного адреса/виджета или из справочника
+    const providedDeliveryInfo =
+      typeof data.deliveryInfo === "string"
+        ? data.deliveryInfo.trim().slice(0, 200)
+        : "";
+    const deliveryInfo =
+      delivery === "courier"
+        ? providedDeliveryInfo ||
+          (await lookupDeliveryInfo({
+            carrier,
+            city: addressParts.city,
+            region: addressParts.region,
+            postalCode: addressParts.postalCode,
+          }).catch(() => ""))
+        : "";
+
     const email =
       typeof data.email === "string" && data.email.trim() !== ""
         ? data.email.trim()
@@ -208,6 +226,7 @@ export async function POST(request: NextRequest) {
       addressParts,
       pointId,
       carrier,
+      deliveryInfo,
       delivery,
       payment,
       comment,

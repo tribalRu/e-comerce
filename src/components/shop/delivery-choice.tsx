@@ -3,11 +3,11 @@
 // Выбор способа получения с индексом адреса и сроком доставки:
 // общий блок для карточки товара и панели «Добавлено в корзину».
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MapPin, Store, Truck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { termHeadline } from "@/lib/delivery-term";
+import { formatDaysTerm, termHeadline } from "@/lib/delivery-term";
 import { DeliveryTermRows } from "./delivery-terms";
 import {
   defaultCustomerAddress,
@@ -43,6 +43,7 @@ export function DeliveryChoice({
   // Индекс, введённый вручную, перекрывает адрес по умолчанию
   const [zipOverride, setZipOverride] = useState<string | null>(null);
   const [termOverride, setTermOverride] = useState<string | null>(null);
+  const lookupSeq = useRef(0);
   const [zipFormOpen, setZipFormOpen] = useState(false);
   const [zipDraft, setZipDraft] = useState("");
   const postalCode = zipOverride ?? defaultAddress?.postalCode ?? "";
@@ -52,14 +53,35 @@ export function DeliveryChoice({
   const regionOrCity = zipOverride ? "" : (defaultAddress?.region || defaultAddress?.city || "");
   const postalLine = [postalCode, regionOrCity].filter(Boolean).join(", ");
   // Пересчёт срока после смены индекса: срок берём у сохранённого адреса с этим
-  // индексом, иначе пустой срок («По тарифам ТК») - уточним при оформлении
+  // индексом, иначе ищем в справочнике по индексу/городу; нет данных - фолбэк
   const applyPostalCode = (event: React.FormEvent) => {
     event.preventDefault();
     const entered = zipDraft.trim();
-    const match = addresses.find((address) => address.postalCode === entered);
+    if (!entered) return;
+    const match = addresses.find(
+      (address) =>
+        address.postalCode === entered ||
+        (!/^\d+$/.test(entered) &&
+          [address.city, address.region].some(
+            (place) => place?.trim().toLowerCase() === entered.toLowerCase(),
+          )),
+    );
     setZipOverride(entered);
     setTermOverride(match?.deliveryInfo ?? "");
     setZipFormOpen(false);
+    if (match?.deliveryInfo) return;
+    const seq = ++lookupSeq.current;
+    fetch(`/api/delivery-term?q=${encodeURIComponent(entered)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { found?: boolean; days?: number } | null) => {
+        if (seq !== lookupSeq.current) return;
+        setTermOverride(
+          data?.found && typeof data.days === "number" ? formatDaysTerm(data.days) : "",
+        );
+      })
+      .catch(() => {
+        if (seq === lookupSeq.current) setTermOverride("");
+      });
   };
 
   return (

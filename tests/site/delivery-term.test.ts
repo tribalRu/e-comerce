@@ -140,17 +140,17 @@ describe("deliveryTermRows", () => {
     );
   });
 
-  it("без срока по России - фолбэк по тарифам ТК", () => {
+  it("без срока по России - фолбэк «После оформления заказа»", () => {
     expect(deliveryTermRows("", undefined, true, false, NOW)).toEqual([
       { label: "Доставка США → Россия", term: "3-6 нед", known: true },
-      { label: "Доставка по России", term: "По тарифам ТК", known: false },
+      { label: "Доставка по России", term: "После оформления заказа", known: false },
     ]);
   });
 
   it("старая замороженная дата «к 23 декабря» не показывается", () => {
     expect(deliveryTermRows("к 23 декабря", undefined, true, false, NOW)[1]).toEqual({
       label: "Доставка по России",
-      term: "По тарифам ТК",
+      term: "После оформления заказа",
       known: false,
     });
   });

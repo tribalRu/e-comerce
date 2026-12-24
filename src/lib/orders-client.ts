@@ -109,6 +109,8 @@ export async function createOrderInOrders(input: {
   pointId: string | null;
   /** Транспортная компания: post | yandex | ozon (пусто - не выбрана) */
   carrier: string;
+  /** Ожидаемый срок доставки на момент оформления (снимок для уточнения) */
+  deliveryInfo?: string;
   delivery: string;
   payment: string;
   comment: string | null;
@@ -141,9 +143,33 @@ export async function updateOrderInOrders(input: {
   };
   delivery: "courier" | "pickup";
   carrier?: string;
+  deliveryInfo?: string;
   pointId?: string | null;
 }): Promise<void> {
   await callOrders("PATCH", `/api/internal/orders/${encodeURIComponent(input.orderId)}`, input);
+}
+
+export interface DeliveryTerm {
+  carrier: string;
+  region: string;
+  city: string;
+  days: number;
+}
+
+/** Сроки из справочника orders по городу (и опционально региону/ТК). */
+export async function lookupDeliveryTerms(input: {
+  city: string;
+  region?: string;
+  carrier?: string;
+}): Promise<DeliveryTerm[]> {
+  const params = new URLSearchParams({ city: input.city });
+  if (input.region) params.set("region", input.region);
+  if (input.carrier) params.set("carrier", input.carrier);
+  const data = await callOrders<{ terms?: DeliveryTerm[] }>(
+    "GET",
+    `/api/internal/delivery-terms?${params.toString()}`,
+  );
+  return Array.isArray(data.terms) ? data.terms : [];
 }
 
 /** Уникальные товары из заказов покупателя (для отзывов). */

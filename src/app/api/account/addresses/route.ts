@@ -11,6 +11,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isSameOrigin } from "@/lib/admin-auth";
+import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -144,6 +145,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: requirementError }, { status: 400 });
   }
 
+  // Срок из виджета не затираем; пустой для ТК ищем в справочнике orders
+  const deliveryInfo =
+    parsed.data.method === "carrier"
+      ? (parsed.data.deliveryInfo ||
+        (await lookupDeliveryInfo({
+          carrier: parsed.data.carrier,
+          city: parsed.data.city,
+          region: parsed.data.region,
+          postalCode: parsed.data.postalCode,
+        }).catch(() => "")))
+      : "";
+
   const address = await db.$transaction(async (tx) => {
     // Основной адрес ровно один: у остальных флаг снимается
     if (parsed.data.isDefault) {
@@ -162,7 +175,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // Перевозчик хранится только для доставки ТК
       carrier: parsed.data.method === "carrier" ? (parsed.data.carrier ?? "") : "",
       pointId: parsed.data.method === "carrier" ? (parsed.data.pointId ?? "") : "",
-      deliveryInfo: parsed.data.method === "carrier" ? (parsed.data.deliveryInfo ?? "") : "",
+      deliveryInfo,
       isDefault: parsed.data.isDefault ?? false,
       recipient: parsed.data.recipient ?? "",
       phone: parsed.data.phone ?? "",
@@ -242,13 +255,33 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: requirementError }, { status: 400 });
   }
 
+  // Пустой срок у ТК (например, после ручной правки адреса) ищем в справочнике
+  const mergedDeliveryInfo =
+    fields.deliveryInfo !== undefined ? fields.deliveryInfo : address.deliveryInfo;
+  const mergedCarrier = data.carrier ?? address.carrier;
+  const mergedCity = data.city ?? address.city;
+  const mergedRegion = data.region ?? address.region;
+  const mergedPostalCode = data.postalCode ?? address.postalCode;
+  const resolvedDeliveryInfo =
+    merged.method === "carrier" &&
+    !mergedDeliveryInfo &&
+    mergedCarrier &&
+    (mergedCity || mergedPostalCode)
+      ? await lookupDeliveryInfo({
+          carrier: mergedCarrier,
+          city: mergedCity,
+          region: mergedRegion,
+          postalCode: mergedPostalCode,
+        }).catch(() => "")
+      : "";
+
   const updated = await db.$transaction(async (tx) => {
     if (fields.isDefault) {
       await tx.address.updateMany({ where: { userId }, data: { isDefault: false } });
     }
     return tx.address.update({
       where: { id },
-      data,
+      data: resolvedDeliveryInfo ? { ...data, deliveryInfo: resolvedDeliveryInfo } : data,
       select: ADDRESS_SELECT,
     });
   });

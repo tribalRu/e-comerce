@@ -32,6 +32,8 @@ process.env.BETTER_AUTH_URL = "http://localhost:3000";
 // Фейковый importer в тестах сайта — HTTP-сервер на 127.0.0.1 (тест-кейсы);
 // порт закрыт — тест «503: importer недоступен» меняет его позже.
 process.env.IMPORTER_URL = "http://127.0.0.1:41999";
+// Фейковый orders по умолчанию закрыт: тесты с ним подменяют ORDERS_URL сами
+process.env.ORDERS_URL ??= "http://127.0.0.1:41998";
 (process.env as { NODE_ENV?: string }).NODE_ENV = "test";
 
 // Настоящие миграции на временной БД.

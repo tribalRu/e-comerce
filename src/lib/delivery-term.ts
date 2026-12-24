@@ -15,7 +15,7 @@ export const US_RUSSIA_DELIVERY_LABEL = "Доставка США → Росси�
 export const RUSSIA_DELIVERY_LABEL = "Доставка по России";
 export const US_RUSSIA_DELIVERY_SHORT_LABEL = "США → Россия";
 export const RUSSIA_DELIVERY_SHORT_LABEL = "По России";
-export const RUSSIA_DELIVERY_FALLBACK = "По тарифам ТК";
+export const RUSSIA_DELIVERY_FALLBACK = "После оформления заказа";
 
 /** Срок доставки США → Россия в неделях: позже приходит из «Управления закупками». */
 export interface UsRussiaDeliveryWeeks {

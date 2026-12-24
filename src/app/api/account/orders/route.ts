@@ -20,6 +20,7 @@ import {
   type ServiceOrder,
 } from "@/lib/orders-client";
 import { orderAddressChangedEmail, sendEmail, senderAddress } from "@/lib/email";
+import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -82,6 +83,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   let delivery: "courier" | "pickup";
   let carrier: string | undefined;
   let pointId: string | null | undefined;
+  let deliveryInfo = "";
 
   if (data.addressId !== undefined) {
     const address = await db.address.findFirst({ where: { id: data.addressId, userId } });
@@ -101,6 +103,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       data.delivery ?? (address.method === "carrier" ? "courier" : "pickup");
     carrier = address.carrier;
     pointId = address.pointId || null;
+    deliveryInfo = address.deliveryInfo;
   } else {
     const region = data.region ?? "";
     const city = data.city ?? "";
@@ -134,6 +137,16 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     }
   }
 
+  // Снимок срока для заказа: из адреса, иначе из справочника по ТК и городу/индексу
+  if (delivery === "courier" && carrier && !deliveryInfo && addressParts) {
+    deliveryInfo = await lookupDeliveryInfo({
+      carrier,
+      city: addressParts.city,
+      region: addressParts.region,
+      postalCode: addressParts.postalCode,
+    }).catch(() => "");
+  }
+
   // Прежние условия доставки - для письма о смене. Недоступный список заказов
   // не должен мешать самой смене: письмо в этом случае просто не уйдёт.
   let previous: ServiceOrder | undefined;
@@ -156,6 +169,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
       addressParts,
       delivery,
       carrier,
+      deliveryInfo,
       pointId,
     });
   } catch (error) {
