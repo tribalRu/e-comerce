@@ -74,6 +74,7 @@ import { AuthDialog } from "./auth-dialog";
 import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
+import { AddressSuggestInput } from "./address-suggest-input";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
 import { invalidateCustomerAddresses } from "./use-delivery-info";
@@ -2426,10 +2427,14 @@ export function AccountPage({
             </h2>
             <div className="mt-3 space-y-4">
               <FormField label="Город" htmlFor="address-city" required>
-                <Input
+                <AddressSuggestInput
                   id="address-city"
                   value={addressCity}
-                  onChange={(event) => setAddressCity(event.target.value)}
+                  onChange={setAddressCity}
+                  onPick={(suggestion) => {
+                    // Область и индекс добираются геокодером по выбранному городу
+                    void lookupAddress(suggestion);
+                  }}
                   onBlur={() => {
                     // Область и индекс добираются геокодером по введённому городу
                     if (addressCity.trim().length >= 3 && !addressRegion) {
@@ -2470,13 +2475,21 @@ export function AccountPage({
                 <>
                   <FormField label="Улица и дом" htmlFor="address-text" required>
                     <div className="flex items-stretch gap-3">
-                      <Input
+                      <AddressSuggestInput
                         id="address-text"
                         value={addressText}
-                        onChange={(event) => setAddressText(event.target.value)}
+                        onChange={setAddressText}
+                        onPick={(suggestion) => {
+                          // Область, город и индекс добираются геокодером
+                          void lookupAddress(suggestion, addressCity);
+                        }}
+                        onBlur={() => {
+                          if (addressText.trim().length >= 3 && !addressRegion) {
+                            void lookupAddress(addressText, addressCity);
+                          }
+                        }}
                         placeholder="Выберите из подсказок"
                         maxLength={300}
-                        minLength={5}
                         required
                         className="h-11 min-w-0 flex-1 rounded-xl"
                       />

@@ -169,6 +169,7 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `TELEGRAM_BOT_TOKEN` | для уведомлений | токен бота от @BotFather. Без него уведомления и привязка в ЛК молчат (заказы работают) |
 | `TELEGRAM_BOT_USERNAME` | для привязки | username бота без `@` — из него собирается ссылка `t.me/<bot>` в личном кабинете |
 | `TELEGRAM_ADMIN_CHAT_ID` | нет | чат администратора для уведомлений о новых заказах; свой id бот пришлёт в ответ на `/start` |
+| `YANDEX_SUGGEST_API_KEY` | нет | ключ «Геосаджеста» Яндекс Карт — подсказки города/улицы в форме адреса ЛК. Не задан — поля работают как обычный ввод |
 
 ### 3.2 Importer — `/etc/catalog/importer.env`
 

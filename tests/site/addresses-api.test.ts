@@ -53,6 +53,7 @@ interface AddressBody {
     recipient: string;
     phone: string;
     postalCode: string;
+    courierComment: string;
     isDefault: boolean;
   };
 }
