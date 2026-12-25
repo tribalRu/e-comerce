@@ -17,6 +17,7 @@ import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./
 import { termHeadline } from "@/lib/delivery-term";
 import { cn } from "@/lib/utils";
 import { DeliveryTermRows } from "./delivery-terms";
+import { DeliveryLogo } from "./delivery-logo";
 import { useDefaultDeliveryInfo } from "./use-delivery-info";
 import type { CartApi } from "./use-cart";
 import { useProductLists } from "./product-lists";
@@ -157,7 +158,11 @@ export function CartPage({
                                       {groups.map((group) => (
                 <div key={group.method} className="rounded-xl border border-gray-200 bg-white">
                   <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 text-sm font-bold text-gray-900">
-                    <Truck className="size-4 text-[#CC0000]" aria-hidden="true" />
+                    {group.method === "pickup" ? (
+                      <DeliveryLogo kind="pickup" className="size-5" />
+                    ) : (
+                      <Truck className="size-4 text-[#CC0000]" aria-hidden="true" />
+                    )}
                     {group.method === "pickup" ? "Самовывоз" : "Доставка"}
                   </div>
                   <ul className="divide-y divide-gray-100">
@@ -239,7 +244,10 @@ export function CartPage({
                           className="mt-0.5 accent-[#CC0000]"
                         />
                         <span>
-                          <span className="block font-semibold text-gray-900">Доставка</span>
+                          <span className="flex items-center gap-1 font-semibold text-gray-900">
+                            <Truck className="size-3.5 text-[#CC0000]" aria-hidden="true" />
+                            Доставка
+                          </span>
                           <DeliveryTermRows
                             deliveryInfo={deliveryInfo}
                             showUs={item.product.orderable}
@@ -257,7 +265,10 @@ export function CartPage({
                           className="mt-0.5 accent-[#CC0000]"
                         />
                         <span>
-                          <span className="block font-semibold text-gray-900">Самовывоз</span>
+                          <span className="flex items-center gap-1 font-semibold text-gray-900">
+                            <DeliveryLogo kind="pickup" className="size-4" />
+                            Самовывоз
+                          </span>
                           <span className="block text-emerald-600">{pickupTerm}</span>
                         </span>
                       </label>
@@ -275,7 +286,10 @@ export function CartPage({
                         className="mt-0.5 accent-[#CC0000]"
                       />
                       <span>
-                        <span className="block font-semibold text-gray-900">Доставка</span>
+                        <span className="flex items-center gap-1 font-semibold text-gray-900">
+                          <Truck className="size-3.5 text-[#CC0000]" aria-hidden="true" />
+                          Доставка
+                        </span>
                         <DeliveryTermRows
                           deliveryInfo={deliveryInfo}
                           showUs={item.product.orderable}
@@ -293,7 +307,10 @@ export function CartPage({
                         className="mt-0.5 accent-[#CC0000]"
                       />
                       <span>
-                        <span className="block font-semibold text-gray-900">Самовывоз</span>
+                        <span className="flex items-center gap-1 font-semibold text-gray-900">
+                          <DeliveryLogo kind="pickup" className="size-4" />
+                          Самовывоз
+                        </span>
                         <span className="block text-emerald-600">{pickupTerm}</span>
                       </span>
                     </label>
@@ -411,7 +428,14 @@ export function CartPage({
                     <dd className="font-semibold text-gray-900">{formatPrice(cart.subtotal)}</dd>
                   </div>
                   <div className="flex justify-between gap-3">
-                    <dt className="text-gray-600">{allPickup ? "Самовывоз" : "Доставка"}</dt>
+                    <dt className="flex items-center gap-1.5 text-gray-600">
+                      {allPickup ? (
+                        <DeliveryLogo kind="pickup" className="size-4" />
+                      ) : (
+                        <Truck className="size-3.5 text-[#CC0000]" aria-hidden="true" />
+                      )}
+                      {allPickup ? "Самовывоз" : "Доставка"}
+                    </dt>
                     <dd className="font-semibold text-gray-900">
                       {allPickup || (deliveryProgressEnabled && cart.subtotal >= FREE_DELIVERY_FROM)
                         ? "Бесплатно"

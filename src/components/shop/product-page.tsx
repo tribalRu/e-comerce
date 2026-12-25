@@ -22,13 +22,13 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { DeliveryChoice, type DeliveryMethod } from "./delivery-choice";
+import { DeliveryLogo } from "./delivery-logo";
 import { InCartQuantity } from "./in-cart-quantity";
 import type { CartApi } from "./use-cart";
 import {
   ChevronDown,
   ChevronUp,
   Heart,
-  MapPin,
   Maximize2,
   TriangleAlert,
   Truck,
@@ -1121,7 +1121,7 @@ function ShippingBlock({ product }: { product: Product }) {
             aria-label="Проверить самовывоз"
           >
             <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-[#FDF4F4] text-[#CC0000]">
-              <MapPin className="size-5" aria-hidden="true" />
+              <DeliveryLogo kind="pickup" className="size-5" />
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-bold text-gray-900">Самовывоз из магазина</span>

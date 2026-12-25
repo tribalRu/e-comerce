@@ -8,6 +8,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronLeft, Truck } from "lucide-react";
+import { DeliveryLogo } from "./delivery-logo";
 import {
   Sheet,
   SheetContent,
@@ -127,7 +128,11 @@ export function AddedToCartDrawer({
         {added ? (
           // Способ доставки вверху панели, как в референсе
           <div className="flex items-start gap-2 border-b border-gray-100 px-4 py-3 sm:px-5">
-            <Truck className="mt-0.5 size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            {deliveryMethod === "pickup" ? (
+              <DeliveryLogo kind="pickup" className="mt-0.5 size-4" />
+            ) : (
+              <Truck className="mt-0.5 size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
+            )}
             <div className="min-w-0">
               <p className="text-sm font-bold text-gray-900">
                 {deliveryMethod === "pickup" ? "Самовывоз" : "Бесплатная доставка"}

@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./utils";
 import { termHeadline } from "@/lib/delivery-term";
 import { DeliveryTermRows } from "./delivery-terms";
+import { CARRIER_LABELS, DeliveryLogo, isCarrierLogoKind } from "./delivery-logo";
 import { parseAddressParts } from "@/lib/address";
 import { formatPhone, formatPhoneInput, isCompletePhone } from "@/lib/phone";
 import { authClient } from "@/lib/auth-client";
@@ -372,6 +373,12 @@ export function CheckoutDialog({
                       </p>
                     ) : null}
                     <p className="text-sm text-gray-900">{form.address}</p>
+                    {selectedAddress.carrier && isCarrierLogoKind(selectedAddress.carrier) ? (
+                      <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                        <DeliveryLogo kind={selectedAddress.carrier} className="size-4" />
+                        {CARRIER_LABELS[selectedAddress.carrier]}
+                      </p>
+                    ) : null}
                     {selectedAddress.phone ? (
                       <p className="text-sm text-gray-600">{formatPhone(selectedAddress.phone)}</p>
                     ) : null}
@@ -532,7 +539,18 @@ export function CheckoutDialog({
                 </div>
               ) : null}
               <div className="flex justify-between gap-3">
-                <dt className="text-gray-600">{delivery === "pickup" ? "Самовывоз" : "Доставка"}</dt>
+                <dt className="flex items-center gap-1.5 text-gray-600">
+                  {delivery === "pickup" ? (
+                    <DeliveryLogo kind="pickup" className="size-4" />
+                  ) : selectedAddress && isCarrierLogoKind(selectedAddress.carrier) ? (
+                    <DeliveryLogo kind={selectedAddress.carrier} className="size-4" />
+                  ) : null}
+                  {delivery === "pickup"
+                    ? "Самовывоз"
+                    : selectedAddress && isCarrierLogoKind(selectedAddress.carrier)
+                      ? CARRIER_LABELS[selectedAddress.carrier]
+                      : "Доставка"}
+                </dt>
                 <dd
                   className={cn(
                     "font-semibold",

@@ -78,6 +78,12 @@ import { YandexPvzWidget } from "./yandex-pvz-widget";
 import { PochtaPvzWidget } from "./pochta-pvz-widget";
 import { OzonPvzMap } from "./ozon-pvz-map";
 import { AddressSuggestInput } from "./address-suggest-input";
+import {
+  CARRIER_LABELS,
+  DeliveryLogo,
+  isCarrierLogoKind,
+  type DeliveryLogoKind,
+} from "./delivery-logo";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
 import { invalidateCustomerAddresses } from "./use-delivery-info";
@@ -148,19 +154,17 @@ interface AccountAddress {
   createdAt: string;
 }
 
-const CARRIER_LABELS: Record<string, string> = {
-  post: "Почта России",
-  yandex: "Яндекс Доставка",
-  ozon: "OZON Доставка",
-};
-
 // Подпись «США → Россия» для карточек способа получения
 // shortcut: min=max покажет «3–3 недель»; ок при текущих данных справочника
 const US_TERM = `${US_RUSSIA_DELIVERY_WEEKS.min}–${US_RUSSIA_DELIVERY_WEEKS.max} недель`;
 
 // Карточки «Как получить заказ»: срок по России - фолбэк справочника,
 // для самовывоза - база магазина
-const DELIVERY_OPTIONS: { value: string; title: string; russiaTerm: string }[] = [
+const DELIVERY_OPTIONS: {
+  value: DeliveryLogoKind;
+  title: string;
+  russiaTerm: string;
+}[] = [
   { value: "pickup", title: "Самовывоз", russiaTerm: PICKUP_TERM },
   { value: "post", title: "Почта России", russiaTerm: RUSSIA_DELIVERY_FALLBACK },
   { value: "yandex", title: "Яндекс Доставка", russiaTerm: RUSSIA_DELIVERY_FALLBACK },
@@ -297,7 +301,12 @@ function AddressCard({
             </span>
           ) : null}
           {/* Способ получения: перевозчик или самовывоз */}
-          <span className="rounded-full border border-[#CC0000]/30 bg-[#FFF1F1] px-2.5 py-1 text-xs font-semibold text-[#A80000]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CC0000]/30 bg-[#FFF1F1] px-2.5 py-1 text-xs font-semibold text-[#A80000]">
+            {address.method === "pickup" ? (
+              <DeliveryLogo kind="pickup" className="size-4" />
+            ) : isCarrierLogoKind(address.carrier) ? (
+              <DeliveryLogo kind={address.carrier} className="size-4" />
+            ) : null}
             {address.method === "carrier"
               ? (CARRIER_LABELS[address.carrier] ?? "ТК не выбрана")
               : "Самовывоз"}
@@ -2094,6 +2103,7 @@ export function AccountPage({
               checked={deliveryMode === "pickup"}
               onChange={() => setDeliveryMode("pickup")}
             />
+            <DeliveryLogo kind="pickup" className="size-5" />
             Самовывоз
           </label>
 
@@ -2133,7 +2143,10 @@ export function AccountPage({
                             </span>
                             <span className="block text-gray-600">{address.text}</span>
                             {address.carrier ? (
-                              <span className="block text-xs text-gray-500">
+                              <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                                {isCarrierLogoKind(address.carrier) ? (
+                                  <DeliveryLogo kind={address.carrier} className="size-4" />
+                                ) : null}
                                 {CARRIER_LABELS[address.carrier] ?? address.carrier}
                               </span>
                             ) : null}
@@ -2451,7 +2464,10 @@ export function AccountPage({
                           : "border-gray-300 bg-white hover:border-gray-400"
                       }`}
                     >
-                      <span className="block text-xl font-bold text-gray-900">{option.title}</span>
+                      <span className="flex items-center gap-2 text-xl font-bold text-gray-900">
+                        <DeliveryLogo kind={option.value} className="size-6" />
+                        {option.title}
+                      </span>
                       <span className="mt-1.5 block text-base leading-snug text-gray-600">
                         {US_RUSSIA_DELIVERY_SHORT_LABEL}: {US_TERM}
                         <span aria-hidden="true" className="my-1 block h-px bg-gray-300" />
@@ -3303,8 +3319,15 @@ export function AccountPage({
                     )}
 
                     <div className="border-t border-gray-100 pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-                      <h3 className="text-sm font-bold text-gray-900">
-                        {orderDetails.delivery === "pickup" ? "Самовывоз" : "Доставка"}
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                        {orderDetails.delivery === "pickup" ? (
+                          <DeliveryLogo kind="pickup" className="size-5" />
+                        ) : isCarrierLogoKind(orderDetails.carrier) ? (
+                          <DeliveryLogo kind={orderDetails.carrier} className="size-5" />
+                        ) : null}
+                        {orderDetails.delivery === "pickup"
+                          ? "Самовывоз"
+                          : (CARRIER_LABELS[orderDetails.carrier] ?? "Доставка")}
                       </h3>
                       {orderDetails.customerName ? (
                         <p className="mt-1 text-sm text-gray-600">{orderDetails.customerName}</p>
@@ -3807,8 +3830,15 @@ export function AccountPage({
             <div className="space-y-5">
               {/* Получатель и адрес (самовывоз - адрес магазина) */}
               <div className="text-sm text-gray-700">
-                <h2 className="font-bold text-gray-900">
-                  {invoiceOrder.delivery === "pickup" ? "Самовывоз" : "Доставка"}
+                <h2 className="flex items-center gap-2 font-bold text-gray-900">
+                  {invoiceOrder.delivery === "pickup" ? (
+                    <DeliveryLogo kind="pickup" className="size-5" />
+                  ) : isCarrierLogoKind(invoiceOrder.carrier) ? (
+                    <DeliveryLogo kind={invoiceOrder.carrier} className="size-5" />
+                  ) : null}
+                  {invoiceOrder.delivery === "pickup"
+                    ? "Самовывоз"
+                    : (CARRIER_LABELS[invoiceOrder.carrier] ?? "Доставка")}
                 </h2>
                 {invoiceOrder.customerName ? <p>{invoiceOrder.customerName}</p> : null}
                 {invoiceOrder.delivery === "pickup" ? (

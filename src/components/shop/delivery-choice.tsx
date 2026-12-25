@@ -4,7 +4,8 @@
 // общий блок для карточки товара и панели «Добавлено в корзину».
 
 import { useEffect, useRef, useState } from "react";
-import { MapPin, Store, Truck } from "lucide-react";
+import { Truck } from "lucide-react";
+import { DeliveryLogo } from "./delivery-logo";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatDaysTerm, termHeadline } from "@/lib/delivery-term";
@@ -90,7 +91,6 @@ export function DeliveryChoice({
       <div className="grid grid-cols-2 gap-2">
         {(["pickup", "courier"] as const).map((method) => {
           const active = value === method;
-          const Icon = method === "pickup" ? MapPin : Truck;
           return (
             <button
               key={method}
@@ -105,7 +105,11 @@ export function DeliveryChoice({
               )}
             >
               <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
-                <Icon className="size-4 text-[#CC0000]" aria-hidden="true" />
+                {method === "pickup" ? (
+                  <DeliveryLogo kind="pickup" className="size-4" />
+                ) : (
+                  <Truck className="size-4 text-[#CC0000]" aria-hidden="true" />
+                )}
                 {method === "pickup" ? "Самовывоз" : "Доставка"}
               </span>
               {method === "pickup" ? (
