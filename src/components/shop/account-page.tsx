@@ -1429,6 +1429,32 @@ export function AccountPage({
   // Товар формы отзыва: берём из списка «можно оценить»
   const reviewProduct =
     reviewsData?.pending.find((item) => item.id === productId) ?? null;
+  // Поле города с подсказками (в самовывозе и в доставке стоит в разных местах)
+  const cityField = (
+    <FormField label="Город" htmlFor="address-city" required>
+      <AddressSuggestInput
+        id="address-city"
+        value={addressCity}
+        onChange={setAddressCity}
+        onPick={(suggestion) => {
+          // В поле города оставляем только поселение, без "область, страна"
+          const city = suggestion.split(",")[0]?.trim() || suggestion;
+          setAddressCity(city);
+          // Область и индекс добираются геокодером по выбранному городу
+          void lookupAddress(city);
+        }}
+        onBlur={() => {
+          // Область и индекс добираются геокодером по введённому городу
+          if (addressCity.trim().length >= 3 && !addressRegion) {
+            void lookupAddress(addressCity);
+          }
+        }}
+        placeholder="Начните вводить"
+        maxLength={120}
+        className={ADDRESS_INPUT_CLASS}
+      />
+    </FormField>
+  );
 
   return (
     <div className="shop-container pb-10 pt-3 sm:pt-4">
@@ -2426,107 +2452,53 @@ export function AccountPage({
 
           {/* Адрес: пункт самовывоза или доставка ТК */}
           <section aria-label={addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}>
-            <h2 className="text-lg font-bold text-gray-900">
-              {addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-gray-900">
+                {addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}
+              </h2>
+              {addressMethod === "carrier" && addressCarrier ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAddressMapOpen(true)}
+                  className="h-10 shrink-0 rounded-full"
+                >
+                  <MapIcon aria-hidden="true" />
+                  На карте
+                </Button>
+              ) : null}
+            </div>
             <div className="mt-3 space-y-4">
-              <FormField label="Город" htmlFor="address-city" required>
-                <AddressSuggestInput
-                  id="address-city"
-                  value={addressCity}
-                  onChange={setAddressCity}
-                  onPick={(suggestion) => {
-                    // В поле города оставляем только поселение, без "область, страна"
-                    const city = suggestion.split(",")[0]?.trim() || suggestion;
-                    setAddressCity(city);
-                    // Область и индекс добираются геокодером по выбранному городу
-                    void lookupAddress(city);
-                  }}
-                  onBlur={() => {
-                    // Область и индекс добираются геокодером по введённому городу
-                    if (addressCity.trim().length >= 3 && !addressRegion) {
-                      void lookupAddress(addressCity);
-                    }
-                  }}
-                  placeholder="Начните вводить"
-                  maxLength={120}
-                  className={ADDRESS_INPUT_CLASS}
-                />
-              </FormField>
-
               {addressMethod === "pickup" ? (
-                /* Пунктирный бокс с адресом пункта; кнопка-заглушка:
-                   каталога пунктов самовывоза на сайте пока нет */
-                <div className="flex items-center gap-3 rounded-xl border border-dashed border-gray-400 p-3">
-                  <Input
-                    id="address-text"
-                    value={addressText}
-                    onChange={(event) => setAddressText(event.target.value)}
-                    placeholder="Адрес и часы работы пункта"
-                    aria-label="Адрес пункта самовывоза"
-                    maxLength={300}
-                    minLength={5}
-                    required
-                    className="h-11 min-w-0 flex-1 rounded-lg border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
-                  />
-                  <button
-                    type="button"
-                    disabled
-                    title="Каталог пунктов самовывоза появится позже"
-                    className="h-11 shrink-0 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-400"
-                  >
-                    Выбрать пункт
-                  </button>
-                </div>
+                <>
+                  {cityField}
+                  {/* Пунктирный бокс с адресом пункта; кнопка-заглушка:
+                      каталога пунктов самовывоза на сайте пока нет */}
+                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-gray-400 p-3">
+                    <Input
+                      id="address-text"
+                      value={addressText}
+                      onChange={(event) => setAddressText(event.target.value)}
+                      placeholder="Адрес и часы работы пункта"
+                      aria-label="Адрес пункта самовывоза"
+                      maxLength={300}
+                      minLength={5}
+                      required
+                      className="h-11 min-w-0 flex-1 rounded-lg border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
+                    />
+                    <button
+                      type="button"
+                      disabled
+                      title="Каталог пунктов самовывоза появится позже"
+                      className="h-11 shrink-0 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-400"
+                    >
+                      Выбрать пункт
+                    </button>
+                  </div>
+                </>
               ) : (
                 <>
-                  <FormField label="Улица и дом" htmlFor="address-text" required>
-                    <div className="flex items-stretch gap-3">
-                      <AddressSuggestInput
-                        id="address-text"
-                        value={addressText}
-                        onChange={setAddressText}
-                        onPick={(suggestion) => {
-                          // Область, город и индекс добираются геокодером
-                          void lookupAddress(suggestion, addressCity);
-                        }}
-                        onBlur={() => {
-                          if (addressText.trim().length >= 3 && !addressRegion) {
-                            void lookupAddress(addressText, addressCity);
-                          }
-                        }}
-                        placeholder="Выберите из подсказок"
-                        maxLength={300}
-                        required
-                        className={`min-w-0 flex-1 ${ADDRESS_INPUT_CLASS}`}
-                      />
-                      {addressCarrier ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setAddressMapOpen(true)}
-                          className="h-11 shrink-0 rounded-full"
-                        >
-                          <MapIcon aria-hidden="true" />
-                          На карте
-                        </Button>
-                      ) : null}
-                    </div>
-                  </FormField>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {isPost ? (
-                      <FormField label="Квартира" htmlFor="address-apartment">
-                        <Input
-                          id="address-apartment"
-                          value={addressApartment}
-                          onChange={(event) => setAddressApartment(event.target.value)}
-                          placeholder=" "
-                          maxLength={60}
-                          className={ADDRESS_INPUT_CLASS}
-                        />
-                      </FormField>
-                    ) : null}
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <FormField label="Индекс" htmlFor="address-postal" required={isPost}>
                       <Input
                         id="address-postal"
@@ -2539,10 +2511,7 @@ export function AccountPage({
                         className={ADDRESS_INPUT_CLASS}
                       />
                     </FormField>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="relative space-y-1.5">
+                    <div className="relative">
                       <FormField label="Область" htmlFor="address-region">
                         <Input
                           id="address-region"
@@ -2592,6 +2561,44 @@ export function AccountPage({
                         </ul>
                       ) : null}
                     </div>
+                    {cityField}
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className={isPost ? "sm:col-span-2" : "sm:col-span-3"}>
+                      <FormField label="Улица и дом" htmlFor="address-text" required>
+                        <AddressSuggestInput
+                          id="address-text"
+                          value={addressText}
+                          onChange={setAddressText}
+                          onPick={(suggestion) => {
+                            // Область, город и индекс добираются геокодером
+                            void lookupAddress(suggestion, addressCity);
+                          }}
+                          onBlur={() => {
+                            if (addressText.trim().length >= 3 && !addressRegion) {
+                              void lookupAddress(addressText, addressCity);
+                            }
+                          }}
+                          placeholder="Выберите из подсказок"
+                          maxLength={300}
+                          required
+                          className={ADDRESS_INPUT_CLASS}
+                        />
+                      </FormField>
+                    </div>
+                    {isPost ? (
+                      <FormField label="Квартира" htmlFor="address-apartment">
+                        <Input
+                          id="address-apartment"
+                          value={addressApartment}
+                          onChange={(event) => setAddressApartment(event.target.value)}
+                          placeholder=" "
+                          maxLength={60}
+                          className={ADDRESS_INPUT_CLASS}
+                        />
+                      </FormField>
+                    ) : null}
                   </div>
 
                   {addressDeliveryInfo ? (
@@ -2601,6 +2608,8 @@ export function AccountPage({
                   ) : null}
                 </>
               )}
+
+              <hr className="border-gray-200" />
 
               <FormField label="Название адреса (необязательно)" htmlFor="address-label">
                 <Input
