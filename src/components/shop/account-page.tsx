@@ -859,8 +859,12 @@ export function AccountPage({
         regionOptions?: string[];
       };
       if (!data.found) return;
+      const regionOptions = Array.isArray(data.regionOptions) ? data.regionOptions : [];
+      // При неоднозначности Геокодер не отдаёт region, а только кандидатов:
+      // первый (рекомендуемый) подставляем сразу, остальные - в выпадающий список
       if (data.region) setAddressRegion(data.region);
-      setAddressRegionOptions(Array.isArray(data.regionOptions) ? data.regionOptions : []);
+      else if (regionOptions.length > 0) setAddressRegion(regionOptions[0]);
+      setAddressRegionOptions(regionOptions);
       if (data.city) setAddressCity(data.city);
       if (data.postalCode) setAddressPostalCode(data.postalCode);
       if (data.street) {
