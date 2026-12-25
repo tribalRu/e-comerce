@@ -167,7 +167,7 @@ const DELIVERY_OPTIONS: { value: string; title: string; russiaTerm: string }[] =
 
 // Самовывоз: пункт пока захардкожен, каталога ПВЗ/точек самовывоза нет
 const PICKUP_CITY = "Москва";
-const PICKUP_ADDRESS = "Метро Филли";
+const PICKUP_ADDRESS = "Станция метро Фили";
 
 interface ReviewProduct {
   id: number;
