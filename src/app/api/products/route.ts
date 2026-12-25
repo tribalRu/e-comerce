@@ -35,6 +35,7 @@ import { normalizeProductSpecs } from "@/components/shop/types";
 import { effectiveBadge } from "@/lib/product-badges";
 import { buildSearchTerms } from "@/lib/translit";
 import { matchesProductSearch } from "@/lib/search";
+import { findProductIdsByFts } from "@/lib/search-index";
 import { imageFileExists, parseProductInput, slugifyName } from "./_shared";
 
 const SORT_ORDERS: Record<string, Prisma.ProductOrderByWithRelationInput[]> = {
@@ -125,6 +126,16 @@ export async function GET(request: NextRequest) {
       where.id = { in: ids };
     }
 
+    // FTS5 отбирает кандидатов в SQLite; если индекс пуст/недоступен —
+    // откатываемся на JS-матчер (опечатки, подстроки, старый индекс).
+    const ftsIds = search ? await findProductIdsByFts(search) : null;
+    const useJsSearch = search !== "" && (ftsIds === null || ftsIds.length === 0);
+    if (search && ftsIds !== null && ftsIds.length > 0) {
+      where.id = idsRaw
+        ? { in: ids.filter((id) => ftsIds.includes(id)) }
+        : { in: ftsIds };
+    }
+
     const rows = await db.product.findMany({
       where,
       orderBy: SORT_ORDERS[sort] ?? SORT_ORDERS.popular,
@@ -152,7 +163,7 @@ export async function GET(request: NextRequest) {
       products = products.filter((product) => product.clearance && product.stock > 0);
     }
 
-    if (search) {
+    if (useJsSearch) {
       // RU/EN названия, частичное совпадение, опечатки (оба алфавита),
       // транслитерация и коды производителя/площадок.
       products = products.filter((product) => matchesProductSearch(product, search));

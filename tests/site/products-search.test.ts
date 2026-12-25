@@ -45,12 +45,43 @@ afterAll(async () => {
 
 describe("GET /api/products — поиск", () => {
   it("находит по RU/EN названию, части слова, опечатке и коду", async () => {
-    for (const query of ["барби", "модн", "fashion", "барбй", "baribe", "jjx97", "dl023a", "barbi"]) {
+    for (const query of ["барби", "модн", "одница", "fashion", "барбй", "baribe", "jjx97", "dl023a", "barbi"]) {
       expect(await searchIds(query)).toContain(productId);
     }
   });
 
   it("не находит посторонний запрос", async () => {
     expect(await searchIds("трансформер")).not.toContain(productId);
+    expect(await searchIds("!!!")).not.toContain(productId);
+  });
+
+  it("FTS-индекс синхронизируется триггерами create/update/delete", async () => {
+    const created = await db.product.create({
+      data: {
+        slug: `search-fts-${Date.now()}`,
+        name: "Проверка Индекса",
+        description: "",
+        image: "",
+        price: 100,
+        status: "published",
+        categoryId,
+      },
+    });
+    const ftsIds = async (token: string): Promise<number[]> => {
+      const rows = await db.$queryRaw<{ id: number }[]>`
+        SELECT "rowid" AS "id" FROM "ProductFts" WHERE "ProductFts" MATCH ${`${token}*`}
+      `;
+      return rows.map((row) => Number(row.id));
+    };
+
+    expect(await ftsIds("индекса")).toContain(created.id);
+    await db.product.update({
+      where: { id: created.id },
+      data: { name: "Проверка Обновления" },
+    });
+    expect(await ftsIds("индекса")).not.toContain(created.id);
+    expect(await ftsIds("обновления")).toContain(created.id);
+    await db.product.delete({ where: { id: created.id } });
+    expect(await ftsIds("обновления")).not.toContain(created.id);
   });
 });

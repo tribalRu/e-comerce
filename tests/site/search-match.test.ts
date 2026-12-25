@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesProductSearch } from "@/lib/search";
+import { buildFtsQuery, matchesProductSearch } from "@/lib/search";
 
 const base = {
   name: "Кукла Барби Модница",
@@ -47,5 +47,18 @@ describe("matchesProductSearch", () => {
 
   it("пустой запрос пропускает товар", () => {
     expect(matchesProductSearch(base, "   ")).toBe(true);
+    expect(matchesProductSearch(base, "!!!")).toBe(false);
+  });
+});
+
+describe("buildFtsQuery", () => {
+  it("строит префиксные токены через неявное AND", () => {
+    expect(buildFtsQuery("  Кукла   Барби ")).toBe("кукла* барби*");
+    expect(buildFtsQuery("Ёлка")).toBe("елка*");
+  });
+
+  it("пустой или без букв/цифр запрос даёт null", () => {
+    expect(buildFtsQuery("   ")).toBeNull();
+    expect(buildFtsQuery("!!!")).toBeNull();
   });
 });

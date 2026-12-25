@@ -100,13 +100,25 @@ export interface SearchableProduct {
   sourceCodes?: string | null;
 }
 
+export function buildFtsQuery(rawQuery: string): string | null {
+  const query = normalize(rawQuery).slice(0, MAX_QUERY_LENGTH);
+  if (query === "") return null;
+  const tokens = [
+    ...new Set(query.split(" ").slice(0, MAX_QUERY_TOKENS).filter(Boolean)),
+  ];
+  if (tokens.length === 0) return null;
+  // Токены после normalize содержат только буквы/цифры, поэтому операторы
+  // MATCH безопасны; пробел в FTS5 — неявное AND.
+  return tokens.map((token) => `${token}*`).join(" ");
+}
+
 /** Проверяет, подходит ли товар под поисковый запрос. */
 export function matchesProductSearch(
   product: SearchableProduct,
   rawQuery: string,
 ): boolean {
   const query = normalize(rawQuery).slice(0, MAX_QUERY_LENGTH);
-  if (query === "") return true;
+  if (query === "") return rawQuery.trim() === "";
 
   const queryTokens = query.split(" ").slice(0, MAX_QUERY_TOKENS);
   const variants = queryTokens.map((token) => {
