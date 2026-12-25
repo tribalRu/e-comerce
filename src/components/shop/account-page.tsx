@@ -2272,11 +2272,11 @@ export function AccountPage({
           </>
 ) : null}
       {view === "overview" ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
+        <div className="self-stretch">
           <button
             type="button"
             onClick={() => onNavigate?.("reviews")}
-            className="flex items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
+            className="flex h-full w-full items-center gap-3 rounded-md border border-gray-200 bg-white px-5 py-4 text-left transition-shadow hover:shadow-sm"
           >
             <Star className="size-5 shrink-0 text-[#CC0000]" aria-hidden="true" />
             <span className="min-w-0 flex-1">
