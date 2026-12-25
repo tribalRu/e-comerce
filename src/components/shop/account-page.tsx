@@ -281,13 +281,13 @@ function AddressCard({
         <p className="text-base font-bold text-gray-900">
           {address.recipient || userName}
         </p>
-        {/* Адрес построчно: индекс, регион, город, улица, телефон */}
+        {/* Адрес построчно: индекс, город / область / улица, дом */}
         <div className="mt-1 space-y-0.5 text-sm text-gray-600">
-          {address.postalCode ? <p>{address.postalCode}</p> : null}
+          {address.postalCode || address.city ? (
+            <p>{[address.postalCode, address.city].filter(Boolean).join(", ")}</p>
+          ) : null}
           {address.region ? <p>{address.region}</p> : null}
-          {address.city ? <p>{address.city}</p> : null}
           <p>{[address.street, address.line2].filter(Boolean).join(", ") || address.text}</p>
-          {address.phone ? <p>{formatPhone(address.phone)}</p> : null}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {address.isDefault ? (
@@ -794,7 +794,7 @@ export function AccountPage({
         body: JSON.stringify({
           ...(addressEditing ? { id: addressEditing.id } : {}),
           label: addressLabel.trim(),
-          text: [region, resolvedCity, resolvedStreet, line2]
+          text: [resolvedCity, region, resolvedStreet, line2]
             .filter(Boolean)
             .join(", "),
           // Части отдельно: формы загрузят адрес обратно без разбора строки
@@ -2541,6 +2541,7 @@ export function AccountPage({
                         className={ADDRESS_INPUT_CLASS}
                       />
                     </FormField>
+                    {cityField}
                     <div className="relative">
                       <FormField label="Область" htmlFor="address-region">
                         <Input
@@ -2591,7 +2592,6 @@ export function AccountPage({
                         </ul>
                       ) : null}
                     </div>
-                    {cityField}
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-3">
