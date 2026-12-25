@@ -54,6 +54,10 @@ function addressRequirementError(value: {
   postalCode: string;
 }): string | null {
   if (value.method !== "carrier") return null;
+  // Телефон для Почты необязателен, но если указан - должен быть полным
+  if (value.phone && !isCompletePhone(value.phone)) {
+    return "Укажите корректный номер телефона (10 цифр)";
+  }
   if (value.carrier === "post") {
     if (!value.recipient) return "Укажите ФИО получателя";
     if (!/^\d{6}$/.test(value.postalCode)) return "Укажите индекс (6 цифр)";
@@ -61,9 +65,6 @@ function addressRequirementError(value: {
   }
   if (value.carrier === "yandex" || value.carrier === "ozon") {
     if (!value.phone) return "Укажите номер телефона";
-    if (!isCompletePhone(value.phone)) {
-      return "Укажите корректный номер телефона (10 цифр)";
-    }
   }
   return null;
 }

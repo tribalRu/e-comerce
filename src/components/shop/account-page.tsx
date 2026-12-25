@@ -763,6 +763,16 @@ export function AccountPage({
         return;
       }
     }
+    // Для Почты телефон необязателен, но введённый должен быть полным
+    if (
+      addressMethod === "carrier" &&
+      addressCarrier === "post" &&
+      addressPhone.trim() &&
+      !isCompletePhone(addressPhone)
+    ) {
+      setAddressError("Укажите телефон полностью (10 цифр)");
+      return;
+    }
     setAddressBusy(true);
     // Квартира есть только в адресе Почты России; остальные способы - ПВЗ
     const line2 = isPost ? addressApartment.trim() : "";
@@ -809,7 +819,7 @@ export function AccountPage({
             .map((part) => part.trim())
             .filter(Boolean)
             .join(" "),
-          phone: addressPhone.trim(),
+          phone: isPickup ? "" : addressPhone.trim(),
           postalCode: addressPostalCode.trim(),
         }),
       });
