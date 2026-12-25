@@ -2351,14 +2351,14 @@ export function AccountPage({
 
 {view === "address-form" ? (
   <div className="lg:col-span-2">
-    <form onSubmit={(event) => void saveAddress(event)} className="max-w-3xl space-y-8">
+    <form onSubmit={(event) => void saveAddress(event)} className="w-full space-y-8">
           {/* Способ получения: радио-карточки со сроками */}
           <section aria-label="Как получить заказ">
             <h2 className="text-lg font-bold text-gray-900">Как получить заказ</h2>
             <div
               role="radiogroup"
               aria-label="Способ получения"
-              className="mt-3 grid gap-3 sm:grid-cols-2"
+              className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
             >
               {DELIVERY_OPTIONS.map((option) => {
                 const selected =
@@ -2398,7 +2398,7 @@ export function AccountPage({
           {/* Получатель */}
           <section aria-label="Кто получает">
             <h2 className="text-lg font-bold text-gray-900">Кто получает</h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <FormField label="Фамилия" htmlFor="address-surname" required={isPost}>
                 <Input
                   id="address-surname"
@@ -2432,8 +2432,6 @@ export function AccountPage({
                   className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
-            </div>
-            <div className="mt-4">
               <FormField label="Телефон" htmlFor="address-phone" required={needsPhone}>
                 <Input
                   id="address-phone"
@@ -2471,7 +2469,7 @@ export function AccountPage({
             <div className="mt-3 space-y-4">
               {addressMethod === "pickup" ? (
                 <>
-                  {cityField}
+                  <div className="sm:max-w-md">{cityField}</div>
                   {/* Пунктирный бокс с адресом пункта; кнопка-заглушка:
                       каталога пунктов самовывоза на сайте пока нет */}
                   <div className="flex items-center gap-3 rounded-xl border border-dashed border-gray-400 p-3">
@@ -2640,7 +2638,7 @@ export function AccountPage({
             Сделать основным адресом
           </label>
 
-          <div className="flex flex-col-reverse gap-3 sm:flex-row">
+          <div className="flex flex-col-reverse gap-3 sm:max-w-md sm:flex-row">
             <Button
               type="button"
               variant="outline"
