@@ -34,6 +34,7 @@ import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { normalizeProductSpecs } from "@/components/shop/types";
 import { effectiveBadge } from "@/lib/product-badges";
 import { buildSearchTerms } from "@/lib/translit";
+import { matchesProductSearch } from "@/lib/search";
 import { imageFileExists, parseProductInput, slugifyName } from "./_shared";
 
 const SORT_ORDERS: Record<string, Prisma.ProductOrderByWithRelationInput[]> = {
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
     const category = params.get("category");
     const collection = params.get("collection");
     const line = (params.get("line") ?? "").trim();
-    const search = (params.get("search") ?? "").trim().toLowerCase();
+    const search = (params.get("search") ?? "").trim();
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
     // Блоки шаблона главной: новинки (по таймеру), распродажа, ликвидация
@@ -152,14 +153,9 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      // searchTerms — автособираемый индекс (name/brand/character/line в RU и EN
-      // с транслитерацией); name/description — фолбэк для товаров без индекса
-      products = products.filter(
-        (product) =>
-          product.searchTerms.toLowerCase().includes(search) ||
-          product.name.toLowerCase().includes(search) ||
-          product.description.toLowerCase().includes(search)
-      );
+      // RU/EN названия, частичное совпадение, опечатки (оба алфавита),
+      // транслитерация и коды производителя/площадок.
+      products = products.filter((product) => matchesProductSearch(product, search));
     }
 
     if (line) {
