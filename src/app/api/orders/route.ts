@@ -18,6 +18,7 @@ import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-n
 import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
 import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
 import { orderEmail, sendEmail, senderAddress } from "@/lib/email";
+import { isCompletePhone } from "@/lib/phone";
 
 // Снапшот картинки должен открываться из админки orders (другой порт),
 // поэтому локальный путь /images/... делаем абсолютным от публичного адреса сайта.
@@ -103,9 +104,9 @@ export async function POST(request: NextRequest) {
     }
 
     const phone = typeof data.phone === "string" ? data.phone : "";
-    if (phone.replace(/\D/g, "").length < 7) {
+    if (!isCompletePhone(phone)) {
       return NextResponse.json(
-        { error: "Укажите корректный телефон (минимум 7 цифр)" },
+        { error: "Укажите корректный телефон (10 цифр)" },
         { status: 400 }
       );
     }

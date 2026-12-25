@@ -35,6 +35,7 @@ import { FREE_DELIVERY_FROM, PAGE_TITLE_CLASS, formatPrice, pluralize } from "./
 import { termHeadline } from "@/lib/delivery-term";
 import { DeliveryTermRows } from "./delivery-terms";
 import { parseAddressParts } from "@/lib/address";
+import { formatPhone, formatPhoneInput, isCompletePhone } from "@/lib/phone";
 import { authClient } from "@/lib/auth-client";
 import type { CartApi } from "./use-cart";
 import type { OrderInfo } from "./types";
@@ -133,7 +134,9 @@ export function CheckoutDialog({
           ...current,
           address: current.address.trim() ? current.address : preferredLine,
           name: current.name.trim() ? current.name : preferred.recipient,
-          phone: current.phone.trim() ? current.phone : preferred.phone,
+          phone: current.phone.trim()
+            ? current.phone
+            : formatPhoneInput(preferred.phone),
         }));
         if (preferred.pointId) setPointId(preferred.pointId);
         if (preferred.deliveryInfo) setDeliveryInfo(preferred.deliveryInfo);
@@ -188,7 +191,7 @@ export function CheckoutDialog({
   function validate(): boolean {
     const next: Partial<Record<keyof FormState, string>> = {};
     if (form.name.trim().length < 2) next.name = "Введите имя (минимум 2 символа)";
-    if (form.phone.replace(/\D/g, "").length < 7) next.phone = "Введите корректный телефон";
+    if (!isCompletePhone(form.phone)) next.phone = "Введите телефон полностью (10 цифр)";
     if (delivery === "courier" && form.address.trim().length < 5) next.address = "Укажите адрес доставки";
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -370,7 +373,7 @@ export function CheckoutDialog({
                     ) : null}
                     <p className="text-sm text-gray-900">{form.address}</p>
                     {selectedAddress.phone ? (
-                      <p className="text-sm text-gray-600">{selectedAddress.phone}</p>
+                      <p className="text-sm text-gray-600">{formatPhone(selectedAddress.phone)}</p>
                     ) : null}
                     {selectedAddress.isDefault || savedAddresses.length === 1 ? (
                       <span className="mt-2 inline-block rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
@@ -433,9 +436,16 @@ export function CheckoutDialog({
                 <Field label="Телефон" required error={errors.phone}>
                   <Input
                     value={form.phone}
-                    onChange={set("phone")}
+                    onChange={(event) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        phone: formatPhoneInput(event.target.value),
+                      }));
+                      setErrors((prev) => ({ ...prev, phone: undefined }));
+                    }}
                     type="tel"
                     placeholder="+7 (999) 123-45-67"
+                    maxLength={18}
                     autoComplete="tel"
                     className="h-11"
                   />

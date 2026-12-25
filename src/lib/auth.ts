@@ -15,6 +15,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { changeEmailEmail, passwordChangedEmail, resetPasswordEmail, sendEmail, verifyEmail } from "@/lib/email";
 import { db } from "@/lib/db";
+import { isCompletePhone } from "@/lib/phone";
 
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "sqlite" }),
@@ -72,8 +73,8 @@ export const auth = betterAuth({
           if (data.phone.length > 20) {
             throw new APIError("BAD_REQUEST", { message: "Слишком длинный номер телефона" });
           }
-          if (data.phone && data.phone.replace(/\D/g, "").length < 10) {
-            throw new APIError("BAD_REQUEST", { message: "Укажите корректный номер телефона" });
+          if (data.phone && !isCompletePhone(data.phone)) {
+            throw new APIError("BAD_REQUEST", { message: "Укажите корректный номер телефона (10 цифр)" });
           }
         }
         if (typeof data.birthday === "string" && data.birthday) {

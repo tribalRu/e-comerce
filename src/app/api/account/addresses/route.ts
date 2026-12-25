@@ -12,6 +12,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isSameOrigin } from "@/lib/admin-auth";
 import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
+import { isCompletePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,8 +61,8 @@ function addressRequirementError(value: {
   }
   if (value.carrier === "yandex" || value.carrier === "ozon") {
     if (!value.phone) return "Укажите номер телефона";
-    if (value.phone.replace(/\D/g, "").length < 10) {
-      return "Укажите корректный номер телефона";
+    if (!isCompletePhone(value.phone)) {
+      return "Укажите корректный номер телефона (10 цифр)";
     }
   }
   return null;

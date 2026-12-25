@@ -66,6 +66,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { authClient } from "@/lib/auth-client";
+import { formatPhone, formatPhoneInput, isCompletePhone } from "@/lib/phone";
 import { useToast } from "@/hooks/use-toast";
 import { PAGE_TITLE_CLASS, formatPrice } from "./utils";
 import { useRecentlyViewed } from "./recently-viewed";
@@ -286,7 +287,7 @@ function AddressCard({
           {address.region ? <p>{address.region}</p> : null}
           {address.city ? <p>{address.city}</p> : null}
           <p>{[address.street, address.line2].filter(Boolean).join(", ") || address.text}</p>
-          {address.phone ? <p>{address.phone}</p> : null}
+          {address.phone ? <p>{formatPhone(address.phone)}</p> : null}
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {address.isDefault ? (
@@ -680,7 +681,7 @@ export function AccountPage({
     setAddressSurname(parts[0] ?? "");
     setAddressName(parts[1] ?? "");
     setAddressPatronymic(parts.slice(2).join(" "));
-    setAddressPhone(address?.phone ?? "");
+    setAddressPhone(formatPhoneInput(address?.phone ?? ""));
     setAddressPostalCode(address?.postalCode || parsed?.index || "");
     // line2: квартира (только Почта России); старые записи с подъездом отбрасываем
     const [apartment] = (address?.line2 || parsed?.line2 || "").split(",");
@@ -757,8 +758,8 @@ export function AccountPage({
         setAddressError("Укажите номер телефона");
         return;
       }
-      if (addressPhone.replace(/\D/g, "").length < 10) {
-        setAddressError("Укажите корректный номер телефона");
+      if (!isCompletePhone(addressPhone)) {
+        setAddressError("Укажите телефон полностью (10 цифр)");
         return;
       }
     }
@@ -1016,9 +1017,9 @@ export function AccountPage({
     event.preventDefault();
     setProfileMessage(null);
     setProfileError(null);
-    const phone = profilePhone.trim();
-    if (phone && phone.replace(/\D/g, "").length < 10) {
-      setProfileError("Введите корректный телефон");
+    const phone = formatPhoneInput(profilePhone);
+    if (phone && !isCompletePhone(phone)) {
+      setProfileError("Введите телефон полностью (10 цифр)");
       return;
     }
     setProfileBusy(true);
@@ -1274,7 +1275,7 @@ export function AccountPage({
     setProfileMessage(null);
     setProfileError(null);
     if (dialog === "about") setProfileName(session?.user?.name ?? "");
-    if (dialog === "phone") setProfilePhone(session?.user?.phone ?? "");
+    if (dialog === "phone") setProfilePhone(formatPhoneInput(session?.user?.phone ?? ""));
     if (dialog === "email") setProfileEmail(session?.user?.email ?? "");
     if (dialog === "birthday") setProfileBirthday(session?.user?.birthday ?? "");
     if (dialog === "telegram") {
@@ -1817,9 +1818,9 @@ export function AccountPage({
             id="profile-phone"
             type="tel"
             value={profilePhone}
-            onChange={(event) => setProfilePhone(event.target.value)}
+            onChange={(event) => setProfilePhone(formatPhoneInput(event.target.value))}
             placeholder="+7 (999) 123-45-67"
-            maxLength={20}
+            maxLength={18}
             autoComplete="tel"
           />
           <Button
@@ -2137,7 +2138,7 @@ export function AccountPage({
       <SettingsRow
         icon={<Smartphone className="size-10 shrink-0 text-[#CC0000]" aria-hidden="true" />}
         title="Телефон"
-        description={session.user.phone || "Не указан"}
+        description={session.user.phone ? formatPhone(session.user.phone) : "Не указан"}
         actionLabel={session.user.phone ? "Изменить" : "Добавить"}
         onAction={() => openSettingsDialog("phone")}
       />
@@ -2448,9 +2449,9 @@ export function AccountPage({
                   id="address-phone"
                   type="tel"
                   value={addressPhone}
-                  onChange={(event) => setAddressPhone(event.target.value)}
+                  onChange={(event) => setAddressPhone(formatPhoneInput(event.target.value))}
                   placeholder="+7 (999) 123-45-67"
-                  maxLength={20}
+                  maxLength={18}
                   autoComplete="tel"
                   required={needsPhone}
                   className={ADDRESS_INPUT_CLASS}
@@ -3218,7 +3219,7 @@ export function AccountPage({
                         <p className="text-sm text-gray-600">Адрес не указан</p>
                       )}
                       {orderDetails.phone ? (
-                        <p className="text-sm text-gray-600">{orderDetails.phone}</p>
+                        <p className="text-sm text-gray-600">{formatPhone(orderDetails.phone)}</p>
                       ) : null}
                       {orderDetails.status !== "shipped" &&
                       orderDetails.status !== "cancelled" ? (
