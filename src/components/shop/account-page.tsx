@@ -2630,7 +2630,7 @@ export function AccountPage({
 
               <hr className="border-gray-200" />
 
-              <FormField label="Название адреса (необязательно)" htmlFor="address-label">
+              <FormField label="Псевдоним для адреса (необязательно)" htmlFor="address-label">
                 <Input
                   id="address-label"
                   value={addressLabel}
