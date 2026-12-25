@@ -374,29 +374,55 @@ function AddressField({
 const ADDRESS_INPUT_CLASS =
   "h-11 rounded-xl border-gray-400 text-base md:text-base placeholder:text-transparent focus:placeholder:text-gray-400";
 
+// Ключи полей формы адреса для показа ошибок под конкретным полем
+type AddressFieldKey =
+  | "surname"
+  | "name"
+  | "phone"
+  | "postalCode"
+  | "city"
+  | "region"
+  | "street"
+  | "apartment";
+
 // Поле формы адреса по макету: подпись плавает - в пустом поле лежит внутри
 // как placeholder, при фокусе или заполнении всплывает на верхнюю рамку
 function FormField({
   label,
   htmlFor,
   required = false,
+  error,
   children,
 }: {
   label: string;
   htmlFor: string;
   required?: boolean;
+  error?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="group relative">
-      {children}
-      <label
-        htmlFor={htmlFor}
-        className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+    <div>
+      <div
+        className={`group relative ${
+          error ? "[&_input]:!border-[#D97706] [&_input]:!bg-[#FFF7ED]" : ""
+        }`}
       >
-        {label}
-        {required ? " *" : ""}
-      </label>
+        {children}
+        <label
+          htmlFor={htmlFor}
+          className={`pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600 ${
+            error ? "!text-[#B45309]" : ""
+          }`}
+        >
+          {label}
+          {required ? " *" : ""}
+        </label>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1.5 text-sm text-[#B45309]">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -489,6 +515,17 @@ export function AccountPage({
   const [addressMapOpen, setAddressMapOpen] = useState(false);
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
+  const [addressFieldErrors, setAddressFieldErrors] = useState<
+    Partial<Record<AddressFieldKey, string>>
+  >({});
+  const clearAddressFieldError = (...keys: AddressFieldKey[]) => {
+    setAddressFieldErrors((prev) => {
+      if (!keys.some((key) => prev[key])) return prev;
+      const next = { ...prev };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  };
 
   // Профиль: имя, телефон, email, день рождения, пароль, отзыв сессий
   const [profileName, setProfileName] = useState("");
@@ -659,6 +696,7 @@ export function AccountPage({
   // Открыть форму адреса: без аргумента - добавление, с адресом - правка
   const openAddressForm = (address?: AccountAddress) => {
     setAddressError(null);
+    setAddressFieldErrors({});
     setAddressEditing(address ?? null);
     setAddressLabel(address?.label ?? "");
     // Старые записи без частей разбираем эвристически - форма всё равно получит поля
@@ -736,43 +774,35 @@ export function AccountPage({
     const region = isPickup ? "" : addressRegion.trim();
     const resolvedCity = isPickup ? PICKUP_CITY : addressCity.trim();
     const resolvedStreet = isPickup ? PICKUP_ADDRESS : addressText.trim();
-    if (!resolvedStreet) {
-      setAddressError("Укажите адрес");
-      return;
+    const fieldErrors: Partial<Record<AddressFieldKey, string>> = {};
+    if (addressMethod === "carrier") {
+      if (!resolvedCity) fieldErrors.city = "Укажите город";
+      if (!resolvedStreet) fieldErrors.street = "Укажите улицу и дом";
     }
     if (addressMethod === "carrier" && addressCarrier === "post") {
-      if (!addressSurname.trim() || !addressName.trim()) {
-        setAddressError("Укажите фамилию и имя получателя");
-        return;
-      }
+      if (!addressSurname.trim()) fieldErrors.surname = "Укажите фамилию";
+      if (!addressName.trim()) fieldErrors.name = "Укажите имя";
       if (!/^\d{6}$/.test(addressPostalCode.trim())) {
-        setAddressError("Укажите индекс (6 цифр)");
-        return;
+        fieldErrors.postalCode = "Укажите индекс (6 цифр)";
       }
     }
-    if (
-      addressMethod === "carrier" &&
-      (addressCarrier === "yandex" || addressCarrier === "ozon")
-    ) {
+    // Телефон обязателен для самовывоза, Яндекс/OZON; для Почты - если введён
+    const phoneRequired =
+      isPickup ||
+      (addressMethod === "carrier" &&
+        (addressCarrier === "yandex" || addressCarrier === "ozon"));
+    if (phoneRequired || addressPhone.trim()) {
       if (!addressPhone.trim()) {
-        setAddressError("Укажите номер телефона");
-        return;
-      }
-      if (!isCompletePhone(addressPhone)) {
-        setAddressError("Укажите телефон полностью (10 цифр)");
-        return;
+        fieldErrors.phone = "Укажите номер телефона";
+      } else if (!isCompletePhone(addressPhone)) {
+        fieldErrors.phone = "Укажите телефон полностью (10 цифр)";
       }
     }
-    // Для Почты телефон необязателен, но введённый должен быть полным
-    if (
-      addressMethod === "carrier" &&
-      addressCarrier === "post" &&
-      addressPhone.trim() &&
-      !isCompletePhone(addressPhone)
-    ) {
-      setAddressError("Укажите телефон полностью (10 цифр)");
+    if (Object.keys(fieldErrors).length > 0) {
+      setAddressFieldErrors(fieldErrors);
       return;
     }
+    setAddressFieldErrors({});
     setAddressBusy(true);
     // Квартира есть только в адресе Почты России; остальные способы - ПВЗ
     const line2 = isPost ? addressApartment.trim() : "";
@@ -819,7 +849,7 @@ export function AccountPage({
             .map((part) => part.trim())
             .filter(Boolean)
             .join(" "),
-          phone: isPickup ? "" : addressPhone.trim(),
+          phone: addressPhone.trim(),
           postalCode: addressPostalCode.trim(),
         }),
       });
@@ -1419,11 +1449,14 @@ export function AccountPage({
   // Обязательность полей формы адреса зависит от способа получения
   const isPost = addressMethod === "carrier" && addressCarrier === "post";
   const needsPhone =
-    addressMethod === "carrier" &&
-    (addressCarrier === "yandex" || addressCarrier === "ozon");
+    addressMethod === "pickup" ||
+    (addressMethod === "carrier" &&
+      (addressCarrier === "yandex" || addressCarrier === "ozon"));
   // Смена способа получения: данные ПВЗ старой службы к новой не относятся;
   // набранный вручную адрес не трогаем, заполненный виджетом - очищаем
   const handleMethodChange = (value: string) => {
+    setAddressFieldErrors({});
+    setAddressError(null);
     if (value === "pickup") {
       setAddressMethod("pickup");
       setAddressCarrier("");
@@ -1451,15 +1484,19 @@ export function AccountPage({
     reviewsData?.pending.find((item) => item.id === productId) ?? null;
   // Поле города с подсказками (в самовывозе и в доставке стоит в разных местах)
   const cityField = (
-    <FormField label="Город" htmlFor="address-city" required>
+    <FormField label="Город" htmlFor="address-city" required error={addressFieldErrors.city}>
       <AddressSuggestInput
         id="address-city"
         value={addressCity}
-        onChange={setAddressCity}
+        onChange={(value) => {
+          setAddressCity(value);
+          clearAddressFieldError("city");
+        }}
         onPick={(suggestion) => {
           // В поле города оставляем только поселение, без "область, страна"
           const city = suggestion.split(",")[0]?.trim() || suggestion;
           setAddressCity(city);
+          clearAddressFieldError("city");
           // Область и индекс добираются геокодером по выбранному городу
           void lookupAddress(city);
         }}
@@ -2371,7 +2408,7 @@ export function AccountPage({
 
 {view === "address-form" ? (
   <div className="lg:col-span-2">
-    <form onSubmit={(event) => void saveAddress(event)} className="w-full space-y-8">
+    <form noValidate onSubmit={(event) => void saveAddress(event)} className="w-full space-y-8">
           {/* Способ получения: радио-карточки со сроками */}
           <section aria-label="Как получить заказ">
             <h2 className="text-lg font-bold text-gray-900">Как получить заказ</h2>
@@ -2419,22 +2456,38 @@ export function AccountPage({
           <section aria-label="Кто получает">
             <h2 className="text-lg font-bold text-gray-900">Кто получает</h2>
             <div className="mt-3 grid gap-4 sm:grid-cols-3">
-              <FormField label="Фамилия" htmlFor="address-surname" required={isPost}>
+              <FormField
+                label="Фамилия"
+                htmlFor="address-surname"
+                required={isPost}
+                error={addressFieldErrors.surname}
+              >
                 <Input
                   id="address-surname"
                   value={addressSurname}
-                  onChange={(event) => setAddressSurname(event.target.value)}
+                  onChange={(event) => {
+                    setAddressSurname(event.target.value);
+                    clearAddressFieldError("surname");
+                  }}
                   placeholder=" "
                   maxLength={60}
                   autoComplete="family-name"
                   className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
-              <FormField label="Имя" htmlFor="address-name" required={isPost}>
+              <FormField
+                label="Имя"
+                htmlFor="address-name"
+                required={isPost}
+                error={addressFieldErrors.name}
+              >
                 <Input
                   id="address-name"
                   value={addressName}
-                  onChange={(event) => setAddressName(event.target.value)}
+                  onChange={(event) => {
+                    setAddressName(event.target.value);
+                    clearAddressFieldError("name");
+                  }}
                   placeholder=" "
                   maxLength={60}
                   autoComplete="given-name"
@@ -2454,12 +2507,20 @@ export function AccountPage({
               </FormField>
             </div>
             <div className="mt-4">
-              <FormField label="Телефон" htmlFor="address-phone" required={needsPhone}>
+              <FormField
+                label="Телефон"
+                htmlFor="address-phone"
+                required={needsPhone}
+                error={addressFieldErrors.phone}
+              >
                 <Input
                   id="address-phone"
                   type="tel"
                   value={addressPhone}
-                  onChange={(event) => setAddressPhone(formatPhoneInput(event.target.value))}
+                  onChange={(event) => {
+                    setAddressPhone(formatPhoneInput(event.target.value));
+                    clearAddressFieldError("phone");
+                  }}
                   placeholder="+7 (999) 123-45-67"
                   maxLength={18}
                   autoComplete="tel"
@@ -2529,12 +2590,20 @@ export function AccountPage({
               ) : (
                 <>
                   <div className="grid gap-4 sm:grid-cols-3">
-                    <FormField label="Индекс" htmlFor="address-postal" required={isPost}>
+                    <FormField
+                      label="Индекс"
+                      htmlFor="address-postal"
+                      required={isPost}
+                      error={addressFieldErrors.postalCode}
+                    >
                       <Input
                         id="address-postal"
                         inputMode="numeric"
                         value={addressPostalCode}
-                        onChange={(event) => setAddressPostalCode(event.target.value)}
+                        onChange={(event) => {
+                          setAddressPostalCode(event.target.value);
+                          clearAddressFieldError("postalCode");
+                        }}
                         placeholder="заполнится сам"
                         maxLength={6}
                         required={isPost}
@@ -2596,12 +2665,16 @@ export function AccountPage({
 
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div className={isPost ? "sm:col-span-2" : "sm:col-span-3"}>
-                      <FormField label="Улица и дом" htmlFor="address-text" required>
+                      <FormField label="Улица и дом" htmlFor="address-text" required error={addressFieldErrors.street}>
                         <AddressSuggestInput
                           id="address-text"
                           value={addressText}
-                          onChange={setAddressText}
+                          onChange={(value) => {
+                            setAddressText(value);
+                            clearAddressFieldError("street");
+                          }}
                           onPick={(suggestion) => {
+                            clearAddressFieldError("street");
                             // Область, город и индекс добираются геокодером
                             void lookupAddress(suggestion, addressCity);
                           }}

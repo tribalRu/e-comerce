@@ -44,8 +44,8 @@ const addressFieldsSchema = z.object({
   postalCode: z.string().trim().max(10).optional(),
 });
 
-// Обязательные поля зависят от перевозчика: Почта - ФИО и индекс,
-// Яндекс/Ozon - телефон; для самовывоза дополнительных полей нет.
+// Обязательные поля зависят от способа получения: самовывоз - телефон,
+// Почта - ФИО и индекс, Яндекс/Ozon - телефон.
 function addressRequirementError(value: {
   method: string;
   carrier: string;
@@ -53,11 +53,15 @@ function addressRequirementError(value: {
   phone: string;
   postalCode: string;
 }): string | null {
-  if (value.method !== "carrier") return null;
-  // Телефон для Почты необязателен, но если указан - должен быть полным
+  // Самовывоз: телефон обязателен, чтобы связаться с покупателем
+  if (value.method === "pickup" && !value.phone) {
+    return "Укажите номер телефона";
+  }
+  // Для Почты телефон необязателен, но если указан - должен быть полным
   if (value.phone && !isCompletePhone(value.phone)) {
     return "Укажите корректный номер телефона (10 цифр)";
   }
+  if (value.method !== "carrier") return null;
   if (value.carrier === "post") {
     if (!value.recipient) return "Укажите ФИО получателя";
     if (!/^\d{6}$/.test(value.postalCode)) return "Укажите индекс (6 цифр)";

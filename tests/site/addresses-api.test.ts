@@ -75,6 +75,7 @@ describe("/api/account/addresses", () => {
         label: "Дом",
         text: "Москва, ул. Тверская, 1",
         method: "pickup",
+        phone: "+7 (999) 123-45-67",
       }),
     );
     expect(created.status).toBe(201);
@@ -113,6 +114,27 @@ describe("/api/account/addresses", () => {
     );
     expect(removed.status).toBe(200);
     expect(((await removed.json()) as { deleted: number }).deleted).toBe(1);
+  });
+
+  it("Самовывоз без телефона → 400, с телефоном → 201", async () => {
+    const cookie = await sessionCookie();
+    const payload = {
+      text: "Москва, Станция метро Фили",
+      method: "pickup",
+    };
+    expect(
+      (await POST(jsonRequest("/api/account/addresses", "POST", cookie, payload))).status,
+    ).toBe(400);
+
+    const created = await POST(
+      jsonRequest("/api/account/addresses", "POST", cookie, {
+        ...payload,
+        phone: "+7 (999) 123-45-67",
+      }),
+    );
+    expect(created.status).toBe(201);
+    const { address } = (await created.json()) as AddressBody;
+    expect(address.phone).toBe("+7 (999) 123-45-67");
   });
 
   it("Почта без ФИО и индекса → 400", async () => {
@@ -191,6 +213,7 @@ describe("/api/account/addresses", () => {
       jsonRequest("/api/account/addresses", "POST", owner, {
         text: "Москва, ул. Мира, 1",
         method: "pickup",
+        phone: "+7 (999) 123-45-67",
       }),
     );
     const { address } = (await created.json()) as AddressBody;
