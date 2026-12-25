@@ -1357,12 +1357,11 @@ export function AccountPage({
     const value = session?.user?.createdAt;
     if (!value) return null;
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
-    const months = [
-      "января", "февраля", "марта", "апреля", "мая", "июня",
-      "июля", "августа", "сентября", "октября", "ноября", "декабря",
-    ];
-    return `${months[date.getMonth()]} ${date.getFullYear()}`;
+    return Number.isNaN(date.getTime())
+      ? null
+      : date
+          .toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" })
+          .replace(/\s*г\.$/, "");
   }, [session?.user?.createdAt]);
 
   if (isPending) {
