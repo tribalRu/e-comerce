@@ -165,6 +165,10 @@ const DELIVERY_OPTIONS: { value: string; title: string; russiaTerm: string }[] =
   { value: "ozon", title: "OZON Доставка", russiaTerm: RUSSIA_DELIVERY_FALLBACK },
 ];
 
+// Самовывоз: пункт пока захардкожен, каталога ПВЗ/точек самовывоза нет
+const PICKUP_CITY = "Москва";
+const PICKUP_ADDRESS = "Метро Филли";
+
 interface ReviewProduct {
   id: number;
   name: string;
@@ -726,7 +730,12 @@ export function AccountPage({
       setAddressError("Выберите транспортную компанию");
       return;
     }
-    if (!addressText.trim()) {
+    // Самовывоз пока привязан к одному захардкоженному пункту
+    const isPickup = addressMethod === "pickup";
+    const region = isPickup ? "" : addressRegion.trim();
+    const resolvedCity = isPickup ? PICKUP_CITY : addressCity.trim();
+    const resolvedStreet = isPickup ? PICKUP_ADDRESS : addressText.trim();
+    if (!resolvedStreet) {
       setAddressError("Укажите адрес");
       return;
     }
@@ -759,9 +768,9 @@ export function AccountPage({
     // Адрес изменили вручную, новый ПВЗ на карте не выбран - старый срок недействителен
     const addressChanged =
       !!addressEditing &&
-      (addressEditing.region !== addressRegion.trim() ||
-        addressEditing.city !== addressCity.trim() ||
-        addressEditing.street !== addressText.trim() ||
+      (addressEditing.region !== region ||
+        addressEditing.city !== resolvedCity ||
+        addressEditing.street !== resolvedStreet ||
         addressEditing.line2 !== line2 ||
         addressEditing.postalCode !== addressPostalCode.trim() ||
         addressEditing.carrier !== addressCarrier);
@@ -774,13 +783,13 @@ export function AccountPage({
         body: JSON.stringify({
           ...(addressEditing ? { id: addressEditing.id } : {}),
           label: addressLabel.trim(),
-          text: [addressRegion.trim(), addressCity.trim(), addressText.trim(), line2]
+          text: [region, resolvedCity, resolvedStreet, line2]
             .filter(Boolean)
             .join(", "),
           // Части отдельно: формы загрузят адрес обратно без разбора строки
-          region: addressRegion.trim(),
-          city: addressCity.trim(),
-          street: addressText.trim(),
+          region,
+          city: resolvedCity,
+          street: resolvedStreet,
           line2,
           method: addressMethod,
           ...(addressMethod === "carrier" && addressCarrier
@@ -2471,29 +2480,39 @@ export function AccountPage({
             <div className="mt-3 space-y-4">
               {addressMethod === "pickup" ? (
                 <>
-                  <div className="sm:max-w-md">{cityField}</div>
-                  {/* Пунктирный бокс с адресом пункта; кнопка-заглушка:
-                      каталога пунктов самовывоза на сайте пока нет */}
-                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-gray-400 p-3">
-                    <Input
-                      id="address-text"
-                      value={addressText}
-                      onChange={(event) => setAddressText(event.target.value)}
-                      placeholder="Адрес и часы работы пункта"
-                      aria-label="Адрес пункта самовывоза"
-                      maxLength={300}
-                      minLength={5}
-                      required
-                      className="h-11 min-w-0 flex-1 rounded-lg border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
-                    />
-                    <button
+                  <div className="sm:max-w-md">
+                    <FormField label="Город" htmlFor="address-city" required>
+                      <Input
+                        id="address-city"
+                        value={PICKUP_CITY}
+                        readOnly
+                        placeholder=" "
+                        className={ADDRESS_INPUT_CLASS}
+                      />
+                    </FormField>
+                  </div>
+                  {/* Пункт самовывоза пока захардкожен: каталога точек на сайте нет */}
+                  <div className="flex items-end gap-3 rounded-xl border border-dashed border-gray-400 p-3">
+                    <div className="min-w-0 flex-1">
+                      <FormField label="Адрес пункта" htmlFor="address-text" required>
+                        <Input
+                          id="address-text"
+                          value={PICKUP_ADDRESS}
+                          readOnly
+                          placeholder=" "
+                          className={ADDRESS_INPUT_CLASS}
+                        />
+                      </FormField>
+                    </div>
+                    <Button
                       type="button"
+                      variant="outline"
                       disabled
-                      title="Каталог пунктов самовывоза появится позже"
-                      className="h-11 shrink-0 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-400"
+                      title="Смена пункта самовывоза пока недоступна"
+                      className="h-11 shrink-0 rounded-full"
                     >
-                      Выбрать пункт
-                    </button>
+                      Сменить
+                    </Button>
                   </div>
                 </>
               ) : (
