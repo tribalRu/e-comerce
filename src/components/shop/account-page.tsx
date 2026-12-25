@@ -2366,7 +2366,7 @@ export function AccountPage({
                     ? addressMethod === "pickup"
                     : addressCarrier === option.value;
                 return (
-                  <label key={option.value} className="cursor-pointer">
+                  <label key={option.value} className="h-full cursor-pointer">
                     <input
                       type="radio"
                       name="address-method"
@@ -2376,14 +2376,14 @@ export function AccountPage({
                       className="sr-only"
                     />
                     <div
-                      className={`rounded-xl border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#CC0000]/40 ${
+                      className={`h-full rounded-xl border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#CC0000]/40 ${
                         selected
                           ? "border-[#CC0000] bg-[#FFF5F5]"
                           : "border-gray-300 bg-white hover:border-gray-400"
                       }`}
                     >
-                      <span className="block text-lg font-bold text-gray-900">{option.title}</span>
-                      <span className="mt-2 block text-sm text-gray-600">
+                      <span className="block text-xl font-bold text-gray-900">{option.title}</span>
+                      <span className="mt-1.5 block text-base leading-snug text-gray-600">
                         {US_RUSSIA_DELIVERY_SHORT_LABEL}: {US_TERM}
                         <br />
                         {RUSSIA_DELIVERY_SHORT_LABEL}: {option.russiaTerm}
@@ -2398,7 +2398,7 @@ export function AccountPage({
           {/* Получатель */}
           <section aria-label="Кто получает">
             <h2 className="text-lg font-bold text-gray-900">Кто получает</h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-3 grid gap-4 sm:grid-cols-3">
               <FormField label="Фамилия" htmlFor="address-surname" required={isPost}>
                 <Input
                   id="address-surname"
@@ -2432,6 +2432,8 @@ export function AccountPage({
                   className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
+            </div>
+            <div className="mt-4">
               <FormField label="Телефон" htmlFor="address-phone" required={needsPhone}>
                 <Input
                   id="address-phone"
