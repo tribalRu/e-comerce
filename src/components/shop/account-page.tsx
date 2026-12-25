@@ -19,6 +19,7 @@ import {
   LogOut,
   ImageOff,
   Mail,
+  Map as MapIcon,
   MapPin,
   Pencil,
   Plus,
@@ -2511,13 +2512,15 @@ export function AccountPage({
                         className={`min-w-0 flex-1 ${ADDRESS_INPUT_CLASS}`}
                       />
                       {addressCarrier ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
                           onClick={() => setAddressMapOpen(true)}
-                          className="h-11 shrink-0 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                          className="h-11 shrink-0 rounded-full"
                         >
-                          Указать на карте
-                        </button>
+                          <MapIcon aria-hidden="true" />
+                          На карте
+                        </Button>
                       ) : null}
                     </div>
                   </FormField>
