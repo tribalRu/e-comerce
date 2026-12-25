@@ -471,6 +471,8 @@ export function AccountPage({
   const [addressRegion, setAddressRegion] = useState("");
   // Регионы-кандидаты под полем «Область», если Геокодер не уверен
   const [addressRegionOptions, setAddressRegionOptions] = useState<string[]>([]);
+  // Поле «Область» в фокусе: показывает выпадающий список кандидатов
+  const [addressRegionFocused, setAddressRegionFocused] = useState(false);
   // Адрес, который подтверждают к удалению (случайный клик не должен удалять)
   const [addressToDelete, setAddressToDelete] = useState<AccountAddress | null>(null);
   // Карта ПВЗ раскрывается кнопкой «Выбрать на карте»
@@ -1417,6 +1419,10 @@ export function AccountPage({
     setAddressDeliveryInfo(""); // срок старой службы к новой не относится
     setAddressMapOpen(false);
   };
+  // Варианты области: рекомендуемая (уже в поле) - первым, без дублей
+  const regionChoices = [
+    ...new Set([addressRegion.trim(), ...addressRegionOptions].filter(Boolean)),
+  ];
   // Товар формы отзыва: берём из списка «можно оценить»
   const reviewProduct =
     reviewsData?.pending.find((item) => item.id === productId) ?? null;
@@ -2432,8 +2438,11 @@ export function AccountPage({
                   value={addressCity}
                   onChange={setAddressCity}
                   onPick={(suggestion) => {
+                    // В поле города оставляем только поселение, без "область, страна"
+                    const city = suggestion.split(",")[0]?.trim() || suggestion;
+                    setAddressCity(city);
                     // Область и индекс добираются геокодером по выбранному городу
-                    void lookupAddress(suggestion);
+                    void lookupAddress(city);
                   }}
                   onBlur={() => {
                     // Область и индекс добираются геокодером по введённому городу
@@ -2539,7 +2548,7 @@ export function AccountPage({
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
+                    <div className="relative space-y-1.5">
                       <FormField label="Область" htmlFor="address-region">
                         <Input
                           id="address-region"
@@ -2548,28 +2557,45 @@ export function AccountPage({
                             setAddressRegion(event.target.value);
                             setAddressRegionOptions([]);
                           }}
+                          onFocus={() => setAddressRegionFocused(true)}
+                          onBlur={() => setAddressRegionFocused(false)}
                           placeholder="заполнится по городу"
                           maxLength={120}
+                          autoComplete="off"
                           className="h-11 rounded-xl"
                         />
                       </FormField>
-                      {addressRegionOptions.length > 1 ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-gray-500">Возможно:</span>
-                          {addressRegionOptions.map((region) => (
-                            <button
-                              key={region}
-                              type="button"
-                              onClick={() => {
-                                setAddressRegion(region);
-                                setAddressRegionOptions([]);
-                              }}
-                              className="rounded-full border border-gray-300 px-2 py-0.5 text-xs text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                            >
-                              {region}
-                            </button>
+                      {addressRegionFocused && regionChoices.length > 1 ? (
+                        <ul
+                          role="listbox"
+                          aria-label="Варианты области"
+                          className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+                          onMouseDown={(event) => event.preventDefault()} // клик не уводит фокус с поля
+                        >
+                          {regionChoices.map((region, index) => (
+                            <li key={region}>
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={index === 0}
+                                onClick={() => {
+                                  setAddressRegion(region);
+                                  setAddressRegionOptions([]);
+                                }}
+                                className={`block w-full truncate px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 ${
+                                  index === 0 ? "bg-gray-50 font-semibold" : "bg-white"
+                                }`}
+                              >
+                                {region}
+                                {index === 0 ? (
+                                  <span className="ml-1.5 text-xs font-normal text-[#CC0000]">
+                                    рекомендуем
+                                  </span>
+                                ) : null}
+                              </button>
+                            </li>
                           ))}
-                        </div>
+                        </ul>
                       ) : null}
                     </div>
                     <FormField label="Комментарий курьеру" htmlFor="address-courier">

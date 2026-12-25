@@ -74,6 +74,9 @@ export function AddressSuggestInput({
   };
 
   const pick = (suggestion: string) => {
+    // Инвалидируем летящие запросы: поздний ответ не перевзведёт список
+    requestId.current += 1;
+    if (timer.current) clearTimeout(timer.current);
     onChange(suggestion);
     onPick(suggestion);
     setOpen(false);
