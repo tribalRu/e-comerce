@@ -2366,15 +2366,7 @@ export function AccountPage({
                           : "border-gray-300 bg-white hover:border-gray-400"
                       }`}
                     >
-                      <span className="flex items-center gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className={`size-4 shrink-0 rounded-full border-2 ${
-                            selected ? "border-[#CC0000] bg-[#CC0000]" : "border-gray-400 bg-white"
-                          }`}
-                        />
-                        <span className="text-lg font-bold text-gray-900">{option.title}</span>
-                      </span>
+                      <span className="block text-lg font-bold text-gray-900">{option.title}</span>
                       <span className="mt-2 block text-sm text-gray-600">
                         {US_RUSSIA_DELIVERY_SHORT_LABEL}: {US_TERM}
                         <br />
