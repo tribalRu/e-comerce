@@ -55,15 +55,18 @@ const yandexSuggestResponse = () => ({
 });
 
 describe("GET /api/account/address-suggest", () => {
-  it("чужой Origin → 403", async () => {
-    const cookie = await sessionCookie();
-    const response = await GET(request("Москва", cookie, false));
-    expect(response.status).toBe(403);
-  });
-
   it("без сессии → 401", async () => {
     const response = await GET(request("Москва"));
     expect(response.status).toBe(401);
+  });
+
+  it("чужой Origin не блокирует GET без побочных эффектов", async () => {
+    const cookie = await sessionCookie();
+    vi.stubEnv("YANDEX_SUGGEST_API_KEY", ""); // локальный .env может задавать ключ
+    vi.stubGlobal("fetch", vi.fn());
+    const response = await GET(request("Москва", cookie, false));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ suggestions: [] });
   });
 
   it("короткий запрос → пустой список без вызова саджеста", async () => {

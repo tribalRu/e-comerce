@@ -1,22 +1,20 @@
 // GET /api/account/address-suggest?query=... - подсказки города/улицы
 // из Яндекс Геосаджеста для формы адреса в ЛК.
 //
-// Нужна сессия и тот же Origin (ключ саджеста не должен покидать сервер).
-// Ключ YANDEX_SUGGEST_API_KEY не задан или сервис недоступен -
-// отдаём пустой список: поля остаются обычным вводом.
+// Нужна сессия; ключ YANDEX_SUGGEST_API_KEY не покидает сервер.
+// Без ключа или при недоступности сервиса - пустой список: поля остаются
+// обычным вводом. Origin не проверяем: браузер не шлёт его на same-origin
+// GET, а чтение без побочных эффектов к CSRF не относится (как и
+// GET /api/account/addresses).
 
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
-import { isSameOrigin } from "@/lib/admin-auth";
 import { fetchAddressSuggestions } from "@/lib/yandex-suggest";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  if (!isSameOrigin(request)) {
-    return NextResponse.json({ error: "Запрос отклонён: неверный Origin" }, { status: 403 });
-  }
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
 
