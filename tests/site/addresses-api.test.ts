@@ -171,6 +171,20 @@ describe("/api/account/addresses", () => {
     expect(address.phone).toBe("+7 (999) 123-45-67");
   });
 
+  it("ФИО с цифрами или символами → 400", async () => {
+    const cookie = await sessionCookie();
+    const response = await POST(
+      jsonRequest("/api/account/addresses", "POST", cookie, {
+        text: "Москва, ул. Мира, 1",
+        method: "carrier",
+        carrier: "post",
+        recipient: "Иванов123",
+        postalCode: "101000",
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
   it("Почта России с неполным телефоном → 400, без телефона и с полным → 201", async () => {
     const cookie = await sessionCookie();
     const payload = {

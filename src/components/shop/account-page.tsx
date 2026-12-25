@@ -67,6 +67,7 @@ import {
 } from "@/components/ui/sheet";
 import { authClient } from "@/lib/auth-client";
 import { formatPhone, formatPhoneInput, isCompletePhone } from "@/lib/phone";
+import { isValidPersonName } from "@/lib/person-name";
 import { useToast } from "@/hooks/use-toast";
 import { PAGE_TITLE_CLASS, formatPrice } from "./utils";
 import { useRecentlyViewed } from "./recently-viewed";
@@ -378,6 +379,7 @@ const ADDRESS_INPUT_CLASS =
 type AddressFieldKey =
   | "surname"
   | "name"
+  | "patronymic"
   | "phone"
   | "postalCode"
   | "city"
@@ -779,9 +781,19 @@ export function AccountPage({
       if (!resolvedCity) fieldErrors.city = "Укажите город";
       if (!resolvedStreet) fieldErrors.street = "Укажите улицу и дом";
     }
+    // ФИО: только буквы (обязательны фамилия и имя для Почты России)
+    if (isPost && !addressSurname.trim()) fieldErrors.surname = "Укажите фамилию";
+    else if (addressSurname.trim() && !isValidPersonName(addressSurname)) {
+      fieldErrors.surname = "Фамилия: только буквы";
+    }
+    if (isPost && !addressName.trim()) fieldErrors.name = "Укажите имя";
+    else if (addressName.trim() && !isValidPersonName(addressName)) {
+      fieldErrors.name = "Имя: только буквы";
+    }
+    if (addressPatronymic.trim() && !isValidPersonName(addressPatronymic)) {
+      fieldErrors.patronymic = "Отчество: только буквы";
+    }
     if (addressMethod === "carrier" && addressCarrier === "post") {
-      if (!addressSurname.trim()) fieldErrors.surname = "Укажите фамилию";
-      if (!addressName.trim()) fieldErrors.name = "Укажите имя";
       if (!/^\d{6}$/.test(addressPostalCode.trim())) {
         fieldErrors.postalCode = "Укажите индекс (6 цифр)";
       }
@@ -2494,11 +2506,18 @@ export function AccountPage({
                   className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
-              <FormField label="Отчество (необязательно)" htmlFor="address-patronymic">
+              <FormField
+                label="Отчество (необязательно)"
+                htmlFor="address-patronymic"
+                error={addressFieldErrors.patronymic}
+              >
                 <Input
                   id="address-patronymic"
                   value={addressPatronymic}
-                  onChange={(event) => setAddressPatronymic(event.target.value)}
+                  onChange={(event) => {
+                    setAddressPatronymic(event.target.value);
+                    clearAddressFieldError("patronymic");
+                  }}
                   placeholder=" "
                   maxLength={60}
                   autoComplete="additional-name"

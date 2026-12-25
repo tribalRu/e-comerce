@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { isSameOrigin } from "@/lib/admin-auth";
 import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
 import { isCompletePhone } from "@/lib/phone";
+import { isValidPersonName } from "@/lib/person-name";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,6 +61,10 @@ function addressRequirementError(value: {
   // Для Почты телефон необязателен, но если указан - должен быть полным
   if (value.phone && !isCompletePhone(value.phone)) {
     return "Укажите корректный номер телефона (10 цифр)";
+  }
+  // ФИО: только буквы, пробел, дефис или апостроф
+  if (value.recipient && !isValidPersonName(value.recipient)) {
+    return "ФИО может содержать только буквы";
   }
   if (value.method !== "carrier") return null;
   if (value.carrier === "post") {
