@@ -41,8 +41,6 @@ const addressFieldsSchema = z.object({
   phone: z.string().trim().max(20).optional(),
   // Почтовый индекс (обязателен для Почты России)
   postalCode: z.string().trim().max(10).optional(),
-  // Комментарий курьеру при доставке ТК
-  courierComment: z.string().trim().max(500).optional(),
 });
 
 // Обязательные поля зависят от перевозчика: Почта - ФИО и индекс,
@@ -110,7 +108,6 @@ const ADDRESS_SELECT = {
   recipient: true,
   phone: true,
   postalCode: true,
-  courierComment: true,
   createdAt: true,
 } as const;
 
@@ -183,7 +180,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       recipient: parsed.data.recipient ?? "",
       phone: parsed.data.phone ?? "",
       postalCode: parsed.data.postalCode ?? "",
-      courierComment: parsed.data.courierComment ?? "",
     },
     select: ADDRESS_SELECT,
     });
@@ -244,7 +240,6 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     ...(fields.recipient !== undefined ? { recipient: fields.recipient } : {}),
     ...(fields.phone !== undefined ? { phone: fields.phone } : {}),
     ...(fields.postalCode !== undefined ? { postalCode: fields.postalCode } : {}),
-    ...(fields.courierComment !== undefined ? { courierComment: fields.courierComment } : {}),
   };
 
   // Проверяем итоговое состояние: частичное тело не должно обходить обязательные поля

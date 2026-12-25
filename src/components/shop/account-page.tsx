@@ -141,8 +141,6 @@ interface AccountAddress {
   phone: string;
   /** Почтовый индекс (обязателен для Почты России) */
   postalCode: string;
-  /** Комментарий курьеру при доставке ТК */
-  courierComment: string;
   /** Срок доставки ТК (человекочитаемый) */
   deliveryInfo: string;
   createdAt: string;
@@ -158,7 +156,7 @@ const CARRIER_LABELS: Record<string, string> = {
 // shortcut: min=max покажет «3–3 недель»; ок при текущих данных справочника
 const US_TERM = `${US_RUSSIA_DELIVERY_WEEKS.min}–${US_RUSSIA_DELIVERY_WEEKS.max} недель`;
 
-// Карточки «1. Как получить заказ»: срок по России - фолбэк справочника,
+// Карточки «Как получить заказ»: срок по России - фолбэк справочника,
 // для самовывоза - база магазина
 const DELIVERY_OPTIONS: { value: string; title: string; russiaTerm: string }[] = [
   { value: "pickup", title: "Самовывоз", russiaTerm: PICKUP_TERM },
@@ -471,11 +469,8 @@ export function AccountPage({
   const [addressPatronymic, setAddressPatronymic] = useState("");
   const [addressPhone, setAddressPhone] = useState("");
   const [addressPostalCode, setAddressPostalCode] = useState("");
-  // Квартира/офис и подъезд/этаж: два поля формы, хранятся вместе в line2
+  // Квартира: только для Почты России, хранится в line2
   const [addressApartment, setAddressApartment] = useState("");
-  const [addressEntrance, setAddressEntrance] = useState("");
-  // Комментарий курьеру (доставка ТК)
-  const [addressCourierComment, setAddressCourierComment] = useState("");
   // Адрес: улица (её заполняет карта), область и город
   const [addressCity, setAddressCity] = useState("");
   const [addressRegion, setAddressRegion] = useState("");
@@ -683,11 +678,9 @@ export function AccountPage({
     setAddressPatronymic(parts.slice(2).join(" "));
     setAddressPhone(address?.phone ?? "");
     setAddressPostalCode(address?.postalCode || parsed?.index || "");
-    // line2 хранит «квартира, подъезд/этаж»: разворачиваем обратно в два поля
-    const [apartment, ...entranceParts] = (address?.line2 || parsed?.line2 || "").split(",");
+    // line2: квартира (только Почта России); старые записи с подъездом отбрасываем
+    const [apartment] = (address?.line2 || parsed?.line2 || "").split(",");
     setAddressApartment(apartment.trim());
-    setAddressEntrance(entranceParts.join(",").trim());
-    setAddressCourierComment(address?.courierComment ?? "");
     setAddressCity(address?.city || parsed?.city || "");
     setAddressRegion(address?.region || parsed?.region || "");
     setAddressRegionOptions([]);
@@ -761,10 +754,8 @@ export function AccountPage({
       }
     }
     setAddressBusy(true);
-    // line2 хранит «квартира, подъезд/этаж» одной строкой
-    const line2 = [addressApartment.trim(), addressEntrance.trim()]
-      .filter(Boolean)
-      .join(", ");
+    // Квартира есть только в адресе Почты России; остальные способы - ПВЗ
+    const line2 = isPost ? addressApartment.trim() : "";
     // Адрес изменили вручную, новый ПВЗ на карте не выбран - старый срок недействителен
     const addressChanged =
       !!addressEditing &&
@@ -810,7 +801,6 @@ export function AccountPage({
             .join(" "),
           phone: addressPhone.trim(),
           postalCode: addressPostalCode.trim(),
-          courierComment: addressCourierComment.trim(),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -1427,7 +1417,6 @@ export function AccountPage({
       setAddressRegion("");
       setAddressCity("");
       setAddressApartment("");
-      setAddressEntrance("");
       setAddressPostalCode("");
     }
     setAddressDeliveryInfo(""); // срок старой службы к новой не относится
@@ -2337,9 +2326,9 @@ export function AccountPage({
 {view === "address-form" ? (
   <div className="lg:col-span-2">
     <form onSubmit={(event) => void saveAddress(event)} className="max-w-3xl space-y-8">
-          {/* 1. Способ получения: радио-карточки со сроками */}
+          {/* Способ получения: радио-карточки со сроками */}
           <section aria-label="Как получить заказ">
-            <h2 className="text-lg font-bold text-gray-900">1. Как получить заказ</h2>
+            <h2 className="text-lg font-bold text-gray-900">Как получить заказ</h2>
             <div
               role="radiogroup"
               aria-label="Способ получения"
@@ -2380,9 +2369,9 @@ export function AccountPage({
             </div>
           </section>
 
-          {/* 2. Получатель */}
+          {/* Получатель */}
           <section aria-label="Кто получает">
-            <h2 className="text-lg font-bold text-gray-900">2. Кто получает</h2>
+            <h2 className="text-lg font-bold text-gray-900">Кто получает</h2>
             <div className="mt-3 grid gap-4 sm:grid-cols-3">
               <FormField label="Фамилия" htmlFor="address-surname" required={isPost}>
                 <Input
@@ -2435,10 +2424,10 @@ export function AccountPage({
             </div>
           </section>
 
-          {/* 3. Адрес: пункт самовывоза или доставка ТК */}
+          {/* Адрес: пункт самовывоза или доставка ТК */}
           <section aria-label={addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}>
             <h2 className="text-lg font-bold text-gray-900">
-              3. {addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}
+              {addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}
             </h2>
             <div className="mt-3 space-y-4">
               <FormField label="Город" htmlFor="address-city" required>
@@ -2525,27 +2514,19 @@ export function AccountPage({
                     </div>
                   </FormField>
 
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <FormField label="Квартира / офис" htmlFor="address-apartment">
-                      <Input
-                        id="address-apartment"
-                        value={addressApartment}
-                        onChange={(event) => setAddressApartment(event.target.value)}
-                        placeholder=" "
-                        maxLength={60}
-                        className={ADDRESS_INPUT_CLASS}
-                      />
-                    </FormField>
-                    <FormField label="Подъезд, этаж" htmlFor="address-entrance">
-                      <Input
-                        id="address-entrance"
-                        value={addressEntrance}
-                        onChange={(event) => setAddressEntrance(event.target.value)}
-                        placeholder=" "
-                        maxLength={60}
-                        className={ADDRESS_INPUT_CLASS}
-                      />
-                    </FormField>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {isPost ? (
+                      <FormField label="Квартира" htmlFor="address-apartment">
+                        <Input
+                          id="address-apartment"
+                          value={addressApartment}
+                          onChange={(event) => setAddressApartment(event.target.value)}
+                          placeholder=" "
+                          maxLength={60}
+                          className={ADDRESS_INPUT_CLASS}
+                        />
+                      </FormField>
+                    ) : null}
                     <FormField label="Индекс" htmlFor="address-postal" required={isPost}>
                       <Input
                         id="address-postal"
@@ -2611,16 +2592,6 @@ export function AccountPage({
                         </ul>
                       ) : null}
                     </div>
-                    <FormField label="Комментарий курьеру" htmlFor="address-courier">
-                      <Input
-                        id="address-courier"
-                        value={addressCourierComment}
-                        onChange={(event) => setAddressCourierComment(event.target.value)}
-                        placeholder=" "
-                        maxLength={500}
-                        className={ADDRESS_INPUT_CLASS}
-                      />
-                    </FormField>
                   </div>
 
                   {addressDeliveryInfo ? (
@@ -2699,8 +2670,7 @@ export function AccountPage({
                   setAddressRegion(parsed.region);
                   setAddressCity(parsed.city);
                   setAddressText(parsed.address || point.address);
-                  setAddressApartment(parsed.extra);
-                  setAddressEntrance("");
+                  setAddressApartment("");
                   setAddressPointId(point.id);
                   setAddressPointPicked(true);
                   // Всегда перезаписываем: срок относится к выбранной точке, а не к прошлой
@@ -2719,7 +2689,6 @@ export function AccountPage({
                   setAddressCity(point.city || parsed.city);
                   setAddressText(parsed.address || point.address);
                   setAddressApartment(parsed.extra);
-                  setAddressEntrance("");
                   if (point.id) setAddressPointId(point.id);
                   setAddressPointPicked(true);
                   if (point.index) setAddressPostalCode(point.index);
@@ -2735,7 +2704,6 @@ export function AccountPage({
                   setAddressCity(point.city);
                   setAddressText(point.address);
                   setAddressApartment("");
-                  setAddressEntrance("");
                   setAddressMapOpen(false);
                 }}
               />
