@@ -2454,7 +2454,7 @@ export function AccountPage({
                       <span className="block text-xl font-bold text-gray-900">{option.title}</span>
                       <span className="mt-1.5 block text-base leading-snug text-gray-600">
                         {US_RUSSIA_DELIVERY_SHORT_LABEL}: {US_TERM}
-                        <br />
+                        <span aria-hidden="true" className="my-1 block h-px bg-gray-300" />
                         {RUSSIA_DELIVERY_SHORT_LABEL}: {option.russiaTerm}
                       </span>
                     </div>
