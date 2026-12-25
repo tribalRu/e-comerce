@@ -3153,7 +3153,19 @@ export function AccountPage({
                     <span className="mt-0.5 block text-base font-semibold tabular-nums text-gray-900">
                       {formatPrice(order.total)}
                     </span>
-                    <span className="block text-sm text-gray-500">№ {order.number}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-sm text-gray-500">
+                      <span>№ {order.number}</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CC0000]/30 bg-[#FFF1F1] px-2.5 py-1 text-xs font-semibold text-[#A80000]">
+                        {order.delivery === "pickup" ? (
+                          <DeliveryLogo kind="pickup" className="size-4" />
+                        ) : isCarrierLogoKind(order.carrier) ? (
+                          <DeliveryLogo kind={order.carrier} className="size-4" />
+                        ) : null}
+                        {order.delivery === "pickup"
+                          ? "Самовывоз"
+                          : (CARRIER_LABELS[order.carrier] ?? "Доставка")}
+                      </span>
+                    </span>
                     <span className="mt-2 flex items-center gap-2 text-sm font-semibold text-gray-900">
                       {order.status === "cancelled" ? (
                         <XCircle className="size-4 shrink-0 text-[#CC0000]" aria-hidden="true" />
