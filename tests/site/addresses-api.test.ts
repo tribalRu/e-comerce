@@ -115,6 +115,33 @@ describe("/api/account/addresses", () => {
     expect(((await removed.json()) as { deleted: number }).deleted).toBe(1);
   });
 
+  it("комментарий курьеру сохраняется и правится", async () => {
+    const cookie = await sessionCookie();
+    const created = await POST(
+      jsonRequest("/api/account/addresses", "POST", cookie, {
+        label: "Дом",
+        text: "Москва, ул. Тверская, 1",
+        method: "carrier",
+        carrier: "yandex",
+        phone: "+7 (999) 123-45-67",
+        courierComment: "Позвонить за час",
+      }),
+    );
+    expect(created.status).toBe(201);
+    const { address } = (await created.json()) as AddressBody;
+    expect(address.courierComment).toBe("Позвонить за час");
+
+    const edited = await PATCH(
+      jsonRequest("/api/account/addresses", "PATCH", cookie, {
+        id: address.id,
+        courierComment: "",
+      }),
+    );
+    expect(edited.status).toBe(200);
+    const editedBody = (await edited.json()) as AddressBody;
+    expect(editedBody.address.courierComment).toBe("");
+  });
+
   it("Почта без ФИО и индекса → 400", async () => {
     const cookie = await sessionCookie();
     const response = await POST(

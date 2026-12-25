@@ -19,7 +19,6 @@ import {
   LogOut,
   ImageOff,
   Mail,
-  Map as MapIcon,
   MapPin,
   Pencil,
   Plus,
@@ -65,11 +64,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
 import { useToast } from "@/hooks/use-toast";
 import { PAGE_TITLE_CLASS, formatPrice } from "./utils";
@@ -83,8 +77,7 @@ import { OzonPvzMap } from "./ozon-pvz-map";
 import { weakPasswordReason } from "@/lib/password-strength";
 import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
 import { invalidateCustomerAddresses } from "./use-delivery-info";
-import { PICKUP_TERM } from "@/lib/delivery-term";
-import { DeliveryTermRows } from "./delivery-terms";
+import { PICKUP_TERM, US_RUSSIA_DELIVERY_WEEKS, RUSSIA_DELIVERY_FALLBACK, RUSSIA_DELIVERY_SHORT_LABEL, US_RUSSIA_DELIVERY_SHORT_LABEL } from "@/lib/delivery-term";
 import { orderStatusLabel } from "@/lib/order-status";
 
 interface AccountOrder {
@@ -146,6 +139,8 @@ interface AccountAddress {
   phone: string;
   /** Почтовый индекс (обязателен для Почты России) */
   postalCode: string;
+  /** Комментарий курьеру при доставке ТК */
+  courierComment: string;
   /** Срок доставки ТК (человекочитаемый) */
   deliveryInfo: string;
   createdAt: string;
@@ -156,6 +151,19 @@ const CARRIER_LABELS: Record<string, string> = {
   yandex: "Яндекс Доставка",
   ozon: "OZON Доставка",
 };
+
+// Подпись «США → Россия» для карточек способа получения
+// shortcut: min=max покажет «3–3 недель»; ок при текущих данных справочника
+const US_TERM = `${US_RUSSIA_DELIVERY_WEEKS.min}–${US_RUSSIA_DELIVERY_WEEKS.max} недель`;
+
+// Карточки «1. Как получить заказ»: срок по России - фолбэк справочника,
+// для самовывоза - база магазина
+const DELIVERY_OPTIONS: { value: string; title: string; russiaTerm: string }[] = [
+  { value: "pickup", title: "Самовывоз", russiaTerm: PICKUP_TERM },
+  { value: "post", title: "Почта России", russiaTerm: RUSSIA_DELIVERY_FALLBACK },
+  { value: "yandex", title: "Яндекс Доставка", russiaTerm: RUSSIA_DELIVERY_FALLBACK },
+  { value: "ozon", title: "OZON Доставка", russiaTerm: RUSSIA_DELIVERY_FALLBACK },
+];
 
 interface ReviewProduct {
   id: number;
@@ -356,6 +364,29 @@ function AddressField({
   );
 }
 
+// Поле формы адреса по макету: подпись серым над полем
+function FormField({
+  label,
+  htmlFor,
+  required = false,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={htmlFor} className="block text-sm text-gray-600">
+        {label}
+        {required ? " *" : ""}
+      </label>
+      {children}
+    </div>
+  );
+}
+
 export function AccountPage({
   onContinue,
   view = "overview",
@@ -429,8 +460,12 @@ export function AccountPage({
   const [addressPatronymic, setAddressPatronymic] = useState("");
   const [addressPhone, setAddressPhone] = useState("");
   const [addressPostalCode, setAddressPostalCode] = useState("");
-  // Адрес: строка 1 (её заполняет карта), строка 2, область и город
-  const [addressLine2, setAddressLine2] = useState("");
+  // Квартира/офис и подъезд/этаж: два поля формы, хранятся вместе в line2
+  const [addressApartment, setAddressApartment] = useState("");
+  const [addressEntrance, setAddressEntrance] = useState("");
+  // Комментарий курьеру (доставка ТК)
+  const [addressCourierComment, setAddressCourierComment] = useState("");
+  // Адрес: улица (её заполняет карта), область и город
   const [addressCity, setAddressCity] = useState("");
   const [addressRegion, setAddressRegion] = useState("");
   // Регионы-кандидаты под полем «Область», если Геокодер не уверен
@@ -635,7 +670,11 @@ export function AccountPage({
     setAddressPatronymic(parts.slice(2).join(" "));
     setAddressPhone(address?.phone ?? "");
     setAddressPostalCode(address?.postalCode || parsed?.index || "");
-    setAddressLine2(address?.line2 || parsed?.line2 || "");
+    // line2 хранит «квартира, подъезд/этаж»: разворачиваем обратно в два поля
+    const [apartment, ...entranceParts] = (address?.line2 || parsed?.line2 || "").split(",");
+    setAddressApartment(apartment.trim());
+    setAddressEntrance(entranceParts.join(",").trim());
+    setAddressCourierComment(address?.courierComment ?? "");
     setAddressCity(address?.city || parsed?.city || "");
     setAddressRegion(address?.region || parsed?.region || "");
     setAddressRegionOptions([]);
@@ -709,13 +748,17 @@ export function AccountPage({
       }
     }
     setAddressBusy(true);
+    // line2 хранит «квартира, подъезд/этаж» одной строкой
+    const line2 = [addressApartment.trim(), addressEntrance.trim()]
+      .filter(Boolean)
+      .join(", ");
     // Адрес изменили вручную, новый ПВЗ на карте не выбран - старый срок недействителен
     const addressChanged =
       !!addressEditing &&
       (addressEditing.region !== addressRegion.trim() ||
         addressEditing.city !== addressCity.trim() ||
         addressEditing.street !== addressText.trim() ||
-        addressEditing.line2 !== addressLine2.trim() ||
+        addressEditing.line2 !== line2 ||
         addressEditing.postalCode !== addressPostalCode.trim() ||
         addressEditing.carrier !== addressCarrier);
     const clearPoint =
@@ -727,14 +770,14 @@ export function AccountPage({
         body: JSON.stringify({
           ...(addressEditing ? { id: addressEditing.id } : {}),
           label: addressLabel.trim(),
-          text: [addressRegion.trim(), addressCity.trim(), addressText.trim(), addressLine2.trim()]
+          text: [addressRegion.trim(), addressCity.trim(), addressText.trim(), line2]
             .filter(Boolean)
             .join(", "),
           // Части отдельно: формы загрузят адрес обратно без разбора строки
           region: addressRegion.trim(),
           city: addressCity.trim(),
           street: addressText.trim(),
-          line2: addressLine2.trim(),
+          line2,
           method: addressMethod,
           ...(addressMethod === "carrier" && addressCarrier
             ? { carrier: addressCarrier }
@@ -754,6 +797,7 @@ export function AccountPage({
             .join(" "),
           phone: addressPhone.trim(),
           postalCode: addressPostalCode.trim(),
+          courierComment: addressCourierComment.trim(),
         }),
       });
       const data = (await response.json().catch(() => null)) as
@@ -1350,6 +1394,28 @@ export function AccountPage({
   const needsPhone =
     addressMethod === "carrier" &&
     (addressCarrier === "yandex" || addressCarrier === "ozon");
+  // Смена способа получения: данные ПВЗ старой службы к новой не относятся;
+  // набранный вручную адрес не трогаем, заполненный виджетом - очищаем
+  const handleMethodChange = (value: string) => {
+    if (value === "pickup") {
+      setAddressMethod("pickup");
+      setAddressCarrier("");
+    } else {
+      setAddressMethod("carrier");
+      setAddressCarrier(value as "post" | "yandex" | "ozon");
+    }
+    if (addressPointId) {
+      setAddressPointId("");
+      setAddressText("");
+      setAddressRegion("");
+      setAddressCity("");
+      setAddressApartment("");
+      setAddressEntrance("");
+      setAddressPostalCode("");
+    }
+    setAddressDeliveryInfo(""); // срок старой службы к новой не относится
+    setAddressMapOpen(false);
+  };
   // Товар формы отзыва: берём из списка «можно оценить»
   const reviewProduct =
     reviewsData?.pending.find((item) => item.id === productId) ?? null;
@@ -2249,212 +2315,281 @@ export function AccountPage({
 
 {view === "address-form" ? (
   <div className="lg:col-span-2">
-    <form onSubmit={(event) => void saveAddress(event)} className="max-w-3xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <AddressField label="Фамилия" htmlFor="address-surname" required={isPost}>
-              <Input
-                id="address-surname"
-                value={addressSurname}
-                onChange={(event) => setAddressSurname(event.target.value)}
-                maxLength={60}
-                autoComplete="family-name"
-                className="h-11"
-              />
-            </AddressField>
-            <AddressField label="Имя" htmlFor="address-name" required={isPost}>
-              <Input
-                id="address-name"
-                value={addressName}
-                onChange={(event) => setAddressName(event.target.value)}
-                maxLength={60}
-                autoComplete="given-name"
-                className="h-11"
-              />
-            </AddressField>
-            <AddressField label="Отчество" htmlFor="address-patronymic">
-              <Input
-                id="address-patronymic"
-                value={addressPatronymic}
-                onChange={(event) => setAddressPatronymic(event.target.value)}
-                maxLength={60}
-                autoComplete="additional-name"
-                className="h-11"
-              />
-            </AddressField>
-          </div>
-
-          <AddressField label="Телефон" htmlFor="address-phone" required={needsPhone}>
-            <Input
-              id="address-phone"
-              type="tel"
-              value={addressPhone}
-              onChange={(event) => setAddressPhone(event.target.value)}
-              placeholder="+7 (999) 123-45-67"
-              maxLength={20}
-              autoComplete="tel"
-              required={needsPhone}
-              className="h-11"
-            />
-          </AddressField>
-
-          <AddressField label="Адрес, строка 1" htmlFor="address-text" required>
-            <div className="flex items-center gap-1.5">
-              <Input
-                id="address-text"
-                value={addressText}
-                onChange={(event) => setAddressText(event.target.value)}
-                placeholder="Улица, дом, квартира или адрес ПВЗ"
-                maxLength={300}
-                minLength={5}
-                required
-                className="h-11 flex-1"
-              />
-              {addressMethod === "carrier" && addressCarrier ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => setAddressMapOpen(true)}
-                      aria-label="Выбрать адрес на карте"
-                      className="flex size-11 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                    >
-                      <MapIcon className="size-4" aria-hidden="true" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>Выбрать адрес на карте</TooltipContent>
-                </Tooltip>
-              ) : null}
-            </div>
-          </AddressField>
-
-          <AddressField label="Адрес, строка 2" htmlFor="address-line2">
-            <Input
-              id="address-line2"
-              value={addressLine2}
-              onChange={(event) => setAddressLine2(event.target.value)}
-              maxLength={120}
-              className="h-11"
-            />
-          </AddressField>
-
-          <p className="-mt-2 text-xs text-gray-500">
-            В строке 1 — только улица, дом и квартира. Область, район и прочее
-            указывайте в поле «Область» или в строке 2.
-          </p>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <AddressField label="Индекс" htmlFor="address-postal" required={isPost}>
-              <Input
-                id="address-postal"
-                inputMode="numeric"
-                value={addressPostalCode}
-                onChange={(event) => setAddressPostalCode(event.target.value)}
-                placeholder="123456"
-                maxLength={6}
-                required={isPost}
-                className="h-11"
-              />
-            </AddressField>
-            <div className="space-y-1.5">
-              <AddressField label="Область" htmlFor="address-region">
-                <Input
-                  id="address-region"
-                  value={addressRegion}
-                  onChange={(event) => {
-                    setAddressRegion(event.target.value);
-                    setAddressRegionOptions([]);
-                  }}
-                  maxLength={120}
-                  className="h-11"
-                />
-              </AddressField>
-              {addressRegionOptions.length > 1 ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-gray-500">Возможно:</span>
-                  {addressRegionOptions.map((region) => (
-                    <button
-                      key={region}
-                      type="button"
-                      onClick={() => {
-                        setAddressRegion(region);
-                        setAddressRegionOptions([]);
-                      }}
-                      className="rounded-full border border-gray-300 px-2 py-0.5 text-xs text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
-                    >
-                      {region}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <AddressField label="Город" htmlFor="address-city">
-              <Input
-                id="address-city"
-                value={addressCity}
-                onChange={(event) => setAddressCity(event.target.value)}
-                maxLength={120}
-                className="h-11"
-              />
-            </AddressField>
-          </div>
-
-          <AddressField label="Способ получения" htmlFor="address-method">
-            <select
-              id="address-method"
-              value={addressMethod === "pickup" ? "pickup" : addressCarrier}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value === "pickup") {
-                  setAddressMethod("pickup");
-                  setAddressCarrier("");
-                } else {
-                  setAddressMethod("carrier");
-                  setAddressCarrier(value as "post" | "yandex" | "ozon");
-                }
-                // Данные ПВЗ старой службы к новой не относятся: набранный
-                // вручную адрес не трогаем, заполненный виджетом - очищаем
-                if (addressPointId) {
-                  setAddressPointId("");
-                  setAddressText("");
-                  setAddressRegion("");
-                  setAddressCity("");
-                  setAddressLine2("");
-                  setAddressPostalCode("");
-                }
-                setAddressDeliveryInfo(""); // срок старой службы к новой не относится
-                setAddressMapOpen(false);
-              }}
-              className="h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-base"
+    <form onSubmit={(event) => void saveAddress(event)} className="max-w-3xl space-y-8">
+          {/* 1. Способ получения: радио-карточки со сроками */}
+          <section aria-label="Как получить заказ">
+            <h2 className="text-lg font-bold text-gray-900">1. Как получить заказ</h2>
+            <div
+              role="radiogroup"
+              aria-label="Способ получения"
+              className="mt-3 grid gap-3 sm:grid-cols-2"
             >
-              <option value="">Выберите способ получения</option>
-              <option value="pickup">Самовывоз</option>
-              <option value="post">Почта России</option>
-              <option value="yandex">Яндекс Доставка</option>
-              <option value="ozon">OZON Доставка</option>
-            </select>
-          </AddressField>
-
-          {addressMethod === "pickup" ? (
-            <p className="-mt-2 text-sm text-gray-600">
-              Предварительный срок доставки: {PICKUP_TERM}
-            </p>
-          ) : (
-            <div className="-mt-2 text-sm text-gray-600">
-              <p>Предварительный срок доставки:</p>
-              <DeliveryTermRows deliveryInfo={addressDeliveryInfo} short />
+              {DELIVERY_OPTIONS.map((option) => {
+                const selected =
+                  option.value === "pickup"
+                    ? addressMethod === "pickup"
+                    : addressCarrier === option.value;
+                return (
+                  <label key={option.value} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="address-method"
+                      value={option.value}
+                      checked={selected}
+                      onChange={() => handleMethodChange(option.value)}
+                      className="sr-only"
+                    />
+                    <div
+                      className={`rounded-xl border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#CC0000]/40 ${
+                        selected
+                          ? "border-[#CC0000] bg-[#FFF5F5]"
+                          : "border-gray-300 bg-white hover:border-gray-400"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`size-4 shrink-0 rounded-full border-2 ${
+                            selected ? "border-[#CC0000] bg-[#CC0000]" : "border-gray-400 bg-white"
+                          }`}
+                        />
+                        <span className="text-lg font-bold text-gray-900">{option.title}</span>
+                      </span>
+                      <span className="mt-2 block text-sm text-gray-600">
+                        {US_RUSSIA_DELIVERY_SHORT_LABEL}: {US_TERM}
+                        <br />
+                        {RUSSIA_DELIVERY_SHORT_LABEL}: {option.russiaTerm}
+                      </span>
+                    </div>
+                  </label>
+                );
+              })}
             </div>
-          )}
+          </section>
 
-          <AddressField label="Название (необязательно)" htmlFor="address-label">
-            <Input
-              id="address-label"
-              value={addressLabel}
-              onChange={(event) => setAddressLabel(event.target.value)}
-              placeholder="Дом"
-              maxLength={40}
-              className="h-11"
-            />
-          </AddressField>
+          {/* 2. Получатель */}
+          <section aria-label="Кто получает">
+            <h2 className="text-lg font-bold text-gray-900">2. Кто получает</h2>
+            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+              <FormField label="Фамилия" htmlFor="address-surname" required={isPost}>
+                <Input
+                  id="address-surname"
+                  value={addressSurname}
+                  onChange={(event) => setAddressSurname(event.target.value)}
+                  maxLength={60}
+                  autoComplete="family-name"
+                  className="h-11 rounded-xl"
+                />
+              </FormField>
+              <FormField label="Имя" htmlFor="address-name" required={isPost}>
+                <Input
+                  id="address-name"
+                  value={addressName}
+                  onChange={(event) => setAddressName(event.target.value)}
+                  maxLength={60}
+                  autoComplete="given-name"
+                  className="h-11 rounded-xl"
+                />
+              </FormField>
+              <FormField label="Отчество (необязательно)" htmlFor="address-patronymic">
+                <Input
+                  id="address-patronymic"
+                  value={addressPatronymic}
+                  onChange={(event) => setAddressPatronymic(event.target.value)}
+                  maxLength={60}
+                  autoComplete="additional-name"
+                  className="h-11 rounded-xl"
+                />
+              </FormField>
+            </div>
+            <div className="mt-4">
+              <FormField label="Телефон" htmlFor="address-phone" required={needsPhone}>
+                <Input
+                  id="address-phone"
+                  type="tel"
+                  value={addressPhone}
+                  onChange={(event) => setAddressPhone(event.target.value)}
+                  placeholder="+7 (999) 123-45-67"
+                  maxLength={20}
+                  autoComplete="tel"
+                  required={needsPhone}
+                  className="h-11 rounded-xl"
+                />
+              </FormField>
+            </div>
+          </section>
+
+          {/* 3. Адрес: пункт самовывоза или доставка ТК */}
+          <section aria-label={addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}>
+            <h2 className="text-lg font-bold text-gray-900">
+              3. {addressMethod === "pickup" ? "Пункт самовывоза" : "Куда доставить"}
+            </h2>
+            <div className="mt-3 space-y-4">
+              <FormField label="Город" htmlFor="address-city" required>
+                <Input
+                  id="address-city"
+                  value={addressCity}
+                  onChange={(event) => setAddressCity(event.target.value)}
+                  onBlur={() => {
+                    // Область и индекс добираются геокодером по введённому городу
+                    if (addressCity.trim().length >= 3 && !addressRegion) {
+                      void lookupAddress(addressCity);
+                    }
+                  }}
+                  placeholder="Начните вводить"
+                  maxLength={120}
+                  className="h-11 rounded-xl"
+                />
+              </FormField>
+
+              {addressMethod === "pickup" ? (
+                /* Пунктирный бокс с адресом пункта; кнопка-заглушка:
+                   каталога пунктов самовывоза на сайте пока нет */
+                <div className="flex items-center gap-3 rounded-xl border border-dashed border-gray-400 p-3">
+                  <Input
+                    id="address-text"
+                    value={addressText}
+                    onChange={(event) => setAddressText(event.target.value)}
+                    placeholder="Адрес и часы работы пункта"
+                    aria-label="Адрес пункта самовывоза"
+                    maxLength={300}
+                    minLength={5}
+                    required
+                    className="h-11 min-w-0 flex-1 rounded-lg border-0 bg-transparent shadow-none focus-visible:ring-0"
+                  />
+                  <button
+                    type="button"
+                    disabled
+                    title="Каталог пунктов самовывоза появится позже"
+                    className="h-11 shrink-0 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-400"
+                  >
+                    Выбрать пункт
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <FormField label="Улица и дом" htmlFor="address-text" required>
+                    <div className="flex items-stretch gap-3">
+                      <Input
+                        id="address-text"
+                        value={addressText}
+                        onChange={(event) => setAddressText(event.target.value)}
+                        placeholder="Выберите из подсказок"
+                        maxLength={300}
+                        minLength={5}
+                        required
+                        className="h-11 min-w-0 flex-1 rounded-xl"
+                      />
+                      {addressCarrier ? (
+                        <button
+                          type="button"
+                          onClick={() => setAddressMapOpen(true)}
+                          className="h-11 shrink-0 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                        >
+                          Указать на карте
+                        </button>
+                      ) : null}
+                    </div>
+                  </FormField>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <FormField label="Квартира / офис" htmlFor="address-apartment">
+                      <Input
+                        id="address-apartment"
+                        value={addressApartment}
+                        onChange={(event) => setAddressApartment(event.target.value)}
+                        maxLength={60}
+                        className="h-11 rounded-xl"
+                      />
+                    </FormField>
+                    <FormField label="Подъезд, этаж" htmlFor="address-entrance">
+                      <Input
+                        id="address-entrance"
+                        value={addressEntrance}
+                        onChange={(event) => setAddressEntrance(event.target.value)}
+                        maxLength={60}
+                        className="h-11 rounded-xl"
+                      />
+                    </FormField>
+                    <FormField label="Индекс" htmlFor="address-postal" required={isPost}>
+                      <Input
+                        id="address-postal"
+                        inputMode="numeric"
+                        value={addressPostalCode}
+                        onChange={(event) => setAddressPostalCode(event.target.value)}
+                        placeholder="заполнится сам"
+                        maxLength={6}
+                        required={isPost}
+                        className="h-11 rounded-xl"
+                      />
+                    </FormField>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <FormField label="Область" htmlFor="address-region">
+                        <Input
+                          id="address-region"
+                          value={addressRegion}
+                          onChange={(event) => {
+                            setAddressRegion(event.target.value);
+                            setAddressRegionOptions([]);
+                          }}
+                          placeholder="заполнится по городу"
+                          maxLength={120}
+                          className="h-11 rounded-xl"
+                        />
+                      </FormField>
+                      {addressRegionOptions.length > 1 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs text-gray-500">Возможно:</span>
+                          {addressRegionOptions.map((region) => (
+                            <button
+                              key={region}
+                              type="button"
+                              onClick={() => {
+                                setAddressRegion(region);
+                                setAddressRegionOptions([]);
+                              }}
+                              className="rounded-full border border-gray-300 px-2 py-0.5 text-xs text-gray-700 transition-colors hover:border-[#CC0000] hover:text-[#CC0000]"
+                            >
+                              {region}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    <FormField label="Комментарий курьеру" htmlFor="address-courier">
+                      <Input
+                        id="address-courier"
+                        value={addressCourierComment}
+                        onChange={(event) => setAddressCourierComment(event.target.value)}
+                        maxLength={500}
+                        className="h-11 rounded-xl"
+                      />
+                    </FormField>
+                  </div>
+
+                  {addressDeliveryInfo ? (
+                    <p className="text-sm text-gray-600">
+                      Предварительный срок: {RUSSIA_DELIVERY_SHORT_LABEL}: {addressDeliveryInfo}
+                    </p>
+                  ) : null}
+                </>
+              )}
+
+              <FormField label="Название адреса (необязательно)" htmlFor="address-label">
+                <Input
+                  id="address-label"
+                  value={addressLabel}
+                  onChange={(event) => setAddressLabel(event.target.value)}
+                  placeholder="Дом, Работа"
+                  maxLength={40}
+                  className="h-11 rounded-xl"
+                />
+              </FormField>
+            </div>
+          </section>
 
           {addressError ? (
             <p role="alert" className="text-sm text-[#A80000]">
@@ -2472,7 +2607,7 @@ export function AccountPage({
             Сделать основным адресом
           </label>
 
-          <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row">
             <Button
               type="button"
               variant="outline"
@@ -2480,16 +2615,16 @@ export function AccountPage({
                 setAddressEditing(null);
                 onNavigate?.("addresses");
               }}
-              className="h-11 flex-1 rounded-full"
+              className="h-12 flex-1 rounded-full"
             >
               Отмена
             </Button>
             <Button
               type="submit"
               disabled={addressBusy}
-              className="h-11 flex-1 rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+              className="h-12 flex-[2] rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
             >
-              {addressEditing ? "Сохранить" : "Добавить"}
+              Сохранить адрес
             </Button>
           </div>
         </form>
@@ -2511,7 +2646,8 @@ export function AccountPage({
                   setAddressRegion(parsed.region);
                   setAddressCity(parsed.city);
                   setAddressText(parsed.address || point.address);
-                  setAddressLine2(parsed.extra);
+                  setAddressApartment(parsed.extra);
+                  setAddressEntrance("");
                   setAddressPointId(point.id);
                   setAddressPointPicked(true);
                   // Всегда перезаписываем: срок относится к выбранной точке, а не к прошлой
@@ -2529,7 +2665,8 @@ export function AccountPage({
                   setAddressRegion(point.region || parsed.region);
                   setAddressCity(point.city || parsed.city);
                   setAddressText(parsed.address || point.address);
-                  setAddressLine2(parsed.extra);
+                  setAddressApartment(parsed.extra);
+                  setAddressEntrance("");
                   if (point.id) setAddressPointId(point.id);
                   setAddressPointPicked(true);
                   if (point.index) setAddressPostalCode(point.index);
@@ -2544,7 +2681,8 @@ export function AccountPage({
                   setAddressRegion(point.region);
                   setAddressCity(point.city);
                   setAddressText(point.address);
-                  setAddressLine2("");
+                  setAddressApartment("");
+                  setAddressEntrance("");
                   setAddressMapOpen(false);
                 }}
               />

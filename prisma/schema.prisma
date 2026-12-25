@@ -336,6 +336,8 @@ model Address {
   phone     String @default("")
   // Почтовый индекс (обязателен для Почты России)
   postalCode String @default("")
+  // Комментарий курьеру при доставке ТК
+  courierComment String @default("")
   createdAt DateTime @default(now())
 
   @@index([userId])
