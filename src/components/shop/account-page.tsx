@@ -365,7 +365,13 @@ function AddressField({
   );
 }
 
-// Поле формы адреса по макету: подпись серым над полем
+// Поля формы адреса: крупнее текст, тёмная рамка, placeholder-подсказка
+// видна только в фокусе (в покое внутри поля лежит плавающая подпись)
+const ADDRESS_INPUT_CLASS =
+  "h-11 rounded-xl border-gray-400 text-base md:text-base placeholder:text-transparent focus:placeholder:text-gray-400";
+
+// Поле формы адреса по макету: подпись плавает - в пустом поле лежит внутри
+// как placeholder, при фокусе или заполнении всплывает на верхнюю рамку
 function FormField({
   label,
   htmlFor,
@@ -378,12 +384,15 @@ function FormField({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-sm text-gray-600">
+    <div className="group relative">
+      {children}
+      <label
+        htmlFor={htmlFor}
+        className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+      >
         {label}
         {required ? " *" : ""}
       </label>
-      {children}
     </div>
   );
 }
@@ -2383,9 +2392,10 @@ export function AccountPage({
                   id="address-surname"
                   value={addressSurname}
                   onChange={(event) => setAddressSurname(event.target.value)}
+                  placeholder=" "
                   maxLength={60}
                   autoComplete="family-name"
-                  className="h-11 rounded-xl"
+                  className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
               <FormField label="Имя" htmlFor="address-name" required={isPost}>
@@ -2393,9 +2403,10 @@ export function AccountPage({
                   id="address-name"
                   value={addressName}
                   onChange={(event) => setAddressName(event.target.value)}
+                  placeholder=" "
                   maxLength={60}
                   autoComplete="given-name"
-                  className="h-11 rounded-xl"
+                  className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
               <FormField label="Отчество (необязательно)" htmlFor="address-patronymic">
@@ -2403,9 +2414,10 @@ export function AccountPage({
                   id="address-patronymic"
                   value={addressPatronymic}
                   onChange={(event) => setAddressPatronymic(event.target.value)}
+                  placeholder=" "
                   maxLength={60}
                   autoComplete="additional-name"
-                  className="h-11 rounded-xl"
+                  className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
             </div>
@@ -2420,7 +2432,7 @@ export function AccountPage({
                   maxLength={20}
                   autoComplete="tel"
                   required={needsPhone}
-                  className="h-11 rounded-xl"
+                  className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
             </div>
@@ -2452,7 +2464,7 @@ export function AccountPage({
                   }}
                   placeholder="Начните вводить"
                   maxLength={120}
-                  className="h-11 rounded-xl"
+                  className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
 
@@ -2469,7 +2481,7 @@ export function AccountPage({
                     maxLength={300}
                     minLength={5}
                     required
-                    className="h-11 min-w-0 flex-1 rounded-lg border-0 bg-transparent shadow-none focus-visible:ring-0"
+                    className="h-11 min-w-0 flex-1 rounded-lg border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
                   />
                   <button
                     type="button"
@@ -2500,7 +2512,7 @@ export function AccountPage({
                         placeholder="Выберите из подсказок"
                         maxLength={300}
                         required
-                        className="h-11 min-w-0 flex-1 rounded-xl"
+                        className={`min-w-0 flex-1 ${ADDRESS_INPUT_CLASS}`}
                       />
                       {addressCarrier ? (
                         <button
@@ -2520,8 +2532,9 @@ export function AccountPage({
                         id="address-apartment"
                         value={addressApartment}
                         onChange={(event) => setAddressApartment(event.target.value)}
+                        placeholder=" "
                         maxLength={60}
-                        className="h-11 rounded-xl"
+                        className={ADDRESS_INPUT_CLASS}
                       />
                     </FormField>
                     <FormField label="Подъезд, этаж" htmlFor="address-entrance">
@@ -2529,8 +2542,9 @@ export function AccountPage({
                         id="address-entrance"
                         value={addressEntrance}
                         onChange={(event) => setAddressEntrance(event.target.value)}
+                        placeholder=" "
                         maxLength={60}
-                        className="h-11 rounded-xl"
+                        className={ADDRESS_INPUT_CLASS}
                       />
                     </FormField>
                     <FormField label="Индекс" htmlFor="address-postal" required={isPost}>
@@ -2542,7 +2556,7 @@ export function AccountPage({
                         placeholder="заполнится сам"
                         maxLength={6}
                         required={isPost}
-                        className="h-11 rounded-xl"
+                        className={ADDRESS_INPUT_CLASS}
                       />
                     </FormField>
                   </div>
@@ -2562,7 +2576,7 @@ export function AccountPage({
                           placeholder="заполнится по городу"
                           maxLength={120}
                           autoComplete="off"
-                          className="h-11 rounded-xl"
+                          className={ADDRESS_INPUT_CLASS}
                         />
                       </FormField>
                       {addressRegionFocused && regionChoices.length > 1 ? (
@@ -2603,8 +2617,9 @@ export function AccountPage({
                         id="address-courier"
                         value={addressCourierComment}
                         onChange={(event) => setAddressCourierComment(event.target.value)}
+                        placeholder=" "
                         maxLength={500}
-                        className="h-11 rounded-xl"
+                        className={ADDRESS_INPUT_CLASS}
                       />
                     </FormField>
                   </div>
@@ -2624,7 +2639,7 @@ export function AccountPage({
                   onChange={(event) => setAddressLabel(event.target.value)}
                   placeholder="Дом, Работа"
                   maxLength={40}
-                  className="h-11 rounded-xl"
+                  className={ADDRESS_INPUT_CLASS}
                 />
               </FormField>
             </div>
