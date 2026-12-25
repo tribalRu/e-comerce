@@ -289,20 +289,20 @@ function AddressCard({
           <p>{[address.street, address.line2].filter(Boolean).join(", ") || address.text}</p>
           {address.phone ? <p>{formatPhone(address.phone)}</p> : null}
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-2">
           {address.isDefault ? (
-            <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+            <span className="rounded-full bg-[#CC0000] px-2.5 py-1 text-xs font-semibold text-white">
               Основной
             </span>
           ) : null}
           {/* Способ получения: перевозчик или самовывоз */}
-          <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+          <span className="rounded-full border border-[#CC0000]/30 bg-[#FFF1F1] px-2.5 py-1 text-xs font-semibold text-[#A80000]">
             {address.method === "carrier"
               ? (CARRIER_LABELS[address.carrier] ?? "ТК не выбрана")
               : "Самовывоз"}
           </span>
           {address.label ? (
-            <span className="rounded-sm bg-[#F2F2F2] px-2 py-1 text-xs font-semibold text-gray-700">
+            <span className="rounded-full border border-gray-300 bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700">
               {address.label}
             </span>
           ) : null}
