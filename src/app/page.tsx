@@ -353,9 +353,10 @@ function Storefront() {
       const trimmed = query.trim();
       setSearch(trimmed);
       setSearchInput(trimmed);
-      goCatalog("catalog");
+      // С главной каталога в DOM нет — сразу переходим на страницу ?catalog=1
+      router.push("/?catalog=1");
     },
-    [goCatalog],
+    [router],
   );
 
   const clearSearch = useCallback(() => {
