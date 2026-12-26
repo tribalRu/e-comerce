@@ -269,6 +269,9 @@ type SettingsFields = {
   productFormTemplates?: string;
   /** Надбавка за шиппер (транспортную коробку), ₽ за единицу */
   shipperSurcharge?: number;
+  /** Чат поддержки: включён и JSON расписания */
+  supportChatEnabled?: boolean;
+  supportSchedule?: string;
 };
 
 // Дефолты (совпадают с дефолтами полей в prisma/schema.prisma)
@@ -292,6 +295,8 @@ const SETTINGS_DEFAULTS = {
   homeTemplate: "[]",
   productFormTemplates: "{}",
   shipperSurcharge: 0,
+  supportChatEnabled: false,
+  supportSchedule: "{}",
 } satisfies SettingsFields;
 
 /** Стандартный постер баннера */
@@ -577,6 +582,8 @@ type SettingsRow = {
   homeTemplate: string;
   productFormTemplates: string;
   shipperSurcharge: number;
+  supportChatEnabled: number;
+  supportSchedule: string;
   updatedAt: Date;
 };
 
@@ -601,6 +608,8 @@ function rowToSettings(row: SettingsRow): SiteSettings {
     homeTemplate: row.homeTemplate,
     productFormTemplates: row.productFormTemplates,
     shipperSurcharge: row.shipperSurcharge,
+    supportChatEnabled: Boolean(row.supportChatEnabled),
+    supportSchedule: row.supportSchedule,
     updatedAt: row.updatedAt,
   };
 }
@@ -617,7 +626,7 @@ async function readSettings(): Promise<SiteSettings | null> {
   const rows = await db.$queryRaw<SettingsRow[]>`
     SELECT id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
            heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, productFormTemplates, shipperSurcharge, updatedAt
+           heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, productFormTemplates, shipperSurcharge, supportChatEnabled, supportSchedule, updatedAt
     FROM SiteSettings WHERE id = 1`;
   return rows.length > 0 ? rowToSettings(rows[0]) : null;
 }
@@ -632,13 +641,13 @@ async function createSettings(fields: SettingsFields): Promise<SiteSettings> {
     INSERT INTO SiteSettings
       (id, aiAssistantEnabled, voiceSearchEnabled, accountEnabled, cartEnabled,
        heroImage, heroKicker, heroTitle, heroSubtitle, heroCtaText,
-       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, productFormTemplates, shipperSurcharge, updatedAt)
+       heroBanners, heroVisible, heroInterval, brandBar, collectionRibbons, homeTemplate, productFormTemplates, shipperSurcharge, supportChatEnabled, supportSchedule, updatedAt)
     VALUES
       (1, ${values.aiAssistantEnabled ? 1 : 0}, ${values.voiceSearchEnabled ? 1 : 0},
        ${values.accountEnabled ? 1 : 0}, ${values.cartEnabled ? 1 : 0},
        ${values.heroImage}, ${values.heroKicker}, ${values.heroTitle}, ${values.heroSubtitle},
        ${values.heroCtaText}, ${values.heroBanners}, ${values.heroVisible},
-       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.homeTemplate}, ${values.productFormTemplates}, ${values.shipperSurcharge}, ${updatedAt})`;
+       ${values.heroInterval}, ${values.brandBar}, ${values.collectionRibbons}, ${values.homeTemplate}, ${values.productFormTemplates}, ${values.shipperSurcharge}, ${values.supportChatEnabled ? 1 : 0}, ${values.supportSchedule}, ${updatedAt})`;
   return { id: 1, ...values, updatedAt };
 }
 
@@ -705,6 +714,12 @@ async function updateSettings(fields: SettingsFields): Promise<SiteSettings> {
   }
   if (fields.shipperSurcharge !== undefined) {
     push("shipperSurcharge", fields.shipperSurcharge);
+  }
+  if (fields.supportChatEnabled !== undefined) {
+    push("supportChatEnabled", fields.supportChatEnabled ? 1 : 0);
+  }
+  if (fields.supportSchedule !== undefined) {
+    push("supportSchedule", fields.supportSchedule);
   }
   push("updatedAt", new Date());
   await db.$executeRawUnsafe(
