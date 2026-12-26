@@ -10,6 +10,7 @@ import { getSupportSettings } from "@/lib/support/availability";
 import { allowSupportRequest } from "@/lib/support/rate-limit";
 import { addCustomerMessage } from "@/lib/support/store";
 import { resolveSupportViewer } from "@/lib/support/viewer";
+import { mirrorSupportMessage } from "@/lib/telegram-support";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -78,6 +79,9 @@ export async function POST(
         { error: "Диалог закрыт" },
         { status: 409, headers: NO_STORE },
       );
+    }
+    if (result.created) {
+      void mirrorSupportMessage(id, result.message.id);
     }
     return NextResponse.json({ message: result.message }, { headers: NO_STORE });
   } catch (error) {

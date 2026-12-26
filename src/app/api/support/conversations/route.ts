@@ -13,6 +13,7 @@ import { verifySupportOrder } from "@/lib/support/orders";
 import { allowSupportRequest } from "@/lib/support/rate-limit";
 import { createConversationWithMessage } from "@/lib/support/store";
 import { resolveSupportViewer } from "@/lib/support/viewer";
+import { mirrorSupportMessage } from "@/lib/telegram-support";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -117,6 +118,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       clientId: data.clientId,
       sourcePage: data.sourcePage,
     });
+    const firstMessage = created.messages[0];
+    if (created.created && firstMessage) {
+      void mirrorSupportMessage(created.conversation.id, firstMessage.id);
+    }
 
     const response = NextResponse.json(
       { conversation: created.conversation, messages: created.messages },

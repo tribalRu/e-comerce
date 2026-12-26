@@ -10,6 +10,7 @@
 
 import { linkTelegramChat, unsubscribeTelegramChat } from "../src/lib/telegram-link";
 import { parseTelegramCommand, sendTelegramMessage } from "../src/lib/telegram";
+import { receiveTelegramAdminMessage } from "../src/lib/telegram-support";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 if (!token) {
@@ -22,8 +23,10 @@ const POLL_TIMEOUT_SECONDS = 30;
 const ERROR_PAUSE_MS = 3000;
 
 interface TelegramMessage {
-  chat: { id: number };
-  from?: { username?: string };
+  message_id: number;
+  chat: { id: number; type: string };
+  message_thread_id?: number;
+  from?: { username?: string; is_bot?: boolean };
   text?: string;
 }
 
@@ -65,8 +68,32 @@ async function getUpdates(): Promise<TelegramUpdate[] | null> {
   }
 }
 
+async function handleSupportMessage(message: TelegramMessage, chatId: string): Promise<void> {
+  if (message.from?.is_bot) return;
+  const threadId = message.message_thread_id;
+  if (!message.text || threadId === undefined) return;
+  const result = await receiveTelegramAdminMessage({
+    chatId,
+    threadId,
+    messageId: message.message_id,
+    text: message.text,
+    username: message.from?.username,
+  });
+  if (result === "closed") {
+    await sendTelegramMessage(chatId, "Диалог закрыт — откройте его в админке.", {
+      threadId,
+    });
+  }
+}
+
 async function handleMessage(message: TelegramMessage): Promise<void> {
   const chatId = String(message.chat.id);
+  const supportChatId = process.env.TELEGRAM_SUPPORT_CHAT_ID?.trim();
+  if (supportChatId && chatId === supportChatId) {
+    await handleSupportMessage(message, chatId);
+    return;
+  }
+
   const command = parseTelegramCommand(message.text ?? "");
 
   if (command.command === "start") {

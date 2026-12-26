@@ -442,6 +442,72 @@ export async function markSupportConversationRead(id: string): Promise<boolean> 
   return result.count > 0;
 }
 
+export interface SupportMirrorSource {
+  conversation: {
+    id: string;
+    displayName: string;
+    orderNumber: string | null;
+    userId: string | null;
+    orderId: string | null;
+    telegramChatId: string | null;
+    telegramThreadId: number | null;
+  };
+  message: { author: "customer" | "admin"; body: string; source: string };
+  first: boolean;
+}
+
+/** Данные для зеркала сообщения в Telegram: диалог, сообщение и признак первого. */
+export async function loadSupportMirrorSource(
+  conversationId: string,
+  messageId: string,
+): Promise<SupportMirrorSource | null> {
+  const conversation = await db.supportConversation.findUnique({
+    where: { id: conversationId },
+    include: { user: { select: { name: true } } },
+  });
+  if (!conversation) return null;
+  const message = await db.supportMessage.findUnique({ where: { id: messageId } });
+  if (!message || message.conversationId !== conversationId) return null;
+  const earlier = await db.supportMessage.findFirst({
+    where: {
+      conversationId,
+      OR: [
+        { createdAt: { lt: message.createdAt } },
+        { createdAt: message.createdAt, id: { lt: message.id } },
+      ],
+    },
+    select: { id: true },
+  });
+  return {
+    conversation: {
+      id: conversation.id,
+      displayName: conversation.guestName || conversation.user?.name || "",
+      orderNumber: conversation.orderNumber,
+      userId: conversation.userId,
+      orderId: conversation.orderId,
+      telegramChatId: conversation.telegramChatId,
+      telegramThreadId: conversation.telegramThreadId,
+    },
+    message: {
+      author: message.author === "admin" ? "admin" : "customer",
+      body: message.body,
+      source: message.source,
+    },
+    first: earlier === null,
+  };
+}
+
+export async function setSupportConversationTelegramTopic(
+  conversationId: string,
+  chatId: string,
+  threadId: number,
+): Promise<void> {
+  await db.supportConversation.update({
+    where: { id: conversationId },
+    data: { telegramChatId: chatId, telegramThreadId: threadId },
+  });
+}
+
 export async function setSupportConversationStatus(
   id: string,
   status: SupportConversationStatus,
