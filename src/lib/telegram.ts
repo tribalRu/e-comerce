@@ -18,15 +18,17 @@ export function telegramBotUsername(): string {
   return (process.env.TELEGRAM_BOT_USERNAME ?? "").trim().replace(/^@/, "");
 }
 
+type TelegramResponse = { ok?: boolean; description?: string; result?: unknown };
+
 // Один вызов Bot API: без токена молчим, ошибки сети/API только в лог.
 // Таймаут по умолчанию 5 с: зависший Telegram не должен держать ответ.
-async function telegramRequest(
+async function telegramCall(
   method: string,
   body: BodyInit,
   options: { headers?: Record<string, string>; timeoutMs?: number } = {},
-): Promise<boolean> {
+): Promise<TelegramResponse | null> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return false;
+  if (!token) return null;
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
@@ -36,18 +38,24 @@ async function telegramRequest(
     });
     // Тело читаем всегда: даже при HTTP 400 Telegram присылает точную причину
     // (chat not found, wrong file identifier и т.п.) в description
-    const data = (await response.json().catch(() => null)) as
-      | { ok?: boolean; description?: string }
-      | null;
+    const data = (await response.json().catch(() => null)) as TelegramResponse | null;
     if (!response.ok || !data?.ok) {
       console.error(`Telegram ${method}: ${data?.description ?? `HTTP ${response.status}`}`);
-      return false;
+      return null;
     }
-    return true;
+    return data;
   } catch (error) {
     console.error(`Telegram ${method}:`, error);
-    return false;
+    return null;
   }
+}
+
+async function telegramRequest(
+  method: string,
+  body: BodyInit,
+  options: { headers?: Record<string, string>; timeoutMs?: number } = {},
+): Promise<boolean> {
+  return (await telegramCall(method, body, options)) !== null;
 }
 
 function telegramApi(method: string, payload: Record<string, unknown>): Promise<boolean> {
@@ -61,8 +69,54 @@ function captionText(text: string): string {
   return text.length > 1000 ? `${text.slice(0, 1000)}…` : text;
 }
 
-export async function sendTelegramMessage(chatId: string, text: string): Promise<boolean> {
-  return telegramApi("sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
+const MESSAGE_LIMIT = 4000;
+
+function messageText(text: string): string {
+  return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT - 1)}…` : text;
+}
+
+export interface TelegramSendOptions {
+  threadId?: number;
+  button?: { text: string; url: string };
+}
+
+export async function sendTelegramMessage(
+  chatId: string,
+  text: string,
+  options: TelegramSendOptions = {},
+): Promise<boolean> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    text: messageText(text),
+    disable_web_page_preview: true,
+  };
+  if (options.threadId !== undefined) payload.message_thread_id = options.threadId;
+  if (options.button) {
+    payload.reply_markup = {
+      inline_keyboard: [[{ text: options.button.text, url: options.button.url }]],
+    };
+  }
+  return telegramApi("sendMessage", payload);
+}
+
+/** Создать тему в супергруппе-форуме; ошибка/сеть → null. */
+export async function createTelegramForumTopic(
+  chatId: string,
+  name: string,
+): Promise<{ threadId: number } | null> {
+  const data = await telegramCall(
+    "createForumTopic",
+    JSON.stringify({ chat_id: chatId, name }),
+    { headers: { "content-type": "application/json" } },
+  );
+  if (!data) return null;
+  const result = data.result as { message_thread_id?: unknown } | undefined;
+  const threadId = result?.message_thread_id;
+  if (typeof threadId !== "number") {
+    console.error("Telegram createForumTopic: no message_thread_id");
+    return null;
+  }
+  return { threadId };
 }
 
 /** Фото файлом (multipart): коллаж собирается на сервере, хостинг картинки не нужен. */
