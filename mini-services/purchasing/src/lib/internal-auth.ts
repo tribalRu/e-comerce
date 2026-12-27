@@ -1,145 +1,107 @@
-// Внутренний API закупок (HMAC, тот же контракт, что site↔importer).
-//
-// POST /api/purchasing/internal/suppliers         - создать поставщика
-// GET  /api/purchasing/internal/suppliers          - список поставщиков
-// PUT  /api/purchasing/internal/suppliers/[id]    - редактировать поставщика
-// DELETE /api/purchasing/internal/suppliers/[id]  - удалить поставщика
-// POST /api/purchasing/internal/warehouses        - создать склад
-// GET  /api/purchasing/internal/warehouses         - список складов
-// POST /api/purchasing/internal/stock             - настроить остаток
-// GET  /api/purchasing/internal/stock?productId=X&warehouseId=Y - получить остаток
-// POST /api/purchasing/internal/orders             - создать заказ поставщику
-// GET  /api/purchasing/internal/orders?userId=X    - история заказов
-// GET  /api/purchasing/internal/orders/[id]        - детали заказа
-// POST /api/purchasing/internal/orders/[id]/status - обновить статус
-// POST /api/purchasing/internal/orders/[id]/track  - обновить отслеживание
-//
-import { createHash, createHmac } from "node:crypto";
-import { NextResponse, type NextRequest } from "next/server";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
 
-const TIMEOUT_MS = 5000;
+/**
+ * HMAC-подпись внутреннего API сервиса закупок.
+ * Контракт совпадает с сайтом и importer:
+ *   HMAC-SHA256(secret, `${timestamp}.${METHOD}.${pathname}${search}.${sha256hex(body)}`)
+ * Заголовки: X-Internal-Timestamp (unix сек) и X-Internal-Signature (hex).
+ * Окно ±60 сек, тело ≤ 1 МиБ.
+ */
+export const INTERNAL_TIMESTAMP_HEADER = "x-internal-timestamp";
+export const INTERNAL_SIGNATURE_HEADER = "x-internal-signature";
+export const MAX_INTERNAL_BODY_BYTES = 1024 * 1024;
+const MAX_CLOCK_SKEW_SECONDS = 60;
+const MIN_SECRET_LENGTH = 32;
 
-interface InternalResult {
-  ok: boolean;
-  status: number;
-  body: unknown;
+type ErrorBody = { error: { code: string; message: string } };
+
+export function internalError(
+  status: number,
+  code: string,
+  message: string,
+): NextResponse<ErrorBody> {
+  return NextResponse.json(
+    { error: { code, message } },
+    { status, headers: { "cache-control": "no-store" } },
+  );
 }
 
-function readInternalBody(request: Request): { ok: boolean; body: string } {
+export type InternalBodyResult =
+  | { ok: true; body: string }
+  | { ok: false; response: NextResponse<ErrorBody> };
+
+export async function readInternalBody(
+  request: Request,
+): Promise<InternalBodyResult> {
   const secret = process.env.INTERNAL_API_SECRET;
-  if (!secret || secret.length < 32) {
-    return { ok: false, body: "" };
+  if (!secret || secret.length < MIN_SECRET_LENGTH) {
+    return {
+      ok: false,
+      response: internalError(
+        503,
+        "INTERNAL_API_UNAVAILABLE",
+        "Внутренний API временно недоступен",
+      ),
+    };
   }
 
-  const timestampHeader = request.headers.get("x-internal-timestamp");
-  const signatureHeader = request.headers.get("x-internal-signature");
+  const timestampHeader = request.headers.get(INTERNAL_TIMESTAMP_HEADER);
+  const signatureHeader = request.headers.get(INTERNAL_SIGNATURE_HEADER);
 
   if (!timestampHeader || !signatureHeader) {
-    return { ok: false, body: "" };
+    return { ok: false, response: unauthorized() };
   }
-
   if (!/^\d{1,12}$/.test(timestampHeader)) {
-    return { ok: false, body: "" };
+    return { ok: false, response: unauthorized() };
   }
 
   const timestamp = Number(timestampHeader);
   const now = Math.floor(Date.now() / 1000);
-  if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > 60) {
-    return { ok: false, body: "" };
+  if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > MAX_CLOCK_SKEW_SECONDS) {
+    return { ok: false, response: unauthorized() };
+  }
+  if (!/^[a-f0-9]{64}$/i.test(signatureHeader)) {
+    return { ok: false, response: unauthorized() };
   }
 
-  if (!/^[a-f0-9]{64}$/i.test(signatureHeader)) {
-    return { ok: false, body: "" };
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_INTERNAL_BODY_BYTES) {
+    return {
+      ok: false,
+      response: internalError(413, "PAYLOAD_TOO_LARGE", "Тело запроса слишком большое"),
+    };
   }
 
   let bytes: Buffer;
   try {
-    bytes = Buffer.from(request.arrayBuffer());
+    bytes = Buffer.from(await request.arrayBuffer());
   } catch {
-    return { ok: false, body: "" };
+    return {
+      ok: false,
+      response: internalError(400, "INVALID_BODY", "Не удалось прочитать тело запроса"),
+    };
   }
-
-  if (bytes.byteLength > 1024 * 1024) {
-    return { ok: false, body: "" };
+  if (bytes.byteLength > MAX_INTERNAL_BODY_BYTES) {
+    return {
+      ok: false,
+      response: internalError(413, "PAYLOAD_TOO_LARGE", "Тело запроса слишком большое"),
+    };
   }
 
   const url = new URL(request.url);
   const bodyHash = createHash("sha256").update(bytes).digest("hex");
-  const payload = `${timestampHeader}.POST.${url.pathname}${url.search}.${bodyHash}`;
+  const payload = `${timestampHeader}.${request.method.toUpperCase()}.${url.pathname}${url.search}.${bodyHash}`;
   const expected = createHmac("sha256", secret).update(payload).digest();
   const provided = Buffer.from(signatureHeader, "hex");
 
-  if (provided.length !== expected.length || !createdEqual(provided, expected)) {
-    return { ok: false, body: "" };
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    return { ok: false, response: unauthorized() };
   }
 
   return { ok: true, body: bytes.toString("utf8") };
 }
 
-function createdEqual(a: Buffer, b: Buffer): boolean {
-  if (a.length !== b.length) return false;
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a[i] ^ b[i];
-  }
-  return result === 0;
-}
-
-export { createdEqual };
-
-export async function internalPOST(
-  path: string,
-  payload: unknown,
-  timeoutMs = TIMEOUT_MS,
-): Promise<InternalResult> {
-  const secret = process.env.INTERNAL_API_SECRET;
-  const base = process.env.SITE_INTERNAL_URL ?? "http://127.0.0.1:3003";
-
-  if (!secret) return { ok: false, status: 0, body: null };
-
-  const body = JSON.stringify(payload);
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const hash = createHash("sha256").update(body).digest("hex");
-  const signature = createHmac("sha256", secret)
-    .update(`${timestamp}.POST.${path}.${hash}`)
-    .digest("hex");
-
-  try {
-    const response = await fetch(`${base}${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-internal-timestamp": timestamp,
-        "x-internal-signature": signature,
-      },
-      body,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    const json = response.ok ? await response.json().catch(() => null) : null;
-    return { ok: response.ok, status: response.status, body: json };
-  } catch (error) {
-    console.error("Internal request:", error);
-    return { ok: false, status: 0, body: null };
-  }
-}
-
-// Подписанный POST для admin routes
-export async function adminPOST(
-  path: string,
-  payload: unknown,
-): Promise<{ ok: boolean; status: number }> {
-  const result = await internalPOST(path, payload);
-  return { ok: result.ok, status: result.status };
-}
-
-// Проверка подписи: true — подпись верна, false — ошибка.
-export function verifyInternalSig(body: string, timestamp: string, signature: string): boolean {
-  const secret = process.env.INTERNAL_API_SECRET;
-  if (!secret) return false;
-  const hash = createHash("sha256").update(body).digest("hex");
-  const payload = `${timestamp}.POST.${body}${hash}`;
-  const expected = createHmac("sha256", secret).update(payload).digest();
-  const provided = Buffer.from(signature, "hex");
-  if (provided.length !== expected.length) return false;
-  return createdEqual(provided, expected);
+function unauthorized(): NextResponse<ErrorBody> {
+  return internalError(401, "UNAUTHORIZED", "Неверная подпись запроса");
 }
