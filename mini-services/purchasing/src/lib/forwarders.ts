@@ -5,11 +5,8 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
-import {
-  forwarderDefaultAddressRow,
-  normalizeAddresses,
-} from "@/lib/suppliers";
-import type { AddressInput, UpdateForwarderInput } from "@/lib/validation";
+import { forwarderDefaultAddressRow } from "@/lib/suppliers";
+import type { ForwarderAddressInput, UpdateForwarderInput } from "@/lib/validation";
 
 const forwarderInclude = {
   addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
@@ -23,7 +20,43 @@ export interface CreateForwarderInput {
   country: string;
   status: string;
   comment: string;
-  addresses?: AddressInput[];
+  addresses?: ForwarderAddressInput[];
+}
+
+/** Строка адреса из структурированных полей (или старая плоская строка). */
+function formatForwarderAddress(input: ForwarderAddressInput): string {
+  const parts = [input.line1, input.line2, input.city, input.state, input.zip]
+    .map((value) => (value ?? "").trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : (input.address ?? "").trim();
+}
+
+function normalizeForwarderAddresses(
+  list: ForwarderAddressInput[],
+  fallbackCountry: string,
+) {
+  if (list.length === 0) return [];
+  const found = list.findIndex((address) => address.isDefault);
+  const defaultIndex = found === -1 ? 0 : found;
+  return list.map((address, index) => {
+    const firstName = (address.firstName ?? "").trim();
+    const lastName = (address.lastName ?? "").trim();
+    return {
+      country: (address.country ?? "").trim() || fallbackCountry.trim(),
+      label: (address.label ?? "").trim(),
+      firstName,
+      lastName,
+      city: (address.city ?? "").trim(),
+      line1: (address.line1 ?? "").trim(),
+      line2: (address.line2 ?? "").trim(),
+      zip: (address.zip ?? "").trim(),
+      state: (address.state ?? "").trim(),
+      address: formatForwarderAddress(address),
+      recipient: `${firstName} ${lastName}`.trim() || (address.recipient ?? "").trim(),
+      phone: (address.phone ?? "").trim(),
+      isDefault: index === defaultIndex,
+    };
+  });
 }
 
 export async function listForwarders(): Promise<ForwarderView[]> {
@@ -46,7 +79,7 @@ export async function createForwarder(input: CreateForwarderInput): Promise<Forw
         status: input.status,
         comment: input.comment,
         ...(input.addresses && input.addresses.length > 0
-          ? { addresses: { create: normalizeAddresses(input.addresses) } }
+          ? { addresses: { create: normalizeForwarderAddresses(input.addresses, input.country) } }
           : {}),
       },
     });
@@ -106,7 +139,14 @@ export async function updateForwarder(
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.comment !== undefined ? { comment: input.comment } : {}),
         ...(input.addresses !== undefined && input.addresses.length > 0
-          ? { addresses: { create: normalizeAddresses(input.addresses) } }
+          ? {
+              addresses: {
+                create: normalizeForwarderAddresses(
+                  input.addresses,
+                  input.country ?? existing.country,
+                ),
+              },
+            }
           : {}),
       },
     });

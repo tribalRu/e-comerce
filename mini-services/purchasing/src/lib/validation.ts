@@ -85,12 +85,32 @@ export type AddressInput = z.infer<typeof addressSchema>;
 
 /* ---------- Форвардер ---------- */
 
+// Адрес приёма заказа форвардера: поля как в карточке «Ваш адрес»
+// (First name / Last name / City / Address Line 1 / Address Line 2 / ZIP / State / Phone).
+// Старые плоские поля address/recipient оставлены для совместимости API.
+const forwarderAddressSchema = z.object({
+  country: z.string().trim().max(100).optional().default(""),
+  label: z.string().trim().max(100).optional().default(""),
+  firstName: z.string().trim().max(100).optional().default(""),
+  lastName: z.string().trim().max(100).optional().default(""),
+  city: z.string().trim().max(100).optional().default(""),
+  line1: z.string().trim().max(300).optional().default(""),
+  line2: z.string().trim().max(300).optional().default(""),
+  zip: z.string().trim().max(20).optional().default(""),
+  state: z.string().trim().max(100).optional().default(""),
+  phone: z.string().trim().max(100).optional().default(""),
+  address: z.string().trim().max(500).optional().default(""),
+  recipient: z.string().trim().max(200).optional().default(""),
+  isDefault: z.boolean().optional().default(false),
+});
+export type ForwarderAddressInput = z.input<typeof forwarderAddressSchema>;
+
 export const createForwarderSchema = z.object({
   name: z.string().trim().min(1, "Укажите название форвардера").max(200),
   country: z.string().trim().min(2, "Укажите страну").max(100),
   status: z.enum(["active", "suspended"]).default("active"),
   comment: z.string().trim().max(1000).optional().default(""),
-  addresses: z.array(addressSchema).max(50).optional(),
+  addresses: z.array(forwarderAddressSchema).max(50).optional(),
 });
 
 export const updateForwarderSchema = z.object({
@@ -98,9 +118,9 @@ export const updateForwarderSchema = z.object({
   country: z.string().trim().min(2, "Укажите страну").max(100).optional(),
   status: z.enum(["active", "suspended"]).optional(),
   comment: z.string().trim().max(1000).optional(),
-  addresses: z.array(addressSchema).max(50).optional(),
+  addresses: z.array(forwarderAddressSchema).max(50).optional(),
 });
-export type UpdateForwarderInput = z.infer<typeof updateForwarderSchema>;
+export type UpdateForwarderInput = z.input<typeof updateForwarderSchema>;
 
 /* ---------- Склад ---------- */
 

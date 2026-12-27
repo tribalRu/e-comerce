@@ -242,6 +242,56 @@ describe("поставщики", () => {
 });
 
 describe("форвардеры", () => {
+  it("структурированный адрес собирает полную строку и получателя", async () => {
+    const forwarder = await createForwarder({
+      name: "Yumecs Structured",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [
+        {
+          firstName: "Maksim",
+          lastName: "Beletskii",
+          city: "New Castle",
+          line1: "23 Industrial Blvd",
+          line2: "PM16110",
+          zip: "19720-9005",
+          state: "Delaware (DE)",
+          phone: "+1 (302) 766 88 55",
+          isDefault: true,
+        },
+      ],
+    });
+    const address = forwarder.addresses[0];
+    expect(address).toMatchObject({
+      country: "US",
+      firstName: "Maksim",
+      lastName: "Beletskii",
+      city: "New Castle",
+      line1: "23 Industrial Blvd",
+      line2: "PM16110",
+      zip: "19720-9005",
+      state: "Delaware (DE)",
+      phone: "+1 (302) 766 88 55",
+      recipient: "Maksim Beletskii",
+      address: "23 Industrial Blvd, PM16110, New Castle, Delaware (DE), 19720-9005",
+      isDefault: true,
+    });
+
+    const supplier = await createSupplier({
+      name: "Amazon Structured",
+      country: "US",
+      status: "active",
+      comment: "",
+      defaultForwarderId: forwarder.id,
+    });
+    expect(supplier.addresses[0]).toMatchObject({
+      address: "23 Industrial Blvd, PM16110, New Castle, Delaware (DE), 19720-9005",
+      recipient: "Maksim Beletskii",
+      phone: "+1 (302) 766 88 55",
+    });
+  });
+
   it("создание, редактирование, удаление", async () => {
     const forwarder = await createForwarder({
       name: "Yumecs",

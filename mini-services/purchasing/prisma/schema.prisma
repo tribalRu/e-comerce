@@ -86,7 +86,17 @@ model ForwarderAddress {
   forwarder   Forwarder @relation(fields: [forwarderId], references: [id], onDelete: Cascade)
   country     String
   label       String    @default("")
-  address     String
+  // Поля адреса приёма форвардера (карточка «Ваш адрес»):
+  // First name / Last name / City / Address Line 1 / Address Line 2 / ZIP / State / Phone
+  firstName   String    @default("")
+  lastName    String    @default("")
+  city        String    @default("")
+  line1       String    @default("")
+  line2       String    @default("")
+  zip         String    @default("")
+  state       String    @default("")
+  // Собранные строки для показа и снапшотов поставщика/заказа
+  address     String    @default("")
   recipient   String    @default("")
   phone       String    @default("")
   isDefault   Boolean   @default(false)

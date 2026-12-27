@@ -62,8 +62,13 @@ import {
 interface AddressForm {
   country: string;
   label: string;
-  address: string;
-  recipient: string;
+  firstName: string;
+  lastName: string;
+  city: string;
+  line1: string;
+  line2: string;
+  zip: string;
+  state: string;
   phone: string;
   isDefault: boolean;
 }
@@ -93,8 +98,13 @@ interface DirectoryForm {
 const EMPTY_ADDRESS: AddressForm = {
   country: "",
   label: "",
-  address: "",
-  recipient: "",
+  firstName: "",
+  lastName: "",
+  city: "",
+  line1: "",
+  line2: "",
+  zip: "",
+  state: "",
   phone: "",
   isDefault: false,
 };
@@ -435,14 +445,23 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       status: item.status,
       comment: item.comment,
       defaultForwarderId: item.defaultForwarderId ?? "",
-      addresses: item.addresses.map((address) => ({
-        country: address.country,
-        label: address.label,
-        address: address.address,
-        recipient: address.recipient,
-        phone: address.phone,
-        isDefault: address.isDefault,
-      })),
+      addresses: item.addresses.map((address) => {
+        const legacy = !address.line1 && !address.city && !address.state && !address.zip;
+        const recipientParts = (address.recipient ?? "").trim().split(/\s+/).filter(Boolean);
+        return {
+          country: address.country,
+          label: address.label,
+          firstName: address.firstName || (legacy ? (recipientParts[0] ?? "") : ""),
+          lastName: address.lastName || (legacy ? recipientParts.slice(1).join(" ") : ""),
+          city: address.city ?? "",
+          line1: address.line1 || (legacy ? address.address : ""),
+          line2: address.line2 ?? "",
+          zip: address.zip ?? "",
+          state: address.state ?? "",
+          phone: address.phone ?? "",
+          isDefault: address.isDefault,
+        };
+      }),
     });
     setFormError(null);
     setDialog({ id: item.id });
@@ -496,10 +515,15 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
           status: form.status,
           comment: form.comment.trim(),
           addresses: form.addresses.map((address) => ({
-            country: address.country.trim(),
-            label: address.label.trim(),
-            address: address.address.trim(),
-            recipient: address.recipient.trim(),
+            country: address.country.trim() || form.country.trim(),
+            label: address.label,
+            firstName: address.firstName.trim(),
+            lastName: address.lastName.trim(),
+            city: address.city.trim(),
+            line1: address.line1.trim(),
+            line2: address.line2.trim(),
+            zip: address.zip.trim(),
+            state: address.state.trim(),
             phone: address.phone.trim(),
             isDefault: address.isDefault,
           })),
@@ -789,12 +813,21 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                           ) : (
                             <div className="grid gap-1">
                               {item.addresses.map((address) => (
-                                <p key={address.id} className="text-xs text-gray-600">
-                                  {address.isDefault ? "★ " : ""}
-                                  {address.label ? `${address.label}: ` : ""}
-                                  {address.address}
-                                  {address.country ? ` (${address.country})` : ""}
-                                </p>
+                                <div key={address.id} className="text-xs text-gray-600">
+                                  <p>
+                                    {address.isDefault ? "★ " : ""}
+                                    {address.label ? `${address.label}: ` : ""}
+                                    {address.address}
+                                    {address.country ? ` (${address.country})` : ""}
+                                  </p>
+                                  {address.recipient || address.phone ? (
+                                    <p className="text-gray-400">
+                                      {[address.recipient, address.phone]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </p>
+                                  ) : null}
+                                </div>
                               ))}
                             </div>
                           )}
@@ -863,7 +896,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
 
       {/* Модалка добавления/редактирования */}
       <Dialog open={dialog !== null} onOpenChange={(open) => (!open ? closeDialog() : null)}>
-        <DialogContent className={cn("sm:max-w-xl", !isSuppliers && "sm:max-w-2xl")}>
+        <DialogContent className={cn("sm:max-w-xl", !isSuppliers && "sm:max-w-3xl")}>
           <DialogHeader>
             <DialogTitle>
               {dialog?.id === null || dialog === null
@@ -1006,66 +1039,117 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                         {form.addresses.map((address, index) => (
                           <div
                             key={index}
-                            className="grid gap-3 rounded-xl border border-gray-200 p-3 sm:grid-cols-2"
+                            className="rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10"
                           >
-                            <div className="sm:col-span-2">
-                              <Label htmlFor={`fw-address-${index}`}>Адрес *</Label>
-                              <Input
-                                id={`fw-address-${index}`}
-                                value={address.address}
-                                onChange={(event) =>
-                                  patchAddress(index, { address: event.target.value })
-                                }
-                                className="mt-1.5"
-                                required
-                              />
+                            <p className="mb-3 text-sm font-semibold text-gray-900">
+                              Адрес приёма{form.country ? ` в ${form.country}` : ""}
+                            </p>
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              <div>
+                                <Label htmlFor={`fw-first-${index}`}>First name *</Label>
+                                <Input
+                                  id={`fw-first-${index}`}
+                                  value={address.firstName}
+                                  onChange={(event) =>
+                                    patchAddress(index, { firstName: event.target.value })
+                                  }
+                                  placeholder="Maksim"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-last-${index}`}>Last name *</Label>
+                                <Input
+                                  id={`fw-last-${index}`}
+                                  value={address.lastName}
+                                  onChange={(event) =>
+                                    patchAddress(index, { lastName: event.target.value })
+                                  }
+                                  placeholder="Beletskii"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-city-${index}`}>City *</Label>
+                                <Input
+                                  id={`fw-city-${index}`}
+                                  value={address.city}
+                                  onChange={(event) =>
+                                    patchAddress(index, { city: event.target.value })
+                                  }
+                                  placeholder="New Castle"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-line1-${index}`}>Address Line 1 *</Label>
+                                <Input
+                                  id={`fw-line1-${index}`}
+                                  value={address.line1}
+                                  onChange={(event) =>
+                                    patchAddress(index, { line1: event.target.value })
+                                  }
+                                  placeholder="23 Industrial Blvd"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-line2-${index}`}>Address Line 2</Label>
+                                <Input
+                                  id={`fw-line2-${index}`}
+                                  value={address.line2}
+                                  onChange={(event) =>
+                                    patchAddress(index, { line2: event.target.value })
+                                  }
+                                  placeholder="PM16110"
+                                  className="mt-1.5"
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-zip-${index}`}>ZIP *</Label>
+                                <Input
+                                  id={`fw-zip-${index}`}
+                                  value={address.zip}
+                                  onChange={(event) =>
+                                    patchAddress(index, { zip: event.target.value })
+                                  }
+                                  placeholder="19720-9005"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-state-${index}`}>State *</Label>
+                                <Input
+                                  id={`fw-state-${index}`}
+                                  value={address.state}
+                                  onChange={(event) =>
+                                    patchAddress(index, { state: event.target.value })
+                                  }
+                                  placeholder="Delaware (DE)"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <Label htmlFor={`fw-phone-${index}`}>Phone *</Label>
+                                <Input
+                                  id={`fw-phone-${index}`}
+                                  value={address.phone}
+                                  onChange={(event) =>
+                                    patchAddress(index, { phone: event.target.value })
+                                  }
+                                  placeholder="+1 (302) 766 88 55"
+                                  className="mt-1.5"
+                                  required
+                                />
+                              </div>
                             </div>
-                            <div>
-                              <Label htmlFor={`fw-country-${index}`}>Страна *</Label>
-                              <Input
-                                id={`fw-country-${index}`}
-                                value={address.country}
-                                onChange={(event) =>
-                                  patchAddress(index, { country: event.target.value })
-                                }
-                                className="mt-1.5"
-                                required
-                              />
-                            </div>
-                            <div>
-                              <Label htmlFor={`fw-label-${index}`}>Подпись</Label>
-                              <Input
-                                id={`fw-label-${index}`}
-                                value={address.label}
-                                onChange={(event) =>
-                                  patchAddress(index, { label: event.target.value })
-                                }
-                                className="mt-1.5"
-                              />
-                            </div>
-                            <div>
-                              <Label htmlFor={`fw-recipient-${index}`}>Получатель</Label>
-                              <Input
-                                id={`fw-recipient-${index}`}
-                                value={address.recipient}
-                                onChange={(event) =>
-                                  patchAddress(index, { recipient: event.target.value })
-                                }
-                                className="mt-1.5"
-                              />
-                            </div>
-                            <div>
-                              <Label htmlFor={`fw-phone-${index}`}>Телефон</Label>
-                              <Input
-                                id={`fw-phone-${index}`}
-                                value={address.phone}
-                                onChange={(event) =>
-                                  patchAddress(index, { phone: event.target.value })
-                                }
-                                className="mt-1.5"
-                              />
-                            </div>
-                            <div className="flex items-center gap-3 sm:col-span-2">
+                            <div className="mt-3 flex items-center gap-3">
                               <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
                                 <input
                                   type="checkbox"

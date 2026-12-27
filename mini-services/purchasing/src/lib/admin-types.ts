@@ -8,6 +8,14 @@ export interface AddressView {
   recipient: string;
   phone: string;
   isDefault: boolean;
+  // Структурированный адрес форвардера (у адресов поставщика не заполняется)
+  firstName?: string;
+  lastName?: string;
+  city?: string;
+  line1?: string;
+  line2?: string;
+  zip?: string;
+  state?: string;
 }
 
 export interface SupplierView {
