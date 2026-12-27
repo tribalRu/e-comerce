@@ -20,10 +20,12 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
+  ClipboardList,
   ArrowLeft,
   ImageOff,
   LogOut,
   Moon,
+  Package,
   PackageSearch,
   Pencil,
   Plus,
@@ -119,22 +121,33 @@ interface AdminPanelProps {
   onLogout: () => void;
 }
 
-// Ссылка на справочник сроков в админке orders: тот же хост, порт 3002,
-// cookie km_admin общая для портов. Адрес можно переопределить env-переменной.
-function readOrdersAdminUrl(): string {
+// Ссылки на админки соседних сервисов: тот же хост, порт сервиса, cookie
+// km_admin общая для портов. Базовый адрес можно переопределить env-переменной.
+function serviceAdminUrl(port: string, path: string, configured = ""): string {
+  const base = configured.trim().replace(/\/+$/, "");
+  if (base) return `${base}${path}`;
   if (typeof window === "undefined") return "";
-  const configured = process.env.NEXT_PUBLIC_ORDERS_ADMIN_URL?.trim();
-  if (configured) return configured;
   const url = new URL(window.location.href);
-  url.port = "3002";
-  url.pathname = "/delivery-terms";
+  url.port = port;
+  url.pathname = path;
   url.search = "";
   url.hash = "";
   return url.toString();
 }
 
-const subscribeOrdersAdminUrl = () => () => {};
-const emptyOrdersAdminUrl = () => "";
+const readOrdersAdminUrl = () =>
+  serviceAdminUrl("3002", "/", process.env.NEXT_PUBLIC_ORDERS_ADMIN_URL);
+const readOrdersTermsUrl = () =>
+  serviceAdminUrl(
+    "3002",
+    "/delivery-terms",
+    process.env.NEXT_PUBLIC_ORDERS_ADMIN_URL,
+  );
+const readPurchasingAdminUrl = () =>
+  serviceAdminUrl("3003", "/", process.env.NEXT_PUBLIC_PURCHASING_ADMIN_URL);
+
+const subscribeServiceAdminUrl = () => () => {};
+const emptyServiceAdminUrl = () => "";
 
 export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const { toast } = useToast();
@@ -147,9 +160,19 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
   const [deleting, setDeleting] = useState<Product | null>(null);
   const ordersAdminUrl = useSyncExternalStore(
-    subscribeOrdersAdminUrl,
+    subscribeServiceAdminUrl,
     readOrdersAdminUrl,
-    emptyOrdersAdminUrl,
+    emptyServiceAdminUrl,
+  );
+  const ordersTermsUrl = useSyncExternalStore(
+    subscribeServiceAdminUrl,
+    readOrdersTermsUrl,
+    emptyServiceAdminUrl,
+  );
+  const purchasingAdminUrl = useSyncExternalStore(
+    subscribeServiceAdminUrl,
+    readPurchasingAdminUrl,
+    emptyServiceAdminUrl,
   );
   const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
   const setDark = (value: boolean) => writeStoredDark(value);
@@ -321,6 +344,22 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
             {ordersAdminUrl ? (
               <Button asChild variant="outline" className="rounded-full border-gray-300">
                 <a href={ordersAdminUrl} target="_blank" rel="noopener noreferrer">
+                  <ClipboardList className="size-4" aria-hidden="true" />
+                  Управление заказами
+                </a>
+              </Button>
+            ) : null}
+            {purchasingAdminUrl ? (
+              <Button asChild variant="outline" className="rounded-full border-gray-300">
+                <a href={purchasingAdminUrl} target="_blank" rel="noopener noreferrer">
+                  <Package className="size-4" aria-hidden="true" />
+                  Управление закупками
+                </a>
+              </Button>
+            ) : null}
+            {ordersTermsUrl ? (
+              <Button asChild variant="outline" className="rounded-full border-gray-300">
+                <a href={ordersTermsUrl} target="_blank" rel="noopener noreferrer">
                   <Truck className="size-4" aria-hidden="true" />
                   Сроки доставки
                 </a>
