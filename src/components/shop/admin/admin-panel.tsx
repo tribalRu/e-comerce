@@ -65,6 +65,7 @@ import { TemplateTab } from "./template-tab";
 import { ProductEditPage } from "./product-edit-page";
 import { ImportsTab } from "./imports-tab";
 import { ReviewsTab } from "./reviews-tab";
+import { SupportTab } from "./support-tab";
 import { formatOriginalPrice } from "./import-status";
 import { SpecAliasesTab } from "./spec-aliases-tab";
 import { SpecDictionaryTab } from "./spec-dictionary-tab";
@@ -85,6 +86,7 @@ const BADGE_CHIP_STYLES: Record<string, string> = {
 // давал hydration mismatch: в тёмной теме страница оставалась пустой.
 const THEME_KEY = "admin-theme";
 const themeSubscribers = new Set<() => void>();
+const subscribeNoop = () => () => {};
 
 function subscribeTheme(listener: () => void) {
   themeSubscribers.add(listener);
@@ -128,6 +130,9 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
   const [deleting, setDeleting] = useState<Product | null>(null);
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const [userTab, setUserTab] = useState<string | null>(null);
+  const tab = userTab ?? (mounted && window.location.hash.startsWith("#support") ? "support" : "products");
   const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
   const setDark = (value: boolean) => writeStoredDark(value);
 
@@ -325,6 +330,8 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
             onBack={goList}
             onSaved={loadProducts}
           />
+        ) : !mounted ? (
+          <div className="min-h-[240px]" aria-hidden="true" />
         ) : (
           <>
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">Админ-панель</h1>
@@ -332,7 +339,7 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                Товары, баннеры, категории, коллекции и функционал витрины — изменения применяются сразу
             </p>
 
-            <Tabs defaultValue="products" className="mt-6">
+            <Tabs value={tab} onValueChange={(value) => setUserTab(value)} className="mt-6">
               <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-full bg-[#EBEBEB] p-1 sm:w-auto">
                 <TabsTrigger
                   value="products"
@@ -345,6 +352,12 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
                   className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
                 >
                   Отзывы
+                </TabsTrigger>
+                <TabsTrigger
+                  value="support"
+                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
+                >
+                  Поддержка
                 </TabsTrigger>
                 <TabsTrigger
                   value="import"
@@ -643,6 +656,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               {/* ============ Отзывы ============ */}
               <TabsContent value="reviews" className="mt-5">
                 <ReviewsTab products={products ?? []} />
+              </TabsContent>
+
+              {/* ============ Поддержка ============ */}
+              <TabsContent value="support" className="mt-5">
+                <SupportTab />
               </TabsContent>
 
               {/* ============ Импорт ============ */}
