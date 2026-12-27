@@ -56,6 +56,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  X,
 } from "lucide-react";
 
 interface AddressForm {
@@ -108,6 +109,10 @@ const EMPTY_FORM: DirectoryForm = {
 };
 
 const NO_FORWARDER = "__none__";
+const NO_FORWARDER_FILTER = "none";
+
+const FILTER_SELECT_CLASS =
+  "h-9 rounded-full border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-xs outline-none transition-colors focus-visible:border-[#CC0000] focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20 dark:border-white/15 dark:bg-[#18181b] dark:text-gray-200";
 
 // Поля модалки — по макету формы адреса сайта: подпись плавает на рамке поля
 function FloatingInput({
@@ -330,6 +335,10 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   const [form, setForm] = useState<DirectoryForm>({ ...EMPTY_FORM, addresses: [] });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<DirectoryItem | null>(null);
+  const [supplierFilter, setSupplierFilter] = useState("all");
+  const [countryFilter, setCountryFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [forwarderFilter, setForwarderFilter] = useState("all");
 
   const labels = isSuppliers
     ? {
@@ -533,6 +542,61 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
 
   const EmptyIcon = isSuppliers ? Building2 : PackageCheck;
 
+  const supplierFilterOptions = useMemo(
+    () => [...(items ?? [])].sort((a, b) => a.name.localeCompare(b.name, "ru")),
+    [items],
+  );
+  const countryFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items ?? []) {
+      const country = item.country.trim();
+      if (country) set.add(country);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "ru"));
+  }, [items]);
+  const forwarderFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const forwarder of forwarders) map.set(forwarder.id, forwarder.name);
+    for (const item of items ?? []) {
+      if (item.defaultForwarderId && item.defaultForwarderName) {
+        map.set(item.defaultForwarderId, item.defaultForwarderName);
+      }
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "ru"));
+  }, [forwarders, items]);
+
+  const hasActiveFilters =
+    supplierFilter !== "all" ||
+    countryFilter !== "all" ||
+    statusFilter !== "all" ||
+    forwarderFilter !== "all";
+
+  const filteredItems = useMemo(() => {
+    if (items === null) return null;
+    if (!isSuppliers) return items;
+    return items.filter((item) => {
+      if (supplierFilter !== "all" && item.id !== supplierFilter) return false;
+      if (countryFilter !== "all" && item.country !== countryFilter) return false;
+      if (statusFilter !== "all" && item.status !== statusFilter) return false;
+      if (forwarderFilter === NO_FORWARDER_FILTER) {
+        if (item.defaultForwarderId !== null) return false;
+      } else if (
+        forwarderFilter !== "all" &&
+        item.defaultForwarderId !== forwarderFilter
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [items, isSuppliers, supplierFilter, countryFilter, statusFilter, forwarderFilter]);
+
+  const resetFilters = () => {
+    setSupplierFilter("all");
+    setCountryFilter("all");
+    setStatusFilter("all");
+    setForwarderFilter("all");
+  };
+
   return (
     <AdminShell active={labels.section}>
       <AdminPageHeader title={labels.title} description={labels.description} />
@@ -562,6 +626,78 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
           </Button>
         </div>
 
+        {isSuppliers ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Фильтр по поставщику"
+              value={supplierFilter}
+              onChange={(event) => setSupplierFilter(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="all">Все поставщики</option>
+              {supplierFilterOptions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Фильтр по стране"
+              value={countryFilter}
+              onChange={(event) => setCountryFilter(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="all">Все страны</option>
+              {countryFilterOptions.map((country) => (
+                <option key={country} value={country}>
+                  {country}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Фильтр по статусу"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="all">Все статусы</option>
+              <option value="active">{SUPPLIER_STATUS_LABELS.active}</option>
+              <option value="suspended">{SUPPLIER_STATUS_LABELS.suspended}</option>
+            </select>
+            <select
+              aria-label="Фильтр по форвардеру по умолчанию"
+              value={forwarderFilter}
+              onChange={(event) => setForwarderFilter(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="all">Все форвардеры</option>
+              <option value={NO_FORWARDER_FILTER}>— без форвардера —</option>
+              {forwarderFilterOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={resetFilters}
+                className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+                Сбросить
+              </Button>
+            ) : null}
+            {filteredItems ? (
+              <span className="ml-auto text-xs text-gray-400">
+                Показано {filteredItems.length} из {items?.length ?? 0}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="mt-4">
           {items === null ? (
             <div className="space-y-2.5">
@@ -580,6 +716,22 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   ? "Добавьте первого — он появится в выборе поставщика при создании заказа"
                   : "Добавьте первого — его адрес можно будет выбрать форвардером по умолчанию у поставщика"}
               </p>
+            </div>
+          ) : filteredItems && filteredItems.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 py-12 text-center">
+              <p className="text-sm font-bold text-gray-900">По фильтрам ничего не найдено</p>
+              <p className="max-w-xs text-xs text-gray-500">
+                Измените условия фильтрации или сбросьте фильтры
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={resetFilters}
+                className="mt-1 h-8 rounded-full border-gray-300"
+              >
+                Сбросить фильтры
+              </Button>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -600,7 +752,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((item) => (
+                  {(filteredItems ?? []).map((item) => (
                     <TableRow key={item.id} className="border-gray-100">
                       <TableCell className="min-w-[180px]">
                         <p className="text-sm font-semibold text-gray-900">{item.name}</p>
