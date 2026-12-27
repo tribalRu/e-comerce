@@ -1,14 +1,61 @@
 "use client";
 
-// Справочник поставщиков или форвардеров: список, создание, редактирование
-// (включая адреса приёма заказов) и удаление.
+// Справочник поставщиков или форвардеров в стиле админки сайта:
+// список в карточке, добавление/редактирование — в модальном окне.
+// У поставщика вместо ручных адресов выбирается «Форвардер по умолчанию»:
+// его адрес автоматически подставляется как адрес приёма заказа.
 
 import { useCallback, useEffect, useState } from "react";
-import type { CSSProperties } from "react";
-import { AdminHeader, type AdminSection } from "@/components/admin-header";
-import { adminStyles, useAdminTheme } from "@/lib/admin-theme";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader, AdminShell, type AdminSection } from "@/components/admin-shell";
 import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types";
-import { SUPPLIER_STATUS_LABELS } from "@/lib/purchase-ui";
+import { SUPPLIER_STATUS_CLASSES, SUPPLIER_STATUS_LABELS } from "@/lib/purchase-ui";
+import { cn } from "@/lib/utils";
+import {
+  Building2,
+  ChevronDown,
+  Loader2,
+  PackageCheck,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 
 interface AddressForm {
   country: string;
@@ -27,6 +74,18 @@ interface DirectoryItem {
   comment: string;
   addresses: AddressView[];
   count: number;
+  defaultForwarderId: string | null;
+  defaultForwarderName: string | null;
+  defaultSuppliersCount: number;
+}
+
+interface DirectoryForm {
+  name: string;
+  country: string;
+  status: string;
+  comment: string;
+  defaultForwarderId: string;
+  addresses: AddressForm[];
 }
 
 const EMPTY_ADDRESS: AddressForm = {
@@ -38,73 +97,222 @@ const EMPTY_ADDRESS: AddressForm = {
   isDefault: false,
 };
 
+const EMPTY_FORM: DirectoryForm = {
+  name: "",
+  country: "",
+  status: "active",
+  comment: "",
+  defaultForwarderId: "",
+  addresses: [],
+};
+
+const NO_FORWARDER = "__none__";
+
+// Поля модалки — по макету формы адреса сайта: подпись плавает на рамке поля
+function FloatingInput({
+  id,
+  label,
+  value,
+  onChange,
+  required = false,
+  placeholder = " ",
+  readOnly = false,
+  className,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange?: (value: string) => void;
+  required?: boolean;
+  placeholder?: string;
+  readOnly?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className="group relative">
+      <Input
+        id={id}
+        value={value}
+        onChange={(event) => onChange?.(event.target.value)}
+        placeholder={placeholder}
+        required={required}
+        readOnly={readOnly}
+        className={cn(
+          "h-11 rounded-xl border-gray-400 bg-transparent px-3 text-base placeholder:text-transparent focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 md:text-base dark:bg-input/30",
+          readOnly && "bg-[#F7F7F7] text-gray-700 dark:bg-input/30",
+          className,
+        )}
+      />
+      <label
+        htmlFor={id}
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+      >
+        {label}
+        {required ? " *" : ""}
+      </label>
+    </div>
+  );
+}
+
+function FloatingSelect({
+  id,
+  label,
+  value,
+  onValueChange,
+  options,
+  required = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+  required?: boolean;
+}) {
+  const hasValue = value !== "" && value !== NO_FORWARDER;
+  return (
+    <div className="group relative">
+      <Select value={value || NO_FORWARDER} onValueChange={onValueChange}>
+        <SelectTrigger
+          id={id}
+          className="h-11 w-full rounded-xl border-gray-400 bg-transparent px-3 text-base shadow-none data-[size=default]:h-11 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 dark:bg-input/30 [&_svg:not([class*='text-'])]:text-gray-500"
+        >
+          <SelectValue placeholder=" " />
+        </SelectTrigger>
+        <SelectContent position="popper" className="rounded-xl">
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+      <label
+        htmlFor={id}
+        className={cn(
+          "pointer-events-none absolute left-3 -translate-y-1/2 bg-background px-1 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600",
+          hasValue ? "top-0 text-xs text-gray-600" : "top-1/2 text-base text-gray-500",
+        )}
+      >
+        {label}
+        {required ? " *" : ""}
+      </label>
+    </div>
+  );
+}
+
+function statusChipClass(status: string): string {
+  return SUPPLIER_STATUS_CLASSES[status] ?? "bg-gray-100 text-gray-600";
+}
+
 export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
-  const { dark, p, toggleTheme } = useAdminTheme();
+  const isSuppliers = kind === "suppliers";
   const [items, setItems] = useState<DirectoryItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [country, setCountry] = useState("");
-  const [status, setStatus] = useState("active");
-  const [comment, setComment] = useState("");
-  const [addresses, setAddresses] = useState<AddressForm[]>([]);
+  const [forwarders, setForwarders] = useState<ForwarderView[]>([]);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ id: string | null } | null>(null);
+  const [form, setForm] = useState<DirectoryForm>({ ...EMPTY_FORM, addresses: [] });
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<DirectoryItem | null>(null);
 
-  const labels =
-    kind === "suppliers"
-      ? { title: "Поставщики", one: "поставщика", section: "suppliers" as AdminSection, count: "заказов" }
-      : { title: "Форвардеры", one: "форвардера", section: "forwarders" as AdminSection, count: "отправок" };
+  const labels = isSuppliers
+    ? {
+        title: "Поставщики",
+        description: "Магазины и площадки, у которых заказываем товары для каталога",
+        add: "Добавить поставщика",
+        one: "поставщика",
+        section: "suppliers" as AdminSection,
+        count: "Заказов",
+        cardTitle: "Справочник поставщиков",
+        cardHint: "Адрес приёма заказа подставляется из форвардера по умолчанию",
+      }
+    : {
+        title: "Форвардеры",
+        description:
+          "Организации-получатели за границей; их адрес по умолчанию подставляется поставщикам",
+        add: "Добавить форвардера",
+        one: "форвардера",
+        section: "forwarders" as AdminSection,
+        count: "Отправок",
+        cardTitle: "Справочник форвардеров",
+        cardHint: "Адрес по умолчанию можно выбрать у поставщика как форвардер по умолчанию",
+      };
 
-  const load = useCallback(() => {
-    setError(null);
-    fetch(`/api/admin/${kind}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("load"))))
-      .then((data: Record<string, unknown>) => {
-        const raw = (kind === "suppliers" ? data.suppliers : data.forwarders) as
-          | SupplierView[]
-          | ForwarderView[]
-          | undefined;
-        const mapped: DirectoryItem[] = (raw ?? []).map((item) => ({
-          id: item.id,
-          name: item.name,
-          country: item.country,
-          status: item.status,
-          comment: item.comment,
-          addresses: item.addresses,
-          count:
-            kind === "suppliers"
-              ? (item as SupplierView)._count.orders
-              : (item as ForwarderView)._count.shipments,
-        }));
-        setItems(mapped);
-      })
-      .catch(() => {
-        setError("Не удалось загрузить список");
-        setItems([]);
-      });
-  }, [kind]);
+  const load = useCallback(async () => {
+    setPageError(null);
+    try {
+      const response = await fetch(`/api/admin/${kind}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("load");
+      const data = (await response.json()) as Record<string, unknown>;
+
+      if (isSuppliers) {
+        const raw = (data.suppliers ?? []) as SupplierView[];
+        setItems(
+          raw.map((item) => ({
+            id: item.id,
+            name: item.name,
+            country: item.country,
+            status: item.status,
+            comment: item.comment,
+            addresses: item.addresses,
+            count: item._count.orders,
+            defaultForwarderId: item.defaultForwarderId,
+            defaultForwarderName: item.defaultForwarder?.name ?? null,
+            defaultSuppliersCount: 0,
+          })),
+        );
+        const forwarderResponse = await fetch("/api/admin/forwarders", {
+          cache: "no-store",
+        }).catch(() => null);
+        if (forwarderResponse?.ok) {
+          const forwarderData = (await forwarderResponse.json()) as {
+            forwarders: ForwarderView[];
+          };
+          setForwarders(forwarderData.forwarders);
+        }
+      } else {
+        const raw = (data.forwarders ?? []) as ForwarderView[];
+        setItems(
+          raw.map((item) => ({
+            id: item.id,
+            name: item.name,
+            country: item.country,
+            status: item.status,
+            comment: item.comment,
+            addresses: item.addresses,
+            count: item._count.shipments,
+            defaultForwarderId: null,
+            defaultForwarderName: null,
+            defaultSuppliersCount: item._count.defaultForSuppliers,
+          })),
+        );
+      }
+    } catch {
+      setPageError("Не удалось загрузить список");
+      setItems([]);
+    }
+  }, [isSuppliers, kind]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setName("");
-    setCountry("");
-    setStatus("active");
-    setComment("");
-    setAddresses([]);
+  const openCreate = () => {
+    setForm({ ...EMPTY_FORM, addresses: [] });
+    setFormError(null);
+    setDialog({ id: null });
   };
 
-  const startEdit = (item: DirectoryItem) => {
-    setEditingId(item.id);
-    setName(item.name);
-    setCountry(item.country);
-    setStatus(item.status);
-    setComment(item.comment);
-    setAddresses(
-      item.addresses.map((address) => ({
+  const openEdit = (item: DirectoryItem) => {
+    setForm({
+      name: item.name,
+      country: item.country,
+      status: item.status,
+      comment: item.comment,
+      defaultForwarderId: item.defaultForwarderId ?? "",
+      addresses: item.addresses.map((address) => ({
         country: address.country,
         label: address.label,
         address: address.address,
@@ -112,296 +320,577 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
         phone: address.phone,
         isDefault: address.isDefault,
       })),
-    );
+    });
+    setFormError(null);
+    setDialog({ id: item.id });
   };
 
+  const closeDialog = () => {
+    setDialog(null);
+    setFormError(null);
+  };
+
+  const selectedForwarder = forwarders.find((value) => value.id === form.defaultForwarderId);
+  const forwarderDefaultAddress = selectedForwarder
+    ? (selectedForwarder.addresses.find((address) => address.isDefault) ??
+      selectedForwarder.addresses[0])
+    : undefined;
+  const autoAddressText = forwarderDefaultAddress
+    ? [forwarderDefaultAddress.address, forwarderDefaultAddress.country]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+
   const patchAddress = (index: number, patch: Partial<AddressForm>) => {
-    setAddresses((current) =>
-      current.map((address, i) => {
+    setForm((current) => ({
+      ...current,
+      addresses: current.addresses.map((address, i) => {
         if (i !== index) {
           return patch.isDefault ? { ...address, isDefault: false } : address;
         }
         return { ...address, ...patch };
       }),
-    );
+    }));
   };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    setError(null);
+    if (!dialog) return;
+    setFormError(null);
     setSaving(true);
-    const payload = {
-      name: name.trim(),
-      country: country.trim(),
-      status,
-      comment: comment.trim(),
-      addresses: addresses.map((address) => ({
-        country: address.country.trim(),
-        label: address.label.trim(),
-        address: address.address.trim(),
-        recipient: address.recipient.trim(),
-        phone: address.phone.trim(),
-        isDefault: address.isDefault,
-      })),
-    };
+
+    const payload = isSuppliers
+      ? {
+          name: form.name.trim(),
+          country: form.country.trim(),
+          status: form.status,
+          comment: form.comment.trim(),
+          defaultForwarderId: form.defaultForwarderId || null,
+        }
+      : {
+          name: form.name.trim(),
+          country: form.country.trim(),
+          status: form.status,
+          comment: form.comment.trim(),
+          addresses: form.addresses.map((address) => ({
+            country: address.country.trim(),
+            label: address.label.trim(),
+            address: address.address.trim(),
+            recipient: address.recipient.trim(),
+            phone: address.phone.trim(),
+            isDefault: address.isDefault,
+          })),
+        };
+
     const response = await fetch(
-      editingId ? `/api/admin/${kind}/${editingId}` : `/api/admin/${kind}`,
+      dialog.id ? `/api/admin/${kind}/${dialog.id}` : `/api/admin/${kind}`,
       {
-        method: editingId ? "PUT" : "POST",
+        method: dialog.id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       },
     ).catch(() => null);
     setSaving(false);
+
     if (!response?.ok) {
       const data = (await response?.json().catch(() => null)) as { error?: string } | null;
-      setError(data?.error ?? "Не удалось сохранить");
+      setFormError(data?.error ?? "Не удалось сохранить");
       return;
     }
-    resetForm();
-    load();
+    closeDialog();
+    await load();
   };
 
-  const remove = async (item: DirectoryItem) => {
-    if (!window.confirm(`Удалить ${labels.one} «${item.name}»?`)) return;
-    setError(null);
+  const confirmDelete = async () => {
+    const item = deleting;
+    if (!item) return;
+    setDeleting(null);
+    setPageError(null);
     const response = await fetch(`/api/admin/${kind}/${item.id}`, { method: "DELETE" }).catch(
       () => null,
     );
     if (!response?.ok) {
       const data = (await response?.json().catch(() => null)) as { error?: string } | null;
-      setError(data?.error ?? "Не удалось удалить");
+      setPageError(data?.error ?? "Не удалось удалить");
       return;
     }
-    if (editingId === item.id) resetForm();
-    load();
+    await load();
   };
 
-  const { page, card, input, button, secondary } = adminStyles(p);
-  const field = { display: "grid", gap: 4, fontSize: 13 } as CSSProperties;
-  const labelStyle = { color: p.muted, fontWeight: 600 } as CSSProperties;
+  const EmptyIcon = isSuppliers ? Building2 : PackageCheck;
 
   return (
-    <main style={page}>
-      <AdminHeader title={labels.title} current={labels.section} dark={dark} p={p} toggleTheme={toggleTheme} />
+    <AdminShell active={labels.section}>
+      <AdminPageHeader title={labels.title} description={labels.description} />
 
-      {error ? (
-        <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{error}</p>
+      {pageError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-[#F5C2C2] bg-[#FCE8E8] px-4 py-3 text-sm text-[#A80000] dark:border-white/15"
+        >
+          {pageError}
+        </div>
       ) : null}
 
-      <form onSubmit={(event) => void save(event)} style={{ ...card, display: "grid", gap: 12 }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>
-          {editingId ? `Редактировать ${labels.one}` : `Добавить ${labels.one}`}
-        </h2>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <label style={{ ...field, flex: "1 1 220px" }}>
-            <span style={labelStyle}>Название</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              style={input}
-              placeholder="Amazon"
-              required
-            />
-          </label>
-          <label style={{ ...field, width: 180 }}>
-            <span style={labelStyle}>Страна</span>
-            <input
-              value={country}
-              onChange={(event) => setCountry(event.target.value)}
-              style={input}
-              placeholder="US"
-              required
-            />
-          </label>
-          <label style={{ ...field, width: 180 }}>
-            <span style={labelStyle}>Статус</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value)} style={input}>
-              <option value="active">{SUPPLIER_STATUS_LABELS.active}</option>
-              <option value="suspended">{SUPPLIER_STATUS_LABELS.suspended}</option>
-            </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 240px" }}>
-            <span style={labelStyle}>Комментарий</span>
-            <input value={comment} onChange={(event) => setComment(event.target.value)} style={input} />
-          </label>
+      <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-gray-900">{labels.cardTitle}</h2>
+            <p className="mt-0.5 text-xs text-gray-500">{labels.cardHint}</p>
+          </div>
+          <Button
+            type="button"
+            onClick={openCreate}
+            className="ml-auto h-10 rounded-full bg-[#CC0000] px-4 text-white hover:bg-[#A80000]"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {labels.add}
+          </Button>
         </div>
 
-        <div style={{ display: "grid", gap: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <strong style={{ fontSize: 14 }}>Адреса приёма заказов</strong>
-            <button
-              type="button"
-              onClick={() => setAddresses((current) => [...current, { ...EMPTY_ADDRESS }])}
-              style={{ ...secondary, height: 30, fontSize: 13 }}
-            >
-              + Адрес
-            </button>
-          </div>
-          {addresses.length === 0 ? (
-            <span style={{ fontSize: 13, color: p.muted }}>Адресов пока нет.</span>
+        <div className="mt-4">
+          {items === null ? (
+            <div className="space-y-2.5">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="h-14 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 py-12 text-center">
+              <EmptyIcon className="size-10 text-gray-300" aria-hidden="true" />
+              <p className="text-sm font-bold text-gray-900">
+                {isSuppliers ? "Поставщиков пока нет" : "Форвардеров пока нет"}
+              </p>
+              <p className="max-w-xs text-xs text-gray-500">
+                {isSuppliers
+                  ? "Добавьте первого — он появится в выборе поставщика при создании заказа"
+                  : "Добавьте первого — его адрес можно будет выбрать форвардером по умолчанию у поставщика"}
+              </p>
+            </div>
           ) : (
-            addresses.map((address, index) => (
-              <div
-                key={index}
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  alignItems: "flex-end",
-                  border: `1px solid ${p.border}`,
-                  borderRadius: 8,
-                  padding: 10,
-                }}
-              >
-                <label style={{ ...field, flex: "1 1 260px" }}>
-                  <span style={labelStyle}>Адрес</span>
-                  <input
-                    value={address.address}
-                    onChange={(event) => patchAddress(index, { address: event.target.value })}
-                    style={input}
-                    required
-                  />
-                </label>
-                <label style={{ ...field, width: 110 }}>
-                  <span style={labelStyle}>Страна</span>
-                  <input
-                    value={address.country}
-                    onChange={(event) => patchAddress(index, { country: event.target.value })}
-                    style={input}
-                    required
-                  />
-                </label>
-                <label style={{ ...field, width: 140 }}>
-                  <span style={labelStyle}>Подпись</span>
-                  <input
-                    value={address.label}
-                    onChange={(event) => patchAddress(index, { label: event.target.value })}
-                    style={input}
-                  />
-                </label>
-                <label style={{ ...field, width: 160 }}>
-                  <span style={labelStyle}>Получатель</span>
-                  <input
-                    value={address.recipient}
-                    onChange={(event) => patchAddress(index, { recipient: event.target.value })}
-                    style={input}
-                  />
-                </label>
-                <label style={{ ...field, width: 150 }}>
-                  <span style={labelStyle}>Телефон</span>
-                  <input
-                    value={address.phone}
-                    onChange={(event) => patchAddress(index, { phone: event.target.value })}
-                    style={input}
-                  />
-                </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, height: 38 }}>
-                  <input
-                    type="checkbox"
-                    checked={address.isDefault}
-                    onChange={(event) => patchAddress(index, { isDefault: event.target.checked })}
-                  />
-                  Основной
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setAddresses((current) => current.filter((_, i) => i !== index))}
-                  style={{ ...secondary, height: 32, fontSize: 13 }}
-                >
-                  Убрать
-                </button>
-              </div>
-            ))
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-gray-100 hover:bg-transparent">
+                    <TableHead>{isSuppliers ? "Поставщик" : "Форвардер"}</TableHead>
+                    <TableHead>Страна</TableHead>
+                    <TableHead>Статус</TableHead>
+                    {isSuppliers ? (
+                      <TableHead>Форвардер по умолчанию</TableHead>
+                    ) : (
+                      <TableHead>Адреса приёма</TableHead>
+                    )}
+                    {isSuppliers ? null : <TableHead>Поставщиков</TableHead>}
+                    <TableHead>{labels.count}</TableHead>
+                    <TableHead className="w-[88px]" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => (
+                    <TableRow key={item.id} className="border-gray-100">
+                      <TableCell className="min-w-[180px]">
+                        <p className="text-sm font-semibold text-gray-900">{item.name}</p>
+                        {item.comment ? (
+                          <p className="mt-0.5 text-xs text-gray-500">{item.comment}</p>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="text-sm text-gray-700">
+                        {item.country || "—"}
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                            statusChipClass(item.status),
+                          )}
+                        >
+                          {SUPPLIER_STATUS_LABELS[item.status] ?? item.status}
+                        </span>
+                      </TableCell>
+                      {isSuppliers ? (
+                        <TableCell className="text-sm text-gray-700">
+                          {item.defaultForwarderName || <span className="text-gray-400">—</span>}
+                          {item.addresses[0] ? (
+                            <p className="mt-0.5 max-w-[320px] truncate text-xs text-gray-400">
+                              {item.addresses[0].address}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                      ) : (
+                        <TableCell className="min-w-[240px]">
+                          {item.addresses.length === 0 ? (
+                            <span className="text-gray-400">—</span>
+                          ) : (
+                            <div className="grid gap-1">
+                              {item.addresses.map((address) => (
+                                <p key={address.id} className="text-xs text-gray-600">
+                                  {address.isDefault ? "★ " : ""}
+                                  {address.label ? `${address.label}: ` : ""}
+                                  {address.address}
+                                  {address.country ? ` (${address.country})` : ""}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                      )}
+                      {isSuppliers ? null : (
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                              item.defaultSuppliersCount === 0
+                                ? "bg-gray-100 text-gray-400"
+                                : "bg-[#FCE8E8] text-[#CC0000]",
+                            )}
+                          >
+                            {item.defaultSuppliersCount}
+                          </span>
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                            item.count === 0
+                              ? "bg-gray-100 text-gray-400"
+                              : "bg-[#FCE8E8] text-[#CC0000]",
+                          )}
+                        >
+                          {item.count}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEdit(item)}
+                            aria-label={`Редактировать: ${item.name}`}
+                            title="Редактировать"
+                            className="size-9 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                          >
+                            <Pencil className="size-4" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setDeleting(item)}
+                            aria-label={`Удалить: ${item.name}`}
+                            title="Удалить"
+                            className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000]"
+                          >
+                            <Trash2 className="size-4" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </div>
+      </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit" style={button} disabled={saving}>
-            {saving ? "Сохраняем…" : editingId ? "Сохранить изменения" : "Добавить"}
-          </button>
-          {editingId ? (
-            <button type="button" onClick={resetForm} style={secondary}>
-              Отмена
-            </button>
-          ) : null}
-        </div>
-      </form>
+      {/* Модалка добавления/редактирования */}
+      <Dialog open={dialog !== null} onOpenChange={(open) => (!open ? closeDialog() : null)}>
+        <DialogContent className={cn("sm:max-w-xl", !isSuppliers && "sm:max-w-2xl")}>
+          <DialogHeader>
+            <DialogTitle>
+              {dialog?.id === null || dialog === null
+                ? isSuppliers
+                  ? "Новый поставщик"
+                  : "Новый форвардер"
+                : isSuppliers
+                  ? "Редактирование поставщика"
+                  : "Редактирование форвардера"}
+            </DialogTitle>
+            <DialogDescription>
+              {isSuppliers
+                ? "Поставщик появится в выборе при создании заказа поставщику"
+                : "Адрес по умолчанию форвардера подставляется поставщикам"}
+            </DialogDescription>
+          </DialogHeader>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Список</h2>
-        {items === null ? (
-          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
-        ) : items.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Пока пусто.</p>
-        ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }}>Название</th>
-                <th style={{ padding: 6 }}>Страна</th>
-                <th style={{ padding: 6 }}>Статус</th>
-                <th style={{ padding: 6 }}>Адреса</th>
-                <th style={{ padding: 6 }}>{labels.count}</th>
-                <th style={{ padding: 6 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6, fontWeight: 600 }}>
-                    {item.name}
-                    {item.comment ? (
-                      <span style={{ display: "block", fontWeight: 400, color: p.muted, fontSize: 12 }}>
-                        {item.comment}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6 }}>{item.country || "—"}</td>
-                  <td style={{ padding: 6 }}>
-                    {SUPPLIER_STATUS_LABELS[item.status] ?? item.status}
-                  </td>
-                  <td style={{ padding: 6, minWidth: 240 }}>
-                    {item.addresses.length === 0 ? (
-                      <span style={{ color: p.muted }}>—</span>
+          <form id="directory-form" onSubmit={(event) => void save(event)} className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <FloatingInput
+                  id="directory-name"
+                  label={isSuppliers ? "Название поставщика" : "Название форвардера"}
+                  value={form.name}
+                  onChange={(value) => setForm((current) => ({ ...current, name: value }))}
+                  required
+                />
+              </div>
+              <FloatingInput
+                id="directory-country"
+                label="Страна"
+                value={form.country}
+                onChange={(value) => setForm((current) => ({ ...current, country: value }))}
+                required
+              />
+              <FloatingSelect
+                id="directory-status"
+                label="Статус"
+                value={form.status}
+                onValueChange={(value) => setForm((current) => ({ ...current, status: value }))}
+                options={[
+                  { value: "active", label: SUPPLIER_STATUS_LABELS.active },
+                  { value: "suspended", label: SUPPLIER_STATUS_LABELS.suspended },
+                ]}
+              />
+
+              {isSuppliers ? (
+                <>
+                  <div className="sm:col-span-2">
+                    <FloatingSelect
+                      id="directory-forwarder"
+                      label="Форвардер по умолчанию"
+                      value={form.defaultForwarderId}
+                      onValueChange={(value) =>
+                        setForm((current) => ({
+                          ...current,
+                          defaultForwarderId: value === NO_FORWARDER ? "" : value,
+                        }))
+                      }
+                      options={[
+                        { value: NO_FORWARDER, label: "— не выбран —" },
+                        ...forwarders.map((forwarder) => ({
+                          value: forwarder.id,
+                          label: forwarder.name,
+                        })),
+                      ]}
+                    />
+                  </div>
+                  {form.defaultForwarderId ? (
+                    <div className="sm:col-span-2">
+                      <FloatingInput
+                        id="directory-auto-address"
+                        label="Адрес приёма заказа (подставится автоматически)"
+                        value={autoAddressText}
+                        readOnly
+                        placeholder=" "
+                      />
+                      {!forwarderDefaultAddress ? (
+                        <p className="mt-1.5 text-sm text-[#B45309]">
+                          У выбранного форвардера нет адреса — добавьте его в разделе
+                          «Форвардеры»
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 text-xs text-gray-400">
+                          Берётся адрес по умолчанию из карточки форвардера
+                          {forwarderDefaultAddress.recipient
+                            ? ` · получатель: ${forwarderDefaultAddress.recipient}`
+                            : ""}
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+                  <div className="sm:col-span-2">
+                    <FloatingInput
+                      id="directory-comment"
+                      label="Комментарий"
+                      value={form.comment}
+                      onChange={(value) => setForm((current) => ({ ...current, comment: value }))}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="sm:col-span-2">
+                    <FloatingInput
+                      id="directory-comment"
+                      label="Комментарий"
+                      value={form.comment}
+                      onChange={(value) => setForm((current) => ({ ...current, comment: value }))}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-gray-900">
+                        Адреса приёма заказов
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setForm((current) => ({
+                            ...current,
+                            addresses: [...current.addresses, { ...EMPTY_ADDRESS }],
+                          }))
+                        }
+                        className="h-8 rounded-full border-gray-300"
+                      >
+                        <Plus className="size-3.5" aria-hidden="true" />
+                        Адрес
+                      </Button>
+                    </div>
+                    {form.addresses.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-gray-300 px-3 py-4 text-center text-xs text-gray-500">
+                        Адресов пока нет — добавьте хотя бы один, чтобы форвардер
+                        подставлялся поставщикам
+                      </p>
                     ) : (
-                      <span style={{ display: "grid", gap: 4 }}>
-                        {item.addresses.map((address) => (
-                          <span key={address.id} style={{ fontSize: 13 }}>
-                            {address.isDefault ? "★ " : ""}
-                            {address.label ? `${address.label}: ` : ""}
-                            {address.address}
-                            <span style={{ color: p.muted }}>
-                              {address.country ? ` (${address.country})` : ""}
-                            </span>
-                          </span>
+                      <div className="space-y-2">
+                        {form.addresses.map((address, index) => (
+                          <div
+                            key={index}
+                            className="grid gap-3 rounded-xl border border-gray-200 p-3 sm:grid-cols-2"
+                          >
+                            <div className="sm:col-span-2">
+                              <Label htmlFor={`fw-address-${index}`}>Адрес *</Label>
+                              <Input
+                                id={`fw-address-${index}`}
+                                value={address.address}
+                                onChange={(event) =>
+                                  patchAddress(index, { address: event.target.value })
+                                }
+                                className="mt-1.5"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`fw-country-${index}`}>Страна *</Label>
+                              <Input
+                                id={`fw-country-${index}`}
+                                value={address.country}
+                                onChange={(event) =>
+                                  patchAddress(index, { country: event.target.value })
+                                }
+                                className="mt-1.5"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`fw-label-${index}`}>Подпись</Label>
+                              <Input
+                                id={`fw-label-${index}`}
+                                value={address.label}
+                                onChange={(event) =>
+                                  patchAddress(index, { label: event.target.value })
+                                }
+                                className="mt-1.5"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`fw-recipient-${index}`}>Получатель</Label>
+                              <Input
+                                id={`fw-recipient-${index}`}
+                                value={address.recipient}
+                                onChange={(event) =>
+                                  patchAddress(index, { recipient: event.target.value })
+                                }
+                                className="mt-1.5"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`fw-phone-${index}`}>Телефон</Label>
+                              <Input
+                                id={`fw-phone-${index}`}
+                                value={address.phone}
+                                onChange={(event) =>
+                                  patchAddress(index, { phone: event.target.value })
+                                }
+                                className="mt-1.5"
+                              />
+                            </div>
+                            <div className="flex items-center gap-3 sm:col-span-2">
+                              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+                                <input
+                                  type="checkbox"
+                                  checked={address.isDefault}
+                                  onChange={(event) =>
+                                    patchAddress(index, { isDefault: event.target.checked })
+                                  }
+                                  className="size-4 accent-[#CC0000]"
+                                />
+                                Основной адрес
+                              </label>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setForm((current) => ({
+                                    ...current,
+                                    addresses: current.addresses.filter((_, i) => i !== index),
+                                  }))
+                                }
+                                className="ml-auto text-[#CC0000] hover:bg-[#FCE8E8]"
+                              >
+                                Убрать
+                              </Button>
+                            </div>
+                          </div>
                         ))}
-                      </span>
+                      </div>
                     )}
-                  </td>
-                  <td style={{ padding: 6 }}>{item.count}</td>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                    <button
-                      type="button"
-                      onClick={() => startEdit(item)}
-                      style={{ ...secondary, height: 30, fontSize: 13, marginRight: 6 }}
-                    >
-                      Изменить
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void remove(item)}
-                      style={{ ...secondary, height: 30, fontSize: 13 }}
-                    >
-                      Удалить
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </main>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {formError ? (
+              <p role="alert" className="text-sm text-[#CC0000]">
+                {formError}
+              </p>
+            ) : null}
+          </form>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeDialog}
+              className="rounded-full border-gray-300"
+            >
+              Отмена
+            </Button>
+            <Button
+              type="submit"
+              form="directory-form"
+              disabled={saving}
+              className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+              {dialog?.id ? "Сохранить" : "Добавить"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Подтверждение удаления */}
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => (!open ? setDeleting(null) : null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Удалить {labels.one} «{deleting?.name}»?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {isSuppliers
+                ? "Поставщик исчезнет из выбора при создании заказов. Действие необратимо."
+                : "Форвардер пропадёт из выбора у поставщиков. Действие необратимо."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-full">Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void confirmDelete()}
+              className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </AdminShell>
   );
 }

@@ -33,6 +33,17 @@ export const ORDER_STATUS_COLORS: Record<string, string> = {
   cancelled: "#A80000",
 };
 
+export const ORDER_STATUS_CLASSES: Record<string, string> = {
+  draft: "bg-gray-100 text-gray-600",
+  ordered: "bg-sky-50 text-sky-700",
+  paid: "bg-emerald-50 text-emerald-700",
+  shipped_to_forwarder: "bg-amber-50 text-amber-700",
+  at_forwarder: "bg-amber-50 text-amber-700",
+  shipped_to_store: "bg-amber-50 text-amber-700",
+  received: "bg-emerald-50 text-emerald-700",
+  cancelled: "bg-[#FCE8E8] text-[#CC0000]",
+};
+
 export const SHIPMENT_TYPES = ["supplier", "forwarder"] as const;
 
 export const SHIPMENT_TYPE_LABELS: Record<string, string> = {
@@ -65,6 +76,21 @@ export const SHIPMENT_STATUS_COLORS: Record<string, string> = {
   delivered: "#0f7b3f",
   delayed: "#b45309",
   lost: "#A80000",
+};
+
+export const SHIPMENT_STATUS_CLASSES: Record<string, string> = {
+  pending: "bg-gray-100 text-gray-600",
+  in_transit: "bg-sky-50 text-sky-700",
+  customs: "bg-amber-50 text-amber-700",
+  delivered: "bg-emerald-50 text-emerald-700",
+  delayed: "bg-amber-50 text-amber-700",
+  lost: "bg-[#FCE8E8] text-[#CC0000]",
+};
+
+export const SUPPLIER_STATUS_CLASSES: Record<string, string> = {
+  active: "bg-emerald-50 text-emerald-700",
+  suspended: "bg-amber-50 text-amber-700",
+  inactive: "bg-gray-100 text-gray-600",
 };
 
 export const EXCHANGE_RATE_SOURCES = ["unired", "freedom", "manual", "crypto"] as const;

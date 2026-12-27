@@ -4,19 +4,25 @@
 // получения, позиции закупки, курс валюты и предпросмотр сумм.
 
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { AdminHeader } from "@/components/admin-header";
-import { adminStyles, formatUSD, useAdminTheme } from "@/lib/admin-theme";
-import type {
-  ExchangeRateView,
-  SupplierView,
-  WarehouseView,
-} from "@/lib/admin-types";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { formatUSD } from "@/lib/admin-theme";
+import type { ExchangeRateView, SupplierView, WarehouseView } from "@/lib/admin-types";
 import {
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
 } from "@/lib/purchase-ui";
+import {
+  CARD_CLASS,
+  ERROR_BANNER_CLASS,
+  OUTLINE_PILL_BUTTON_CLASS,
+  RED_PILL_BUTTON_CLASS,
+  SELECT_CLASS,
+} from "@/lib/ui";
 
 interface ItemForm {
   productId: string;
@@ -46,7 +52,6 @@ function newIdempotencyKey(): string {
 
 export function NewOrderView() {
   const router = useRouter();
-  const { dark, p, toggleTheme } = useAdminTheme();
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -145,7 +150,7 @@ export function NewOrderView() {
     event.preventDefault();
     setError(null);
 
-    const payloadItems = items.map((item, index) => ({
+    const payloadItems = items.map((item) => ({
       productId: Number(item.productId),
       name: item.name.trim(),
       sourceCodes: item.sourceCodes.trim(),
@@ -203,36 +208,36 @@ export function NewOrderView() {
     router.push(`/orders/${data.order.id}`);
   };
 
-  const { page, card, input, button, secondary } = adminStyles(p);
-  const field = { display: "grid", gap: 4, fontSize: 13 } as CSSProperties;
-  const labelStyle = { color: p.muted, fontWeight: 600 } as CSSProperties;
-
   return (
-    <main style={page}>
-      <AdminHeader
+    <AdminShell active="orders">
+      <AdminPageHeader
         title="Новый заказ поставщику"
+        description="Закупка у поставщика: позиции, курс валюты и склад получения"
         back={{ href: "/", label: "К заказам" }}
-        current="orders"
-        dark={dark}
-        p={p}
-        toggleTheme={toggleTheme}
       />
 
       {loadError ? (
-        <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{loadError}</p>
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {loadError}
+        </div>
       ) : null}
-      {error ? <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{error}</p> : null}
+      {error ? (
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {error}
+        </div>
+      ) : null}
 
-      <form onSubmit={(event) => void save(event)} style={{ display: "grid", gap: 16 }}>
-        <section style={{ ...card, display: "grid", gap: 12 }}>
-          <h2 style={{ fontSize: 16, margin: 0 }}>Поставщик и склад</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Поставщик</span>
+      <form onSubmit={(event) => void save(event)} className="grid gap-4">
+        <section className={`${CARD_CLASS} grid gap-4`}>
+          <h2 className="text-base font-bold text-gray-900">Поставщик и склад</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <Label htmlFor="new-order-supplier">Поставщик *</Label>
               <select
+                id="new-order-supplier"
                 value={supplierId}
                 onChange={(event) => changeSupplier(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
                 required
               >
                 <option value="" disabled>
@@ -244,13 +249,14 @@ export function NewOrderView() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 280px" }}>
-              <span style={labelStyle}>Адрес приёма заказа</span>
+            </div>
+            <div className="lg:col-span-2">
+              <Label htmlFor="new-order-address">Адрес приёма заказа</Label>
               <select
+                id="new-order-address"
                 value={supplierAddressId}
                 onChange={(event) => setSupplierAddressId(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 <option value="">— не выбран —</option>
                 {addressOptions.map((address) => (
@@ -261,13 +267,21 @@ export function NewOrderView() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Склад получения</span>
+              {addressOptions.length === 0 && supplierId ? (
+                <p className="mt-1.5 text-xs text-gray-400">
+                  У поставщика не выбран форвардер по умолчанию — адрес можно задать в
+                  карточке поставщика
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <Label htmlFor="new-order-warehouse">Склад получения</Label>
               <select
+                id="new-order-warehouse"
                 value={warehouseId}
                 onChange={(event) => setWarehouseId(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 <option value="">— не выбран —</option>
                 {warehouses.map((warehouse) => (
@@ -276,65 +290,72 @@ export function NewOrderView() {
                   </option>
                 ))}
               </select>
-            </label>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 160px" }}>
-              <span style={labelStyle}>ID покупателя сайта</span>
-              <input value={userId} onChange={(event) => setUserId(event.target.value)} style={input} />
-            </label>
-            <label style={{ ...field, flex: "1 1 160px" }}>
-              <span style={labelStyle}>Заказ сайта (номер)</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="new-order-user">ID покупателя сайта</Label>
+              <Input
+                id="new-order-user"
+                value={userId}
+                onChange={(event) => setUserId(event.target.value)}
+                className="mt-1.5"
+              />
+            </div>
+            <div>
+              <Label htmlFor="new-order-number">Заказ сайта (номер)</Label>
+              <Input
+                id="new-order-number"
                 value={orderNumber}
                 onChange={(event) => setOrderNumber(event.target.value)}
-                style={input}
                 placeholder="КМ-000123"
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, flex: "1 1 160px" }}>
-              <span style={labelStyle}>ID позиции заказа сайта</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="new-order-item-id">ID позиции заказа сайта</Label>
+              <Input
+                id="new-order-item-id"
                 value={orderItemId}
                 onChange={(event) => setOrderItemId(event.target.value)}
-                style={input}
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, width: 100 }}>
-              <span style={labelStyle}>Валюта</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="new-order-currency">Валюта</Label>
+              <Input
+                id="new-order-currency"
                 value={currency}
                 onChange={(event) => setCurrency(event.target.value)}
-                style={input}
                 maxLength={3}
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, width: 160 }}>
-              <span style={labelStyle}>Доставка, USD</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="new-order-shipping">Доставка, USD</Label>
+              <Input
+                id="new-order-shipping"
                 value={shippingUSD}
                 onChange={(event) => setShippingUSD(event.target.value)}
-                style={input}
                 inputMode="numeric"
+                className="mt-1.5"
               />
-            </label>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, width: 150 }}>
-              <span style={labelStyle}>Курс ₽/USD</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="new-order-rate">Курс ₽/USD</Label>
+              <Input
+                id="new-order-rate"
                 value={exchangeRate}
                 onChange={(event) => setExchangeRate(event.target.value)}
-                style={input}
                 inputMode="decimal"
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, width: 190 }}>
-              <span style={labelStyle}>Источник курса</span>
+            </div>
+            <div>
+              <Label htmlFor="new-order-rate-source">Источник курса</Label>
               <select
+                id="new-order-rate-source"
                 value={exchangeRateSource}
                 onChange={(event) => setExchangeRateSource(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 {EXCHANGE_RATE_SOURCES.map((value) => (
                   <option key={value} value={value}>
@@ -342,139 +363,157 @@ export function NewOrderView() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, width: 170 }}>
-              <span style={labelStyle}>Ожидаемая дата</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="new-order-expected">Ожидаемая дата</Label>
+              <Input
+                id="new-order-expected"
                 type="date"
                 value={expectedAt}
                 onChange={(event) => setExpectedAt(event.target.value)}
-                style={input}
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, flex: "1 1 240px" }}>
-              <span style={labelStyle}>Комментарий</span>
-              <input value={comment} onChange={(event) => setComment(event.target.value)} style={input} />
-            </label>
+            </div>
+            <div className="lg:col-span-3">
+              <Label htmlFor="new-order-comment">Комментарий</Label>
+              <Input
+                id="new-order-comment"
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                className="mt-1.5"
+              />
+            </div>
           </div>
         </section>
 
-        <section style={{ ...card, display: "grid", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <h2 style={{ fontSize: 16, margin: 0 }}>Позиции закупки</h2>
-            <button
+        <section className={`${CARD_CLASS} grid gap-4`}>
+          <div className="flex flex-wrap items-center gap-8">
+            <h2 className="text-base font-bold text-gray-900">Позиции закупки</h2>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setItems((current) => [...current, { ...EMPTY_ITEM }])}
-              style={{ ...secondary, height: 32, fontSize: 13, marginLeft: "auto" }}
+              className={`ml-auto h-8 ${OUTLINE_PILL_BUTTON_CLASS}`}
             >
-              + Позиция
-            </button>
+              <Plus className="size-3.5" aria-hidden="true" />
+              Позиция
+            </Button>
           </div>
-          <div style={{ display: "grid", gap: 10 }}>
+
+          <div className="grid gap-3">
             {items.map((item, index) => (
               <div
                 key={index}
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  alignItems: "flex-end",
-                  border: `1px solid ${p.border}`,
-                  borderRadius: 8,
-                  padding: 10,
-                }}
+                className="grid gap-3 rounded-xl border border-gray-200 p-3 lg:grid-cols-12 dark:border-white/10"
               >
-                <span style={{ color: p.muted, fontSize: 13, height: 38, display: "flex", alignItems: "center" }}>
-                  №{index + 1}
-                </span>
-                <label style={{ ...field, width: 90 }}>
-                  <span style={labelStyle}>ID товара</span>
-                  <input
+                <div className="lg:col-span-1">
+                  <Label htmlFor={`item-id-${index}`}>ID товара *</Label>
+                  <Input
+                    id={`item-id-${index}`}
                     value={item.productId}
                     onChange={(event) => patchItem(index, { productId: event.target.value })}
-                    style={input}
                     inputMode="numeric"
+                    className="mt-1.5"
                     required
                   />
-                </label>
-                <label style={{ ...field, flex: "1 1 220px" }}>
-                  <span style={labelStyle}>Название</span>
-                  <input
+                </div>
+                <div className="lg:col-span-3">
+                  <Label htmlFor={`item-name-${index}`}>Название *</Label>
+                  <Input
+                    id={`item-name-${index}`}
                     value={item.name}
                     onChange={(event) => patchItem(index, { name: event.target.value })}
-                    style={input}
+                    className="mt-1.5"
                     required
                   />
-                </label>
-                <label style={{ ...field, width: 100 }}>
-                  <span style={labelStyle}>Кол-во</span>
-                  <input
+                </div>
+                <div className="lg:col-span-1">
+                  <Label htmlFor={`item-qty-${index}`}>Кол-во</Label>
+                  <Input
+                    id={`item-qty-${index}`}
                     value={item.quantity}
                     onChange={(event) => patchItem(index, { quantity: event.target.value })}
-                    style={input}
                     inputMode="numeric"
+                    className="mt-1.5"
                     required
                   />
-                </label>
-                <label style={{ ...field, width: 120 }}>
-                  <span style={labelStyle}>Цена, USD</span>
-                  <input
+                </div>
+                <div className="lg:col-span-2">
+                  <Label htmlFor={`item-price-${index}`}>Цена, USD</Label>
+                  <Input
+                    id={`item-price-${index}`}
                     value={item.unitUSD}
                     onChange={(event) => patchItem(index, { unitUSD: event.target.value })}
-                    style={input}
                     inputMode="decimal"
+                    className="mt-1.5"
                     required
                   />
-                </label>
-                <label style={{ ...field, flex: "1 1 180px" }}>
-                  <span style={labelStyle}>Коды площадок (JSON)</span>
-                  <input
+                </div>
+                <div className="lg:col-span-2">
+                  <Label htmlFor={`item-codes-${index}`}>Коды площадок</Label>
+                  <Input
+                    id={`item-codes-${index}`}
                     value={item.sourceCodes}
                     onChange={(event) => patchItem(index, { sourceCodes: event.target.value })}
-                    style={input}
                     placeholder='{"amazon":"B0…"}'
+                    className="mt-1.5"
                   />
-                </label>
-                <label style={{ ...field, flex: "1 1 150px" }}>
-                  <span style={labelStyle}>Комментарий</span>
-                  <input
+                </div>
+                <div className="lg:col-span-2">
+                  <Label htmlFor={`item-comment-${index}`}>Комментарий</Label>
+                  <Input
+                    id={`item-comment-${index}`}
                     value={item.comment}
                     onChange={(event) => patchItem(index, { comment: event.target.value })}
-                    style={input}
+                    className="mt-1.5"
                   />
-                </label>
-                {items.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={() => setItems((current) => current.filter((_, i) => i !== index))}
-                    style={{ ...secondary, height: 38, fontSize: 13 }}
-                  >
-                    Убрать
-                  </button>
-                ) : null}
+                </div>
+                <div className="flex items-end lg:col-span-1">
+                  {items.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setItems((current) => current.filter((_, i) => i !== index))}
+                      aria-label="Убрать позицию"
+                      title="Убрать позицию"
+                      className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8]"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
-            <span style={{ fontSize: 14 }}>
-              Позиции: <strong>{formatUSD(totals.subtotal)}</strong>
+
+          <div className="flex flex-wrap items-center gap-6 border-t border-gray-100 pt-3 text-sm text-gray-700">
+            <span>
+              Позиции: <strong className="text-gray-900">{formatUSD(totals.subtotal)}</strong>
             </span>
-            <span style={{ fontSize: 14 }}>
-              Итого: <strong>{formatUSD(totals.total)}</strong>
+            <span>
+              Итого: <strong className="text-gray-900">{formatUSD(totals.total)}</strong>
             </span>
             {totals.totalRUB !== null ? (
-              <span style={{ fontSize: 14, color: p.muted }}>
+              <span className="text-gray-500">
                 ≈ {new Intl.NumberFormat("ru-RU").format(totals.totalRUB)} ₽ по курсу
               </span>
             ) : null}
           </div>
+
           <div>
-            <button type="submit" style={button} disabled={saving || suppliers.length === 0}>
+            <Button
+              type="submit"
+              disabled={saving || suppliers.length === 0}
+              className={`h-10 px-5 ${RED_PILL_BUTTON_CLASS}`}
+            >
+              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               {saving ? "Создаём…" : "Создать заказ"}
-            </button>
+            </Button>
           </div>
         </section>
       </form>
-    </main>
+    </AdminShell>
   );
 }

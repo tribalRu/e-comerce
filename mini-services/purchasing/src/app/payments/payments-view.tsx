@@ -1,13 +1,24 @@
 "use client";
 
 // Платёжные инструменты (карты, PayPal, криптокошельки) и журнал курсов валют.
-// Для Freedom Finance показывается сумма пополнения: первое пополнение месяца
+// Для Freedom Finance указывается сумма пополнения: первое пополнение месяца
 // до 25 000 ₽ получает курс без надбавки, последующие — +1%.
 
 import { useCallback, useEffect, useState } from "react";
-import type { CSSProperties } from "react";
-import { AdminHeader } from "@/components/admin-header";
-import { adminStyles, formatDate, useAdminTheme } from "@/lib/admin-theme";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { formatDate } from "@/lib/admin-theme";
 import type { ExchangeRateView, PaymentAccountView } from "@/lib/admin-types";
 import {
   EXCHANGE_RATE_SOURCES,
@@ -15,6 +26,15 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
 } from "@/lib/purchase-ui";
+import {
+  CARD_CLASS,
+  ERROR_BANNER_CLASS,
+  OUTLINE_PILL_BUTTON_CLASS,
+  RED_PILL_BUTTON_CLASS,
+  SELECT_CLASS,
+  SUCCESS_BANNER_CLASS,
+} from "@/lib/ui";
+import { Loader2 } from "lucide-react";
 
 function formatRate(value: number): string {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
@@ -25,7 +45,6 @@ function today(): string {
 }
 
 export function PaymentsView() {
-  const { dark, p, toggleTheme } = useAdminTheme();
   const [accounts, setAccounts] = useState<PaymentAccountView[] | null>(null);
   const [rates, setRates] = useState<ExchangeRateView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,13 +75,15 @@ export function PaymentsView() {
         res.ok ? res.json() : Promise.reject(new Error("rates")),
       ),
     ])
-      .then(([accountData, rateData]: [
-        { accounts: PaymentAccountView[] },
-        { exchangeRates: ExchangeRateView[] },
-      ]) => {
-        setAccounts(accountData.accounts);
-        setRates(rateData.exchangeRates);
-      })
+      .then(
+        ([accountData, rateData]: [
+          { accounts: PaymentAccountView[] },
+          { exchangeRates: ExchangeRateView[] },
+        ]) => {
+          setAccounts(accountData.accounts);
+          setRates(rateData.exchangeRates);
+        },
+      )
       .catch(() => {
         setError("Не удалось загрузить платежи и курсы");
         setAccounts([]);
@@ -128,7 +149,7 @@ export function PaymentsView() {
   };
 
   const removeAccount = async (account: PaymentAccountView) => {
-    if (!window.confirm(`Удалить инструмент «${account.name}»?`)) return;
+    setError(null);
     const response = await fetch(`/api/admin/payment-accounts/${account.id}`, {
       method: "DELETE",
     }).catch(() => null);
@@ -170,39 +191,46 @@ export function PaymentsView() {
     load();
   };
 
-  const { page, card, input, button, secondary } = adminStyles(p);
-  const field = { display: "grid", gap: 4, fontSize: 13 } as CSSProperties;
-  const labelStyle = { color: p.muted, fontWeight: 600 } as CSSProperties;
-
   return (
-    <main style={page}>
-      <AdminHeader title="Платежи и курсы" current="payments" dark={dark} p={p} toggleTheme={toggleTheme} />
+    <AdminShell active="payments">
+      <AdminPageHeader
+        title="Платежи и курсы"
+        description="Платёжные инструменты поставщикам и курс валюты для расчёта закупок"
+      />
 
-      {error ? <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{error}</p> : null}
+      {error ? (
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {error}
+        </div>
+      ) : null}
       {notice ? (
-        <p style={{ ...card, color: "#0f7b3f", margin: 0, padding: 12 }}>{notice}</p>
+        <div role="status" className={`mb-4 ${SUCCESS_BANNER_CLASS}`}>
+          {notice}
+        </div>
       ) : null}
 
-      <section style={{ ...card, display: "grid", gap: 12 }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Платёжные инструменты</h2>
-        <form onSubmit={(event) => void saveAccount(event)} style={{ display: "grid", gap: 10 }}>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Название</span>
-              <input
+      <section className={`${CARD_CLASS} mb-4 grid gap-4`}>
+        <h2 className="text-base font-bold text-gray-900">Платёжные инструменты</h2>
+        <form onSubmit={(event) => void saveAccount(event)} className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="lg:col-span-2">
+              <Label htmlFor="account-name">Название</Label>
+              <Input
+                id="account-name"
                 value={accountName}
                 onChange={(event) => setAccountName(event.target.value)}
-                style={input}
                 placeholder="Карта Тинькофф …1234"
+                className="mt-1.5"
                 required
               />
-            </label>
-            <label style={{ ...field, width: 140 }}>
-              <span style={labelStyle}>Способ</span>
+            </div>
+            <div>
+              <Label htmlFor="account-kind">Способ</Label>
               <select
+                id="account-kind"
                 value={accountKind}
                 onChange={(event) => setAccountKind(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 {PAYMENT_METHODS.map((method) => (
                   <option key={method} value={method}>
@@ -210,122 +238,164 @@ export function PaymentsView() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 220px" }}>
-              <span style={labelStyle}>Реквизиты (без секретов)</span>
-              <input
-                value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
-                style={input}
-                placeholder="**** 1234 / e-mail PayPal / 0x…"
-              />
-            </label>
-            <label style={{ ...field, width: 100 }}>
-              <span style={labelStyle}>Валюта</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="account-currency">Валюта</Label>
+              <Input
+                id="account-currency"
                 value={currency}
                 onChange={(event) => setCurrency(event.target.value)}
-                style={input}
+                className="mt-1.5"
                 maxLength={3}
               />
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, height: 38 }}>
+            </div>
+            <div className="lg:col-span-2">
+              <Label htmlFor="account-ref">Реквизиты (без секретов)</Label>
+              <Input
+                id="account-ref"
+                value={accountId}
+                onChange={(event) => setAccountId(event.target.value)}
+                placeholder="**** 1234 / e-mail PayPal / 0x…"
+                className="mt-1.5"
+              />
+            </div>
+            <div className="lg:col-span-2">
+              <Label htmlFor="account-comment">Комментарий</Label>
+              <Input
+                id="account-comment"
+                value={accountComment}
+                onChange={(event) => setAccountComment(event.target.value)}
+                className="mt-1.5"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
               <input
                 type="checkbox"
                 checked={isEnabled}
                 onChange={(event) => setIsEnabled(event.target.checked)}
+                className="size-4 accent-[#CC0000]"
               />
               Включён
             </label>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Комментарий</span>
-              <input
-                value={accountComment}
-                onChange={(event) => setAccountComment(event.target.value)}
-                style={input}
-              />
-            </label>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="submit" style={button} disabled={saving}>
+            <Button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
+              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               {editingAccountId ? "Сохранить изменения" : "Добавить инструмент"}
-            </button>
+            </Button>
             {editingAccountId ? (
-              <button type="button" onClick={resetAccountForm} style={secondary}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={resetAccountForm}
+                className={`h-9 px-4 ${OUTLINE_PILL_BUTTON_CLASS}`}
+              >
                 Отмена
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>
 
         {accounts === null ? (
-          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
+          <div className="space-y-2.5">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
         ) : accounts.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Инструментов нет.</p>
+          <p className="text-sm text-gray-500">Инструментов нет.</p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: p.muted }}>
-                  <th style={{ padding: 6 }}>Название</th>
-                  <th style={{ padding: 6 }}>Способ</th>
-                  <th style={{ padding: 6 }}>Реквизиты</th>
-                  <th style={{ padding: 6 }}>Валюта</th>
-                  <th style={{ padding: 6 }}>Статус</th>
-                  <th style={{ padding: 6 }} />
-                </tr>
-              </thead>
-              <tbody>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Название</TableHead>
+                  <TableHead>Способ</TableHead>
+                  <TableHead>Реквизиты</TableHead>
+                  <TableHead>Валюта</TableHead>
+                  <TableHead>Статус</TableHead>
+                  <TableHead className="w-[120px]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {accounts.map((account) => (
-                  <tr key={account.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                    <td style={{ padding: 6, fontWeight: 600 }}>
+                  <TableRow key={account.id} className="border-gray-100">
+                    <TableCell className="text-sm font-semibold text-gray-900">
                       {account.name}
                       {account.comment ? (
-                        <span style={{ display: "block", fontWeight: 400, color: p.muted, fontSize: 12 }}>
+                        <span className="mt-0.5 block text-xs font-normal text-gray-400">
                           {account.comment}
                         </span>
                       ) : null}
-                    </td>
-                    <td style={{ padding: 6 }}>
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
                       {PAYMENT_METHOD_LABELS[account.kind] ?? account.kind}
-                    </td>
-                    <td style={{ padding: 6 }}>{account.accountId || "—"}</td>
-                    <td style={{ padding: 6 }}>{account.currency}</td>
-                    <td style={{ padding: 6 }}>{account.isEnabled ? "Включён" : "Отключён"}</td>
-                    <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                      <button
-                        type="button"
-                        onClick={() => startEditAccount(account)}
-                        style={{ ...secondary, height: 30, fontSize: 13, marginRight: 6 }}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
+                      {account.accountId || "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">{account.currency}</TableCell>
+                    <TableCell>
+                      <span
+                        className={
+                          account.isEnabled
+                            ? "inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold leading-none text-emerald-700"
+                            : "inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold leading-none text-gray-500"
+                        }
                       >
-                        Изменить
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeAccount(account)}
-                        style={{ ...secondary, height: 30, fontSize: 13 }}
-                      >
-                        Удалить
-                      </button>
-                    </td>
-                  </tr>
+                        {account.isEnabled ? "Включён" : "Отключён"}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => startEditAccount(account)}
+                          className="h-8 rounded-full border-gray-300"
+                        >
+                          Изменить
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void removeAccount(account)}
+                          className="h-8 rounded-full text-[#CC0000] hover:bg-[#FCE8E8]"
+                        >
+                          Удалить
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </section>
 
-      <section style={{ ...card, display: "grid", gap: 12 }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Курсы валют (1 USD = rate ₽)</h2>
-        <form onSubmit={(event) => void saveRate(event)} style={{ display: "grid", gap: 10 }}>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, width: 200 }}>
-              <span style={labelStyle}>Источник</span>
+      <section className={`${CARD_CLASS} grid gap-4`}>
+        <div>
+          <h2 className="text-base font-bold text-gray-900">Курсы валют (1 USD = rate ₽)</h2>
+          <p className="mt-0.5 text-xs text-gray-500">
+            Курс фиксируется на дату и применяется к заказам и платежам
+          </p>
+        </div>
+        <form onSubmit={(event) => void saveRate(event)} className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <Label htmlFor="rate-source">Источник</Label>
               <select
+                id="rate-source"
                 value={source}
                 onChange={(event) => setSource(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 {EXCHANGE_RATE_SOURCES.map((value) => (
                   <option key={value} value={value}>
@@ -333,102 +403,130 @@ export function PaymentsView() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, width: 140 }}>
-              <span style={labelStyle}>Курс</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="rate-value">Курс</Label>
+              <Input
+                id="rate-value"
                 value={rate}
                 onChange={(event) => setRate(event.target.value)}
-                style={input}
                 inputMode="decimal"
                 placeholder="92,5"
+                className="mt-1.5"
                 required
               />
-            </label>
-            <label style={{ ...field, width: 170 }}>
-              <span style={labelStyle}>Дата</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="rate-date">Дата</Label>
+              <Input
+                id="rate-date"
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
-                style={input}
+                className="mt-1.5"
                 required
               />
-            </label>
+            </div>
             {source === "freedom" ? (
-              <label style={{ ...field, width: 190 }}>
-                <span style={labelStyle}>Сумма пополнения, ₽</span>
-                <input
+              <div>
+                <Label htmlFor="rate-amount">Сумма пополнения, ₽</Label>
+                <Input
+                  id="rate-amount"
                   value={amountRUB}
                   onChange={(event) => setAmountRUB(event.target.value)}
-                  style={input}
                   inputMode="numeric"
+                  className="mt-1.5"
                   required
                 />
-              </label>
+              </div>
+            ) : (
+              <div>
+                <Label htmlFor="rate-comment">Комментарий</Label>
+                <Input
+                  id="rate-comment"
+                  value={rateComment}
+                  onChange={(event) => setRateComment(event.target.value)}
+                  className="mt-1.5"
+                />
+              </div>
+            )}
+            {source === "freedom" ? (
+              <div className="sm:col-span-2 lg:col-span-4">
+                <Label htmlFor="rate-comment">Комментарий</Label>
+                <Input
+                  id="rate-comment"
+                  value={rateComment}
+                  onChange={(event) => setRateComment(event.target.value)}
+                  className="mt-1.5"
+                />
+              </div>
             ) : null}
-            <label style={{ ...field, flex: "1 1 220px" }}>
-              <span style={labelStyle}>Комментарий</span>
-              <input
-                value={rateComment}
-                onChange={(event) => setRateComment(event.target.value)}
-                style={input}
-              />
-            </label>
           </div>
           {source === "freedom" ? (
-            <p style={{ margin: 0, fontSize: 13, color: p.muted }}>
-              Первое пополнение месяца до 25 000 ₽ включительно — курс без надбавки;
-              все последующие пополнения — курс + 1%.
+            <p className="text-xs text-gray-500">
+              Первое пополнение месяца до 25 000 ₽ включительно — курс без надбавки; все
+              последующие пополнения — курс + 1%.
             </p>
           ) : null}
           <div>
-            <button type="submit" style={button} disabled={saving}>
+            <Button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
               Зафиксировать курс
-            </button>
+            </Button>
           </div>
         </form>
 
         {rates === null ? (
-          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
+          <div className="space-y-2.5">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
         ) : rates.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Курсов пока нет.</p>
+          <p className="text-sm text-gray-500">Курсов пока нет.</p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: p.muted }}>
-                  <th style={{ padding: 6 }}>Дата</th>
-                  <th style={{ padding: 6 }}>Источник</th>
-                  <th style={{ padding: 6 }}>Курс</th>
-                  <th style={{ padding: 6 }}>Пополнение</th>
-                  <th style={{ padding: 6 }}>Комментарий</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Дата</TableHead>
+                  <TableHead>Источник</TableHead>
+                  <TableHead>Курс</TableHead>
+                  <TableHead>Пополнение</TableHead>
+                  <TableHead>Комментарий</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rates.map((item) => (
-                  <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                    <td style={{ padding: 6 }}>{formatDate(item.date)}</td>
-                    <td style={{ padding: 6 }}>
+                  <TableRow key={item.id} className="border-gray-100">
+                    <TableCell className="text-sm text-gray-700">{formatDate(item.date)}</TableCell>
+                    <TableCell className="text-sm text-gray-700">
                       {EXCHANGE_RATE_SOURCE_LABELS[item.source] ?? item.source}
-                    </td>
-                    <td style={{ padding: 6, fontWeight: 600 }}>{formatRate(item.rate)} ₽</td>
-                    <td style={{ padding: 6 }}>
+                    </TableCell>
+                    <TableCell className="text-sm font-semibold text-gray-900">
+                      {formatRate(item.rate)} ₽
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
                       {item.amountRUB !== null
                         ? `${new Intl.NumberFormat("ru-RU").format(item.amountRUB)} ₽`
                         : "—"}
                       {item.isSubsequent ? (
-                        <span style={{ color: "#b45309", fontSize: 12 }}> · +1%</span>
+                        <span className="ml-1.5 text-xs text-amber-700">· +1%</span>
                       ) : null}
-                    </td>
-                    <td style={{ padding: 6 }}>{item.comment || "—"}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-500">
+                      {item.comment || "—"}
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </section>
-    </main>
+    </AdminShell>
   );
 }

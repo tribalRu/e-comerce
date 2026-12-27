@@ -4,18 +4,36 @@
 // и форма перемещения между складами.
 
 import { useCallback, useEffect, useState } from "react";
-import type { CSSProperties } from "react";
-import { AdminHeader } from "@/components/admin-header";
-import { adminStyles, formatDateTime, useAdminTheme } from "@/lib/admin-theme";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { formatDateTime } from "@/lib/admin-theme";
 import type {
   StockTransactionView,
   StockView,
   WarehouseView,
 } from "@/lib/admin-types";
 import { STOCK_KIND_LABELS } from "@/lib/purchase-ui";
+import {
+  CARD_CLASS,
+  ERROR_BANNER_CLASS,
+  RED_PILL_BUTTON_CLASS,
+  SELECT_CLASS,
+  SUCCESS_BANNER_CLASS,
+} from "@/lib/ui";
+import { cn } from "@/lib/utils";
 
 export function StockViewPage() {
-  const { dark, p, toggleTheme } = useAdminTheme();
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
   const [stocks, setStocks] = useState<StockView[] | null>(null);
   const [transactions, setTransactions] = useState<StockTransactionView[]>([]);
@@ -60,7 +78,11 @@ export function StockViewPage() {
           setWarehouseId((value) => value || warehouseData.warehouses[0]?.id || "");
           setFromWarehouseId((value) => value || warehouseData.warehouses[0]?.id || "");
           setToWarehouseId(
-            (value) => value || warehouseData.warehouses[1]?.id || warehouseData.warehouses[0]?.id || "",
+            (value) =>
+              value ||
+              warehouseData.warehouses[1]?.id ||
+              warehouseData.warehouses[0]?.id ||
+              "",
           );
         },
       )
@@ -133,42 +155,55 @@ export function StockViewPage() {
     load();
   };
 
-  const { page, card, input, button, secondary } = adminStyles(p);
-  const field = { display: "grid", gap: 4, fontSize: 13 } as CSSProperties;
-  const labelStyle = { color: p.muted, fontWeight: 600 } as CSSProperties;
   const warehouseName = (id: string) =>
     warehouses.find((warehouse) => warehouse.id === id)?.name ?? id.slice(0, 8);
 
   return (
-    <main style={page}>
-      <AdminHeader title="Остатки" current="stock" dark={dark} p={p} toggleTheme={toggleTheme} />
+    <AdminShell active="stock">
+      <AdminPageHeader
+        title="Остатки"
+        description="Количества товаров на складах и журнал изменений"
+      />
 
-      {error ? <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{error}</p> : null}
+      {error ? (
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {error}
+        </div>
+      ) : null}
       {notice ? (
-        <p style={{ ...card, color: "#0f7b3f", margin: 0, padding: 12 }}>{notice}</p>
+        <div role="status" className={`mb-4 ${SUCCESS_BANNER_CLASS}`}>
+          {notice}
+        </div>
       ) : null}
 
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
-        <form onSubmit={(event) => void saveStock(event)} style={{ ...card, display: "grid", gap: 10 }}>
-          <h2 style={{ fontSize: 16, margin: 0 }}>Настроить остаток</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 140px" }}>
-              <span style={labelStyle}>ID товара сайта</span>
-              <input
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <form onSubmit={(event) => void saveStock(event)} className={`${CARD_CLASS} grid gap-3`}>
+          <div>
+            <h2 className="text-base font-bold text-gray-900">Настроить остаток</h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Первая настройка добавляет товар в учёт — сайт начнёт проверять его наличие
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="stock-product">ID товара сайта *</Label>
+              <Input
+                id="stock-product"
                 value={productId}
                 onChange={(event) => setProductId(event.target.value)}
-                style={input}
                 inputMode="numeric"
                 placeholder="15"
+                className="mt-1.5"
                 required
               />
-            </label>
-            <label style={{ ...field, flex: "1 1 180px" }}>
-              <span style={labelStyle}>Склад</span>
+            </div>
+            <div>
+              <Label htmlFor="stock-warehouse">Склад *</Label>
               <select
+                id="stock-warehouse"
                 value={warehouseId}
                 onChange={(event) => setWarehouseId(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
                 required
               >
                 <option value="" disabled>
@@ -180,178 +215,241 @@ export function StockViewPage() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, width: 120 }}>
-              <span style={labelStyle}>Количество</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="stock-quantity">Количество *</Label>
+              <Input
+                id="stock-quantity"
                 value={quantity}
                 onChange={(event) => setQuantity(event.target.value)}
-                style={input}
                 inputMode="numeric"
+                className="mt-1.5"
                 required
               />
-            </label>
-            <label style={{ ...field, width: 120 }}>
-              <span style={labelStyle}>Резерв</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="stock-reserved">Резерв</Label>
+              <Input
+                id="stock-reserved"
                 value={reserved}
                 onChange={(event) => setReserved(event.target.value)}
-                style={input}
                 inputMode="numeric"
                 placeholder="0"
+                className="mt-1.5"
               />
-            </label>
+            </div>
           </div>
-          <label style={field}>
-            <span style={labelStyle}>Причина правки</span>
-            <input value={note} onChange={(event) => setNote(event.target.value)} style={input} />
-          </label>
           <div>
-            <button type="submit" style={button} disabled={saving}>
-              {saving ? "Сохраняем…" : "Сохранить остаток"}
-            </button>
+            <Label htmlFor="stock-note">Причина правки</Label>
+            <Input
+              id="stock-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
+              Сохранить остаток
+            </Button>
           </div>
         </form>
 
-        <form onSubmit={(event) => void saveTransfer(event)} style={{ ...card, display: "grid", gap: 10 }}>
-          <h2 style={{ fontSize: 16, margin: 0 }}>Перемещение между складами</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 140px" }}>
-              <span style={labelStyle}>ID товара сайта</span>
-              <input
+        <form
+          onSubmit={(event) => void saveTransfer(event)}
+          className={`${CARD_CLASS} grid gap-3`}
+        >
+          <div>
+            <h2 className="text-base font-bold text-gray-900">Перемещение между складами</h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Списание с одного склада и приход на другой с записью в журнал
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="transfer-product">ID товара сайта *</Label>
+              <Input
+                id="transfer-product"
                 value={transferProductId}
                 onChange={(event) => setTransferProductId(event.target.value)}
-                style={input}
                 inputMode="numeric"
+                className="mt-1.5"
                 required
               />
-            </label>
-            <label style={{ ...field, flex: "1 1 180px" }}>
-              <span style={labelStyle}>Со склада</span>
-              <select
-                value={fromWarehouseId}
-                onChange={(event) => setFromWarehouseId(event.target.value)}
-                style={input}
-                required
-              >
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 180px" }}>
-              <span style={labelStyle}>На склад</span>
-              <select
-                value={toWarehouseId}
-                onChange={(event) => setToWarehouseId(event.target.value)}
-                style={input}
-                required
-              >
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label style={{ ...field, width: 120 }}>
-              <span style={labelStyle}>Количество</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="transfer-qty">Количество *</Label>
+              <Input
+                id="transfer-qty"
                 value={transferQuantity}
                 onChange={(event) => setTransferQuantity(event.target.value)}
-                style={input}
                 inputMode="numeric"
+                className="mt-1.5"
                 required
               />
-            </label>
+            </div>
+            <div>
+              <Label htmlFor="transfer-from">Со склада *</Label>
+              <select
+                id="transfer-from"
+                value={fromWarehouseId}
+                onChange={(event) => setFromWarehouseId(event.target.value)}
+                className={`mt-1.5 ${SELECT_CLASS}`}
+                required
+              >
+                {warehouses.map((warehouse) => (
+                  <option key={warehouse.id} value={warehouse.id}>
+                    {warehouse.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="transfer-to">На склад *</Label>
+              <select
+                id="transfer-to"
+                value={toWarehouseId}
+                onChange={(event) => setToWarehouseId(event.target.value)}
+                className={`mt-1.5 ${SELECT_CLASS}`}
+                required
+              >
+                {warehouses.map((warehouse) => (
+                  <option key={warehouse.id} value={warehouse.id}>
+                    {warehouse.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <label style={field}>
-            <span style={labelStyle}>Комментарий</span>
-            <input
+          <div>
+            <Label htmlFor="transfer-note">Комментарий</Label>
+            <Input
+              id="transfer-note"
               value={transferNote}
               onChange={(event) => setTransferNote(event.target.value)}
-              style={input}
+              className="mt-1.5"
             />
-          </label>
+          </div>
           <div>
-            <button type="submit" style={{ ...secondary, height: 38 }} disabled={saving}>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={saving}
+              className="h-9 rounded-full border-gray-300 px-4"
+            >
               Переместить
-            </button>
+            </Button>
           </div>
         </form>
       </div>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Остатки по складам</h2>
+      <section className={`${CARD_CLASS} mb-4`}>
+        <h2 className="mb-4 text-base font-bold text-gray-900">Остатки по складам</h2>
         {stocks === null ? (
-          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
+          <div className="space-y-2.5">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-12 w-full rounded-lg" />
+            ))}
+          </div>
         ) : stocks.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Остатков пока нет.</p>
+          <p className="text-sm text-gray-500">
+            Остатков пока нет — настройте первый товар в форме выше.
+          </p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }}>Товар</th>
-                <th style={{ padding: 6 }}>Склад</th>
-                <th style={{ padding: 6 }}>Количество</th>
-                <th style={{ padding: 6 }}>Резерв</th>
-                <th style={{ padding: 6 }}>Доступно</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stocks.map((stock) => (
-                <tr key={stock.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6, fontWeight: 600 }}>#{stock.productId}</td>
-                  <td style={{ padding: 6 }}>{stock.warehouse.name}</td>
-                  <td style={{ padding: 6 }}>{stock.quantity}</td>
-                  <td style={{ padding: 6 }}>{stock.reserved}</td>
-                  <td style={{ padding: 6, fontWeight: 600 }}>{stock.available}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Товар</TableHead>
+                  <TableHead>Склад</TableHead>
+                  <TableHead>Количество</TableHead>
+                  <TableHead>Резерв</TableHead>
+                  <TableHead>Доступно</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {stocks.map((stock) => (
+                  <TableRow key={stock.id} className="border-gray-100">
+                    <TableCell className="text-sm font-semibold text-gray-900">
+                      #{stock.productId}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">{stock.warehouse.name}</TableCell>
+                    <TableCell className="text-sm text-gray-700">{stock.quantity}</TableCell>
+                    <TableCell className="text-sm text-gray-700">{stock.reserved}</TableCell>
+                    <TableCell>
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                          stock.available === 0
+                            ? "bg-gray-100 text-gray-400"
+                            : "bg-emerald-50 text-emerald-700",
+                        )}
+                      >
+                        {stock.available}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Журнал изменений</h2>
+      <section className={CARD_CLASS}>
+        <h2 className="mb-4 text-base font-bold text-gray-900">Журнал изменений</h2>
         {transactions.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Записей нет.</p>
+          <p className="text-sm text-gray-500">Записей нет.</p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }}>Дата</th>
-                <th style={{ padding: 6 }}>Товар</th>
-                <th style={{ padding: 6 }}>Склад</th>
-                <th style={{ padding: 6 }}>Изменение</th>
-                <th style={{ padding: 6 }}>Операция</th>
-                <th style={{ padding: 6 }}>Комментарий</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transactions.map((transaction) => (
-                <tr key={transaction.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                    {formatDateTime(transaction.createdAt)}
-                  </td>
-                  <td style={{ padding: 6 }}>#{transaction.productId}</td>
-                  <td style={{ padding: 6 }}>{warehouseName(transaction.warehouseId)}</td>
-                  <td style={{ padding: 6, fontWeight: 600 }}>
-                    {transaction.delta > 0 ? `+${transaction.delta}` : transaction.delta}
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    {STOCK_KIND_LABELS[transaction.kind] ?? transaction.kind}
-                  </td>
-                  <td style={{ padding: 6 }}>{transaction.note || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Дата</TableHead>
+                  <TableHead>Товар</TableHead>
+                  <TableHead>Склад</TableHead>
+                  <TableHead>Изменение</TableHead>
+                  <TableHead>Операция</TableHead>
+                  <TableHead>Комментарий</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.map((transaction) => (
+                  <TableRow key={transaction.id} className="border-gray-100">
+                    <TableCell className="whitespace-nowrap text-xs text-gray-500">
+                      {formatDateTime(transaction.createdAt)}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
+                      #{transaction.productId}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
+                      {warehouseName(transaction.warehouseId)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-sm font-semibold",
+                        transaction.delta > 0 ? "text-emerald-700" : "text-[#CC0000]",
+                      )}
+                    >
+                      {transaction.delta > 0 ? `+${transaction.delta}` : transaction.delta}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
+                      {STOCK_KIND_LABELS[transaction.kind] ?? transaction.kind}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-500">
+                      {transaction.note || "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
-    </main>
+    </AdminShell>
   );
 }

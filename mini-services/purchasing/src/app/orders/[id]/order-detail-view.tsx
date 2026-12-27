@@ -4,14 +4,23 @@
 // приёмка на склад и отслеживание отправок.
 
 import { useCallback, useEffect, useState } from "react";
-import type { CSSProperties } from "react";
-import { AdminHeader } from "@/components/admin-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  adminStyles,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import {
   formatDate,
   formatDateTime,
   formatUSD,
-  useAdminTheme,
 } from "@/lib/admin-theme";
 import type {
   ExchangeRateView,
@@ -23,16 +32,25 @@ import {
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
-  ORDER_STATUS_COLORS,
+  ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
   SHIPMENT_STATUSES,
-  SHIPMENT_STATUS_COLORS,
+  SHIPMENT_STATUS_CLASSES,
   SHIPMENT_STATUS_LABELS,
   SHIPMENT_TYPES,
   SHIPMENT_TYPE_LABELS,
 } from "@/lib/purchase-ui";
+import {
+  CARD_CLASS,
+  ERROR_BANNER_CLASS,
+  OUTLINE_PILL_BUTTON_CLASS,
+  RED_PILL_BUTTON_CLASS,
+  SELECT_CLASS,
+  SUCCESS_BANNER_CLASS,
+} from "@/lib/ui";
+import { cn } from "@/lib/utils";
 
 interface ReceiveItemForm {
   itemId: string;
@@ -47,7 +65,6 @@ function toIsoDate(value: string): string | undefined {
 }
 
 export function OrderDetailView({ orderId }: { orderId: string }) {
-  const { dark, p, toggleTheme } = useAdminTheme();
   const [order, setOrder] = useState<PurchaseOrderView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -283,31 +300,24 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     await load();
   };
 
-  const { page, card, input, button, secondary } = adminStyles(p);
-  const field = { display: "grid", gap: 4, fontSize: 13 } as CSSProperties;
-  const labelStyle = { color: p.muted, fontWeight: 600 } as CSSProperties;
-  const infoRow = (label: string, value: React.ReactNode) => (
-    <div key={label} style={{ display: "flex", gap: 8, fontSize: 14 }}>
-      <span style={{ color: p.muted, minWidth: 170 }}>{label}</span>
-      <span>{value}</span>
-    </div>
-  );
-
   if (!order) {
     return (
-      <main style={page}>
-        <AdminHeader
+      <AdminShell active="orders">
+        <AdminPageHeader
           title="Заказ поставщику"
           back={{ href: "/", label: "К заказам" }}
-          current="orders"
-          dark={dark}
-          p={p}
-          toggleTheme={toggleTheme}
         />
-        <p style={{ ...card, margin: 0, padding: 16, color: error ? "#A80000" : p.muted }}>
-          {error ?? "Загружаем…"}
-        </p>
-      </main>
+        {error ? (
+          <div role="alert" className={ERROR_BANNER_CLASS}>
+            {error}
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            <Skeleton className="h-40 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-xl" />
+          </div>
+        )}
+      </AdminShell>
     );
   }
 
@@ -315,167 +325,217 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const canReceive =
     order.status !== "cancelled" && order.items.some((item) => item.receivedQuantity < item.quantity);
 
+  const infoRow = (label: string, value: React.ReactNode) => (
+    <div key={label}>
+      <dt className="text-xs text-gray-500">{label}</dt>
+      <dd className="mt-0.5 text-sm text-gray-900">{value}</dd>
+    </div>
+  );
+
   return (
-    <main style={page}>
-      <AdminHeader
-        title={
-          <>
-            Заказ {order.number}{" "}
-            <span
-              style={{
-                fontSize: 14,
-                fontWeight: 600,
-                color: ORDER_STATUS_COLORS[order.status] ?? p.text,
-              }}
-            >
-              {ORDER_STATUS_LABELS[order.status] ?? order.status}
-            </span>
-          </>
-        }
+    <AdminShell active="orders">
+      <AdminPageHeader
+        title={`Заказ ${order.number}`}
+        description={`Создан ${formatDateTime(order.createdAt)}`}
         back={{ href: "/", label: "К заказам" }}
-        current="orders"
-        dark={dark}
-        p={p}
-        toggleTheme={toggleTheme}
+        actions={
+          <span
+            className={cn(
+              "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold leading-none",
+              ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
+            )}
+          >
+            {ORDER_STATUS_LABELS[order.status] ?? order.status}
+          </span>
+        }
       />
 
-      {error ? <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{error}</p> : null}
+      {error ? (
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {error}
+        </div>
+      ) : null}
       {notice ? (
-        <p style={{ ...card, color: "#0f7b3f", margin: 0, padding: 12 }}>{notice}</p>
+        <div role="status" className={`mb-4 ${SUCCESS_BANNER_CLASS}`}>
+          {notice}
+        </div>
       ) : null}
 
-      <section style={{ ...card, display: "grid", gap: 6 }}>
-        <h2 style={{ fontSize: 16, margin: "0 0 6px" }}>Сведения о заказе</h2>
-        {infoRow("Поставщик", order.supplier.name)}
-        {infoRow(
-          "Адрес приёма",
-          order.supplierAddress
-            ? `${order.supplierAddress.label ? `${order.supplierAddress.label}: ` : ""}${order.supplierAddress.address} (${order.supplierAddress.country})`
-            : "—",
-        )}
-        {infoRow("Склад получения", order.warehouse ? order.warehouse.name : "—")}
-        {infoRow("Валюта / курс", `${order.currency}${order.exchangeRate ? ` · ${order.exchangeRate} ₽` : ""}${order.exchangeRateSource ? ` (${EXCHANGE_RATE_SOURCE_LABELS[order.exchangeRateSource] ?? order.exchangeRateSource})` : ""}`)}
-        {infoRow(
-          "Суммы",
-          `позиции ${formatUSD(order.subtotalUSD)} · доставка ${formatUSD(order.shippingUSD)} · итого ${formatUSD(order.totalUSD)} · оплачено ${formatUSD(order.paidUSD)} · остаток ${formatUSD(remaining)}`,
-        )}
-        {infoRow(
-          "Даты",
-          `создан ${formatDateTime(order.createdAt)} · предзаказ ${formatDate(order.orderedAt)} · оплата ${formatDate(order.paidAt)} · ожидается ${formatDate(order.expectedAt)} · получен ${formatDate(order.receivedAt)}`,
-        )}
-        {order.orderNumber ? infoRow("Заказ сайта", order.orderNumber) : null}
-        {order.userId ? infoRow("Покупатель", order.userId) : null}
-        {order.orderItemId ? infoRow("Позиция заказа сайта", order.orderItemId) : null}
-        {order.comment ? infoRow("Комментарий", order.comment) : null}
+      <section className={`${CARD_CLASS} mb-4`}>
+        <h2 className="mb-4 text-base font-bold text-gray-900">Сведения о заказе</h2>
+        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {infoRow("Поставщик", order.supplier.name)}
+          {infoRow(
+            "Адрес приёма",
+            order.supplierAddress
+              ? `${order.supplierAddress.label ? `${order.supplierAddress.label}: ` : ""}${order.supplierAddress.address} (${order.supplierAddress.country})`
+              : "—",
+          )}
+          {infoRow("Склад получения", order.warehouse ? order.warehouse.name : "—")}
+          {infoRow(
+            "Валюта и курс",
+            `${order.currency}${order.exchangeRate ? ` · ${order.exchangeRate} ₽` : ""}${
+              order.exchangeRateSource
+                ? ` (${EXCHANGE_RATE_SOURCE_LABELS[order.exchangeRateSource] ?? order.exchangeRateSource})`
+                : ""
+            }`,
+          )}
+          {infoRow(
+            "Суммы",
+            `позиции ${formatUSD(order.subtotalUSD)} · доставка ${formatUSD(order.shippingUSD)} · итого ${formatUSD(order.totalUSD)} · оплачено ${formatUSD(order.paidUSD)} · остаток ${formatUSD(remaining)}`,
+          )}
+          {infoRow(
+            "Даты",
+            `предзаказ ${formatDate(order.orderedAt)} · оплата ${formatDate(order.paidAt)} · ожидается ${formatDate(order.expectedAt)} · получен ${formatDate(order.receivedAt)}`,
+          )}
+          {order.orderNumber ? infoRow("Заказ сайта", order.orderNumber) : null}
+          {order.userId ? infoRow("Покупатель", order.userId) : null}
+          {order.orderItemId ? infoRow("Позиция заказа сайта", order.orderItemId) : null}
+          {order.comment ? infoRow("Комментарий", order.comment) : null}
+        </dl>
       </section>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Позиции закупки</h2>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead>
-            <tr style={{ textAlign: "left", color: p.muted }}>
-              <th style={{ padding: 6 }}>Товар</th>
-              <th style={{ padding: 6 }}>Кол-во</th>
-              <th style={{ padding: 6 }}>Получено</th>
-              <th style={{ padding: 6 }}>Цена, USD</th>
-              <th style={{ padding: 6 }}>Итого, USD</th>
-              <th style={{ padding: 6 }}>Итого, ₽</th>
-              <th style={{ padding: 6 }}>Коды площадок</th>
-            </tr>
-          </thead>
-          <tbody>
-            {order.items.map((item) => (
-              <tr key={item.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                <td style={{ padding: 6 }}>
-                  <strong>#{item.productId}</strong> {item.name}
-                  {item.comment ? (
-                    <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                      {item.comment}
-                    </span>
-                  ) : null}
-                </td>
-                <td style={{ padding: 6 }}>{item.quantity}</td>
-                <td style={{ padding: 6 }}>{item.receivedQuantity}</td>
-                <td style={{ padding: 6 }}>{formatUSD(item.unitUSD)}</td>
-                <td style={{ padding: 6, fontWeight: 600 }}>{formatUSD(item.totalUSD)}</td>
-                <td style={{ padding: 6 }}>{formatUSD(item.totalRUB)}</td>
-                <td style={{ padding: 6, fontSize: 12, maxWidth: 260, wordBreak: "break-word" }}>
-                  {item.sourceCodes || "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <section className={`${CARD_CLASS} mb-4`}>
+        <h2 className="mb-4 text-base font-bold text-gray-900">Позиции закупки</h2>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-gray-100 hover:bg-transparent">
+                <TableHead>Товар</TableHead>
+                <TableHead>Кол-во</TableHead>
+                <TableHead>Получено</TableHead>
+                <TableHead>Цена, USD</TableHead>
+                <TableHead>Итого, USD</TableHead>
+                <TableHead>Итого, ₽</TableHead>
+                <TableHead>Коды площадок</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {order.items.map((item) => (
+                <TableRow key={item.id} className="border-gray-100">
+                  <TableCell className="min-w-[180px]">
+                    <p className="text-sm text-gray-900">
+                      <strong>#{item.productId}</strong> {item.name}
+                    </p>
+                    {item.comment ? (
+                      <p className="mt-0.5 text-xs text-gray-500">{item.comment}</p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="text-sm">{item.quantity}</TableCell>
+                  <TableCell className="text-sm">{item.receivedQuantity}</TableCell>
+                  <TableCell className="text-sm">{formatUSD(item.unitUSD)}</TableCell>
+                  <TableCell className="text-sm font-semibold">
+                    {formatUSD(item.totalUSD)}
+                  </TableCell>
+                  <TableCell className="text-sm">{formatUSD(item.totalRUB)}</TableCell>
+                  <TableCell className="max-w-[240px] break-words text-xs text-gray-500">
+                    {item.sourceCodes || "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </section>
 
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
-        <form onSubmit={(event) => void updateStatus(event)} style={{ ...card, display: "grid", gap: 10 }}>
-          <h2 style={{ fontSize: 16, margin: 0 }}>Статус заказа</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Статус</span>
-              <select value={status} onChange={(event) => setStatus(event.target.value)} style={input}>
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <form onSubmit={(event) => void updateStatus(event)} className={`${CARD_CLASS} grid gap-3`}>
+          <h2 className="text-base font-bold text-gray-900">Статус заказа</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="order-status">Статус</Label>
+              <select
+                id="order-status"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                className={`mt-1.5 ${SELECT_CLASS}`}
+              >
                 {ORDER_STATUSES.map((value) => (
                   <option key={value} value={value}>
                     {ORDER_STATUS_LABELS[value]}
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, width: 170 }}>
-              <span style={labelStyle}>Ожидаемая дата</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="order-expected">Ожидаемая дата</Label>
+              <Input
+                id="order-expected"
                 type="date"
                 value={statusExpectedAt}
                 onChange={(event) => setStatusExpectedAt(event.target.value)}
-                style={input}
+                className="mt-1.5"
               />
-            </label>
+            </div>
           </div>
-          <label style={field}>
-            <span style={labelStyle}>Комментарий</span>
-            <input
+          <div>
+            <Label htmlFor="order-status-comment">Комментарий</Label>
+            <Input
+              id="order-status-comment"
               value={statusComment}
               onChange={(event) => setStatusComment(event.target.value)}
-              style={input}
+              className="mt-1.5"
             />
-          </label>
+          </div>
           <div>
-            <button type="submit" style={button} disabled={saving}>
+            <Button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
               Обновить статус
-            </button>
+            </Button>
           </div>
         </form>
 
-        <form onSubmit={(event) => void recordPayment(event)} style={{ ...card, display: "grid", gap: 10 }}>
-          <h2 style={{ fontSize: 16, margin: 0 }}>Учесть платёж</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 120px" }}>
-              <span style={labelStyle}>Сумма, USD</span>
-              <input
+        <form onSubmit={(event) => void recordPayment(event)} className={`${CARD_CLASS} grid gap-3`}>
+          <h2 className="text-base font-bold text-gray-900">Учесть платёж</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="pay-amount">Сумма, USD</Label>
+              <Input
+                id="pay-amount"
                 value={payAmount}
                 onChange={(event) => setPayAmount(event.target.value)}
-                style={input}
                 inputMode="numeric"
+                className="mt-1.5"
                 required
               />
-            </label>
-            <label style={{ ...field, width: 140 }}>
-              <span style={labelStyle}>Способ</span>
-              <select value={payMethod} onChange={(event) => setPayMethod(event.target.value)} style={input}>
+            </div>
+            <div>
+              <Label htmlFor="pay-method">Способ</Label>
+              <select
+                id="pay-method"
+                value={payMethod}
+                onChange={(event) => setPayMethod(event.target.value)}
+                className={`mt-1.5 ${SELECT_CLASS}`}
+              >
                 {PAYMENT_METHODS.map((value) => (
                   <option key={value} value={value}>
                     {PAYMENT_METHOD_LABELS[value]}
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 180px" }}>
-              <span style={labelStyle}>Платёжный инструмент</span>
+            </div>
+            <div>
+              <Label htmlFor="pay-date">Дата оплаты</Label>
+              <Input
+                id="pay-date"
+                type="date"
+                value={payDate}
+                onChange={(event) => setPayDate(event.target.value)}
+                className="mt-1.5"
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="pay-account">Платёжный инструмент</Label>
               <select
+                id="pay-account"
                 value={payAccountId}
                 onChange={(event) => chooseAccount(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 <option value="">— вручную —</option>
                 {accounts.map((account) => (
@@ -484,59 +544,44 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, width: 140 }}>
-              <span style={labelStyle}>Дата оплаты</span>
-              <input
-                type="date"
-                value={payDate}
-                onChange={(event) => setPayDate(event.target.value)}
-                style={input}
-              />
-            </label>
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 160px" }}>
-              <span style={labelStyle}>Название инструмента</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="pay-account-name">Название инструмента</Label>
+              <Input
+                id="pay-account-name"
                 value={payAccountName}
                 onChange={(event) => setPayAccountName(event.target.value)}
-                style={input}
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, flex: "1 1 180px" }}>
-              <span style={labelStyle}>Реквизиты</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="pay-account-ref">Реквизиты</Label>
+              <Input
+                id="pay-account-ref"
                 value={payAccountRef}
                 onChange={(event) => setPayAccountRef(event.target.value)}
-                style={input}
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, flex: "1 1 140px" }}>
-              <span style={labelStyle}>Номер транзакции</span>
-              <input
-                value={payTransactionId}
-                onChange={(event) => setPayTransactionId(event.target.value)}
-                style={input}
-              />
-            </label>
+            </div>
           </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, width: 140 }}>
-              <span style={labelStyle}>Курс ₽/USD</span>
-              <input
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="pay-rate">Курс ₽/USD</Label>
+              <Input
+                id="pay-rate"
                 value={payRate}
                 onChange={(event) => setPayRate(event.target.value)}
-                style={input}
                 inputMode="decimal"
+                className="mt-1.5"
               />
-            </label>
-            <label style={{ ...field, width: 190 }}>
-              <span style={labelStyle}>Источник курса</span>
+            </div>
+            <div>
+              <Label htmlFor="pay-rate-source">Источник курса</Label>
               <select
+                id="pay-rate-source"
                 value={payRateSource}
                 onChange={(event) => setPayRateSource(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 {EXCHANGE_RATE_SOURCES.map((value) => (
                   <option key={value} value={value}>
@@ -544,18 +589,28 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Комментарий</span>
-              <input
-                value={payComment}
-                onChange={(event) => setPayComment(event.target.value)}
-                style={input}
+            </div>
+            <div>
+              <Label htmlFor="pay-transaction">Номер транзакции</Label>
+              <Input
+                id="pay-transaction"
+                value={payTransactionId}
+                onChange={(event) => setPayTransactionId(event.target.value)}
+                className="mt-1.5"
               />
-            </label>
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="pay-comment">Комментарий</Label>
+            <Input
+              id="pay-comment"
+              value={payComment}
+              onChange={(event) => setPayComment(event.target.value)}
+              className="mt-1.5"
+            />
           </div>
           {rates.length > 0 ? (
-            <p style={{ margin: 0, fontSize: 12, color: p.muted }}>
+            <p className="text-xs text-gray-400">
               Последние курсы:{" "}
               {rates
                 .slice(0, 4)
@@ -567,76 +622,89 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             </p>
           ) : null}
           <div>
-            <button type="submit" style={button} disabled={saving}>
+            <Button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
               Записать платёж
-            </button>
+            </Button>
           </div>
         </form>
       </div>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Платежи</h2>
+      <section className={`${CARD_CLASS} mb-4`}>
+        <h2 className="mb-4 text-base font-bold text-gray-900">Платежи</h2>
         {order.payments.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Платежей пока нет.</p>
+          <p className="text-sm text-gray-500">Платежей пока нет.</p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }}>Дата</th>
-                <th style={{ padding: 6 }}>Способ</th>
-                <th style={{ padding: 6 }}>Инструмент</th>
-                <th style={{ padding: 6 }}>USD</th>
-                <th style={{ padding: 6 }}>₽</th>
-                <th style={{ padding: 6 }}>Курс</th>
-                <th style={{ padding: 6 }}>Транзакция</th>
-                <th style={{ padding: 6 }}>Комментарий</th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.payments.map((payment) => (
-                <tr key={payment.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>{formatDate(payment.paidAt)}</td>
-                  <td style={{ padding: 6 }}>
-                    {PAYMENT_METHOD_LABELS[payment.paymentMethod] ?? payment.paymentMethod}
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    {payment.accountName || "—"}
-                    {payment.accountId ? (
-                      <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                        {payment.accountId}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6, fontWeight: 600 }}>{formatUSD(payment.amountUSD)}</td>
-                  <td style={{ padding: 6, fontWeight: 600 }}>{formatUSD(payment.amountRUB)}</td>
-                  <td style={{ padding: 6 }}>
-                    {payment.exchangeRate ?? "—"}
-                    {payment.exchangeRateSource ? (
-                      <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                        {EXCHANGE_RATE_SOURCE_LABELS[payment.exchangeRateSource] ??
-                          payment.exchangeRateSource}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6 }}>{payment.transactionId || "—"}</td>
-                  <td style={{ padding: 6 }}>{payment.comment || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Дата</TableHead>
+                  <TableHead>Способ</TableHead>
+                  <TableHead>Инструмент</TableHead>
+                  <TableHead>USD</TableHead>
+                  <TableHead>₽</TableHead>
+                  <TableHead>Курс</TableHead>
+                  <TableHead>Транзакция</TableHead>
+                  <TableHead>Комментарий</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {order.payments.map((payment) => (
+                  <TableRow key={payment.id} className="border-gray-100">
+                    <TableCell className="whitespace-nowrap text-sm">
+                      {formatDate(payment.paidAt)}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {PAYMENT_METHOD_LABELS[payment.paymentMethod] ?? payment.paymentMethod}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {payment.accountName || "—"}
+                      {payment.accountId ? (
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          {payment.accountId}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-sm font-semibold">
+                      {formatUSD(payment.amountUSD)}
+                    </TableCell>
+                    <TableCell className="text-sm font-semibold">
+                      {formatUSD(payment.amountRUB)}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {payment.exchangeRate ?? "—"}
+                      {payment.exchangeRateSource ? (
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          {EXCHANGE_RATE_SOURCE_LABELS[payment.exchangeRateSource] ??
+                            payment.exchangeRateSource}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-sm">{payment.transactionId || "—"}</TableCell>
+                    <TableCell className="text-sm">{payment.comment || "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
 
       {canReceive ? (
-        <form onSubmit={(event) => void receive(event)} style={{ ...card, display: "grid", gap: 10 }}>
-          <h2 style={{ fontSize: 16, margin: 0 }}>Приёмка на склад</h2>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ ...field, flex: "1 1 200px" }}>
-              <span style={labelStyle}>Склад</span>
+        <form onSubmit={(event) => void receive(event)} className={`${CARD_CLASS} mb-4 grid gap-3`}>
+          <h2 className="text-base font-bold text-gray-900">Приёмка на склад</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="receive-warehouse">Склад</Label>
               <select
+                id="receive-warehouse"
                 value={receiveWarehouseId}
                 onChange={(event) => setReceiveWarehouseId(event.target.value)}
-                style={input}
+                className={`mt-1.5 ${SELECT_CLASS}`}
               >
                 {warehouses.map((warehouse) => (
                   <option key={warehouse.id} value={warehouse.id}>
@@ -644,25 +712,36 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   </option>
                 ))}
               </select>
-            </label>
-            <label style={{ ...field, flex: "1 1 240px" }}>
-              <span style={labelStyle}>Комментарий к приёмке</span>
-              <input
+            </div>
+            <div>
+              <Label htmlFor="receive-note">Комментарий к приёмке</Label>
+              <Input
+                id="receive-note"
                 value={receiveNote}
                 onChange={(event) => setReceiveNote(event.target.value)}
-                style={input}
+                className="mt-1.5"
               />
-            </label>
+            </div>
           </div>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div className="grid gap-2">
             {receiveItems.map((item, index) => (
-              <div key={item.itemId} style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 14, flex: "1 1 220px" }}>
-                  {item.name} <span style={{ color: p.muted }}>(заказано {item.ordered}, уже получено {item.received})</span>
-                </span>
-                <label style={{ ...field, width: 160 }}>
-                  <span style={labelStyle}>Получено сейчас</span>
-                  <input
+              <div
+                key={item.itemId}
+                className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2 dark:border-white/10"
+              >
+                <p className="text-sm text-gray-900">
+                  {item.name}
+                  <span className="text-gray-400">
+                    {" "}
+                    (заказано {item.ordered}, уже получено {item.received})
+                  </span>
+                </p>
+                <div className="w-40">
+                  <Label htmlFor={`receive-qty-${item.itemId}`} className="text-xs">
+                    Получено сейчас
+                  </Label>
+                  <Input
+                    id={`receive-qty-${item.itemId}`}
                     value={item.add}
                     onChange={(event) =>
                       setReceiveItems((current) =>
@@ -671,117 +750,163 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                         ),
                       )
                     }
-                    style={input}
                     inputMode="numeric"
+                    className="mt-1"
                   />
-                </label>
+                </div>
               </div>
             ))}
           </div>
           <div>
-            <button type="submit" style={button} disabled={saving}>
+            <Button
+              type="submit"
+              disabled={saving}
+              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
               Оприходовать
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
 
-      <form onSubmit={(event) => void saveTracking(event)} style={{ ...card, display: "grid", gap: 10 }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Отслеживание отправки</h2>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <label style={{ ...field, width: 210 }}>
-            <span style={labelStyle}>Ветка</span>
-            <select value={trackType} onChange={(event) => setTrackType(event.target.value)} style={input}>
+      <form onSubmit={(event) => void saveTracking(event)} className={`${CARD_CLASS} grid gap-3`}>
+        <h2 className="text-base font-bold text-gray-900">Отслеживание отправки</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <Label htmlFor="track-type">Ветка</Label>
+            <select
+              id="track-type"
+              value={trackType}
+              onChange={(event) => setTrackType(event.target.value)}
+              className={`mt-1.5 ${SELECT_CLASS}`}
+            >
               {SHIPMENT_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {SHIPMENT_TYPE_LABELS[value]}
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 160px" }}>
-            <span style={labelStyle}>Трек-номер</span>
-            <input value={trackNumber} onChange={(event) => setTrackNumber(event.target.value)} style={input} />
-          </label>
-          <label style={{ ...field, flex: "1 1 160px" }}>
-            <span style={labelStyle}>Перевозчик</span>
-            <input value={trackCarrier} onChange={(event) => setTrackCarrier(event.target.value)} style={input} />
-          </label>
-          <label style={{ ...field, width: 180 }}>
-            <span style={labelStyle}>Статус</span>
-            <select value={trackStatus} onChange={(event) => setTrackStatus(event.target.value)} style={input}>
+          </div>
+          <div>
+            <Label htmlFor="track-number">Трек-номер</Label>
+            <Input
+              id="track-number"
+              value={trackNumber}
+              onChange={(event) => setTrackNumber(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="track-carrier">Перевозчик</Label>
+            <Input
+              id="track-carrier"
+              value={trackCarrier}
+              onChange={(event) => setTrackCarrier(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="track-status">Статус</Label>
+            <select
+              id="track-status"
+              value={trackStatus}
+              onChange={(event) => setTrackStatus(event.target.value)}
+              className={`mt-1.5 ${SELECT_CLASS}`}
+            >
               {SHIPMENT_STATUSES.map((value) => (
                 <option key={value} value={value}>
                   {SHIPMENT_STATUS_LABELS[value]}
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, width: 160 }}>
-            <span style={labelStyle}>Дата отправки</span>
-            <input
+          </div>
+          <div>
+            <Label htmlFor="track-sent">Дата отправки</Label>
+            <Input
+              id="track-sent"
               type="date"
               value={trackSentAt}
               onChange={(event) => setTrackSentAt(event.target.value)}
-              style={input}
+              className="mt-1.5"
             />
-          </label>
-          <label style={{ ...field, width: 160 }}>
-            <span style={labelStyle}>Ожидаемая дата</span>
-            <input
+          </div>
+          <div>
+            <Label htmlFor="track-expected">Ожидаемая дата</Label>
+            <Input
+              id="track-expected"
               type="date"
               value={trackExpectedAt}
               onChange={(event) => setTrackExpectedAt(event.target.value)}
-              style={input}
+              className="mt-1.5"
             />
-          </label>
-          <label style={{ ...field, flex: "1 1 200px" }}>
-            <span style={labelStyle}>Комментарий</span>
-            <input value={trackNotes} onChange={(event) => setTrackNotes(event.target.value)} style={input} />
-          </label>
+          </div>
+          <div className="lg:col-span-3">
+            <Label htmlFor="track-notes">Комментарий</Label>
+            <Input
+              id="track-notes"
+              value={trackNotes}
+              onChange={(event) => setTrackNotes(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
         </div>
         <div>
-          <button type="submit" style={{ ...secondary, height: 38 }} disabled={saving}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={saving}
+            className={`h-9 px-4 ${OUTLINE_PILL_BUTTON_CLASS}`}
+          >
             Сохранить отслеживание
-          </button>
+          </Button>
         </div>
         {order.shipments.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted, fontSize: 13 }}>Отправок по заказу пока нет.</p>
+          <p className="text-sm text-gray-500">Отправок по заказу пока нет.</p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: p.muted }}>
-                  <th style={{ padding: 6 }}>Ветка</th>
-                  <th style={{ padding: 6 }}>Трек-номер</th>
-                  <th style={{ padding: 6 }}>Перевозчик</th>
-                  <th style={{ padding: 6 }}>Статус</th>
-                  <th style={{ padding: 6 }}>Отправка</th>
-                  <th style={{ padding: 6 }}>Ожидается</th>
-                  <th style={{ padding: 6 }}>Получено</th>
-                  <th style={{ padding: 6 }}>Дней</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Ветка</TableHead>
+                  <TableHead>Трек-номер</TableHead>
+                  <TableHead>Перевозчик</TableHead>
+                  <TableHead>Статус</TableHead>
+                  <TableHead>Отправка</TableHead>
+                  <TableHead>Ожидается</TableHead>
+                  <TableHead>Получено</TableHead>
+                  <TableHead>Дней</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {order.shipments.map((shipment) => (
-                  <tr key={shipment.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                    <td style={{ padding: 6 }}>{SHIPMENT_TYPE_LABELS[shipment.type] ?? shipment.type}</td>
-                    <td style={{ padding: 6 }}>{shipment.trackNumber || "—"}</td>
-                    <td style={{ padding: 6 }}>{shipment.carrier || "—"}</td>
-                    <td style={{ padding: 6, color: SHIPMENT_STATUS_COLORS[shipment.status] ?? p.text, fontWeight: 600 }}>
-                      {SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status}
-                    </td>
-                    <td style={{ padding: 6 }}>{formatDate(shipment.sentAt)}</td>
-                    <td style={{ padding: 6 }}>{formatDate(shipment.expectedAt)}</td>
-                    <td style={{ padding: 6 }}>{formatDate(shipment.receivedAt)}</td>
-                    <td style={{ padding: 6 }}>{shipment.deliveryDays || "—"}</td>
-                  </tr>
+                  <TableRow key={shipment.id} className="border-gray-100">
+                    <TableCell className="text-sm">
+                      {SHIPMENT_TYPE_LABELS[shipment.type] ?? shipment.type}
+                    </TableCell>
+                    <TableCell className="text-sm">{shipment.trackNumber || "—"}</TableCell>
+                    <TableCell className="text-sm">{shipment.carrier || "—"}</TableCell>
+                    <TableCell>
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                          SHIPMENT_STATUS_CLASSES[shipment.status] ??
+                            "bg-gray-100 text-gray-600",
+                        )}
+                      >
+                        {SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm">{formatDate(shipment.sentAt)}</TableCell>
+                    <TableCell className="text-sm">{formatDate(shipment.expectedAt)}</TableCell>
+                    <TableCell className="text-sm">{formatDate(shipment.receivedAt)}</TableCell>
+                    <TableCell className="text-sm">{shipment.deliveryDays || "—"}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </form>
-    </main>
+    </AdminShell>
   );
 }

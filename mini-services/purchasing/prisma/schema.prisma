@@ -32,11 +32,17 @@ model Supplier {
   country   String   @default("")
   status    String   @default("active") // active | suspended
   comment   String   @default("")
+  // Форвардер по умолчанию: его адрес приёма используется для доставки
+  // заказов поставщика (адрес поставщика синхронизируется с этим форвардером)
+  defaultForwarderId String?
+  defaultForwarder   Forwarder? @relation("SupplierDefaultForwarder", fields: [defaultForwarderId], references: [id], onDelete: SetNull)
   addresses SupplierAddress[]
   orders    PurchaseOrder[]
   shipments Shipment[] @relation("SupplierShipments")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([defaultForwarderId])
 }
 
 // Адрес, на который поставщик может принять/доставить заказ.
@@ -68,6 +74,7 @@ model Forwarder {
   status    String   @default("active") // active | suspended
   comment   String   @default("")
   addresses ForwarderAddress[]
+  defaultForSuppliers Supplier[] @relation("SupplierDefaultForwarder")
   shipments Shipment[] @relation("ForwarderShipments")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

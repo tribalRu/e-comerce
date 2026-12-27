@@ -1,12 +1,23 @@
 "use client";
 
 // Отслеживание поставок: список отправок (две ветки — supplier и forwarder),
-// создание отправки, быстросмена статуса и удаление.
+// создание отправки и быстросмена статуса.
 
 import { useCallback, useEffect, useState } from "react";
-import type { CSSProperties } from "react";
-import { AdminHeader } from "@/components/admin-header";
-import { adminStyles, formatDate, useAdminTheme } from "@/lib/admin-theme";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { formatDate } from "@/lib/admin-theme";
 import type {
   ForwarderView,
   PurchaseOrderView,
@@ -16,14 +27,22 @@ import type {
 } from "@/lib/admin-types";
 import {
   SHIPMENT_STATUSES,
-  SHIPMENT_STATUS_COLORS,
+  SHIPMENT_STATUS_CLASSES,
   SHIPMENT_STATUS_LABELS,
   SHIPMENT_TYPES,
   SHIPMENT_TYPE_LABELS,
 } from "@/lib/purchase-ui";
+import {
+  CARD_CLASS,
+  ERROR_BANNER_CLASS,
+  RED_PILL_BUTTON_CLASS,
+  SELECT_CLASS,
+  SUCCESS_BANNER_CLASS,
+} from "@/lib/ui";
+import { cn } from "@/lib/utils";
+import { Loader2, Trash2 } from "lucide-react";
 
 export function ShipmentsView() {
-  const { dark, p, toggleTheme } = useAdminTheme();
   const [shipments, setShipments] = useState<ShipmentView[] | null>(null);
   const [orders, setOrders] = useState<PurchaseOrderView[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
@@ -150,7 +169,7 @@ export function ShipmentsView() {
   };
 
   const remove = async (shipment: ShipmentView) => {
-    if (!window.confirm("Удалить отправку?")) return;
+    setError(null);
     const response = await fetch(`/api/admin/shipments/${shipment.id}`, {
       method: "DELETE",
     }).catch(() => null);
@@ -162,38 +181,49 @@ export function ShipmentsView() {
     load();
   };
 
-  const { page, card, input, button, secondary } = adminStyles(p);
-  const field = { display: "grid", gap: 4, fontSize: 13 } as CSSProperties;
-  const labelStyle = { color: p.muted, fontWeight: 600 } as CSSProperties;
-
   return (
-    <main style={page}>
-      <AdminHeader title="Отправки" current="shipments" dark={dark} p={p} toggleTheme={toggleTheme} />
+    <AdminShell active="shipments">
+      <AdminPageHeader
+        title="Отправки"
+        description="Поставки от поставщика к форвардеру и от форвардера в магазин"
+      />
 
-      {error ? <p style={{ ...card, color: "#A80000", margin: 0, padding: 12 }}>{error}</p> : null}
+      {error ? (
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {error}
+        </div>
+      ) : null}
       {notice ? (
-        <p style={{ ...card, color: "#0f7b3f", margin: 0, padding: 12 }}>{notice}</p>
+        <div role="status" className={`mb-4 ${SUCCESS_BANNER_CLASS}`}>
+          {notice}
+        </div>
       ) : null}
 
-      <form onSubmit={(event) => void save(event)} style={{ ...card, display: "grid", gap: 12 }}>
-        <h2 style={{ fontSize: 16, margin: 0 }}>Новая отправка</h2>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <label style={{ ...field, width: 210 }}>
-            <span style={labelStyle}>Ветка</span>
-            <select value={type} onChange={(event) => setType(event.target.value)} style={input}>
+      <form onSubmit={(event) => void save(event)} className={`${CARD_CLASS} mb-4 grid gap-3`}>
+        <h2 className="text-base font-bold text-gray-900">Новая отправка</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <Label htmlFor="shipment-type">Ветка</Label>
+            <select
+              id="shipment-type"
+              value={type}
+              onChange={(event) => setType(event.target.value)}
+              className={`mt-1.5 ${SELECT_CLASS}`}
+            >
               {SHIPMENT_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {SHIPMENT_TYPE_LABELS[value]}
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 180px" }}>
-            <span style={labelStyle}>Заказ поставщику</span>
+          </div>
+          <div className="lg:col-span-2">
+            <Label htmlFor="shipment-order">Заказ поставщику</Label>
             <select
+              id="shipment-order"
               value={purchaseOrderId}
               onChange={(event) => setPurchaseOrderId(event.target.value)}
-              style={input}
+              className={`mt-1.5 ${SELECT_CLASS}`}
             >
               <option value="">— не привязан —</option>
               {orders.map((order) => (
@@ -202,13 +232,29 @@ export function ShipmentsView() {
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 160px" }}>
-            <span style={labelStyle}>Поставщик</span>
+          </div>
+          <div>
+            <Label htmlFor="shipment-status">Статус</Label>
             <select
+              id="shipment-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className={`mt-1.5 ${SELECT_CLASS}`}
+            >
+              {SHIPMENT_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {SHIPMENT_STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label htmlFor="shipment-supplier">Поставщик</Label>
+            <select
+              id="shipment-supplier"
               value={supplierId}
               onChange={(event) => setSupplierId(event.target.value)}
-              style={input}
+              className={`mt-1.5 ${SELECT_CLASS}`}
             >
               <option value="">—</option>
               {suppliers.map((supplier) => (
@@ -217,13 +263,14 @@ export function ShipmentsView() {
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 160px" }}>
-            <span style={labelStyle}>Форвардер</span>
+          </div>
+          <div>
+            <Label htmlFor="shipment-forwarder">Форвардер</Label>
             <select
+              id="shipment-forwarder"
               value={forwarderId}
               onChange={(event) => setForwarderId(event.target.value)}
-              style={input}
+              className={`mt-1.5 ${SELECT_CLASS}`}
             >
               <option value="">—</option>
               {forwarders.map((forwarder) => (
@@ -232,15 +279,14 @@ export function ShipmentsView() {
                 </option>
               ))}
             </select>
-          </label>
-        </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <label style={{ ...field, flex: "1 1 170px" }}>
-            <span style={labelStyle}>Склад-отправитель</span>
+          </div>
+          <div>
+            <Label htmlFor="shipment-from">Склад-отправитель</Label>
             <select
+              id="shipment-from"
               value={fromWarehouseId}
               onChange={(event) => setFromWarehouseId(event.target.value)}
-              style={input}
+              className={`mt-1.5 ${SELECT_CLASS}`}
             >
               <option value="">—</option>
               {warehouses.map((warehouse) => (
@@ -249,13 +295,14 @@ export function ShipmentsView() {
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 170px" }}>
-            <span style={labelStyle}>Склад-получатель</span>
+          </div>
+          <div>
+            <Label htmlFor="shipment-to">Склад-получатель</Label>
             <select
+              id="shipment-to"
               value={toWarehouseId}
               onChange={(event) => setToWarehouseId(event.target.value)}
-              style={input}
+              className={`mt-1.5 ${SELECT_CLASS}`}
             >
               <option value="">—</option>
               {warehouses.map((warehouse) => (
@@ -264,161 +311,198 @@ export function ShipmentsView() {
                 </option>
               ))}
             </select>
-          </label>
-          <label style={{ ...field, flex: "1 1 150px" }}>
-            <span style={labelStyle}>Трек-номер</span>
-            <input value={trackNumber} onChange={(event) => setTrackNumber(event.target.value)} style={input} />
-          </label>
-          <label style={{ ...field, flex: "1 1 150px" }}>
-            <span style={labelStyle}>Перевозчик</span>
-            <input value={carrier} onChange={(event) => setCarrier(event.target.value)} style={input} />
-          </label>
-          <label style={{ ...field, width: 190 }}>
-            <span style={labelStyle}>Статус</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value)} style={input}>
-              {SHIPMENT_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {SHIPMENT_STATUS_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <label style={{ ...field, width: 170 }}>
-            <span style={labelStyle}>Дата отправки</span>
-            <input type="date" value={sentAt} onChange={(event) => setSentAt(event.target.value)} style={input} />
-          </label>
-          <label style={{ ...field, width: 170 }}>
-            <span style={labelStyle}>Ожидаемая дата</span>
-            <input
+          </div>
+          <div>
+            <Label htmlFor="shipment-track">Трек-номер</Label>
+            <Input
+              id="shipment-track"
+              value={trackNumber}
+              onChange={(event) => setTrackNumber(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="shipment-carrier">Перевозчик</Label>
+            <Input
+              id="shipment-carrier"
+              value={carrier}
+              onChange={(event) => setCarrier(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="shipment-sent">Дата отправки</Label>
+            <Input
+              id="shipment-sent"
+              type="date"
+              value={sentAt}
+              onChange={(event) => setSentAt(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="shipment-expected">Ожидаемая дата</Label>
+            <Input
+              id="shipment-expected"
               type="date"
               value={expectedAt}
               onChange={(event) => setExpectedAt(event.target.value)}
-              style={input}
+              className="mt-1.5"
             />
-          </label>
-          <label style={{ ...field, width: 170 }}>
-            <span style={labelStyle}>Дата получения</span>
-            <input
+          </div>
+          <div>
+            <Label htmlFor="shipment-received">Дата получения</Label>
+            <Input
+              id="shipment-received"
               type="date"
               value={receivedAt}
               onChange={(event) => setReceivedAt(event.target.value)}
-              style={input}
+              className="mt-1.5"
             />
-          </label>
-          <label style={{ ...field, flex: "1 1 240px" }}>
-            <span style={labelStyle}>Комментарий</span>
-            <input value={notes} onChange={(event) => setNotes(event.target.value)} style={input} />
-          </label>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <Label htmlFor="shipment-notes">Комментарий</Label>
+            <Input
+              id="shipment-notes"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              className="mt-1.5"
+            />
+          </div>
         </div>
         <div>
-          <button type="submit" style={button} disabled={saving}>
-            {saving ? "Сохраняем…" : "Создать отправку"}
-          </button>
+          <Button
+            type="submit"
+            disabled={saving}
+            className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
+          >
+            {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            Создать отправку
+          </Button>
         </div>
       </form>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Отправки</h2>
+      <section className={CARD_CLASS}>
+        <h2 className="mb-4 text-base font-bold text-gray-900">Отправки</h2>
         {shipments === null ? (
-          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
+          <div className="space-y-2.5">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-12 w-full rounded-lg" />
+            ))}
+          </div>
         ) : shipments.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Отправок нет.</p>
+          <p className="text-sm text-gray-500">Отправок пока нет.</p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }}>Ветка</th>
-                <th style={{ padding: 6 }}>Заказ</th>
-                <th style={{ padding: 6 }}>Трек-номер</th>
-                <th style={{ padding: 6 }}>Маршрут</th>
-                <th style={{ padding: 6 }}>Отправка</th>
-                <th style={{ padding: 6 }}>Ожидается</th>
-                <th style={{ padding: 6 }}>Получено</th>
-                <th style={{ padding: 6 }}>Дней</th>
-                <th style={{ padding: 6 }}>Статус</th>
-                <th style={{ padding: 6 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {shipments.map((shipment) => (
-                <tr key={shipment.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6 }}>{SHIPMENT_TYPE_LABELS[shipment.type] ?? shipment.type}</td>
-                  <td style={{ padding: 6 }}>
-                    {shipment.purchaseOrder ? (
-                      <a
-                        href={`/orders/${shipment.purchaseOrder.id}`}
-                        style={{ color: p.accent, fontWeight: 600 }}
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Ветка</TableHead>
+                  <TableHead>Заказ</TableHead>
+                  <TableHead>Трек-номер</TableHead>
+                  <TableHead>Маршрут</TableHead>
+                  <TableHead>Отправка</TableHead>
+                  <TableHead>Ожидается</TableHead>
+                  <TableHead>Получено</TableHead>
+                  <TableHead>Дней</TableHead>
+                  <TableHead>Статус</TableHead>
+                  <TableHead className="w-12" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shipments.map((shipment) => (
+                  <TableRow key={shipment.id} className="border-gray-100">
+                    <TableCell className="text-xs text-gray-700">
+                      {SHIPMENT_TYPE_LABELS[shipment.type] ?? shipment.type}
+                    </TableCell>
+                    <TableCell>
+                      {shipment.purchaseOrder ? (
+                        <a
+                          href={`/orders/${shipment.purchaseOrder.id}`}
+                          className="text-sm font-semibold text-[#CC0000]"
+                        >
+                          {shipment.purchaseOrder.number}
+                        </a>
+                      ) : (
+                        <span className="text-sm text-gray-400">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
+                      {shipment.trackNumber || "—"}
+                      {shipment.carrier ? (
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          {shipment.carrier}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-xs text-gray-600">
+                      {shipment.fromWarehouse?.name ?? "—"} → {shipment.toWarehouse?.name ?? "—"}
+                      {shipment.supplier ? (
+                        <span className="mt-0.5 block text-gray-400">{shipment.supplier.name}</span>
+                      ) : null}
+                      {shipment.forwarder ? (
+                        <span className="mt-0.5 block text-gray-400">
+                          {shipment.forwarder.name}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-gray-600">
+                      {formatDate(shipment.sentAt)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-gray-600">
+                      {formatDate(shipment.expectedAt)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-gray-600">
+                      {formatDate(shipment.receivedAt)}
+                    </TableCell>
+                    <TableCell className="text-xs text-gray-600">
+                      {shipment.deliveryDays || "—"}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                          SHIPMENT_STATUS_CLASSES[shipment.status] ?? "bg-gray-100 text-gray-600",
+                        )}
                       >
-                        {shipment.purchaseOrder.number}
-                      </a>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    {shipment.trackNumber || "—"}
-                    {shipment.carrier ? (
-                      <span style={{ display: "block", color: p.muted }}>{shipment.carrier}</span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    {shipment.fromWarehouse?.name ?? "—"} → {shipment.toWarehouse?.name ?? "—"}
-                    {shipment.supplier ? (
-                      <span style={{ display: "block", color: p.muted }}>
-                        {shipment.supplier.name}
+                        {SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status}
                       </span>
-                    ) : null}
-                    {shipment.forwarder ? (
-                      <span style={{ display: "block", color: p.muted }}>
-                        {shipment.forwarder.name}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6 }}>{formatDate(shipment.sentAt)}</td>
-                  <td style={{ padding: 6 }}>{formatDate(shipment.expectedAt)}</td>
-                  <td style={{ padding: 6 }}>{formatDate(shipment.receivedAt)}</td>
-                  <td style={{ padding: 6 }}>{shipment.deliveryDays || "—"}</td>
-                  <td style={{ padding: 6 }}>
-                    <select
-                      value={shipment.status}
-                      onChange={(event) => void updateStatus(shipment, event.target.value)}
-                      aria-label="Статус отправки"
-                      style={{
-                        ...input,
-                        height: 30,
-                        fontSize: 13,
-                        color: SHIPMENT_STATUS_COLORS[shipment.status] ?? p.text,
-                      }}
-                    >
-                      {SHIPMENT_STATUSES.map((value) => (
-                        <option key={value} value={value}>
-                          {SHIPMENT_STATUS_LABELS[value]}
-                        </option>
-                      ))}
-                    </select>
-                    {shipment.notes ? (
-                      <span style={{ display: "block", color: p.muted, fontSize: 12, marginTop: 4 }}>
-                        {shipment.notes}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                    <button
-                      type="button"
-                      onClick={() => void remove(shipment)}
-                      style={{ ...secondary, height: 30, fontSize: 13 }}
-                    >
-                      Удалить
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <select
+                        value={shipment.status}
+                        onChange={(event) => void updateStatus(shipment, event.target.value)}
+                        aria-label="Статус отправки"
+                        className="mt-1.5 block h-7 w-full rounded-md border border-gray-200 bg-transparent px-1.5 text-xs text-gray-600 outline-none dark:border-white/15"
+                      >
+                        {SHIPMENT_STATUSES.map((value) => (
+                          <option key={value} value={value}>
+                            {SHIPMENT_STATUS_LABELS[value]}
+                          </option>
+                        ))}
+                      </select>
+                      {shipment.notes ? (
+                        <span className="mt-1 block text-xs text-gray-400">{shipment.notes}</span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => void remove(shipment)}
+                        aria-label="Удалить отправку"
+                        title="Удалить отправку"
+                        className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000]"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
-    </main>
+    </AdminShell>
   );
 }

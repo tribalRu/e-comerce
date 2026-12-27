@@ -1,16 +1,19 @@
 // Форвардеры: справочник организаций-получателей за границей (с адресами приёма).
-// В отличие от поставщиков, отправки ссылаются на форвардера с onDelete SetNull,
-// поэтому удаление безопасно для истории.
+// Изменение адресов форвардера синхронизирует адреса-снимки у поставщиков,
+// у которых он выбран «форвардером по умолчанию».
 
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
-import { normalizeAddresses } from "@/lib/suppliers";
+import {
+  forwarderDefaultAddressRow,
+  normalizeAddresses,
+} from "@/lib/suppliers";
 import type { AddressInput, UpdateForwarderInput } from "@/lib/validation";
 
 const forwarderInclude = {
   addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
-  _count: { select: { shipments: true } },
+  _count: { select: { shipments: true, defaultForSuppliers: true } },
 } satisfies Prisma.ForwarderInclude;
 
 export type ForwarderView = Prisma.ForwarderGetPayload<{ include: typeof forwarderInclude }>;
@@ -54,6 +57,29 @@ export async function createForwarder(input: CreateForwarderInput): Promise<Forw
   });
 }
 
+/** Перезаписать адрес-снимок у поставщиков, выбравших форвардера по умолчанию. */
+async function syncSuppliersForForwarder(
+  tx: Prisma.TransactionClient,
+  forwarderId: string,
+): Promise<void> {
+  const forwarder = await tx.forwarder.findUnique({
+    where: { id: forwarderId },
+    include: {
+      addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
+      defaultForSuppliers: { select: { id: true } },
+    },
+  });
+  if (!forwarder || forwarder.defaultForSuppliers.length === 0) return;
+
+  const snapshot = forwarderDefaultAddressRow(forwarder);
+  for (const supplier of forwarder.defaultForSuppliers) {
+    await tx.supplierAddress.deleteMany({ where: { supplierId: supplier.id } });
+    if (snapshot) {
+      await tx.supplierAddress.create({ data: { supplierId: supplier.id, ...snapshot } });
+    }
+  }
+}
+
 export async function updateForwarder(
   id: string,
   input: UpdateForwarderInput,
@@ -84,12 +110,23 @@ export async function updateForwarder(
           : {}),
       },
     });
+    // Название попадает в подпись адреса-снимка, адреса — в сам снимок:
+    // синхронизируем при любом изменении форвардера.
+    await syncSuppliersForForwarder(tx, id);
     return tx.forwarder.findUniqueOrThrow({ where: { id }, include: forwarderInclude });
   });
 }
 
 export async function deleteForwarder(id: string): Promise<void> {
-  const existing = await db.forwarder.findUnique({ where: { id } });
+  const existing = await db.forwarder.findUnique({
+    where: { id },
+    include: { defaultForSuppliers: { select: { id: true } } },
+  });
   if (!existing) throw notFound("FORWARDER_NOT_FOUND", "Форвардер не найден");
-  await db.forwarder.delete({ where: { id } });
+  await db.$transaction(async (tx) => {
+    for (const supplier of existing.defaultForSuppliers) {
+      await tx.supplierAddress.deleteMany({ where: { supplierId: supplier.id } });
+    }
+    await tx.forwarder.delete({ where: { id } });
+  });
 }

@@ -67,6 +67,7 @@ export const createSupplierSchema = z.object({
   country: z.string().trim().min(2, "Укажите страну").max(100),
   status: z.enum(["active", "suspended"]).default("active"),
   comment: z.string().trim().max(1000).optional().default(""),
+  defaultForwarderId: z.string().trim().min(1).max(64).nullable().optional(),
   addresses: z.array(addressSchema).max(50).optional(),
 });
 
@@ -75,6 +76,7 @@ export const updateSupplierSchema = z.object({
   country: z.string().trim().min(2, "Укажите страну").max(100).optional(),
   status: z.enum(["active", "suspended"]).optional(),
   comment: z.string().trim().max(1000).optional(),
+  defaultForwarderId: z.string().trim().min(1).max(64).nullable().optional(),
   addresses: z.array(addressSchema).max(50).optional(),
 });
 export type SupplierInput = z.infer<typeof createSupplierSchema>;

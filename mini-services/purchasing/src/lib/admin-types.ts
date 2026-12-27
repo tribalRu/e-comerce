@@ -16,6 +16,8 @@ export interface SupplierView {
   country: string;
   status: string;
   comment: string;
+  defaultForwarderId: string | null;
+  defaultForwarder: { id: string; name: string; country: string } | null;
   addresses: AddressView[];
   _count: { orders: number };
 }
@@ -27,7 +29,7 @@ export interface ForwarderView {
   status: string;
   comment: string;
   addresses: AddressView[];
-  _count: { shipments: number };
+  _count: { shipments: number; defaultForSuppliers: number };
 }
 
 export interface WarehouseView {

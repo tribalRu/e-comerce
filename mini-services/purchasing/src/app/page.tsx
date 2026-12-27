@@ -1,20 +1,36 @@
 "use client";
 
-// Админка закупок: вход по паролю (cookie km_admin), список заказов поставщику
-// с фильтрами по статусу и поставщику.
+// Админка закупок: вход по паролю (cookie km_admin, как в админке сайта)
+// и список заказов поставщику с фильтрами по статусу и поставщику.
 
 import { useCallback, useEffect, useState } from "react";
-import { AdminHeader } from "@/components/admin-header";
-import { adminStyles, formatDate, formatUSD, useAdminTheme } from "@/lib/admin-theme";
+import { LockKeyhole, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { formatDate, formatUSD, useAdminTheme } from "@/lib/admin-theme";
 import type { PurchaseOrderView, SupplierView } from "@/lib/admin-types";
 import {
   ORDER_STATUSES,
-  ORDER_STATUS_COLORS,
+  ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
 } from "@/lib/purchase-ui";
+import { cn } from "@/lib/utils";
+
+const FILTER_SELECT_CLASS =
+  "h-10 rounded-full border border-gray-300 bg-white px-4 text-sm text-gray-700 shadow-xs outline-none transition-colors focus-visible:border-[#CC0000] focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20 dark:border-white/15 dark:bg-[#18181b] dark:text-gray-200";
 
 export default function PurchasingAdminPage() {
-  const { dark, p, toggleTheme } = useAdminTheme();
+  const { dark } = useAdminTheme();
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -75,210 +91,233 @@ export default function PurchasingAdminPage() {
     setAdmin(true);
   };
 
-  const { page, card, input, button, secondary, themeButton } = adminStyles(p);
-
   if (admin === null) {
-    return <main style={page}>Загружаем…</main>;
+    return (
+      <div className={cn("flex min-h-screen items-center justify-center bg-[#F7F7F7]", dark && "dark")}>
+        <p className="text-sm text-gray-500">Проверка доступа…</p>
+      </div>
+    );
   }
 
   if (!admin) {
     return (
-      <main
-        style={{
-          padding: 24,
-          maxWidth: 360,
-          minHeight: "100vh",
-          boxSizing: "border-box",
-          background: p.page,
-          color: p.text,
-        }}
+      <div
+        className={cn(
+          "flex min-h-screen items-center justify-center bg-[#F7F7F7] px-4 py-10",
+          dark && "dark",
+        )}
+        suppressHydrationWarning
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h1 style={{ fontSize: 22, marginTop: 0 }}>Закупки — вход</h1>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            style={themeButton}
-            aria-label="Переключить тему"
+        <form
+          onSubmit={(event) => void login(event)}
+          className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#18181b]"
+        >
+          <div className="flex size-11 items-center justify-center rounded-full bg-[#EBEBEB] dark:bg-white/10">
+            <LockKeyhole className="size-5 text-gray-700 dark:text-gray-200" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-xl font-bold tracking-tight text-gray-900">
+            Вход в админку закупок
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Введите пароль администратора, чтобы управлять закупками и остатками.
+          </p>
+
+          <label
+            htmlFor="admin-password"
+            className="mt-5 block text-sm font-semibold text-gray-900"
           >
-            {dark ? "☀️" : "🌙"}
-          </button>
-        </div>
-        <form onSubmit={(event) => void login(event)} style={{ ...card, display: "grid", gap: 12 }}>
-          <label htmlFor="admin-password" style={{ fontSize: 14, fontWeight: 600 }}>
-            Пароль администратора
+            Пароль
           </label>
-          <input
+          <Input
             id="admin-password"
             type="password"
+            autoComplete="current-password"
+            autoFocus
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            style={input}
-            autoComplete="current-password"
+            className="mt-1.5 rounded-full border-gray-300"
+            aria-invalid={loginError !== null}
           />
-          <button type="submit" style={button}>
+          {loginError ? (
+            <p role="alert" className="mt-2 text-sm text-[#CC0000]">
+              {loginError}
+            </p>
+          ) : null}
+
+          <Button
+            type="submit"
+            disabled={password.length === 0}
+            className="mt-4 w-full rounded-full bg-[#CC0000] text-white hover:bg-[#AA0000]"
+          >
             Войти
-          </button>
-          {loginError ? <p style={{ color: "#A80000", margin: 0 }}>{loginError}</p> : null}
+          </Button>
         </form>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main style={page}>
-      <AdminHeader
-        title="Закупки"
-        current="orders"
-        extra={
-          <a
-            href="/orders/new"
-            style={{
-              ...button,
-              display: "inline-flex",
-              alignItems: "center",
-              textDecoration: "none",
-            }}
+    <AdminShell active="orders">
+      <AdminPageHeader
+        title="Заказы поставщику"
+        description="Закупки, оплаты поставщикам и приёмка товара на склады"
+        actions={
+          <Button
+            asChild
+            className="h-10 rounded-full bg-[#CC0000] px-4 text-white hover:bg-[#A80000]"
           >
-            Новый заказ
-          </a>
+            <a href="/orders/new">
+              <Plus className="size-4" aria-hidden="true" />
+              Новый заказ
+            </a>
+          </Button>
         }
-        dark={dark}
-        p={p}
-        toggleTheme={toggleTheme}
       />
 
-      <div style={{ ...card, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          aria-label="Фильтр по статусу"
-          style={input}
+      {error ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-[#F5C2C2] bg-[#FCE8E8] px-4 py-3 text-sm text-[#A80000] dark:border-white/15"
         >
-          <option value="all">Все статусы</option>
-          {ORDER_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {ORDER_STATUS_LABELS[status] ?? status}
-            </option>
-          ))}
-        </select>
-        <select
-          value={supplierFilter}
-          onChange={(event) => setSupplierFilter(event.target.value)}
-          aria-label="Фильтр по поставщику"
-          style={input}
-        >
-          <option value="all">Все поставщики</option>
-          {suppliers.map((supplier) => (
-            <option key={supplier.id} value={supplier.id}>
-              {supplier.name}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={() => loadOrders()} style={secondary}>
-          Обновить
-        </button>
-        {orders ? (
-          <span style={{ marginLeft: "auto", fontSize: 13, color: p.muted }}>
-            Заказов: {orders.length}
-          </span>
-        ) : null}
+          {error}
+        </div>
+      ) : null}
+
+      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10">
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Фильтр по статусу"
+            className={FILTER_SELECT_CLASS}
+          >
+            <option value="all">Все статусы</option>
+            {ORDER_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {ORDER_STATUS_LABELS[status] ?? status}
+              </option>
+            ))}
+          </select>
+          <select
+            value={supplierFilter}
+            onChange={(event) => setSupplierFilter(event.target.value)}
+            aria-label="Фильтр по поставщику"
+            className={FILTER_SELECT_CLASS}
+          >
+            <option value="all">Все поставщики</option>
+            {suppliers.map((supplier) => (
+              <option key={supplier.id} value={supplier.id}>
+                {supplier.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => loadOrders()}
+            className="h-10 rounded-full border-gray-300 px-4"
+          >
+            Обновить
+          </Button>
+          {orders ? (
+            <span className="ml-auto text-xs text-gray-400">Заказов: {orders.length}</span>
+          ) : null}
+        </div>
       </div>
 
-      <section style={{ ...card, overflowX: "auto" }}>
-        {error ? (
-          <p style={{ margin: 0, color: "#A80000" }}>{error}</p>
-        ) : orders === null ? (
-          <p style={{ margin: 0, color: p.muted }}>Загружаем…</p>
+      <div className="mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/10">
+        {orders === null ? (
+          <div className="space-y-2 p-4">
+            {Array.from({ length: 5 }, (_, index) => (
+              <Skeleton key={index} className="h-14 w-full rounded-lg" />
+            ))}
+          </div>
         ) : orders.length === 0 ? (
-          <p style={{ margin: 0, color: p.muted }}>Заказов нет.</p>
+          <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
+            <p className="text-sm font-bold text-gray-900">Заказов пока нет</p>
+            <p className="max-w-xs text-xs text-gray-500">
+              Создайте первый заказ поставщику — он появится в списке и в истории
+            </p>
+          </div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", color: p.muted }}>
-                <th style={{ padding: 6 }}>Номер</th>
-                <th style={{ padding: 6 }}>Дата</th>
-                <th style={{ padding: 6 }}>Поставщик</th>
-                <th style={{ padding: 6 }}>Позиции</th>
-                <th style={{ padding: 6 }}>Сумма</th>
-                <th style={{ padding: 6 }}>Оплачено</th>
-                <th style={{ padding: 6 }}>Статус</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id} style={{ borderTop: `1px solid ${p.rowBorder}` }}>
-                  <td style={{ padding: 6 }}>
-                    <a
-                      href={`/orders/${order.id}`}
-                      style={{
-                        fontWeight: 700,
-                        color: p.accent,
-                        textDecoration: "underline",
-                      }}
-                    >
-                      {order.number}
-                    </a>
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    {formatDate(order.createdAt)}
-                    {order.orderNumber ? (
-                      <span style={{ display: "block", color: p.muted, fontSize: 12 }}>
-                        заказ сайта {order.orderNumber}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6 }}>{order.supplier.name}</td>
-                  <td style={{ padding: 6, minWidth: 220 }}>
-                    {order.items.length === 0 ? (
-                      <span style={{ color: p.muted }}>—</span>
-                    ) : (
-                      <span style={{ display: "grid", gap: 2 }}>
-                        {order.items.map((item) => (
-                          <span key={item.id}>
-                            {item.quantity}× {item.name}
-                            <span style={{ color: p.muted }}> · {formatUSD(item.unitUSD)}/шт</span>
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </td>
-                  <td style={{ padding: 6, whiteSpace: "nowrap", fontWeight: 600 }}>
-                    {formatUSD(order.totalUSD)}
-                    {order.paidUSD > 0 ? (
-                      <span
-                        style={{
-                          display: "block",
-                          fontSize: 12,
-                          fontWeight: 400,
-                          color: order.paidUSD >= order.totalUSD ? "#0f7b3f" : "#b45309",
-                        }}
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-gray-100 hover:bg-transparent">
+                  <TableHead>Номер</TableHead>
+                  <TableHead>Дата</TableHead>
+                  <TableHead>Поставщик</TableHead>
+                  <TableHead>Позиции</TableHead>
+                  <TableHead>Сумма</TableHead>
+                  <TableHead>Оплачено</TableHead>
+                  <TableHead>Статус</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orders.map((order) => (
+                  <TableRow key={order.id} className="border-gray-100">
+                    <TableCell>
+                      <a
+                        href={`/orders/${order.id}`}
+                        className="text-sm font-bold text-[#CC0000] underline decoration-gray-300 underline-offset-4 hover:decoration-[#CC0000]"
                       >
-                        {order.paidUSD >= order.totalUSD
-                          ? "оплачено"
-                          : `оплачено ${formatUSD(order.paidUSD)}`}
+                        {order.number}
+                      </a>
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">
+                      {formatDate(order.createdAt)}
+                      {order.orderNumber ? (
+                        <span className="mt-0.5 block text-xs text-gray-400">
+                          заказ сайта {order.orderNumber}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-sm text-gray-700">{order.supplier.name}</TableCell>
+                    <TableCell className="min-w-[220px]">
+                      <div className="grid gap-1">
+                        {order.items.map((item) => (
+                          <p key={item.id} className="text-xs text-gray-700">
+                            {item.quantity}× {item.name}
+                            <span className="text-gray-400"> · {formatUSD(item.unitUSD)}/шт</span>
+                          </p>
+                        ))}
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm font-semibold text-gray-900">
+                      {formatUSD(order.totalUSD)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm text-gray-700">
+                      {order.paidUSD > 0 ? formatUSD(order.paidUSD) : "—"}
+                      {order.paidUSD > 0 ? (
+                        <span
+                          className={cn(
+                            "mt-0.5 block text-xs",
+                            order.paidUSD >= order.totalUSD
+                              ? "text-emerald-700"
+                              : "text-amber-700",
+                          )}
+                        >
+                          {order.paidUSD >= order.totalUSD ? "оплачено" : "частично"}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+                          ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
+                        )}
+                      >
+                        {ORDER_STATUS_LABELS[order.status] ?? order.status}
                       </span>
-                    ) : null}
-                  </td>
-                  <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                    {order.paidUSD > 0 ? formatUSD(order.paidUSD) : "—"}
-                  </td>
-                  <td style={{ padding: 6 }}>
-                    <span
-                      style={{
-                        color: ORDER_STATUS_COLORS[order.status] ?? p.text,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {ORDER_STATUS_LABELS[order.status] ?? order.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </section>
-    </main>
+      </div>
+    </AdminShell>
   );
 }

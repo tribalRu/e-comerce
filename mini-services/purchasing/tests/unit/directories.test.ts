@@ -74,6 +74,131 @@ describe("поставщики", () => {
     expect(list).toHaveLength(1);
   });
 
+  it("форвардер по умолчанию подставляет адрес и синхронизируется", async () => {
+    const forwarder = await createForwarder({
+      name: "Yumecs",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [
+        {
+          country: "US",
+          label: "",
+          address: "1 Warehouse Way",
+          recipient: "Иван",
+          phone: "",
+          isDefault: true,
+        },
+      ],
+    });
+
+    const supplier = await createSupplier({
+      name: "Amazon",
+      country: "US",
+      status: "active",
+      comment: "",
+      defaultForwarderId: forwarder.id,
+    });
+    expect(supplier.defaultForwarder).toMatchObject({ id: forwarder.id, name: "Yumecs" });
+    expect(supplier.defaultForwarderId).toBe(forwarder.id);
+    expect(supplier.addresses).toHaveLength(1);
+    expect(supplier.addresses[0]).toMatchObject({
+      country: "US",
+      label: "Форвардер: Yumecs",
+      address: "1 Warehouse Way",
+      recipient: "Иван",
+      isDefault: true,
+    });
+
+    // Смена адреса форвардера обновляет адрес-снимок у поставщика
+    await updateForwarder(forwarder.id, {
+      addresses: [
+        {
+          country: "US",
+          label: "Новый склад",
+          address: "2 New Dock",
+          recipient: "",
+          phone: "",
+          isDefault: true,
+        },
+      ],
+    });
+    const synced = await listSuppliers();
+    expect(synced[0].addresses[0]).toMatchObject({
+      country: "US",
+      label: "Новый склад",
+      address: "2 New Dock",
+    });
+
+    // Снятие форвардера очищает адрес приёма
+    const cleared = await updateSupplier(supplier.id, { defaultForwarderId: null });
+    expect(cleared.defaultForwarderId).toBeNull();
+    expect(cleared.defaultForwarder).toBeNull();
+    expect(cleared.addresses).toHaveLength(0);
+  });
+
+  it("несуществующий форвардер и форвардер без адреса отклоняются", async () => {
+    await expect(
+      createSupplier({
+        name: "Amazon",
+        country: "US",
+        status: "active",
+        comment: "",
+        defaultForwarderId: "missing-forwarder",
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "FORWARDER_NOT_FOUND" });
+
+    const emptyForwarder = await createForwarder({
+      name: "Empty Forwarder",
+      country: "US",
+      status: "active",
+      comment: "",
+    });
+    await expect(
+      createSupplier({
+        name: "Target",
+        country: "US",
+        status: "active",
+        comment: "",
+        defaultForwarderId: emptyForwarder.id,
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "FORWARDER_NO_ADDRESS" });
+  });
+
+  it("удаление форвардера очищает адреса его поставщиков", async () => {
+    const forwarder = await createForwarder({
+      name: "Yumecs",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [
+        {
+          country: "US",
+          label: "",
+          address: "1 Warehouse Way",
+          recipient: "",
+          phone: "",
+          isDefault: true,
+        },
+      ],
+    });
+    const supplier = await createSupplier({
+      name: "Amazon",
+      country: "US",
+      status: "active",
+      comment: "",
+      defaultForwarderId: forwarder.id,
+    });
+
+    await deleteForwarder(forwarder.id);
+    const row = await db.supplier.findUnique({
+      where: { id: supplier.id },
+      include: { addresses: true },
+    });
+    expect(row?.defaultForwarderId).toBeNull();
+    expect(row?.addresses).toHaveLength(0);
+  });
+
   it("удаление: с заказами запрещено, без заказов — можно", async () => {
     const supplier = await createSupplier({
       name: "Amazon",
