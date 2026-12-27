@@ -44,7 +44,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell, type AdminSection } from "@/components/admin-shell";
+import { TimeDialPicker } from "@/components/time-dial-picker";
 import { UsCityInput, UsStateSelect, UsStreetInput, UsZipInput } from "@/components/us-address-fields";
+import { WeekDayPicker } from "@/components/week-day-picker";
 import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types";
 import { normalizeUsStateValue, usStateLabel } from "@/lib/us-states";
 import { searchCountries, type CountryOption } from "@/lib/countries";
@@ -1467,35 +1469,36 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4">
                 <div>
-                  <Label htmlFor="fw-edit-work-days">Дни работы</Label>
-                  <Input
+                  <Label>Дни работы</Label>
+                  <WeekDayPicker
                     id="fw-edit-work-days"
                     value={addressEditor.draft.workDays}
-                    onChange={(event) => patchAddressDraft({ workDays: event.target.value })}
-                    className="mt-1.5"
+                    onChange={(value) => patchAddressDraft({ workDays: value })}
                   />
                 </div>
-                <div>
-                  <Label htmlFor="fw-edit-work-from">Время работы с</Label>
-                  <Input
-                    id="fw-edit-work-from"
-                    type="time"
-                    value={addressEditor.draft.workTimeFrom}
-                    onChange={(event) => patchAddressDraft({ workTimeFrom: event.target.value })}
-                    className="mt-1.5"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="fw-edit-work-to">Время работы до</Label>
-                  <Input
-                    id="fw-edit-work-to"
-                    type="time"
-                    value={addressEditor.draft.workTimeTo}
-                    onChange={(event) => patchAddressDraft({ workTimeTo: event.target.value })}
-                    className="mt-1.5"
-                  />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="fw-edit-work-from">Время работы с</Label>
+                    <TimeDialPicker
+                      id="fw-edit-work-from"
+                      value={addressEditor.draft.workTimeFrom}
+                      onChange={(value) => patchAddressDraft({ workTimeFrom: value })}
+                      defaultTime="09:00"
+                      align="start"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="fw-edit-work-to">Время работы до</Label>
+                    <TimeDialPicker
+                      id="fw-edit-work-to"
+                      value={addressEditor.draft.workTimeTo}
+                      onChange={(value) => patchAddressDraft({ workTimeTo: value })}
+                      defaultTime="18:00"
+                      align="end"
+                    />
+                  </div>
                 </div>
               </div>
 
