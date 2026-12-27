@@ -89,7 +89,9 @@ const BADGE_CHIP_STYLES: Record<string, string> = {
 // клиентское, без расхождения разметки. Ленивый useState с чтением localStorage
 // давал hydration mismatch: в тёмной теме страница оставалась пустой.
 const THEME_KEY = "admin-theme";
+const SIDEBAR_COLLAPSED_KEY = "admin-sidebar-collapsed";
 const themeSubscribers = new Set<() => void>();
+const sidebarSubscribers = new Set<() => void>();
 const subscribeNoop = () => () => {};
 
 function subscribeTheme(listener: () => void) {
@@ -114,6 +116,30 @@ function writeStoredDark(dark: boolean) {
     /* игнорируем */
   }
   themeSubscribers.forEach((listener) => listener());
+}
+
+function subscribeSidebar(listener: () => void) {
+  sidebarSubscribers.add(listener);
+  return () => {
+    sidebarSubscribers.delete(listener);
+  };
+}
+
+function readStoredSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredSidebarCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    /* игнорируем */
+  }
+  sidebarSubscribers.forEach((listener) => listener());
 }
 
 interface AdminPanelProps {
@@ -199,6 +225,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
   const setDark = (value: boolean) => writeStoredDark(value);
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebar,
+    readStoredSidebarCollapsed,
+    () => false,
+  );
   const activeTab: AdminTab = editTarget !== null ? "products" : tab;
 
   // В тёмной теме подмешиваем .dark на <html>: Radix-порталы (диалоги, поповеры,
@@ -351,7 +382,10 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
     <div className={cn("min-h-screen bg-[#F5F5F5]", dark && "dark")} suppressHydrationWarning>
       <div className="flex min-h-screen">
         <AdminSidebar
-          className="hidden w-[244px] xl:flex"
+          className={cn(
+            "hidden xl:flex",
+            sidebarCollapsed ? "w-[72px]" : "w-[244px]",
+          )}
           activeTab={activeTab}
           onTabChange={handleTabChange}
           ordersUrl={ordersAdminUrl}
@@ -359,6 +393,8 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
           deliveryTermsUrl={ordersTermsUrl}
           dark={dark}
           onToggleTheme={() => setDark(!dark)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={() => writeStoredSidebarCollapsed(!sidebarCollapsed)}
           onExit={onExit}
           onLogout={onLogout}
         />
