@@ -1,0 +1,317 @@
+// Схема собственной БД системы закупок и остатков.
+//
+// purchasing владеет справочниками поставщиков, складов, курсов, заказов
+// поставщикам и остатками. Каталог товаров живёт на сайте: productId хранится
+// как число без FK (снапшоты name/sourceCodes пишутся в позиции заказа).
+// Заказы покупателей живут в orders: orderNumber/orderItemId — строки без FK.
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("PURCHASING_DATABASE_URL")
+}
+
+// Атомарные счётчики сквозной нумерации (номера заказов поставщику)
+model Counter {
+  name  String @id
+  value Int
+}
+
+// Поставщик: удалённая организация (магазин/площадка в другой стране).
+// Адреса приёма заказов — отдельные строки (SupplierAddress): у одного
+// поставщика их несколько, у каждой своя страна.
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String   @unique // Amazon, Target, Mattel Shop, youloveit…
+  // Страна, где работает поставщик (US, DE, …)
+  country   String   @default("")
+  status    String   @default("active") // active | suspended
+  comment   String   @default("")
+  addresses SupplierAddress[]
+  orders    PurchaseOrder[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Адрес, на который поставщик может принять/доставить заказ.
+// Страна обязательна: доставка до форвардера идёт в конкретную страну.
+model SupplierAddress {
+  id         String @id @default(cuid())
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  country    String // US, DE, …
+  label      String @default("") // «Дом», «Офис», «Amazon Locker …»
+  // Готовая строка адреса (у зарубежных площадок нет региона/города по-русски)
+  address    String
+  recipient  String @default("")
+  phone      String @default("")
+  isDefault  Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([supplierId])
+}
+
+// Форвардер: организация, принимающая посылки за границей и отправляющая
+// их в РФ (Easyship, Yumecs, …). У форвардера свои адреса приёма
+// (ForwarderAddress) — по ним поставщик доставляет заказ.
+model Forwarder {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  country   String   @default("")
+  status    String   @default("active") // active | suspended
+  comment   String   @default("")
+  addresses ForwarderAddress[]
+  shipments Shipment[] @relation("ForwarderShipments")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ForwarderAddress {
+  id          String    @id @default(cuid())
+  forwarderId String
+  forwarder   Forwarder @relation(fields: [forwarderId], references: [id], onDelete: Cascade)
+  country     String
+  label       String    @default("")
+  address     String
+  recipient   String    @default("")
+  phone       String    @default("")
+  isDefault   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@index([forwarderId])
+}
+
+// Склад остатков. Минимум два: «Склад Форвардера» (за рубежом) и
+// «Склад Магазина» (РФ); может быть больше одного каждого вида.
+model Warehouse {
+  id        String   @id @default(cuid())
+  name      String   @unique // «Склад Магазина», «Склад Форвардера Yumecs»
+  kind      String   @default("store") // store | forwarder
+  country   String   @default("")
+  address   String   @default("")
+  status    String   @default("active")
+  stock     Stock[]
+  shipmentsIn  Shipment[] @relation("ShipmentTo")
+  shipmentsOut Shipment[] @relation("ShipmentFrom")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Остаток товара на складе (сайт проверяет наличие перед оформлением).
+// productId — id Product в БД сайта (без FK), уникален в паре со складом.
+model Stock {
+  id          String    @id @default(cuid())
+  productId   Int
+  warehouseId String
+  warehouse   Warehouse  @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  quantity    Int        @default(0)
+  reserved    Int        @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([productId, warehouseId])
+  @@index([warehouseId])
+  @@index([productId])
+}
+
+// Журнал изменений остатка: кто/когда/почему изменил количество.
+model StockTransaction {
+  id          String   @id @default(cuid())
+  productId   Int
+  warehouseId String
+  // Изменение: положительное — приход, отрицательное — расход
+  delta       Int
+  // receive (приход по закупке) | sell (продажа) | adjust (ручная правка) |
+  // transfer (перемещение между складами) | reserve (бронь) | release (снять бронь)
+  kind        String
+  // Ссылка на заказ поставщику, если изменение пришло из него
+  purchaseOrderId String?
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([productId, warehouseId])
+  @@index([createdAt])
+}
+
+// Заказ поставщику (закупка). Позиции — PurchaseOrderItem (снапшоты).
+// Суммы в USD (центы не используются: копейки USD в закупках не встречаются,
+// поле priceDecimal хранит точную строку при необходимости).
+model PurchaseOrder {
+  id          String   @id @default(cuid())
+  number      String   @unique // ЗК-000001
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
+  // Куда доставляет поставщик: адрес форвардера или склад магазина
+  supplierAddressId String?
+  // Склад, на который в итоге приходит товар (Склад Магазина)
+  warehouseId String?
+  // Статус жизненного цикла закупки
+  status      String   @default("draft")
+  // draft | ordered | paid | shipped_to_forwarder | at_forwarder |
+  // shipped_to_store | received | cancelled
+  // Оплата
+  currency    String   @default("USD")
+  // Сумма позиций, USD (цены позиций × количество)
+  subtotalUSD Int      @default(0)
+  // Доставка внутри страны поставщика, USD
+  shippingUSD Int      @default(0)
+  // Итого к оплате, USD (subtotal + shipping)
+  totalUSD    Int      @default(0)
+  // Учтённые оплаты, USD (денормализация из Payment)
+  paidUSD     Int      @default(0)
+  // Курс и его источник на момент оплаты (unired | freedom | manual | crypto)
+  exchangeRate       Float?
+  exchangeRateSource String?
+  // Даты (ручные, из таблицы учёта закупок)
+  orderedAt   DateTime? // дата предзаказа
+  paidAt      DateTime? // дата оплаты
+  expectedAt  DateTime? // ожидаемая дата получения
+  receivedAt  DateTime? // факт получения на склад
+  comment     String   @default("")
+  // Идемпотентность создания: повтор запроса возвращает тот же заказ
+  idempotencyKey String? @unique
+  items       PurchaseOrderItem[]
+  payments    Payment[]
+  shipments   Shipment[] @relation("OrderShipments")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([supplierId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// Позиция заказа поставщику: снапшот товара каталога сайта.
+model PurchaseOrderItem {
+  id               String        @id @default(cuid())
+  purchaseOrderId  String
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  // Товар каталога сайта (без FK: Product живёт в БД сайта)
+  productId        Int
+  name             String // снапшот названия
+  // Артикул/коды площадок (JSON SourceCodes: amazon, target, upc…)
+  sourceCodes      String        @default("")
+  // Заказано у поставщика
+  quantity         Int
+  // Цена за единицу у поставщика, USD
+  unitUSD          Int
+  // Цена за единицу в рублях по курсу оплаты (для учёта, копейки округляются)
+  unitRUB          Int           @default(0)
+  // Итого позиции, USD
+  totalUSD         Int
+  // Итого позиции, ₽ (totalUSD × курс)
+  totalRUB         Int           @default(0)
+  // Получено фактически (приёмка может отличаться от заказа)
+  receivedQuantity Int           @default(0)
+  comment          String        @default("")
+
+  @@index([purchaseOrderId])
+  @@index([productId])
+}
+
+// Оплата заказа поставщику. Валюта — USD; способ: карта банка или PayPal
+// (accountId — запись справочника PaymentAccount), для крипты — cryptoWallet.
+model Payment {
+  id               String        @id @default(cuid())
+  purchaseOrderId  String
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  amountUSD        Int
+  // Курс и источник на момент оплаты
+  exchangeRate     Float?
+  exchangeRateSource String?
+  amountRUB        Int           @default(0) // amountUSD × курс (для учёта)
+  paymentMethod   String        @default("card") // card | paypal | crypto
+  // Название карты/кошелька из справочника (строкой — история не ломается)
+  accountName      String        @default("")
+  // Идентификатор платёжного инструмента (маскированная карта, e-mail PayPal, адрес кошелька)
+  accountId        String        @default("")
+  transactionId    String        @default("") // номер транзакции у платёжной системы
+  paidAt           DateTime      @default(now())
+  comment          String        @default("")
+  createdAt        DateTime      @default(now())
+
+  @@index([purchaseOrderId])
+}
+
+// Справочник платёжных инструментов: карты банков, PayPal-аккаунты,
+// криптокошельки. Секреты не хранятся: только название и маска/идентификатор.
+model PaymentAccount {
+  id        String   @id @default(cuid())
+  name      String   @unique // «Карта Тинькофф …1234», «PayPal main»
+  kind      String   @default("card") // card | paypal | crypto
+  // Маска карты / e-mail PayPal / адрес кошелька (без секретов)
+  accountId String    @default("")
+  currency  String   @default("USD")
+  isEnabled Boolean  @default(true)
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+}
+
+// Логистическая отправка — одна из двух веток доставки:
+//   supplier  — Поставщик → склад Форвардера (зарубежная пересылка)
+//   forwarder — Форвардер → Склад Магазина (доставка в РФ)
+// Отслеживание пока ручное: статусы ставит админ (по письмам/ТК),
+// расширение до автоматического — поля carrier/trackNumber уже готовы.
+model Shipment {
+  id               String   @id @default(cuid())
+  type             String // supplier | forwarder
+  // № отправки (у форвардера: 271732, Y003)
+  trackNumber      String   @default("")
+  // Способ доставки: название ТК или «собственная служба» (пусто — по письмам)
+  carrier          String   @default("")
+  status           String   @default("pending")
+  // pending | in_transit | customs | delivered | delayed | lost
+  // Даты ветки (ручные)
+  sentAt           DateTime? // дата отправки
+  expectedAt       DateTime? // ожидаемая дата
+  receivedAt       DateTime? // факт дата
+  // Доставка, дней: разница дат — считается при заполнении обеих
+  deliveryDays     Int      @default(0)
+  notes            String   @default("") // статусы-письма, комментарии
+  // Связи
+  purchaseOrderId  String?
+  purchaseOrder    PurchaseOrder? @relation("OrderShipments", fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  supplierId       String?
+  forwarderId      String?
+  forwarder        Forwarder?      @relation("ForwarderShipments", fields: [forwarderId], references: [id], onDelete: SetNull)
+  // Склад-отправитель (для ветки forwarder — склад форвардера)
+  fromWarehouseId  String?
+  fromWarehouse    Warehouse?     @relation("ShipmentFrom", fields: [fromWarehouseId], references: [id], onDelete: SetNull)
+  // Склад-получатель (для supplier — склад форвардера; для forwarder — склад магазина)
+  toWarehouseId    String?
+  toWarehouse      Warehouse?     @relation("ShipmentTo", fields: [toWarehouseId], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([purchaseOrderId])
+  @@index([type, status])
+}
+
+// Снимок курса: источник, значение и дата. История нужна для отчётов
+// (какой курс применили к оплате) — эффективный курс фиксируется
+// в Payment/PurchaseOrder, здесь — журнал значений.
+// Источники:
+//   unired  — курс Unired на момент пополнения карты
+//   freedom — курс Freedom Finance: первое пополнение в месяц ≤ 25 000 ₽ —
+//             курс на момент пополнения; последующие — курс + 1%
+//   manual  — введён вручную
+//   crypto  — курс криптокошелька на момент пополнения
+model ExchangeRate {
+  id        String   @id @default(cuid())
+  source    String // unired | freedom | manual | crypto
+  rate      Float // 1 USD = rate ₽
+  // Дата, на которую зафиксирован курс
+  date      DateTime
+  // Для freedom: сумма пополнения (₽) и признак «последующего» пополнения
+  amountRUB Int?
+  isSubsequent Boolean @default(false) // true → курс уже с надбавкой +1%
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([source, date])
+}
