@@ -30,6 +30,47 @@ const CARRIERS: [string, string][] = [
   ["ozon", "OZON Доставка"],
 ];
 
+/** Внешние подсказки области/города из Геосаджеста (через сайт), с задержкой ввода. */
+function useRemoteSuggestions(kind: "region" | "city", query: string): string[] {
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(
+        `/api/admin/delivery-terms/suggest?kind=${kind}&query=${encodeURIComponent(text)}`,
+        { signal: controller.signal, cache: "no-store" },
+      )
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { suggestions?: string[] } | null) => {
+          if (!controller.signal.aborted) setSuggestions(data?.suggestions ?? []);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSuggestions([]);
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [kind, query]);
+  return suggestions;
+}
+
+/** Варианты для datalist: внешние подсказки первыми, затем накопленные локально. */
+function mergeOptions(local: string[], remote: string[]): string[] {
+  const seen = new Map<string, string>();
+  for (const value of [...remote, ...local]) {
+    const key = value.toLowerCase();
+    if (!seen.has(key)) seen.set(key, value);
+  }
+  return [...seen.values()];
+}
+
 export function DeliveryTermsView() {
   const { dark, p, toggleTheme } = useAdminTheme();
   const [terms, setTerms] = useState<Term[] | null>(null);
@@ -43,6 +84,8 @@ export function DeliveryTermsView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { page, card, input, button, secondary } = adminStyles(p);
+  const remoteRegions = useRemoteSuggestions("region", region);
+  const remoteCities = useRemoteSuggestions("city", city);
 
   const apply = (data: TermsPayload) => {
     setTerms(data.terms);
@@ -172,7 +215,7 @@ export function DeliveryTermsView() {
             style={{ ...input, flex: 1, minWidth: 180 }}
           />
           <datalist id="delivery-term-regions">
-            {regions.map((value) => (
+            {mergeOptions(regions, remoteRegions).map((value) => (
               <option key={value} value={value} />
             ))}
           </datalist>
@@ -186,7 +229,7 @@ export function DeliveryTermsView() {
             style={{ ...input, flex: 1, minWidth: 140 }}
           />
           <datalist id="delivery-term-cities">
-            {cities.map((value) => (
+            {mergeOptions(cities, remoteCities).map((value) => (
               <option key={value} value={value} />
             ))}
           </datalist>

@@ -72,6 +72,18 @@ export async function geocodeViaSite(
   return { lat: body.lat, lon: body.lon };
 }
 
+/** Подсказки области/города из Геосаджеста сайта (ключ живёт на сайте). */
+export async function suggestPlacesViaSite(
+  query: string,
+  kind: "region" | "city",
+): Promise<string[]> {
+  const result = await signedPost("/api/internal/address-suggest", { query, kind });
+  if (!result.ok) return [];
+  const body = result.body as { suggestions?: unknown } | null;
+  if (!Array.isArray(body?.suggestions)) return [];
+  return body.suggestions.filter((value): value is string => typeof value === "string");
+}
+
 /** Общий контекст заказа для писем и Telegram: статус, оплата, адрес, позиции. */
 export interface OrderNotifyContext {
   userId: string | null;

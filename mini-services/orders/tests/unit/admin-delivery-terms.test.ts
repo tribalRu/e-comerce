@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
@@ -64,6 +64,10 @@ beforeEach(async () => {
   await db.deliveryTerm.deleteMany();
   await db.orderItem.deleteMany();
   await db.order.deleteMany();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("справочник сроков доставки (админка + внутренний lookup)", () => {
@@ -167,6 +171,33 @@ describe("справочник сроков доставки (админка + �
     const body = (await res.json()) as { regions: string[]; cities: string[] };
     expect(body.regions).toEqual(["Новосибирская область", "Омская область"]);
     expect(body.cities).toEqual(["Новосибирск", "Омск"]);
+  });
+
+  it("подсказки области и города: только админ, запрос через сайт", async () => {
+    const { GET: SUGGEST } = await import("@/app/api/admin/delivery-terms/suggest/route");
+    const url = (query: string) =>
+      `${ORIGIN}/api/admin/delivery-terms/suggest?${query}`;
+
+    expect(
+      (await SUGGEST(new NextRequest(url("kind=city&query=%D0%9E%D0%BC")))).status,
+    ).toBe(401);
+
+    const adminGet = (path: string) => new NextRequest(path, { headers: COOKIE_HEADERS });
+    expect((await SUGGEST(adminGet(url("kind=street&query=%D0%9E%D0%BC")))).status).toBe(400);
+    expect(
+      await (await SUGGEST(adminGet(url("kind=city&query=%D0%9E")))).json(),
+    ).toEqual({ suggestions: [] });
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({ query: "Ом", kind: "city" });
+      return new Response(JSON.stringify({ suggestions: ["Омск"] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await SUGGEST(adminGet(url("kind=city&query=%D0%9E%D0%BC")));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ suggestions: ["Омск"] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("внутренний lookup: подпись обязательна, фильтр по городу и ТК", async () => {
