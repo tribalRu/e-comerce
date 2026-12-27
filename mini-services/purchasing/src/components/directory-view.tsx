@@ -1053,7 +1053,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { firstName: event.target.value })
                                   }
-                                  placeholder="Maksim"
                                   className="mt-1.5"
                                   required
                                 />
@@ -1066,7 +1065,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { lastName: event.target.value })
                                   }
-                                  placeholder="Beletskii"
                                   className="mt-1.5"
                                   required
                                 />
@@ -1079,7 +1077,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { city: event.target.value })
                                   }
-                                  placeholder="New Castle"
                                   className="mt-1.5"
                                   required
                                 />
@@ -1092,7 +1089,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { line1: event.target.value })
                                   }
-                                  placeholder="23 Industrial Blvd"
                                   className="mt-1.5"
                                   required
                                 />
@@ -1105,7 +1101,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { line2: event.target.value })
                                   }
-                                  placeholder="PM16110"
                                   className="mt-1.5"
                                 />
                               </div>
@@ -1117,7 +1112,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { zip: event.target.value })
                                   }
-                                  placeholder="19720-9005"
                                   className="mt-1.5"
                                   required
                                 />
@@ -1130,7 +1124,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { state: event.target.value })
                                   }
-                                  placeholder="Delaware (DE)"
                                   className="mt-1.5"
                                   required
                                 />
@@ -1143,7 +1136,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                                   onChange={(event) =>
                                     patchAddress(index, { phone: event.target.value })
                                   }
-                                  placeholder="+1 (302) 766 88 55"
                                   className="mt-1.5"
                                   required
                                 />
