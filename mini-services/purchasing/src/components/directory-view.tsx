@@ -514,10 +514,13 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
         .filter(Boolean)
         .join(", ")
     : "";
-  const forwarderAddressOption = (address: AddressView) =>
-    [address.label.trim(), address.address, address.country]
-      .filter(Boolean)
-      .join(", ") || "Адрес";
+  const forwarderAddressOption = (address: AddressView) => {
+    const label =
+      [address.label.trim(), address.address, address.country]
+        .filter(Boolean)
+        .join(", ") || "Адрес";
+    return address.isDefault ? `Основной · ${label}` : label;
+  };
 
   const openAddressCreate = () => {
     setAddressEditor({
