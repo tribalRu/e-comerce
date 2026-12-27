@@ -38,7 +38,67 @@ const CARRIER_LOGOS: Record<string, string> = {
 };
 
 const CITY_ROW_GRID =
-  "minmax(150px, 1.1fr) repeat(3, minmax(210px, 1fr))";
+  "minmax(140px, 1.1fr) repeat(3, minmax(180px, 1fr))";
+
+function PencilIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
 
 /** Внешние подсказки области/города из Геосаджеста (через сайт), с задержкой ввода. */
 function useRemoteSuggestions(kind: "region" | "city", query: string): string[] {
@@ -383,7 +443,7 @@ export function DeliveryTermsView() {
                     style={{
                       display: "grid",
                       gap: 8,
-                      minWidth: 860,
+                      minWidth: 760,
                       paddingLeft: 14,
                       borderLeft: `2px solid ${p.border}`,
                     }}
@@ -419,15 +479,15 @@ export function DeliveryTermsView() {
                                 style={{
                                   display: "flex",
                                   alignItems: "center",
-                                  gap: 6,
-                                  height: 34,
-                                  padding: "0 10px",
+                                  gap: 4,
+                                  width: "fit-content",
+                                  height: 30,
+                                  padding: "0 8px",
                                   border: `1px dashed ${p.inputBorder}`,
                                   borderRadius: 8,
                                   background: "transparent",
                                   color: p.muted,
                                   cursor: "pointer",
-                                  fontSize: 13,
                                 }}
                               >
                                 <img
@@ -443,7 +503,7 @@ export function DeliveryTermsView() {
                                     flexShrink: 0,
                                   }}
                                 />
-                                <span>+ срок</span>
+                                <PlusIcon />
                               </button>
                             );
                           }
@@ -480,27 +540,39 @@ export function DeliveryTermsView() {
                                 type="button"
                                 onClick={() => startEdit(term)}
                                 disabled={busy}
+                                aria-label={`Изменить срок ${label} для города ${cityGroup.city}`}
+                                title={`Изменить срок: ${label} — ${cityGroup.city}`}
                                 style={{
                                   ...secondary,
+                                  width: 30,
                                   height: 30,
-                                  padding: "0 10px",
-                                  fontSize: 13,
+                                  padding: 0,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexShrink: 0,
                                 }}
                               >
-                                Изменить
+                                <PencilIcon />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void remove(term.id)}
                                 disabled={busy}
+                                aria-label={`Удалить срок ${label} для города ${cityGroup.city}`}
+                                title={`Удалить срок: ${label} — ${cityGroup.city}`}
                                 style={{
                                   ...secondary,
+                                  width: 30,
                                   height: 30,
-                                  padding: "0 10px",
-                                  fontSize: 13,
+                                  padding: 0,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexShrink: 0,
                                 }}
                               >
-                                Удалить
+                                <TrashIcon />
                               </button>
                             </div>
                           );
