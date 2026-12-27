@@ -31,6 +31,15 @@ const CARRIERS: [string, string][] = [
   ["ozon", "OZON Доставка"],
 ];
 
+const CARRIER_LOGOS: Record<string, string> = {
+  post: "/icons/delivery-russian-post.svg",
+  yandex: "/icons/delivery-yandex_icon.svg",
+  ozon: "/icons/delivery-ozon.svg",
+};
+
+const CITY_ROW_GRID =
+  "minmax(150px, 1.1fr) repeat(3, minmax(210px, 1fr))";
+
 /** Внешние подсказки области/города из Геосаджеста (через сайт), с задержкой ввода. */
 function useRemoteSuggestions(kind: "region" | "city", query: string): string[] {
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -90,6 +99,7 @@ export function DeliveryTermsView() {
   const remoteCities = useRemoteSuggestions("city", city);
   const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lookupSeq = useRef(0);
+  const daysRef = useRef<HTMLInputElement | null>(null);
   // Регион, подставленный геокодером, обновляется при смене города; ручной - нет
   const regionAuto = useRef(false);
   const regionRef = useRef(region);
@@ -208,6 +218,26 @@ export function DeliveryTermsView() {
     }
   };
 
+  // Добавление срока для ТК из строки города: город и регион уже заполнены,
+  // остаётся ввести только количество дней
+  const startAdd = (carrierValue: string, cityName: string, regionName: string) => {
+    if (lookupTimer.current) clearTimeout(lookupTimer.current);
+    lookupTimer.current = null;
+    lookupSeq.current += 1;
+    regionAuto.current = false;
+    setGeocodedRegions([]);
+    setEditingId(null);
+    setCarrier(carrierValue);
+    setRegion(regionName);
+    setCity(cityName);
+    setDays("");
+    setError(null);
+    setTimeout(() => {
+      daysRef.current?.focus();
+      daysRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 0);
+  };
+
   const startEdit = (term: Term) => {
     if (lookupTimer.current) clearTimeout(lookupTimer.current);
     lookupTimer.current = null;
@@ -310,6 +340,7 @@ export function DeliveryTermsView() {
             ))}
           </datalist>
           <input
+            ref={daysRef}
             value={days}
             onChange={(event) => setDays(event.target.value)}
             placeholder="Дней"
@@ -347,62 +378,114 @@ export function DeliveryTermsView() {
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
                   {regionGroup.region}
                 </h3>
-                <div
-                  style={{
-                    display: "grid",
-                    gap: 10,
-                    paddingLeft: 14,
-                    borderLeft: `2px solid ${p.border}`,
-                  }}
-                >
-                  {regionGroup.cities.map((cityGroup) => (
-                    <div
-                      key={cityGroup.city}
-                      style={{ display: "grid", gap: 6 }}
-                    >
-                      <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
-                        {cityGroup.city}
-                      </h4>
-                      <div style={{ display: "grid", gap: 6, paddingLeft: 12 }}>
-                        {cityGroup.terms.map((term) => (
-                          <div
-                            key={term.id}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 12,
-                              padding: "8px 12px",
-                              border: `1px solid ${p.border}`,
-                              borderRadius: 10,
-                              flexWrap: "wrap",
-                            }}
-                          >
+                <div style={{ overflowX: "auto" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 8,
+                      minWidth: 860,
+                      paddingLeft: 14,
+                      borderLeft: `2px solid ${p.border}`,
+                    }}
+                  >
+                    {regionGroup.cities.map((cityGroup) => (
+                      <div
+                        key={cityGroup.city}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: CITY_ROW_GRID,
+                          gap: 8,
+                          alignItems: "center",
+                          padding: "8px 12px",
+                          border: `1px solid ${p.border}`,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <strong style={{ fontSize: 14 }}>{cityGroup.city}</strong>
+                        {CARRIERS.map(([value, label]) => {
+                          const term = cityGroup.terms.find(
+                            (row) => row.carrier === value,
+                          );
+                          if (!term) {
+                            return (
+                              <button
+                                key={value}
+                                type="button"
+                                onClick={() =>
+                                  startAdd(value, cityGroup.city, regionGroup.region)
+                                }
+                                aria-label={`Добавить срок ${label} для города ${cityGroup.city}`}
+                                title={`Добавить срок: ${label} — ${cityGroup.city}`}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  height: 34,
+                                  padding: "0 10px",
+                                  border: `1px dashed ${p.inputBorder}`,
+                                  borderRadius: 8,
+                                  background: "transparent",
+                                  color: p.muted,
+                                  cursor: "pointer",
+                                  fontSize: 13,
+                                }}
+                              >
+                                <img
+                                  src={CARRIER_LOGOS[value]}
+                                  alt=""
+                                  width={22}
+                                  height={22}
+                                  style={{
+                                    width: 22,
+                                    height: 22,
+                                    objectFit: "contain",
+                                    opacity: 0.45,
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <span>+ срок</span>
+                              </button>
+                            );
+                          }
+                          return (
                             <div
+                              key={value}
                               style={{
                                 display: "flex",
-                                gap: 10,
-                                flexWrap: "wrap",
                                 alignItems: "center",
+                                gap: 6,
+                                flexWrap: "wrap",
                               }}
                             >
-                              <strong style={{ fontSize: 14 }}>
-                                {CARRIERS.find(([value]) => value === term.carrier)?.[1] ??
-                                  term.carrier}
-                              </strong>
-                              <span style={{ fontWeight: 600 }}>{term.days} дн.</span>
-                              <span style={{ color: p.muted, fontSize: 13 }}>
+                              <img
+                                src={CARRIER_LOGOS[value]}
+                                alt={label}
+                                title={label}
+                                width={24}
+                                height={24}
+                                style={{
+                                  width: 24,
+                                  height: 24,
+                                  objectFit: "contain",
+                                  flexShrink: 0,
+                                }}
+                              />
+                              <span style={{ fontWeight: 700 }}>{term.days} дн.</span>
+                              <span style={{ color: p.muted, fontSize: 12 }}>
                                 {term.source === "manual"
                                   ? "вручную"
-                                  : `авто (заказов: ${term.samples})`}
+                                  : `авто (${term.samples})`}
                               </span>
-                            </div>
-                            <div style={{ display: "flex", gap: 8 }}>
                               <button
                                 type="button"
                                 onClick={() => startEdit(term)}
                                 disabled={busy}
-                                style={{ ...secondary, height: 32, padding: "0 12px" }}
+                                style={{
+                                  ...secondary,
+                                  height: 30,
+                                  padding: "0 10px",
+                                  fontSize: 13,
+                                }}
                               >
                                 Изменить
                               </button>
@@ -410,16 +493,21 @@ export function DeliveryTermsView() {
                                 type="button"
                                 onClick={() => void remove(term.id)}
                                 disabled={busy}
-                                style={{ ...secondary, height: 32, padding: "0 12px" }}
+                                style={{
+                                  ...secondary,
+                                  height: 30,
+                                  padding: "0 10px",
+                                  fontSize: 13,
+                                }}
                               >
                                 Удалить
                               </button>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </section>
             ))}
