@@ -44,7 +44,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell, type AdminSection } from "@/components/admin-shell";
+import { UsCityInput, UsStateSelect, UsZipInput } from "@/components/us-address-fields";
 import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types";
+import { normalizeUsStateValue, usStateLabel } from "@/lib/us-states";
 import { searchCountries, type CountryOption } from "@/lib/countries";
 import { SUPPLIER_STATUS_CLASSES, SUPPLIER_STATUS_LABELS } from "@/lib/purchase-ui";
 import { cn } from "@/lib/utils";
@@ -463,7 +465,9 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
         line1: address.line1 || (legacy ? address.address : ""),
         line2: address.line2 ?? "",
         zip: address.zip ?? "",
-        state: address.state ?? "",
+        state: (address.country || item.country).trim().toUpperCase() === "US"
+          ? normalizeUsStateValue(address.state ?? "")
+          : (address.state ?? ""),
         workDays: address.workDays ?? "",
         workTimeFrom: address.workTimeFrom ?? "",
         workTimeTo: address.workTimeTo ?? "",
@@ -517,6 +521,9 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       current ? { ...current, draft: { ...current.draft, ...patch } } : current,
     );
   };
+
+  const isUsAddress =
+    (addressEditor?.draft.country || form.country).trim().toUpperCase() === "US";
 
   const saveAddressDraft = (event: React.FormEvent) => {
     event.preventDefault();
@@ -1303,36 +1310,72 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="fw-edit-zip">Индекс *</Label>
-                  <Input
-                    id="fw-edit-zip"
-                    value={addressEditor.draft.zip}
-                    onChange={(event) => patchAddressDraft({ zip: event.target.value })}
-                    className="mt-1.5"
-                    required
-                  />
+                  {isUsAddress ? (
+                    <UsZipInput
+                      id="fw-edit-zip"
+                      value={addressEditor.draft.zip}
+                      onChange={(value) => patchAddressDraft({ zip: value })}
+                      state={addressEditor.draft.state}
+                      city={addressEditor.draft.city}
+                      required
+                    />
+                  ) : (
+                    <Input
+                      id="fw-edit-zip"
+                      value={addressEditor.draft.zip}
+                      onChange={(event) => patchAddressDraft({ zip: event.target.value })}
+                      className="mt-1.5"
+                      required
+                    />
+                  )}
                 </div>
                 <div>
                   <Label htmlFor="fw-edit-city">Город *</Label>
-                  <Input
-                    id="fw-edit-city"
-                    value={addressEditor.draft.city}
-                    onChange={(event) => patchAddressDraft({ city: event.target.value })}
-                    className="mt-1.5"
-                    required
-                  />
+                  {isUsAddress ? (
+                    <UsCityInput
+                      id="fw-edit-city"
+                      value={addressEditor.draft.city}
+                      onChange={(value) => patchAddressDraft({ city: value })}
+                      onPick={(suggestion) =>
+                        patchAddressDraft({
+                          city: suggestion.name,
+                          state: usStateLabel(suggestion.state, suggestion.stateCode),
+                          zip: suggestion.zip,
+                        })
+                      }
+                      required
+                    />
+                  ) : (
+                    <Input
+                      id="fw-edit-city"
+                      value={addressEditor.draft.city}
+                      onChange={(event) => patchAddressDraft({ city: event.target.value })}
+                      className="mt-1.5"
+                      required
+                    />
+                  )}
                 </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="fw-edit-state">Штат / регион *</Label>
-                  <Input
-                    id="fw-edit-state"
-                    value={addressEditor.draft.state}
-                    onChange={(event) => patchAddressDraft({ state: event.target.value })}
-                    className="mt-1.5"
-                    required
-                  />
+                  {isUsAddress ? (
+                    <UsStateSelect
+                      id="fw-edit-state"
+                      value={addressEditor.draft.state}
+                      onChange={(value) => patchAddressDraft({ state: value, zip: "" })}
+                      required
+                    />
+                  ) : (
+                    <Input
+                      id="fw-edit-state"
+                      value={addressEditor.draft.state}
+                      onChange={(event) => patchAddressDraft({ state: event.target.value })}
+                      className="mt-1.5"
+                      required
+                    />
+                  )}
                 </div>
                 <div>
                   <Label htmlFor="fw-edit-phone">Телефон *</Label>
