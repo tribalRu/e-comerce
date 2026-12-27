@@ -90,7 +90,7 @@ describe("справочник сроков доставки (админка + �
     expect(createdBody.terms[0]).toMatchObject({ days: 4, source: "manual" });
     const id = createdBody.terms[0].id;
 
-    // Повторное добавление с другим написанием обновляет ту же строку
+    // Повторное добавление города в той же ТК и регионе отклоняется
     const duplicate = await POST(
       mutation("/api/admin/delivery-terms", "POST", {
         carrier: "yandex",
@@ -99,9 +99,10 @@ describe("справочник сроков доставки (админка + �
         days: 5,
       }),
     );
-    expect(duplicate.status).toBe(200);
+    expect(duplicate.status).toBe(409);
+    expect(((await duplicate.json()) as { error: string }).error).toContain("уже есть");
     expect(await db.deliveryTerm.count()).toBe(1);
-    expect((await db.deliveryTerm.findUnique({ where: { id } }))?.days).toBe(5);
+    expect((await db.deliveryTerm.findUnique({ where: { id } }))?.days).toBe(4);
 
     const edited = await PATCH(
       mutation(`/api/admin/delivery-terms/${id}`, "PATCH", { days: 6 }),
@@ -147,6 +148,18 @@ describe("справочник сроков доставки (админка + �
     );
     expect(removed.status).toBe(200);
     expect(await db.deliveryTerm.count()).toBe(1);
+
+    // Тот же город для другой ТК допустим
+    const otherCarrier = await POST(
+      mutation("/api/admin/delivery-terms", "POST", {
+        carrier: "post",
+        region: "Омская область",
+        city: "Омск",
+        days: 6,
+      }),
+    );
+    expect(otherCarrier.status).toBe(200);
+    expect(await db.deliveryTerm.count()).toBe(2);
   });
 
   it("подсказки области и города из справочника и адресов доставленных заказов", async () => {

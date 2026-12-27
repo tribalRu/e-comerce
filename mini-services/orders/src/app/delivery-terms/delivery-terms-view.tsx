@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminHeader } from "@/components/admin-header";
 import { adminStyles, useAdminTheme } from "@/lib/admin-theme";
+import { groupDeliveryTerms } from "@/lib/delivery-term-groups";
 
 interface Term {
   id: string;
@@ -241,6 +242,8 @@ export function DeliveryTermsView() {
     }
   };
 
+  const groupedTerms = terms ? groupDeliveryTerms(terms) : [];
+
   return (
     <main style={page}>
       <AdminHeader
@@ -335,52 +338,90 @@ export function DeliveryTermsView() {
         ) : terms.length === 0 ? (
           <p style={{ margin: 0, color: p.muted }}>Строк пока нет — добавьте первую выше.</p>
         ) : (
-          <div style={{ display: "grid", gap: 8 }}>
-            {terms.map((term) => (
-              <div
-                key={term.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  padding: "10px 12px",
-                  border: `1px solid ${p.border}`,
-                  borderRadius: 10,
-                  flexWrap: "wrap",
-                }}
+          <div style={{ display: "grid", gap: 20 }}>
+            {groupedTerms.map((regionGroup) => (
+              <section
+                key={regionGroup.region}
+                style={{ display: "grid", gap: 8 }}
               >
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                  <strong style={{ fontSize: 15 }}>
-                    {CARRIERS.find(([value]) => value === term.carrier)?.[1] ?? term.carrier}
-                  </strong>
-                  <span>
-                    {term.region}, {term.city}
-                  </span>
-                  <span style={{ fontWeight: 600 }}>{term.days} дн.</span>
-                  <span style={{ color: p.muted, fontSize: 13 }}>
-                    {term.source === "manual" ? "вручную" : `авто (заказов: ${term.samples})`}
-                  </span>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                  {regionGroup.region}
+                </h3>
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 10,
+                    paddingLeft: 14,
+                    borderLeft: `2px solid ${p.border}`,
+                  }}
+                >
+                  {regionGroup.cities.map((cityGroup) => (
+                    <div
+                      key={cityGroup.city}
+                      style={{ display: "grid", gap: 6 }}
+                    >
+                      <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+                        {cityGroup.city}
+                      </h4>
+                      <div style={{ display: "grid", gap: 6, paddingLeft: 12 }}>
+                        {cityGroup.terms.map((term) => (
+                          <div
+                            key={term.id}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 12,
+                              padding: "8px 12px",
+                              border: `1px solid ${p.border}`,
+                              borderRadius: 10,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                gap: 10,
+                                flexWrap: "wrap",
+                                alignItems: "center",
+                              }}
+                            >
+                              <strong style={{ fontSize: 14 }}>
+                                {CARRIERS.find(([value]) => value === term.carrier)?.[1] ??
+                                  term.carrier}
+                              </strong>
+                              <span style={{ fontWeight: 600 }}>{term.days} дн.</span>
+                              <span style={{ color: p.muted, fontSize: 13 }}>
+                                {term.source === "manual"
+                                  ? "вручную"
+                                  : `авто (заказов: ${term.samples})`}
+                              </span>
+                            </div>
+                            <div style={{ display: "flex", gap: 8 }}>
+                              <button
+                                type="button"
+                                onClick={() => startEdit(term)}
+                                disabled={busy}
+                                style={{ ...secondary, height: 32, padding: "0 12px" }}
+                              >
+                                Изменить
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void remove(term.id)}
+                                disabled={busy}
+                                style={{ ...secondary, height: 32, padding: "0 12px" }}
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(term)}
-                    disabled={busy}
-                    style={{ ...secondary, height: 32, padding: "0 12px" }}
-                  >
-                    Изменить
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void remove(term.id)}
-                    disabled={busy}
-                    style={{ ...secondary, height: 32, padding: "0 12px" }}
-                  >
-                    Удалить
-                  </button>
-                </div>
-              </div>
+              </section>
             ))}
           </div>
         )}

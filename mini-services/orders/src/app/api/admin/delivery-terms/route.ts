@@ -44,22 +44,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       normalizePlace(row.city) === cityKey && normalizePlace(row.region) === regionKey,
   );
   if (existing) {
-    await db.deliveryTerm.update({
-      where: { id: existing.id },
-      data: { region: data.region, city: data.city, days: data.days, source: "manual", samples: 0 },
-    });
-  } else {
-    await db.deliveryTerm.create({
-      data: {
-        carrier: data.carrier,
-        region: data.region,
-        city: data.city,
-        days: data.days,
-        source: "manual",
-        samples: 0,
-      },
-    });
+    return NextResponse.json(
+      { error: "Город уже есть в справочнике для этой ТК" },
+      { status: 409 },
+    );
   }
+  await db.deliveryTerm.create({
+    data: {
+      carrier: data.carrier,
+      region: data.region,
+      city: data.city,
+      days: data.days,
+      source: "manual",
+      samples: 0,
+    },
+  });
   return NextResponse.json(await deliveryTermsPayload(), {
     headers: { "cache-control": "no-store" },
   });
