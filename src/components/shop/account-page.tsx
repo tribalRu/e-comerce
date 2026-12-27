@@ -70,6 +70,7 @@ import { formatPhone, formatPhoneInput, isCompletePhone } from "@/lib/phone";
 import { isValidPersonName } from "@/lib/person-name";
 import { useToast } from "@/hooks/use-toast";
 import { PAGE_TITLE_CLASS, formatPrice } from "./utils";
+import { cn } from "@/lib/utils";
 import { useRecentlyViewed } from "./recently-viewed";
 import type { Product } from "./types";
 import Image from "next/image";
@@ -389,6 +390,41 @@ function AddressField({
 // видна только в фокусе (в покое внутри поля лежит плавающая подпись)
 const ADDRESS_INPUT_CLASS =
   "h-11 rounded-xl border-gray-400 text-base md:text-base placeholder:text-transparent focus:placeholder:text-gray-400";
+
+// Поле адреса с крестиком очистки: сбрасывает ошибочно введённое значение
+function ClearableInput({
+  value,
+  onClear,
+  clearLabel,
+  className,
+  ...props
+}: React.ComponentProps<typeof Input> & {
+  value: string;
+  onClear: () => void;
+  clearLabel: string;
+}) {
+  return (
+    <>
+      <Input
+        {...props}
+        value={value}
+        className={cn(className, value ? "pr-9" : undefined)}
+      />
+      {value ? (
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onClear}
+          aria-label={clearLabel}
+          title="Очистить поле"
+          className="absolute right-2 top-1/2 z-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 // Ключи полей формы адреса для показа ошибок под конкретным полем
 type AddressFieldKey =
@@ -1548,6 +1584,7 @@ export function AccountPage({
         placeholder="Начните вводить"
         maxLength={120}
         kind="city"
+        clearLabel="Очистить город"
         className={ADDRESS_INPUT_CLASS}
       />
     </FormField>
@@ -2650,7 +2687,7 @@ export function AccountPage({
                       required={isPost}
                       error={addressFieldErrors.postalCode}
                     >
-                      <Input
+                      <ClearableInput
                         id="address-postal"
                         inputMode="numeric"
                         value={addressPostalCode}
@@ -2658,6 +2695,11 @@ export function AccountPage({
                           setAddressPostalCode(event.target.value);
                           clearAddressFieldError("postalCode");
                         }}
+                        onClear={() => {
+                          setAddressPostalCode("");
+                          clearAddressFieldError("postalCode");
+                        }}
+                        clearLabel="Очистить индекс"
                         placeholder="заполнится сам"
                         maxLength={6}
                         required={isPost}
@@ -2667,13 +2709,18 @@ export function AccountPage({
                     {cityField}
                     <div className="relative">
                       <FormField label="Регион" htmlFor="address-region">
-                        <Input
+                        <ClearableInput
                           id="address-region"
                           value={addressRegion}
                           onChange={(event) => {
                             setAddressRegion(event.target.value);
                             setAddressRegionOptions([]);
                           }}
+                          onClear={() => {
+                            setAddressRegion("");
+                            setAddressRegionOptions([]);
+                          }}
+                          clearLabel="Очистить регион"
                           onFocus={() => setAddressRegionFocused(true)}
                           onBlur={() => setAddressRegionFocused(false)}
                           placeholder="заполнится по городу"
@@ -2745,16 +2792,19 @@ export function AccountPage({
                           placeholder="Выберите из подсказок"
                           maxLength={300}
                           required
+                          clearLabel="Очистить улицу и дом"
                           className={ADDRESS_INPUT_CLASS}
                         />
                       </FormField>
                     </div>
                     {isPost ? (
                       <FormField label="Квартира" htmlFor="address-apartment">
-                        <Input
+                        <ClearableInput
                           id="address-apartment"
                           value={addressApartment}
                           onChange={(event) => setAddressApartment(event.target.value)}
+                          onClear={() => setAddressApartment("")}
+                          clearLabel="Очистить квартиру"
                           placeholder=" "
                           maxLength={60}
                           className={ADDRESS_INPUT_CLASS}
@@ -2774,10 +2824,12 @@ export function AccountPage({
               <hr className="border-gray-200" />
 
               <FormField label="Псевдоним для адреса (необязательно)" htmlFor="address-label">
-                <Input
+                <ClearableInput
                   id="address-label"
                   value={addressLabel}
                   onChange={(event) => setAddressLabel(event.target.value)}
+                  onClear={() => setAddressLabel("")}
+                  clearLabel="Очистить псевдоним адреса"
                   placeholder="Дом, Работа"
                   maxLength={40}
                   className={ADDRESS_INPUT_CLASS}

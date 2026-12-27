@@ -6,7 +6,9 @@
 // наружу через onPick: родитель добирает область и индекс геокодером.
 
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 export function AddressSuggestInput({
   id,
@@ -20,6 +22,7 @@ export function AddressSuggestInput({
   autoComplete,
   className,
   kind = "street",
+  clearLabel = "Очистить поле",
 }: {
   id: string;
   value: string;
@@ -32,6 +35,7 @@ export function AddressSuggestInput({
   autoComplete?: string;
   className?: string;
   kind?: "city" | "street";
+  clearLabel?: string;
 }) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
@@ -73,6 +77,15 @@ export function AddressSuggestInput({
         // Подсказки необязательны: сбой сети не ломает поле
       }
     }, 300);
+  };
+
+  const clear = () => {
+    requestId.current += 1;
+    if (timer.current) clearTimeout(timer.current);
+    onChange("");
+    setOpen(false);
+    setSuggestions([]);
+    setActive(-1);
   };
 
   const pick = (suggestion: string) => {
@@ -122,8 +135,20 @@ export function AddressSuggestInput({
         aria-expanded={open}
         aria-controls={`${id}-suggest-list`}
         aria-autocomplete="list"
-        className={className}
+        className={cn(className, value ? "pr-9" : undefined)}
       />
+      {value ? (
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={clear}
+          aria-label={clearLabel}
+          title="Очистить поле"
+          className="absolute right-2 top-1/2 z-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
       {open ? (
         <ul
           id={`${id}-suggest-list`}
