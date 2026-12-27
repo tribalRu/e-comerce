@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { SupportConversation } from "./support-conversation";
 
@@ -91,17 +99,58 @@ function previewText(item: SupportConversationListItem): string {
   return prefix + (body.length > 70 ? `${body.slice(0, 70)}…` : body);
 }
 
+function shortTime(value: string): string {
+  const [hours, minutes] = value.split(":");
+  if (!hours || !minutes) return value;
+  return minutes === "00" ? String(Number(hours)) : `${hours}:${minutes}`;
+}
+
+function daySummary(day: SupportScheduleDay): string {
+  if (!day.enabled) return "выходной";
+  return `${shortTime(day.start)}–${shortTime(day.end)}`;
+}
+
+function settingsStatus(settings: SupportSettings): {
+  label: string;
+  description: string;
+  dotClass: string;
+  textClass: string;
+} {
+  if (!settings.enabled) {
+    return {
+      label: "Чат выключен",
+      description: "Покупатели не видят виджет поддержки",
+      dotClass: "bg-amber-500",
+      textClass: "text-amber-700",
+    };
+  }
+  if (settings.available) {
+    return {
+      label: "Чат работает",
+      description: "Покупатели видят виджет поддержки",
+      dotClass: "bg-emerald-500",
+      textClass: "text-emerald-700",
+    };
+  }
+  return {
+    label: "Вне расписания",
+    description: "Виджет показывает офлайн-блок и часы работы",
+    dotClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  };
+}
+
 async function readJson<T>(res: Response): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null;
 }
 
 export function SupportTab() {
   const [settings, setSettings] = useState<SupportSettings | null>(null);
-  const [settingsDraftEnabled, setSettingsDraftEnabled] = useState(false);
-  const [settingsDraftSchedule, setSettingsDraftSchedule] = useState<SupportSchedule>(defaultSchedule());
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
+  const [scheduleDraft, setScheduleDraft] = useState<SupportSchedule>(defaultSchedule());
 
   const [filter, setFilter] = useState<"open" | "all">("open");
   const [items, setItems] = useState<SupportConversationListItem[] | null>(null);
@@ -128,8 +177,7 @@ export function SupportTab() {
         return;
       }
       setSettings(data);
-      setSettingsDraftEnabled(data.enabled);
-      setSettingsDraftSchedule(data.schedule);
+      setScheduleDraft(data.schedule);
     } catch {
       setSettingsError("Не удалось загрузить настройки");
     } finally {
@@ -159,12 +207,8 @@ export function SupportTab() {
       setItems(data.items);
       setListError(null);
       const current = selectedIdRef.current;
-      if (current) {
-        if (data.items.some((item) => item.id === current)) {
-          setDeepLinkNotice((prev) => (prev === "Диалог не найден" ? prev : null));
-        } else {
-          // вне текущего фильтра: detail проверяется по deep-link; заметка показывается по состоянию ниже
-        }
+      if (current && data.items.some((item) => item.id === current)) {
+        setDeepLinkNotice((prev) => (prev === "Диалог не найден" ? prev : null));
       }
     } catch (err) {
       if ((err as { name?: string }).name === "AbortError") return;
@@ -233,39 +277,66 @@ export function SupportTab() {
     return () => controller.abort();
   }, []);
 
-  const saveSettings = async () => {
+  const patchSettings = async (
+    nextEnabled: boolean,
+    nextSchedule: SupportSchedule,
+  ): Promise<boolean> => {
     setSettingsError(null);
-    for (const { key, label } of WEEKDAYS) {
-      const day = settingsDraftSchedule.days[key];
-      if (day.enabled && day.start >= day.end) {
-        setSettingsError(`${label}: время начала должно быть раньше времени окончания`);
-        return;
-      }
-    }
     setSettingsSaving(true);
     try {
       const res = await fetch("/api/admin/support/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: settingsDraftEnabled, schedule: settingsDraftSchedule }),
+        body: JSON.stringify({ enabled: nextEnabled, schedule: nextSchedule }),
       });
       const data = await readJson<SupportSettings & { error?: string }>(res);
       if (!res.ok || !data || !("schedule" in data)) {
         setSettingsError(data?.error ?? "Не удалось сохранить настройки");
-        return;
+        return false;
       }
       setSettings(data);
-      setSettingsDraftEnabled(data.enabled);
-      setSettingsDraftSchedule(data.schedule);
+      setScheduleDraft(data.schedule);
+      return true;
     } catch {
       setSettingsError("Не удалось сохранить настройки");
+      return false;
     } finally {
       setSettingsSaving(false);
     }
   };
 
+  const toggleEnabled = async () => {
+    if (!settings || settingsSaving) return;
+    await patchSettings(!settings.enabled, settings.schedule);
+  };
+
+  const openHours = () => {
+    if (!settings) return;
+    setScheduleDraft(settings.schedule);
+    setSettingsError(null);
+    setHoursOpen(true);
+  };
+
+  const closeHours = () => {
+    setHoursOpen(false);
+    setSettingsError(null);
+  };
+
+  const saveSchedule = async () => {
+    if (!settings || settingsSaving) return;
+    for (const { key, label } of WEEKDAYS) {
+      const day = scheduleDraft.days[key];
+      if (day.enabled && day.start >= day.end) {
+        setSettingsError(`${label}: время начала должно быть раньше времени окончания`);
+        return;
+      }
+    }
+    const ok = await patchSettings(settings.enabled, scheduleDraft);
+    if (ok) setHoursOpen(false);
+  };
+
   const updateDay = (key: Weekday, patch: Partial<SupportScheduleDay>) => {
-    setSettingsDraftSchedule((prev) => ({
+    setScheduleDraft((prev) => ({
       ...prev,
       days: { ...prev.days, [key]: { ...prev.days[key], ...patch } },
     }));
@@ -275,108 +346,138 @@ export function SupportTab() {
     void loadList({ silent: true });
   }, [loadList]);
 
-  const selectedItem = items?.find((item) => item.id === selectedId) ?? null;
+  const status = settings ? settingsStatus(settings) : null;
+  const openCount = filter === "open" && items !== null ? items.length : null;
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-        <h2 className="text-base font-bold text-gray-900">Настройки чата</h2>
-        <p className="mt-1 text-xs text-gray-500">
-          Время работы и доступность виджета поддержки на витрине.
-        </p>
-
+      <section className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
         {settingsLoading && !settings ? (
-          <p className="mt-4 flex items-center gap-2 text-sm text-gray-500">
+          <p className="flex items-center gap-2 text-sm text-gray-500">
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             Загружаем настройки…
           </p>
-        ) : (
-          <div className="mt-4 space-y-4">
-            <label className="flex items-center gap-2 text-sm text-gray-800">
-              <input
-                type="checkbox"
-                checked={settingsDraftEnabled}
-                onChange={(e) => setSettingsDraftEnabled(e.target.checked)}
-                className="size-4 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000]/30"
-              />
-              Чат поддержки включён
-            </label>
-
-            <div className="space-y-2">
-              {WEEKDAYS.map(({ key, label }) => {
-                const day = settingsDraftSchedule.days[key];
-                const isOff = !day.enabled;
-                return (
-                  <div key={key} className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <span className="w-8 text-sm font-medium text-gray-700">{label}</span>
-                    <label className="flex items-center gap-1.5 text-xs text-gray-600">
-                      <input
-                        type="checkbox"
-                        checked={isOff}
-                        onChange={(e) => updateDay(key, { enabled: !e.target.checked })}
-                        className="size-3.5 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000]/30"
-                      />
-                      Выходной
-                    </label>
-                    <input
-                      type="time"
-                      value={day.start}
-                      onChange={(e) => updateDay(key, { start: e.target.value })}
-                      disabled={isOff}
-                      className="h-9 rounded-md border border-gray-200 bg-white px-2 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
-                      aria-label={`${label} начало`}
-                    />
-                    <span className="text-xs text-gray-400">—</span>
-                    <input
-                      type="time"
-                      value={day.end}
-                      onChange={(e) => updateDay(key, { end: e.target.value })}
-                      disabled={isOff}
-                      className="h-9 rounded-md border border-gray-200 bg-white px-2 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
-                      aria-label={`${label} конец`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-
-            {settings ? (
-              <div className="rounded-lg bg-[#FAFAFA] px-3 py-2 text-xs text-gray-600">
-                <p>
-                  Сейчас:{" "}
-                  <span className={settings.available ? "font-semibold text-emerald-700" : "font-semibold text-gray-700"}>
-                    {settings.available ? "доступен" : "недоступен"}
-                  </span>
-                </p>
-                <p className="mt-0.5">Расписание: {settings.scheduleText}</p>
-              </div>
-            ) : null}
-
-            {settingsError ? <p className="text-xs text-[#A80000]">{settingsError}</p> : null}
-
+        ) : !settings ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[#A80000]">
+              {settingsError ?? "Не удалось загрузить настройки"}
+            </p>
             <Button
               type="button"
-              onClick={() => void saveSettings()}
-              disabled={settingsSaving || settingsLoading}
-              className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+              variant="outline"
+              size="sm"
+              onClick={() => void loadSettings()}
+              className="rounded-xl"
             >
-              {settingsSaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {settingsSaving ? "Сохраняем…" : "Сохранить"}
+              Повторить
             </Button>
           </div>
-        )}
-      </div>
+        ) : (
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 lg:max-w-[360px]">
+              <h1 className="text-2xl font-bold tracking-tight text-gray-900">Поддержка</h1>
+              {status ? (
+                <>
+                  <p
+                    className={cn(
+                      "mt-1.5 flex items-center gap-2 text-sm font-semibold",
+                      status.textClass,
+                    )}
+                  >
+                    <span
+                      className={cn("size-2 shrink-0 rounded-full", status.dotClass)}
+                      aria-hidden="true"
+                    />
+                    {status.label}
+                  </p>
+                  <p className="mt-1 text-sm text-gray-500">{status.description}</p>
+                </>
+              ) : null}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  onClick={() => void toggleEnabled()}
+                  disabled={settingsSaving || settingsLoading}
+                  className={cn(
+                    "h-10 rounded-xl px-4 font-semibold",
+                    settings.enabled
+                      ? "border border-gray-300 bg-transparent text-gray-800 hover:bg-gray-50"
+                      : "bg-[#CC0000] text-white hover:bg-[#A80000]",
+                  )}
+                >
+                  {settingsSaving ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : null}
+                  {settings.enabled ? "Выключить чат" : "Включить чат"}
+                </Button>
+                <span className="text-xs text-gray-400">
+                  Сейчас: {settings.available ? "доступен" : "недоступен"}
+                </span>
+              </div>
+              {settingsError && !hoursOpen ? (
+                <p className="mt-3 text-xs text-[#A80000]">{settingsError}</p>
+              ) : null}
+            </div>
 
-      <div className="rounded-xl border border-gray-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
-          <div>
-            <h2 className="text-base font-bold text-gray-900">Диалоги</h2>
-            <p className="mt-0.5 text-xs text-gray-500">Сообщения покупателей и ответы поддержки.</p>
+            <div className="w-full min-w-0 lg:max-w-[760px]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-bold text-gray-900">Неделя поддержки</h2>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openHours}
+                  disabled={settingsSaving || settingsLoading}
+                  className="h-10 rounded-xl border-gray-300 px-4"
+                >
+                  Изменить часы
+                </Button>
+              </div>
+              <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                {WEEKDAYS.map(({ key, label }) => {
+                  const day = settings.schedule.days[key];
+                  return (
+                    <div
+                      key={key}
+                      className={cn(
+                        "rounded-xl px-2.5 py-2.5 text-center",
+                        day.enabled
+                          ? "bg-sidebar-accent"
+                          : "border border-dashed border-gray-300",
+                      )}
+                    >
+                      <p
+                        className={cn(
+                          "text-sm font-bold",
+                          day.enabled ? "text-gray-900" : "text-gray-500",
+                        )}
+                      >
+                        {label}
+                      </p>
+                      <p
+                        className={cn(
+                          "mt-0.5 text-xs",
+                          day.enabled ? "text-gray-600" : "text-gray-400",
+                        )}
+                      >
+                        {daySummary(day)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-gray-400">Время московское (Europe/Moscow)</p>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="flex rounded-full bg-[#F0F0F0] p-1" role="group" aria-label="Фильтр диалогов">
+        )}
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
+          <h2 className="text-lg font-bold text-gray-900">Диалоги</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2" role="group" aria-label="Фильтр диалогов">
               {([
-                { value: "open", label: "Открытые" },
+                { value: "open", label: openCount !== null ? `Открытые ${openCount}` : "Открытые" },
                 { value: "all", label: "Все" },
               ] as const).map((option) => (
                 <button
@@ -385,8 +486,10 @@ export function SupportTab() {
                   onClick={() => setFilter(option.value)}
                   aria-pressed={filter === option.value}
                   className={cn(
-                    "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
-                    filter === option.value ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800",
+                    "h-10 rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30",
+                    filter === option.value
+                      ? "border-gray-300 bg-sidebar-accent text-gray-900"
+                      : "border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-800",
                   )}
                 >
                   {option.label}
@@ -396,30 +499,43 @@ export function SupportTab() {
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => void loadList()}
-              className="rounded-full"
+              className="h-10 rounded-xl border-gray-300 px-3.5"
             >
-              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <RefreshCw className="size-4" aria-hidden="true" />
               Обновить
             </Button>
           </div>
         </div>
 
-        {listError ? <p className="px-4 py-3 text-sm text-[#A80000]">{listError}</p> : null}
-        {deepLinkNotice ? <p className="px-4 py-2 text-sm text-amber-700">{deepLinkNotice}</p> : null}
+        {listError ? <p className="px-5 py-3 text-sm text-[#A80000]">{listError}</p> : null}
+        {deepLinkNotice ? <p className="px-5 py-2 text-sm text-amber-700">{deepLinkNotice}</p> : null}
 
-        <div className="grid min-h-[420px] lg:grid-cols-[320px_minmax(0,1fr)]">
-          <div className={cn("border-gray-100 lg:border-r", mobileShowThread ? "hidden lg:block" : "block")}>
-            {items === null ? (
-              <p className="flex items-center gap-2 px-4 py-6 text-sm text-gray-500">
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Загружаем диалоги…
-              </p>
-            ) : items.length === 0 ? (
-              <p className="px-4 py-6 text-sm text-gray-500">Диалогов пока нет.</p>
-            ) : (
-              <ul className="max-h-[560px] divide-y divide-gray-100 overflow-y-auto">
+        {items === null ? (
+          <div className="flex min-h-[420px] items-center justify-center px-6">
+            <p className="flex items-center gap-2 text-sm text-gray-500">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Загружаем диалоги…
+            </p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex min-h-[420px] flex-col items-center justify-center px-6 text-center">
+            <p className="text-base font-bold text-gray-900">Диалогов пока нет</p>
+            <p className="mt-1 max-w-[280px] text-sm text-gray-500">
+              {settings?.enabled
+                ? "Сообщения покупателей появятся здесь, когда они напишут в чат."
+                : "Включите чат, и сообщения покупателей появятся здесь."}
+            </p>
+          </div>
+        ) : (
+          <div className="grid min-h-[420px] lg:grid-cols-[320px_minmax(0,1fr)]">
+            <div
+              className={cn(
+                "border-gray-100 lg:border-r",
+                mobileShowThread ? "hidden lg:block" : "block",
+              )}
+            >
+              <ul className="thin-scrollbar max-h-[560px] divide-y divide-gray-100 overflow-y-auto">
                 {items.map((item) => (
                   <li key={item.id}>
                     <button
@@ -430,7 +546,7 @@ export function SupportTab() {
                       }}
                       className={cn(
                         "flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-gray-50",
-                        selectedId === item.id && "bg-[#FFF8F8]",
+                        selectedId === item.id && "bg-[#FFF8F8] dark:bg-[#2b1c1c]",
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -442,7 +558,9 @@ export function SupportTab() {
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-xs text-gray-500">{previewText(item)}</span>
+                        <span className="min-w-0 truncate text-xs text-gray-500">
+                          {previewText(item)}
+                        </span>
                         {item.adminUnread > 0 ? (
                           <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-[#CC0000] px-1.5 py-0.5 text-[10px] font-bold text-white">
                             {item.adminUnread}
@@ -457,36 +575,124 @@ export function SupportTab() {
                   </li>
                 ))}
               </ul>
-            )}
+            </div>
+
+            <div className={cn("min-w-0", mobileShowThread ? "block" : "hidden lg:block")}>
+              {selectedId ? (
+                <div className="flex h-full flex-col">
+                  <div className="border-b border-gray-100 px-4 py-2 lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowThread(false)}
+                      className="text-sm font-medium text-[#CC0000]"
+                    >
+                      ← К списку диалогов
+                    </button>
+                  </div>
+                  {items && !items.some((item) => item.id === selectedId) ? (
+                    <p className="px-4 pt-3 text-xs text-amber-700">
+                      Диалог открыт по ссылке и может быть вне текущего фильтра.
+                    </p>
+                  ) : null}
+                  <SupportConversation
+                    conversationId={selectedId}
+                    onChanged={onConversationChanged}
+                  />
+                </div>
+              ) : (
+                <div className="flex h-full min-h-[240px] items-center justify-center px-6 text-center text-sm text-gray-500">
+                  Выберите диалог слева.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <Dialog
+        open={hoursOpen}
+        onOpenChange={(open) => {
+          if (open) setHoursOpen(true);
+          else closeHours();
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Часы работы поддержки</DialogTitle>
+            <DialogDescription>
+              Время московское (Europe/Moscow). Интервалы только внутри одних суток.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            {WEEKDAYS.map(({ key, label }) => {
+              const day = scheduleDraft.days[key];
+              const isOff = !day.enabled;
+              return (
+                <div
+                  key={key}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 bg-[#FAFAFA] px-3 py-2"
+                >
+                  <span className="w-8 text-sm font-semibold text-gray-900">{label}</span>
+                  <label className="flex items-center gap-1.5 text-xs text-gray-600">
+                    <input
+                      type="checkbox"
+                      checked={isOff}
+                      onChange={(e) => updateDay(key, { enabled: !e.target.checked })}
+                      className="size-3.5 rounded border-gray-300 text-[#CC0000] focus:ring-[#CC0000]/30"
+                    />
+                    Выходной
+                  </label>
+                  <div className="ml-auto flex items-center gap-2">
+                    <input
+                      type="time"
+                      value={day.start}
+                      onChange={(e) => updateDay(key, { start: e.target.value })}
+                      disabled={isOff}
+                      className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+                      aria-label={`${label} начало`}
+                    />
+                    <span className="text-xs text-gray-400">—</span>
+                    <input
+                      type="time"
+                      value={day.end}
+                      onChange={(e) => updateDay(key, { end: e.target.value })}
+                      disabled={isOff}
+                      className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+                      aria-label={`${label} конец`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          <div className={cn("min-w-0", mobileShowThread ? "block" : "hidden lg:block")}>
-            {selectedId ? (
-              <div className="flex h-full flex-col">
-                <div className="border-b border-gray-100 px-4 py-2 lg:hidden">
-                  <button
-                    type="button"
-                    onClick={() => setMobileShowThread(false)}
-                    className="text-sm font-medium text-[#CC0000]"
-                  >
-                    ← К списку диалогов
-                  </button>
-                </div>
-                {selectedId && items && !items.some((item) => item.id === selectedId) ? (
-                  <p className="px-4 pt-3 text-xs text-amber-700">
-                    Диалог открыт по ссылке и может быть вне текущего фильтра.
-                  </p>
-                ) : null}
-                <SupportConversation conversationId={selectedId} onChanged={onConversationChanged} />
-              </div>
-            ) : (
-              <div className="flex h-full min-h-[240px] items-center justify-center px-6 text-center text-sm text-gray-500">
-                Выберите диалог слева.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+          {settingsError ? <p className="text-xs text-[#A80000]">{settingsError}</p> : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeHours}
+              disabled={settingsSaving}
+              className="rounded-xl"
+            >
+              Отмена
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void saveSchedule()}
+              disabled={settingsSaving}
+              className="rounded-xl bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              {settingsSaving ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : null}
+              {settingsSaving ? "Сохраняем…" : "Сохранить"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

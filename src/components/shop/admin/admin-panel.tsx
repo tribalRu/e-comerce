@@ -20,12 +20,9 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
-  ClipboardList,
-  ArrowLeft,
   ImageOff,
-  LogOut,
+  Menu,
   Moon,
-  Package,
   PackageSearch,
   Pencil,
   Plus,
@@ -33,7 +30,6 @@ import {
   Star,
   Sun,
   Trash2,
-  Truck,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -56,10 +52,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { ShopLogo } from "../logo";
+import { AdminSidebar, type AdminTab } from "./admin-sidebar";
 import { BrandsTab } from "./brands-tab";
 import { StoreBannersTab } from "./banners-tab";
 import { CategoriesTab } from "./categories-tab";
@@ -151,6 +152,21 @@ const readPurchasingAdminUrl = () =>
 const subscribeServiceAdminUrl = () => () => {};
 const emptyServiceAdminUrl = () => "";
 
+function AdminPageHeader({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="mb-5">
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>
+      <p className="mt-1 text-sm text-gray-500">{description}</p>
+    </div>
+  );
+}
+
 export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const { toast } = useToast();
   const router = useRouter();
@@ -177,10 +193,13 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
     emptyServiceAdminUrl,
   );
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
-  const [userTab, setUserTab] = useState<string | null>(null);
-  const tab = userTab ?? (mounted && window.location.hash.startsWith("#support") ? "support" : "products");
+  const [userTab, setUserTab] = useState<AdminTab | null>(null);
+  const tab: AdminTab =
+    userTab ?? (mounted && window.location.hash.startsWith("#support") ? "support" : "products");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
   const setDark = (value: boolean) => writeStoredDark(value);
+  const activeTab: AdminTab = editTarget !== null ? "products" : tab;
 
   // В тёмной теме подмешиваем .dark на <html>: Radix-порталы (диалоги, поповеры,
   // тосты) рендерятся прямо в body — вне контейнера админки, поэтому без класса
@@ -319,177 +338,87 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
     [goEditId],
   );
 
+  const handleTabChange = useCallback(
+    (next: AdminTab) => {
+      setUserTab(next);
+      setMobileNavOpen(false);
+      if (editTarget !== null) router.push("/?admin=1");
+    },
+    [editTarget, router],
+  );
+
   return (
-    <div className={cn("flex min-h-screen flex-col bg-[#F5F5F5]", dark && "dark")} suppressHydrationWarning>
-      <header className="sticky top-0 z-40 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.08)]">
-        <div className="h-3 bg-[#CC0000]" aria-hidden="true" />
-        <div className="shop-container flex min-h-16 flex-wrap items-center gap-3 py-2 sm:h-16 sm:flex-nowrap sm:py-0">
-          <button
-            type="button"
-            onClick={onExit}
-            aria-label="Zetashop — вернуться на витрину"
-            className="flex shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
-          >
-            <ShopLogo className="h-14 w-auto sm:h-16" />
-          </button>
-          <div className="min-w-0">
-            <p className="text-sm font-bold leading-tight text-gray-900">Zetashop</p>
-            <p className="text-xs text-gray-500">Управление магазином</p>
-          </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button
+    <div className={cn("min-h-screen bg-[#F5F5F5]", dark && "dark")} suppressHydrationWarning>
+      <div className="flex min-h-screen">
+        <AdminSidebar
+          className="hidden w-[244px] xl:flex"
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          ordersUrl={ordersAdminUrl}
+          purchasingUrl={purchasingAdminUrl}
+          deliveryTermsUrl={ordersTermsUrl}
+          dark={dark}
+          onToggleTheme={() => setDark(!dark)}
+          onExit={onExit}
+          onLogout={onLogout}
+        />
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-gray-200 bg-white/95 px-3 backdrop-blur sm:px-4 xl:hidden dark:border-white/10 dark:bg-[#18181b]/95">
+            <button
               type="button"
-              variant="outline"
-              onClick={() => setDark(!dark)}
-              aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
-              className="rounded-full border-gray-300"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Открыть меню админки"
+              className="inline-flex size-9 items-center justify-center rounded-lg text-gray-700 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 dark:text-gray-200 dark:hover:bg-white/10"
             >
-              {dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
-            </Button>
-            {ordersAdminUrl ? (
-              <Button asChild variant="outline" className="rounded-full border-gray-300">
-                <a href={ordersAdminUrl} target="_blank" rel="noopener noreferrer">
-                  <ClipboardList className="size-4" aria-hidden="true" />
-                  Управление заказами
-                </a>
-              </Button>
-            ) : null}
-            {purchasingAdminUrl ? (
-              <Button asChild variant="outline" className="rounded-full border-gray-300">
-                <a href={purchasingAdminUrl} target="_blank" rel="noopener noreferrer">
-                  <Package className="size-4" aria-hidden="true" />
-                  Управление закупками
-                </a>
-              </Button>
-            ) : null}
-            {ordersTermsUrl ? (
-              <Button asChild variant="outline" className="rounded-full border-gray-300">
-                <a href={ordersTermsUrl} target="_blank" rel="noopener noreferrer">
-                  <Truck className="size-4" aria-hidden="true" />
-                  Сроки доставки
-                </a>
-              </Button>
-            ) : null}
-            <Button
+              <Menu className="size-5" aria-hidden="true" />
+            </button>
+            <button
               type="button"
-              variant="outline"
-              onClick={onLogout}
-              className="rounded-full border-gray-300"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              Выйти
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
               onClick={onExit}
-              className="rounded-full border-gray-300"
+              className="text-lg font-bold tracking-tight text-gray-900"
             >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              На витрину
-            </Button>
-          </div>
-        </div>
-      </header>
+              Zetashop
+            </button>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setDark(!dark)}
+                aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
+                className="inline-flex size-9 items-center justify-center rounded-lg text-gray-700 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/40 dark:text-gray-200 dark:hover:bg-white/10"
+              >
+                {dark ? (
+                  <Sun className="size-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </header>
 
-      <main className="shop-container flex-1 pb-10 pt-6 sm:pt-8">
-        {editTarget !== null ? (
-          <ProductEditPage
-            key={editTarget}
-            editId={editTarget}
-            categories={categories ?? []}
-            collections={collections ?? []}
-            onBack={goList}
-            onSaved={loadProducts}
-          />
-        ) : !mounted ? (
-          <div className="min-h-[240px]" aria-hidden="true" />
-        ) : (
-          <>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">Админ-панель</h1>
-            <p className="mt-1 text-sm text-gray-500">
-               Товары, баннеры, категории, коллекции и функционал витрины — изменения применяются сразу
-            </p>
+          <main className="flex-1 px-4 py-5 sm:px-6 xl:px-8 xl:py-7">
+            <div className="mx-auto w-full max-w-[1600px]">
+              {editTarget !== null ? (
+                <ProductEditPage
+                  key={editTarget}
+                  editId={editTarget}
+                  categories={categories ?? []}
+                  collections={collections ?? []}
+                  onBack={goList}
+                  onSaved={loadProducts}
+                />
+              ) : !mounted ? (
+                <div className="min-h-[240px]" aria-hidden="true" />
+              ) : (
+                <Tabs value={tab} onValueChange={(value) => handleTabChange(value as AdminTab)}>
 
-            <Tabs value={tab} onValueChange={(value) => setUserTab(value)} className="mt-6">
-              <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-full bg-[#EBEBEB] p-1 sm:w-auto">
-                <TabsTrigger
-                  value="products"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Товары
-                </TabsTrigger>
-                <TabsTrigger
-                  value="reviews"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Отзывы
-                </TabsTrigger>
-                <TabsTrigger
-                  value="support"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Поддержка
-                </TabsTrigger>
-                <TabsTrigger
-                  value="import"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Импорт
-                </TabsTrigger>
-                <TabsTrigger
-                  value="dictionary"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Словарь
-                </TabsTrigger>
-                <TabsTrigger
-                  value="spec-dictionary"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Справочник
-                </TabsTrigger>
-                <TabsTrigger
-                  value="banners"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Баннеры
-                </TabsTrigger>
-                <TabsTrigger
-                  value="brands"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Бренды
-                </TabsTrigger>
-                <TabsTrigger
-                  value="categories"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Категории
-                </TabsTrigger>
-                <TabsTrigger
-                  value="collections"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Коллекции
-                </TabsTrigger>
-                <TabsTrigger
-                  value="features"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Функционал
-                </TabsTrigger>
-                <TabsTrigger
-                  value="template"
-                  className="rounded-full px-4 py-2 text-sm font-semibold data-[state=active]:bg-white"
-                >
-                  Шаблон
-                </TabsTrigger>
-              </TabsList>
-
-              {/* ============ Товары ============ */}
-              <TabsContent value="products" className="mt-5">
-                <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+                  {/* ============ Товары ============ */}
+                  <TabsContent value="products" className="mt-0">
+                    <AdminPageHeader
+                      title="Товары"
+                      description="Каталог, цены, остатки и публикация на витрине."
+                    />
+                    <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="relative w-full min-w-0 max-w-sm flex-1">
                       <Search
@@ -726,32 +655,52 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               </TabsContent>
 
               {/* ============ Отзывы ============ */}
-              <TabsContent value="reviews" className="mt-5">
+              <TabsContent value="reviews" className="mt-0">
+                <AdminPageHeader
+                  title="Отзывы"
+                  description="Модерация отзывов покупателей."
+                />
                 <ReviewsTab products={products ?? []} />
               </TabsContent>
 
               {/* ============ Поддержка ============ */}
-              <TabsContent value="support" className="mt-5">
+              <TabsContent value="support" className="mt-0">
                 <SupportTab />
               </TabsContent>
 
               {/* ============ Импорт ============ */}
-              <TabsContent value="import" className="mt-5">
+              <TabsContent value="import" className="mt-0">
+                <AdminPageHeader
+                  title="Импорт"
+                  description="Добавление товаров из внешних источников."
+                />
                 <ImportsTab onOpenProduct={goEditId} onImportsSettled={loadProducts} />
               </TabsContent>
 
               {/* ============ Словарь ============ */}
-              <TabsContent value="dictionary" className="mt-5">
+              <TabsContent value="dictionary" className="mt-0">
+                <AdminPageHeader
+                  title="Словарь"
+                  description="Алиасы характеристик EN→RU для импорта."
+                />
                 <SpecAliasesTab />
               </TabsContent>
 
               {/* ============ Справочник ============ */}
-              <TabsContent value="spec-dictionary" className="mt-5">
+              <TabsContent value="spec-dictionary" className="mt-0">
+                <AdminPageHeader
+                  title="Справочник"
+                  description="Значения характеристик для карточек товаров."
+                />
                 <SpecDictionaryTab />
               </TabsContent>
 
               {/* ============ Баннеры ============ */}
-              <TabsContent value="banners" className="mt-5">
+              <TabsContent value="banners" className="mt-0">
+                <AdminPageHeader
+                  title="Баннеры"
+                  description="Слайдер на главной странице витрины."
+                />
                 <StoreBannersTab
                   settings={settings}
                   onSaved={loadSettings}
@@ -761,7 +710,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               </TabsContent>
 
               {/* ============ Бренды (полоса под меню) ============ */}
-              <TabsContent value="brands" className="mt-5">
+              <TabsContent value="brands" className="mt-0">
+                <AdminPageHeader
+                  title="Бренды"
+                  description="Полоса брендов под меню витрины."
+                />
                 <BrandsTab
                   settings={settings}
                   onSaved={loadSettings}
@@ -771,41 +724,76 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
               </TabsContent>
 
               {/* ============ Категории ============ */}
-              <TabsContent value="categories" className="mt-5">
+              <TabsContent value="categories" className="mt-0">
+                <AdminPageHeader
+                  title="Категории"
+                  description="Разделы каталога, их порядок и показ на главной."
+                />
                 <CategoriesTab categories={categories} onChanged={handleCategoriesChanged} />
               </TabsContent>
 
               {/* ============ Коллекции ============ */}
-              <TabsContent value="collections" className="mt-5">
-                <CollectionsTab collections={collections} onChanged={handleCollectionsChanged} settings={settings} onSaved={loadSettings} />
+              <TabsContent value="collections" className="mt-0">
+                <AdminPageHeader
+                  title="Коллекции"
+                  description="Подборки товаров и серии."
+                />
+                <CollectionsTab
+                  collections={collections}
+                  onChanged={handleCollectionsChanged}
+                  settings={settings}
+                  onSaved={loadSettings}
+                />
               </TabsContent>
 
               {/* ============ Функционал ============ */}
-              <TabsContent value="features" className="mt-5">
+              <TabsContent value="features" className="mt-0">
+                <AdminPageHeader
+                  title="Функционал"
+                  description="Переключатели возможностей витрины."
+                />
                 <StoreSettingsTab settings={settings} onSaved={loadSettings} />
               </TabsContent>
 
               {/* ============ Шаблон ============ */}
-              <TabsContent value="template" className="mt-5">
-                <TemplateTab settings={settings} onSaved={loadSettings} />
-              </TabsContent>
-            </Tabs>
-          </>
-        )}
-      </main>
-
-      <footer className="mt-auto border-t border-gray-200 bg-white">
-        <div className="shop-container flex flex-wrap items-center justify-between gap-2 py-4 text-xs text-gray-400">
-          <span>Админ-панель Zetashop · демо-режим без авторизации</span>
-          <button
-            type="button"
-            onClick={onExit}
-            className="rounded-sm font-medium text-gray-500 transition-colors hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
-          >
-            Вернуться в магазин →
-          </button>
+                <TabsContent value="template" className="mt-0">
+                  <AdminPageHeader
+                    title="Шаблоны"
+                    description="Шаблоны форм товаров для брендов."
+                  />
+                  <TemplateTab settings={settings} onSaved={loadSettings} />
+                </TabsContent>
+              </Tabs>
+              )}
+            </div>
+          </main>
         </div>
-      </footer>
+      </div>
+
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <SheetContent
+          side="left"
+          className="w-[264px] gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground sm:max-w-[264px]"
+        >
+          <SheetTitle className="sr-only">Меню админки</SheetTitle>
+          <AdminSidebar
+            drawer
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            ordersUrl={ordersAdminUrl}
+            purchasingUrl={purchasingAdminUrl}
+            deliveryTermsUrl={ordersTermsUrl}
+            dark={dark}
+            onToggleTheme={() => setDark(!dark)}
+            onExit={() => {
+              setMobileNavOpen(false);
+              onExit();
+            }}
+            onLogout={onLogout}
+            onNavigate={() => setMobileNavOpen(false)}
+          />
+        </SheetContent>
+      </Sheet>
 
       {/* Подтверждение удаления */}
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>

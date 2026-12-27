@@ -1794,7 +1794,7 @@ function ProductEditPageContent({
       <VisibleSpecFieldsProvider fields={visibleSpecFields} showEmptyValues={showEmptySpecs || isNew}>
       {/* Шапка страницы */}
       {/* Шапка редактора: закреплена при прокрутке; сохранить/отменить справа */}
-      <div className="sticky top-[76px] z-30 -mx-4 flex flex-wrap items-center gap-3 border-b border-gray-200/70 bg-[#F5F5F5]/95 px-4 py-2.5 backdrop-blur dark:bg-neutral-950/95 sm:-mx-5 sm:px-5">
+      <div className="sticky top-0 z-30 -mx-4 flex flex-wrap items-center gap-3 border-b border-gray-200/70 bg-[#F5F5F5]/95 px-4 py-2.5 backdrop-blur dark:bg-neutral-950/95 sm:-mx-6 sm:px-6 xl:-mx-8 xl:px-8">
         <Button
           type="button"
           variant="outline"
@@ -1855,7 +1855,7 @@ function ProductEditPageContent({
 
       <div className="grid items-start gap-5 lg:grid-cols-[180px_minmax(0,1fr)_340px]">
         {/* Разделы формы: слева на десктопе, зафиксированы при прокрутке */}
-        <nav aria-label="Разделы формы" className="lg:sticky lg:top-[160px]">
+        <nav aria-label="Разделы формы" className="lg:sticky lg:top-[68px]">
           <div className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white p-2.5 lg:flex-col">
             {[
               ["pf-photos", `Фото ${images.length}`],
@@ -3197,7 +3197,7 @@ function ProductEditPageContent({
         </div>
 
         {/* Правый сайдбар (десктоп): предпросмотр + показ на витрине + сохранение */}
-        <aside className="space-y-5 lg:sticky lg:top-24">
+        <aside className="space-y-5 lg:sticky lg:top-[68px]">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Готовность к публикации</CardTitle>
