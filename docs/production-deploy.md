@@ -20,6 +20,7 @@ nginx → проверка → откат.
 | Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
 | YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
 | Telegram-поля у `User` и бот `catalog-telegram-bot` | `prisma migrate deploy` для БД сайта; `TELEGRAM_*` в `/etc/catalog/site.env`; новый systemd-юнит (§6.1) |
+| Чат поддержки сайта и Telegram-зеркало (`SupportConversation`, `SupportMessage`, `SiteSettings.supportChatEnabled`/`supportSchedule`) | `prisma migrate deploy` для БД сайта при остановленных сайте и боте; `TELEGRAM_SUPPORT_CHAT_ID` в `site.env`; `PUBLIC_SITE_URL` (https) — для кнопки «Открыть в поддержке»; чат по умолчанию выключен, включить во вкладке «Поддержка» (§6.1, §8) |
 | Сервис заказов `orders` (своя БД, админка на 3002) | новый юнит `catalog-orders` (§6.1), `/etc/catalog/orders.env` (§3.3), перенос заказов `scripts/move-orders.ts` (§4.1), `ORDERS_URL` в `site.env` |
 
 Миграции обратно не откатываются: `ProductSource` — новая таблица, её
@@ -112,14 +113,18 @@ sudo -u catalog -H bash -lc 'cd /opt/catalog && git fetch origin && git checkout
 # 2) Зависимости (если менялись package.json/lockfile)
 sudo -u catalog -H bash -lc 'cd /opt/catalog && bun install --linker=hoisted'
 
-# 3) Клиенты Prisma (если менялись схемы: сейчас - схема orders, поле cancelledAt)
+# 3) Клиенты Prisma (если менялись схемы: сейчас - схема сайта support_chat, схема orders)
 sudo -u catalog -H bash -lc 'cd /opt/catalog && bun run db:generate'
 sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && bun run db:generate'
 
 # 4) Миграции (новые папки в prisma/migrations); env-файл обязателен:
-# DATABASE_URL и секреты живут только в /etc/catalog/*.env
+# DATABASE_URL и секреты живут только в /etc/catalog/*.env.
+# Миграция support_chat: остановите catalog-site и catalog-telegram-bot,
+# примените migrate deploy, затем поднимите оба юнита снова.
+sudo systemctl stop catalog-site catalog-telegram-bot
 sudo -u catalog -H bash -lc 'cd /opt/catalog && set -a && . /etc/catalog/site.env && set +a && bunx prisma migrate deploy'
 sudo -u catalog -H bash -lc 'cd /opt/catalog/mini-services/orders && set -a && . /etc/catalog/orders.env && set +a && bunx prisma migrate deploy'
+sudo systemctl start catalog-site catalog-telegram-bot
 
 # 5) Сборка сайта
 sudo -u catalog -H bash -lc 'cd /opt/catalog && bun run build'
@@ -166,9 +171,11 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `IMPORTER_LONG_TIMEOUT_MS` | нет | `180000` — таймаут долгих операций (перевод, фото). Держите **выше** `TRANSLATE_TOTAL_TIMEOUT_MS` importer'а |
 | `PUBLIC_STORAGE_URL` | да (для S3) | `<S3_PUBLIC_URL>/<S3_BUCKET>` — **ровно** тот префикс, который собирает importer, без завершающего `/`. Без неё сайт отвергает абсолютные URL фото как «чужой файл» |
 | `PUBLIC_DIR` | да (prod) | `/var/lib/catalog/public` — каталог публичных файлов сайта (фото товаров, постеры баннера). Next 16 перечисляет `public/` один раз при старте, поэтому файлы, добавленные позже, отдаёт route handler `GET /images/<path>`, читающий этот каталог. Без переменной сайт берёт `public/` рядом с приложением (dev) |
-| `TELEGRAM_BOT_TOKEN` | для уведомлений | токен бота от @BotFather. Без него уведомления и привязка в ЛК молчат (заказы работают) |
+| `TELEGRAM_BOT_TOKEN` | для уведомлений | токен бота от @BotFather. Без него уведомления, привязка в ЛК и зеркало поддержки молчат (заказы и чат на сайте работают) |
 | `TELEGRAM_BOT_USERNAME` | для привязки | username бота без `@` — из него собирается ссылка `t.me/<bot>` в личном кабинете |
 | `TELEGRAM_ADMIN_CHAT_ID` | нет | чат администратора для уведомлений о новых заказах; свой id бот пришлёт в ответ на `/start` |
+| `TELEGRAM_SUPPORT_CHAT_ID` | нет | id закрытой группы-форума для зеркала чата поддержки. Бот — администратор группы с правом управления темами; пусто — зеркало выключено, переписка остаётся в админке |
+| `PUBLIC_SITE_URL` | нет | публичный адрес сайта (https), например `https://zetashop.top`: ссылки и картинки в письмах, а также кнопка «Открыть в поддержке» в Telegram (для localhost/невалидного адреса кнопка не добавляется) |
 | `YANDEX_SUGGEST_API_KEY` | нет | ключ «Геосаджеста» Яндекс Карт — подсказки города/улицы в форме адреса ЛК. Не задан — поля работают как обычный ввод |
 | `NEXT_PUBLIC_ORDERS_ADMIN_URL` | нет | базовый адрес админки orders для ссылок «Управление заказами» и «Сроки доставки» (по умолчанию `http(s)://<хост сайта>:3002`, тот же `km_admin`) |
 | `NEXT_PUBLIC_PURCHASING_ADMIN_URL` | нет | базовый адрес админки purchasing для ссылки «Управление закупками» (по умолчанию `http(s)://<хост сайта>:3003`, тот же `km_admin`) |
@@ -256,7 +263,11 @@ bunx prisma migrate deploy
 Проверка: в `_prisma_migrations` появилась запись
 `20261129162040_add_product_source` (для текущей версии — `20261207090212_shipper_and_originals`,
 `collection_ribbons` и `category_image_home`: шиппер/оригиналы учёта, ленты коллекций,
-картинка и показ на главной у категорий).
+картинка и показ на главной у категорий, а также `20261226120728_support_chat`:
+таблицы чата поддержки и настройки доступности в `SiteSettings`).
+
+Миграцию `support_chat` применяйте при остановленных `catalog-site` и
+`catalog-telegram-bot` (оба читают ту же SQLite-базу):
 
 Порядок при деплое этой версии: сначала сайт (миграция + клиент + сборка), затем
 importer. Старый importer без новых полей совместим с сайтом; новый importer против
@@ -433,7 +444,15 @@ systemctl daemon-reload
 systemctl enable --now catalog-telegram-bot
 ```
 
-Тот же `TELEGRAM_BOT_TOKEN` нельзя запускать одновременно в dev и prod: Telegram отдаёт обновления только одному получателю. Для разработки создайте отдельного бота.
+Тот же `TELEGRAM_BOT_TOKEN` нельзя запускать одновременно в dev и prod: Telegram отдаёт обновления только одному получателю. Для разработки создайте отдельного бота. Второй экземпляр бота с тем же токеном для поддержки запускать нельзя — отдельный systemd-юнит не нужен, используется существующий `catalog-telegram-bot.service`.
+
+### 6.1.1 Чат поддержки и Telegram-зеркало
+
+- Виджет чата на витрине и раздел «Поддержка» в админке работают без Telegram: сообщения хранятся в БД сайта.
+- Для зеркала создайте закрытую группу-форум, добавьте бота и назначьте его **администратором с правом управления темами** (`can_manage_topics`), иначе бот не получает сообщения обычных участников и не может создавать темы. Id группы (отрицательное число) положите в `TELEGRAM_SUPPORT_CHAT_ID` в `/etc/catalog/site.env`, затем перезапустите `catalog-telegram-bot`. Пустое значение — зеркало молча выключено.
+- Бот создаёт по теме на диалог; ответ оператора в теме сохраняется в диалог и приходит в виджет. Сообщения из других чатов, из общей темы без `message_thread_id` и от ботов игнорируются. В Telegram уходят только имя в названии темы, номер/статус/сумма заказа и текст сообщений — позиции заказа, адрес, телефон и email не отправляются.
+- Доступность чата настраивается в админке во вкладке «Поддержка»: переключатель «Чат поддержки включён» и расписание по дням недели (московское время, интервалы только внутри одних суток). По умолчанию чат **выключен**, расписание Пн–Пт 10:00–19:00, Сб–Вс выходной. Вне расписания виджет показывает офлайн-блок, а публичные POST возвращают 403; история открытого диалога остаётся доступной. Изменения применяются без перезапуска сервера.
+- Перед включением чата обновите политику конфиденциальности: сообщения переписки и ограниченные данные заказа передаются в Telegram, а контактные данные гостя (имя, email/телефон) хранятся в БД сайта.
 
 `/etc/systemd/system/catalog-orders.service` — сервис заказов (своя БД, админка на 3002):
 
@@ -598,6 +617,14 @@ server {
      http://192.168.1.119:3000/images/uploads/probe.webp     # ожидается 200 image/webp
    sudo -u catalog rm -f /var/lib/catalog/public/images/uploads/probe.webp
    ```
+
+7. **Чек-лист выпуска чата поддержки:**
+
+   - `catalog-telegram-bot` перезапущен и видит `TELEGRAM_SUPPORT_CHAT_ID`; бот — администратор форум-группы с правом управления темами;
+   - в админке вкладка «Поддержка» открывается, настройки доступности сохраняются и переживают перезапуск сайта;
+   - чат по умолчанию выключен: кнопки виджета на витрине нет, `POST /api/support/conversations` → 403;
+   - после включения и расписания на текущее московское время виджет появляется без перезагрузки страницы; вне расписания — офлайн-блок и 403 на публичные POST;
+   - политика конфиденциальности обновлена: переписка и лимитированные данные заказа (номер, статус, сумма) уходят в Telegram, контакты и состав заказа — нет.
 
 ---
 
