@@ -1,8 +1,9 @@
 "use client";
 
-// Выбор времени на циферблате: часы (24 позиции) и минуты (60 делений).
-// Поле-кнопка показывает «ЧЧ:ММ»; выбор минут сразу применяет время,
-// выбор часов переключает на минуты (можно применить и кнопкой «Готово»).
+// Android-подобный 24-часовой выбор времени на одном циферблате.
+// Часы: наружное кольцо 00, 13…23 и внутреннее 1…12.
+// Минуты: на том же круге 00, 05…55 с делениями.
+// Выбор часа переключает на минуты; выбор минут применяет время.
 
 import { useState, type MouseEvent } from "react";
 import { Clock3 } from "lucide-react";
@@ -12,8 +13,12 @@ import { cn } from "@/lib/utils";
 const CX = 120;
 const CY = 120;
 const RING_RADIUS = 112;
-const HOUR_LABEL_RADIUS = 88;
-const MINUTE_LABEL_RADIUS = 78;
+const OUTER_RADIUS = 88;
+const INNER_RADIUS = 54;
+const RING_THRESHOLD = 71;
+const INNER_RING_RADIUS = 68;
+
+const MINUTE_LABELS = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -52,6 +57,9 @@ export function TimeDialPicker({
   const [minute, setMinute] = useState(0);
   const [mode, setMode] = useState<"hours" | "minutes">("hours");
 
+  const hourIsInner = hour >= 1 && hour <= 12;
+  const activeHourIndex = hour % 12;
+
   const handleOpenChange = (next: boolean) => {
     if (next) {
       const parsed = parseTime(value) ?? parseTime(defaultTime) ?? { hour: 9, minute: 0 };
@@ -72,11 +80,19 @@ export function TimeDialPicker({
     if (rect.width === 0 || rect.height === 0) return;
     const x = ((event.clientX - rect.left) / rect.width) * 240 - CX;
     const y = ((event.clientY - rect.top) / rect.height) * 240 - CY;
-    if (Math.hypot(x, y) < 20) return;
+    const radius = Math.hypot(x, y);
+    if (radius < 20) return;
     let angle = (Math.atan2(y, x) * 180) / Math.PI + 90;
     angle = ((angle % 360) + 360) % 360;
     if (mode === "hours") {
-      setHour(Math.round(angle / 15) % 24);
+      const index = Math.round(angle / 30) % 12;
+      if (radius >= RING_THRESHOLD) {
+        // Наружное кольцо: 00 и 13…23
+        setHour(index === 0 ? 0 : index + 12);
+      } else {
+        // Внутреннее кольцо: 1…12
+        setHour(index === 0 ? 12 : index);
+      }
       setMode("minutes");
     } else {
       const nextMinute = Math.round(angle / 6) % 60;
@@ -85,11 +101,10 @@ export function TimeDialPicker({
     }
   };
 
-  const selectedAngle = mode === "hours" ? hour * 15 : minute * 6;
-  const selectedPoint = pointAt(
-    selectedAngle,
-    mode === "hours" ? HOUR_LABEL_RADIUS : MINUTE_LABEL_RADIUS,
-  );
+  const selectedAngle = mode === "hours" ? activeHourIndex * 30 : minute * 6;
+  const selectedRadius =
+    mode === "hours" ? (hourIsInner ? INNER_RADIUS : OUTER_RADIUS) : OUTER_RADIUS;
+  const selectedPoint = pointAt(selectedAngle, selectedRadius);
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -108,12 +123,8 @@ export function TimeDialPicker({
           <Clock3 className="size-4 text-gray-500" aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align={align}
-        sideOffset={6}
-        className="z-[60] w-72 rounded-xl p-3"
-      >
-        <div className="mb-2 flex items-center justify-between gap-2">
+      <PopoverContent align={align} sideOffset={6} className="z-[60] w-72 rounded-xl p-3">
+        <div className="mb-1 flex items-center justify-between gap-2">
           <div className="flex items-center font-mono text-xl font-semibold tabular-nums">
             <button
               type="button"
@@ -171,6 +182,10 @@ export function TimeDialPicker({
           </div>
         </div>
 
+        <p className="mb-1 text-center text-xs text-gray-500">
+          {mode === "hours" ? "Выберите час (24 часа)" : "Выберите минуты"}
+        </p>
+
         <svg
           viewBox="0 0 240 240"
           className="mx-auto block size-56 cursor-pointer touch-none select-none"
@@ -185,6 +200,14 @@ export function TimeDialPicker({
             className="fill-gray-50 stroke-gray-200 dark:fill-white/5 dark:stroke-white/10"
             strokeWidth="1.5"
           />
+          <circle
+            cx={CX}
+            cy={CY}
+            r={INNER_RING_RADIUS}
+            fill="none"
+            strokeWidth="1"
+            className="pointer-events-none stroke-gray-200/80 dark:stroke-white/10"
+          />
           <line
             x1={CX}
             y1={CY}
@@ -197,18 +220,43 @@ export function TimeDialPicker({
           <circle
             cx={selectedPoint.x}
             cy={selectedPoint.y}
-            r={mode === "hours" ? 14 : 15}
+            r={mode === "hours" && hourIsInner ? 12 : 14}
             fill="#CC0000"
             className="pointer-events-none"
           />
 
-          {mode === "hours"
-            ? Array.from({ length: 24 }, (_, h) => {
-                const point = pointAt(h * 15, HOUR_LABEL_RADIUS);
-                const active = h === hour;
+          {mode === "hours" ? (
+            <>
+              {Array.from({ length: 12 }, (_, index) => {
+                const hourValue = index === 0 ? 0 : index + 12;
+                const point = pointAt(index * 30, OUTER_RADIUS);
+                const active = !hourIsInner && index === activeHourIndex;
                 return (
                   <text
-                    key={h}
+                    key={`outer-${hourValue}`}
+                    x={point.x}
+                    y={point.y}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize="12"
+                    fontWeight={active ? 700 : 500}
+                    fill={active ? "#FFFFFF" : undefined}
+                    className={cn(
+                      "pointer-events-none",
+                      !active && "fill-gray-700 dark:fill-gray-200",
+                    )}
+                  >
+                    {pad(hourValue)}
+                  </text>
+                );
+              })}
+              {Array.from({ length: 12 }, (_, index) => {
+                const hourValue = index === 0 ? 12 : index;
+                const point = pointAt(index * 30, INNER_RADIUS);
+                const active = hourIsInner && index === activeHourIndex;
+                return (
+                  <text
+                    key={`inner-${hourValue}`}
                     x={point.x}
                     y={point.y}
                     textAnchor="middle"
@@ -218,61 +266,62 @@ export function TimeDialPicker({
                     fill={active ? "#FFFFFF" : undefined}
                     className={cn(
                       "pointer-events-none",
+                      !active && "fill-gray-600 dark:fill-gray-300",
+                    )}
+                  >
+                    {hourValue}
+                  </text>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              {Array.from({ length: 60 }, (_, m) => {
+                const major = m % 5 === 0;
+                const inner = pointAt(m * 6, major ? 94 : 100);
+                const outer = pointAt(m * 6, 106);
+                return (
+                  <line
+                    key={m}
+                    x1={inner.x}
+                    y1={inner.y}
+                    x2={outer.x}
+                    y2={outer.y}
+                    strokeWidth={major ? 1.5 : 1}
+                    className={cn(
+                      "pointer-events-none",
+                      major
+                        ? "stroke-gray-400 dark:stroke-white/30"
+                        : "stroke-gray-300 dark:stroke-white/15",
+                    )}
+                  />
+                );
+              })}
+              {MINUTE_LABELS.map((label, index) => {
+                const minuteValue = index * 5;
+                const point = pointAt(index * 30, OUTER_RADIUS);
+                const active = minute === minuteValue;
+                return (
+                  <text
+                    key={label}
+                    x={point.x}
+                    y={point.y}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize="12"
+                    fontWeight={active ? 700 : 500}
+                    fill={active ? "#FFFFFF" : undefined}
+                    className={cn(
+                      "pointer-events-none",
                       !active && "fill-gray-700 dark:fill-gray-200",
                     )}
                   >
-                    {pad(h)}
+                    {label}
                   </text>
                 );
-              })
-            : (
-              <>
-                {Array.from({ length: 60 }, (_, m) => {
-                  const major = m % 5 === 0;
-                  const inner = pointAt(m * 6, major ? 92 : 98);
-                  const outer = pointAt(m * 6, 106);
-                  return (
-                    <line
-                      key={m}
-                      x1={inner.x}
-                      y1={inner.y}
-                      x2={outer.x}
-                      y2={outer.y}
-                      strokeWidth={major ? 1.5 : 1}
-                      className={cn(
-                        "pointer-events-none",
-                        major
-                          ? "stroke-gray-400 dark:stroke-white/30"
-                          : "stroke-gray-300 dark:stroke-white/15",
-                      )}
-                    />
-                  );
-                })}
-                {Array.from({ length: 12 }, (_, i) => {
-                  const minuteValue = i * 5;
-                  const point = pointAt(minuteValue * 6, MINUTE_LABEL_RADIUS);
-                  const active = minuteValue === minute;
-                  return (
-                    <text
-                      key={minuteValue}
-                      x={point.x}
-                      y={point.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="11"
-                      fontWeight={active ? 700 : 500}
-                      fill={active ? "#FFFFFF" : undefined}
-                      className={cn(
-                        "pointer-events-none",
-                        !active && "fill-gray-700 dark:fill-gray-200",
-                      )}
-                    >
-                      {pad(minuteValue)}
-                    </text>
-                  );
-                })}
-              </>
-            )}
+              })}
+            </>
+          )}
 
           <circle cx={CX} cy={CY} r="4" fill="#CC0000" className="pointer-events-none" />
         </svg>
