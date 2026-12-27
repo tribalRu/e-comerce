@@ -200,6 +200,45 @@ describe("справочник сроков доставки (админка + �
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("область по городу: только админ, запрос в геокодер сайта", async () => {
+    const { GET: LOOKUP } = await import("@/app/api/admin/delivery-terms/lookup/route");
+    const url = (city: string) =>
+      `${ORIGIN}/api/admin/delivery-terms/lookup?city=${encodeURIComponent(city)}`;
+
+    expect((await LOOKUP(new NextRequest(url("Омск")))).status).toBe(401);
+
+    const adminGet = (path: string) => new NextRequest(path, { headers: COOKIE_HEADERS });
+    expect(await (await LOOKUP(adminGet(url("О")))).json()).toEqual({
+      found: false,
+      region: "",
+      regionOptions: [],
+    });
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({ query: "Омск", cityHint: "Омск" });
+      return new Response(
+        JSON.stringify({
+          found: true,
+          lat: 54.99,
+          lon: 73.37,
+          city: "Омск",
+          region: "",
+          regionOptions: ["Омская область"],
+        }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await LOOKUP(adminGet(url("Омск")));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      found: true,
+      region: "",
+      regionOptions: ["Омская область"],
+    });
+  });
+
   it("внутренний lookup: подпись обязательна, фильтр по городу и ТК", async () => {
     await db.deliveryTerm.createMany({
       data: [

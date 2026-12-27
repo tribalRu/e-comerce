@@ -82,6 +82,7 @@ describe("POST /api/internal/geocode", () => {
       lat: 55.755814,
       lon: 37.617635,
       city: "Москва",
+      regionOptions: [],
     });
   });
 

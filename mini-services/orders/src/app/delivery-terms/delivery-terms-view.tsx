@@ -4,7 +4,7 @@
 // добавление, правка и удаление. Ручная правка помечает строку manual,
 // auto-строки уточняются по доставленным заказам.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminHeader } from "@/components/admin-header";
 import { adminStyles, useAdminTheme } from "@/lib/admin-theme";
 
@@ -83,15 +83,65 @@ export function DeliveryTermsView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [geocodedRegions, setGeocodedRegions] = useState<string[]>([]);
   const { page, card, input, button, secondary } = adminStyles(p);
   const remoteRegions = useRemoteSuggestions("region", region);
   const remoteCities = useRemoteSuggestions("city", city);
+  const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lookupSeq = useRef(0);
+  // Регион, подставленный геокодером, обновляется при смене города; ручной - нет
+  const regionAuto = useRef(false);
+  const regionRef = useRef(region);
+  regionRef.current = region;
+
+  useEffect(
+    () => () => {
+      if (lookupTimer.current) clearTimeout(lookupTimer.current);
+    },
+    [],
+  );
 
   const apply = (data: TermsPayload) => {
     setTerms(data.terms);
     setRegions(data.regions);
     setCities(data.cities);
     setError(null);
+  };
+
+  // Область по городу через геокодер сайта - как в форме адреса ЛК
+  const lookupRegion = async (cityValue: string) => {
+    const cityText = cityValue.trim();
+    if (cityText.length < 3) return;
+    const seq = ++lookupSeq.current;
+    const response = await fetch(
+      `/api/admin/delivery-terms/lookup?city=${encodeURIComponent(cityText)}`,
+      { cache: "no-store" },
+    ).catch(() => null);
+    if (!response?.ok || seq !== lookupSeq.current) return;
+    const data = (await response.json().catch(() => null)) as
+      | { found?: boolean; region?: string; regionOptions?: string[] }
+      | null;
+    if (!data?.found || seq !== lookupSeq.current) return;
+    const options = Array.isArray(data.regionOptions) ? data.regionOptions : [];
+    setGeocodedRegions(options);
+    const detected = data.region || options[0] || "";
+    if (detected && (!regionRef.current.trim() || regionAuto.current)) {
+      regionAuto.current = true;
+      setRegion(detected);
+    }
+  };
+
+  const scheduleRegionLookup = (cityValue: string) => {
+    if (lookupTimer.current) clearTimeout(lookupTimer.current);
+    setGeocodedRegions([]);
+    if (cityValue.trim().length < 3) {
+      lookupTimer.current = null;
+      return;
+    }
+    lookupTimer.current = setTimeout(() => {
+      lookupTimer.current = null;
+      void lookupRegion(cityValue);
+    }, 500);
   };
 
   const load = useCallback(() => {
@@ -106,6 +156,11 @@ export function DeliveryTermsView() {
   }, [load]);
 
   const resetForm = () => {
+    if (lookupTimer.current) clearTimeout(lookupTimer.current);
+    lookupTimer.current = null;
+    lookupSeq.current += 1;
+    regionAuto.current = false;
+    setGeocodedRegions([]);
     setEditingId(null);
     setCarrier("post");
     setRegion("");
@@ -153,6 +208,11 @@ export function DeliveryTermsView() {
   };
 
   const startEdit = (term: Term) => {
+    if (lookupTimer.current) clearTimeout(lookupTimer.current);
+    lookupTimer.current = null;
+    lookupSeq.current += 1;
+    regionAuto.current = false;
+    setGeocodedRegions([]);
     setEditingId(term.id);
     setCarrier(term.carrier);
     setRegion(term.region);
@@ -206,22 +266,18 @@ export function DeliveryTermsView() {
             ))}
           </select>
           <input
-            value={region}
-            onChange={(event) => setRegion(event.target.value)}
-            placeholder="Регион, например Омская область"
-            aria-label="Регион"
-            list="delivery-term-regions"
-            maxLength={200}
-            style={{ ...input, flex: 1, minWidth: 180 }}
-          />
-          <datalist id="delivery-term-regions">
-            {mergeOptions(regions, remoteRegions).map((value) => (
-              <option key={value} value={value} />
-            ))}
-          </datalist>
-          <input
             value={city}
-            onChange={(event) => setCity(event.target.value)}
+            onChange={(event) => {
+              setCity(event.target.value);
+              scheduleRegionLookup(event.target.value);
+            }}
+            onBlur={() => {
+              // Город введён, а область пуста - уточняем сразу при уходе с поля
+              if (city.trim().length >= 3 && !region.trim()) {
+                if (lookupTimer.current) clearTimeout(lookupTimer.current);
+                void lookupRegion(city);
+              }
+            }}
             placeholder="Город"
             aria-label="Город"
             list="delivery-term-cities"
@@ -230,6 +286,23 @@ export function DeliveryTermsView() {
           />
           <datalist id="delivery-term-cities">
             {mergeOptions(cities, remoteCities).map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+          <input
+            value={region}
+            onChange={(event) => {
+              regionAuto.current = false;
+              setRegion(event.target.value);
+            }}
+            placeholder="Регион, например Омская область"
+            aria-label="Регион"
+            list="delivery-term-regions"
+            maxLength={200}
+            style={{ ...input, flex: 1, minWidth: 180 }}
+          />
+          <datalist id="delivery-term-regions">
+            {mergeOptions(regions, [...geocodedRegions, ...remoteRegions]).map((value) => (
               <option key={value} value={value} />
             ))}
           </datalist>

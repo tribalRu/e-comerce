@@ -72,6 +72,30 @@ export async function geocodeViaSite(
   return { lat: body.lat, lon: body.lon };
 }
 
+/**
+ * Регион по городу через геокодер сайта (как в форме адреса ЛК):
+ * при неоднозначности region пуст, а кандидаты - в regionOptions.
+ */
+export async function lookupRegionViaSite(
+  city: string,
+): Promise<{ region: string; regionOptions: string[] } | null> {
+  const result = await signedPost(
+    "/api/internal/geocode",
+    { query: city, cityHint: city },
+    10_000,
+  );
+  if (!result.ok) return null;
+  const body = result.body as
+    | { found?: boolean; region?: unknown; regionOptions?: unknown }
+    | null;
+  if (!body?.found) return null;
+  const region = typeof body.region === "string" ? body.region : "";
+  const regionOptions = Array.isArray(body.regionOptions)
+    ? body.regionOptions.filter((value): value is string => typeof value === "string")
+    : [];
+  return { region, regionOptions };
+}
+
 /** Подсказки области/города из Геосаджеста сайта (ключ живёт на сайте). */
 export async function suggestPlacesViaSite(
   query: string,

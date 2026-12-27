@@ -52,6 +52,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         lon: result.lon,
         city: result.city,
         region: result.region,
+        regionOptions: result.regionOptions,
       },
       { headers: { "cache-control": "no-store" } },
     );
