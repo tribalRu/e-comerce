@@ -31,6 +31,7 @@ import {
   Star,
   Sun,
   Trash2,
+  Truck,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -118,6 +119,23 @@ interface AdminPanelProps {
   onLogout: () => void;
 }
 
+// Ссылка на справочник сроков в админке orders: тот же хост, порт 3002,
+// cookie km_admin общая для портов. Адрес можно переопределить env-переменной.
+function readOrdersAdminUrl(): string {
+  if (typeof window === "undefined") return "";
+  const configured = process.env.NEXT_PUBLIC_ORDERS_ADMIN_URL?.trim();
+  if (configured) return configured;
+  const url = new URL(window.location.href);
+  url.port = "3002";
+  url.pathname = "/delivery-terms";
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+const subscribeOrdersAdminUrl = () => () => {};
+const emptyOrdersAdminUrl = () => "";
+
 export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const { toast } = useToast();
   const router = useRouter();
@@ -128,6 +146,11 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
   const [deleting, setDeleting] = useState<Product | null>(null);
+  const ordersAdminUrl = useSyncExternalStore(
+    subscribeOrdersAdminUrl,
+    readOrdersAdminUrl,
+    emptyOrdersAdminUrl,
+  );
   const dark = useSyncExternalStore(subscribeTheme, readStoredDark, () => false);
   const setDark = (value: boolean) => writeStoredDark(value);
 
@@ -285,33 +308,43 @@ export function AdminPanel({ editTarget, onExit, onLogout }: AdminPanelProps) {
             <p className="text-sm font-bold leading-tight text-gray-900">Zetashop</p>
             <p className="text-xs text-gray-500">Управление магазином</p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setDark(!dark)}
-            aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
-            className="rounded-full border-gray-300"
-          >
-            {dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onLogout}
-            className="ml-auto rounded-full border-gray-300"
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-            Выйти
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onExit}
-            className="rounded-full border-gray-300"
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            На витрину
-          </Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDark(!dark)}
+              aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
+              className="rounded-full border-gray-300"
+            >
+              {dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+            </Button>
+            {ordersAdminUrl ? (
+              <Button asChild variant="outline" className="rounded-full border-gray-300">
+                <a href={ordersAdminUrl} target="_blank" rel="noopener noreferrer">
+                  <Truck className="size-4" aria-hidden="true" />
+                  Сроки доставки
+                </a>
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onLogout}
+              className="rounded-full border-gray-300"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+              Выйти
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onExit}
+              className="rounded-full border-gray-300"
+            >
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              На витрину
+            </Button>
+          </div>
         </div>
       </header>
 
