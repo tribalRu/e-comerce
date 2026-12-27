@@ -5,7 +5,7 @@
 // У поставщика вместо ручных адресов выбирается «Форвардер по умолчанию»:
 // его адрес автоматически подставляется как адрес приёма заказа.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell, type AdminSection } from "@/components/admin-shell";
 import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types";
+import { searchCountries, type CountryOption } from "@/lib/countries";
 import { SUPPLIER_STATUS_CLASSES, SUPPLIER_STATUS_LABELS } from "@/lib/purchase-ui";
 import { cn } from "@/lib/utils";
 import {
@@ -150,6 +151,119 @@ function FloatingInput({
         {label}
         {required ? " *" : ""}
       </label>
+    </div>
+  );
+}
+
+// Поле «Страна» с живыми подсказками при вводе: ищет по коду, русскому
+// и английскому названию; выбор подставляет ISO-код (US, DE, …).
+function FloatingCountryInput({
+  id,
+  label,
+  value,
+  onChange,
+  required = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const suggestions = useMemo<CountryOption[]>(
+    () => (focused ? searchCountries(value) : []),
+    [focused, value],
+  );
+  const showList = focused && suggestions.length > 0;
+  const safeActiveIndex = Math.min(activeIndex, Math.max(0, suggestions.length - 1));
+
+  const selectCountry = (country: CountryOption) => {
+    onChange(country.code);
+    setFocused(false);
+    setActiveIndex(0);
+  };
+
+  return (
+    <div className="relative">
+      <div className="group relative">
+        <Input
+          id={id}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setFocused(true);
+            setActiveIndex(0);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setFocused(true);
+              setActiveIndex((index) =>
+                Math.min(Math.max(0, suggestions.length - 1), index + 1),
+              );
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((index) => Math.max(0, index - 1));
+            } else if (event.key === "Enter" && showList) {
+              event.preventDefault();
+              const country = suggestions[safeActiveIndex];
+              if (country) selectCountry(country);
+            } else if (event.key === "Escape") {
+              setFocused(false);
+            } else if (event.key === "Tab") {
+              setFocused(false);
+            }
+          }}
+          placeholder=" "
+          required={required}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showList}
+          aria-autocomplete="list"
+          className="h-11 rounded-xl border-gray-400 bg-transparent px-3 pr-9 text-base placeholder:text-transparent focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 md:text-base dark:bg-input/30"
+        />
+        <label
+          htmlFor={id}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+        >
+          {label}
+          {required ? " *" : ""}
+        </label>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+      </div>
+      {showList ? (
+        <ul
+          role="listbox"
+          aria-label="Подсказки стран"
+          className="absolute inset-x-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-[#18181b]"
+        >
+          {suggestions.map((country, index) => (
+            <li key={country.code}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === safeActiveIndex}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => selectCountry(country)}
+                className={cn(
+                  "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-white/10",
+                  index === safeActiveIndex && "bg-gray-50 dark:bg-white/10",
+                )}
+              >
+                <span className="w-7 shrink-0 font-mono text-xs font-semibold text-[#CC0000]">
+                  {country.code}
+                </span>
+                <span className="truncate">{country.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -626,7 +740,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   required
                 />
               </div>
-              <FloatingInput
+              <FloatingCountryInput
                 id="directory-country"
                 label="Страна"
                 value={form.country}
