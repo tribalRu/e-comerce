@@ -28,6 +28,7 @@ export interface SupplierView {
   status: string;
   comment: string;
   defaultForwarderId: string | null;
+  defaultForwarderAddressId: string | null;
   defaultForwarder: { id: string; name: string; country: string } | null;
   addresses: AddressView[];
   _count: { orders: number };

@@ -5,11 +5,11 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
-import { forwarderDefaultAddressRow } from "@/lib/suppliers";
+import { forwarderAddressSnapshot } from "@/lib/suppliers";
 import type { ForwarderAddressInput, UpdateForwarderInput } from "@/lib/validation";
 
 const forwarderInclude = {
-  addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
+  addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }, { id: "asc" }] },
   _count: { select: { shipments: true, defaultForSuppliers: true } },
 } satisfies Prisma.ForwarderInclude;
 
@@ -101,18 +101,30 @@ async function syncSuppliersForForwarder(
   const forwarder = await tx.forwarder.findUnique({
     where: { id: forwarderId },
     include: {
-      addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
-      defaultForSuppliers: { select: { id: true } },
+      addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }, { id: "asc" }] },
+      defaultForSuppliers: {
+        select: { id: true, defaultForwarderAddressId: true },
+      },
     },
   });
   if (!forwarder || forwarder.defaultForSuppliers.length === 0) return;
 
-  const snapshot = forwarderDefaultAddressRow(forwarder);
   for (const supplier of forwarder.defaultForSuppliers) {
+    // Выбранный поставщиком адрес мог быть удалён — тогда берём основной/первый
+    const snapshot = forwarderAddressSnapshot(
+      forwarder,
+      supplier.defaultForwarderAddressId,
+    );
     await tx.supplierAddress.deleteMany({ where: { supplierId: supplier.id } });
     if (snapshot) {
-      await tx.supplierAddress.create({ data: { supplierId: supplier.id, ...snapshot } });
+      await tx.supplierAddress.create({
+        data: { supplierId: supplier.id, ...snapshot.row },
+      });
     }
+    await tx.supplier.update({
+      where: { id: supplier.id },
+      data: { defaultForwarderAddressId: snapshot?.forwarderAddressId ?? null },
+    });
   }
 }
 
@@ -131,9 +143,6 @@ export async function updateForwarder(
   }
 
   return db.$transaction(async (tx) => {
-    if (input.addresses !== undefined) {
-      await tx.forwarderAddress.deleteMany({ where: { forwarderId: id } });
-    }
     await tx.forwarder.update({
       where: { id },
       data: {
@@ -141,18 +150,36 @@ export async function updateForwarder(
         ...(input.country !== undefined ? { country: input.country } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.comment !== undefined ? { comment: input.comment } : {}),
-        ...(input.addresses !== undefined && input.addresses.length > 0
-          ? {
-              addresses: {
-                create: normalizeForwarderAddresses(
-                  input.addresses,
-                  input.country ?? existing.country,
-                ),
-              },
-            }
-          : {}),
       },
     });
+    if (input.addresses !== undefined) {
+      // Сохраняем ID существующих адресов: на них ссылаются поставщики
+      // (выбранный адрес форвардера) и синхронизация после правки.
+      const existingAddresses = await tx.forwarderAddress.findMany({
+        where: { forwarderId: id },
+        select: { id: true },
+      });
+      const existingIds = new Set(existingAddresses.map((address) => address.id));
+      const normalized = normalizeForwarderAddresses(
+        input.addresses,
+        input.country ?? existing.country,
+      );
+      const keptIds = new Set<string>();
+      for (let index = 0; index < normalized.length; index += 1) {
+        const row = normalized[index];
+        const requestedId = input.addresses[index]?.id?.trim();
+        if (requestedId && existingIds.has(requestedId) && !keptIds.has(requestedId)) {
+          keptIds.add(requestedId);
+          await tx.forwarderAddress.update({ where: { id: requestedId }, data: row });
+        } else {
+          await tx.forwarderAddress.create({ data: { forwarderId: id, ...row } });
+        }
+      }
+      const removedIds = [...existingIds].filter((existingId) => !keptIds.has(existingId));
+      if (removedIds.length > 0) {
+        await tx.forwarderAddress.deleteMany({ where: { id: { in: removedIds } } });
+      }
+    }
     // Название попадает в подпись адреса-снимка, адреса — в сам снимок:
     // синхронизируем при любом изменении форвардера.
     await syncSuppliersForForwarder(tx, id);
@@ -169,6 +196,10 @@ export async function deleteForwarder(id: string): Promise<void> {
   await db.$transaction(async (tx) => {
     for (const supplier of existing.defaultForSuppliers) {
       await tx.supplierAddress.deleteMany({ where: { supplierId: supplier.id } });
+      await tx.supplier.update({
+        where: { id: supplier.id },
+        data: { defaultForwarderAddressId: null },
+      });
     }
     await tx.forwarder.delete({ where: { id } });
   });

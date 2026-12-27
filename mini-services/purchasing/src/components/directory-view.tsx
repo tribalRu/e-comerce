@@ -63,6 +63,7 @@ import {
 } from "lucide-react";
 
 interface AddressForm {
+  id?: string;
   country: string;
   label: string;
   firstName: string;
@@ -88,6 +89,7 @@ interface DirectoryItem {
   addresses: AddressView[];
   count: number;
   defaultForwarderId: string | null;
+  defaultForwarderAddressId: string | null;
   defaultForwarderName: string | null;
   defaultSuppliersCount: number;
 }
@@ -98,6 +100,7 @@ interface DirectoryForm {
   status: string;
   comment: string;
   defaultForwarderId: string;
+  defaultForwarderAddressId: string;
   addresses: AddressForm[];
 }
 
@@ -124,6 +127,7 @@ const EMPTY_FORM: DirectoryForm = {
   status: "active",
   comment: "",
   defaultForwarderId: "",
+  defaultForwarderAddressId: "",
   addresses: [],
 };
 
@@ -405,6 +409,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
             addresses: item.addresses,
             count: item._count.orders,
             defaultForwarderId: item.defaultForwarderId,
+            defaultForwarderAddressId: item.defaultForwarderAddressId ?? null,
             defaultForwarderName: item.defaultForwarder?.name ?? null,
             defaultSuppliersCount: 0,
           })),
@@ -430,6 +435,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
             addresses: item.addresses,
             count: item._count.shipments,
             defaultForwarderId: null,
+            defaultForwarderAddressId: null,
             defaultForwarderName: null,
             defaultSuppliersCount: item._count.defaultForSuppliers,
           })),
@@ -457,6 +463,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       const legacy = !address.line1 && !address.city && !address.state && !address.zip;
       const recipientParts = (address.recipient ?? "").trim().split(/\s+/).filter(Boolean);
       return {
+        id: address.id,
         country: address.country,
         label: address.label,
         firstName: address.firstName || (legacy ? (recipientParts[0] ?? "") : ""),
@@ -481,6 +488,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       status: item.status,
       comment: item.comment,
       defaultForwarderId: item.defaultForwarderId ?? "",
+      defaultForwarderAddressId: item.defaultForwarderAddressId ?? "",
       addresses: mappedAddresses,
     });
     setAddressEditor(null);
@@ -495,15 +503,21 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   };
 
   const selectedForwarder = forwarders.find((value) => value.id === form.defaultForwarderId);
-  const forwarderDefaultAddress = selectedForwarder
-    ? (selectedForwarder.addresses.find((address) => address.isDefault) ??
-      selectedForwarder.addresses[0])
+  const forwarderAddresses = selectedForwarder?.addresses ?? [];
+  const selectedForwarderAddress = selectedForwarder
+    ? (forwarderAddresses.find((address) => address.id === form.defaultForwarderAddressId) ??
+      forwarderAddresses.find((address) => address.isDefault) ??
+      forwarderAddresses[0])
     : undefined;
-  const autoAddressText = forwarderDefaultAddress
-    ? [forwarderDefaultAddress.address, forwarderDefaultAddress.country]
+  const autoAddressText = selectedForwarderAddress
+    ? [selectedForwarderAddress.address, selectedForwarderAddress.country]
         .filter(Boolean)
         .join(", ")
     : "";
+  const forwarderAddressOption = (address: AddressView) =>
+    [address.label.trim(), address.address, address.country]
+      .filter(Boolean)
+      .join(", ") || "Адрес";
 
   const openAddressCreate = () => {
     setAddressEditor({
@@ -585,6 +599,9 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
           status: form.status,
           comment: form.comment.trim(),
           defaultForwarderId: form.defaultForwarderId || null,
+          defaultForwarderAddressId: form.defaultForwarderId
+            ? (selectedForwarderAddress?.id ?? (form.defaultForwarderAddressId || null))
+            : null,
         }
       : {
           name: form.name.trim(),
@@ -592,6 +609,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
           status: form.status,
           comment: form.comment.trim(),
           addresses: form.addresses.map((address) => ({
+            ...(address.id ? { id: address.id } : {}),
             country: address.country.trim() || form.country.trim(),
             label: address.label,
             firstName: address.firstName.trim(),
@@ -1042,12 +1060,20 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                       id="directory-forwarder"
                       label="Форвардер по умолчанию"
                       value={form.defaultForwarderId}
-                      onValueChange={(value) =>
+                      onValueChange={(value) => {
+                        const nextForwarderId = value === NO_FORWARDER ? "" : value;
+                        const nextForwarder = forwarders.find(
+                          (forwarder) => forwarder.id === nextForwarderId,
+                        );
+                        const nextAddress =
+                          nextForwarder?.addresses.find((address) => address.isDefault) ??
+                          nextForwarder?.addresses[0];
                         setForm((current) => ({
                           ...current,
-                          defaultForwarderId: value === NO_FORWARDER ? "" : value,
-                        }))
-                      }
+                          defaultForwarderId: nextForwarderId,
+                          defaultForwarderAddressId: nextAddress?.id ?? "",
+                        }));
+                      }}
                       options={[
                         { value: NO_FORWARDER, label: "— не выбран —" },
                         ...forwarders.map((forwarder) => ({
@@ -1059,23 +1085,43 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   </div>
                   {form.defaultForwarderId ? (
                     <div className="sm:col-span-2">
-                      <FloatingInput
-                        id="directory-auto-address"
-                        label="Адрес приёма заказа (подставится автоматически)"
-                        value={autoAddressText}
-                        readOnly
-                        placeholder=" "
-                      />
-                      {!forwarderDefaultAddress ? (
+                      {forwarderAddresses.length > 1 ? (
+                        <FloatingSelect
+                          id="directory-forwarder-address"
+                          label="Адрес приёма заказа"
+                          value={selectedForwarderAddress?.id ?? ""}
+                          onValueChange={(value) =>
+                            setForm((current) => ({
+                              ...current,
+                              defaultForwarderAddressId: value,
+                            }))
+                          }
+                          options={forwarderAddresses.map((address) => ({
+                            value: address.id,
+                            label: forwarderAddressOption(address),
+                          }))}
+                        />
+                      ) : (
+                        <FloatingInput
+                          id="directory-auto-address"
+                          label="Адрес приёма заказа (подставится автоматически)"
+                          value={autoAddressText}
+                          readOnly
+                          placeholder=" "
+                        />
+                      )}
+                      {forwarderAddresses.length === 0 ? (
                         <p className="mt-1.5 text-sm text-[#B45309]">
                           У выбранного форвардера нет адреса — добавьте его в разделе
                           «Форвардеры»
                         </p>
                       ) : (
                         <p className="mt-1.5 text-xs text-gray-400">
-                          Берётся адрес по умолчанию из карточки форвардера
-                          {forwarderDefaultAddress.recipient
-                            ? ` · получатель: ${forwarderDefaultAddress.recipient}`
+                          {forwarderAddresses.length > 1
+                            ? "Выбранный адрес форвардера"
+                            : "Берётся адрес по умолчанию из карточки форвардера"}
+                          {selectedForwarderAddress?.recipient
+                            ? ` · получатель: ${selectedForwarderAddress.recipient}`
                             : ""}
                         </p>
                       )}

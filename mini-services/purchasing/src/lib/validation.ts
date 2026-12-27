@@ -68,6 +68,7 @@ export const createSupplierSchema = z.object({
   status: z.enum(["active", "suspended"]).default("active"),
   comment: z.string().trim().max(1000).optional().default(""),
   defaultForwarderId: z.string().trim().min(1).max(64).nullable().optional(),
+  defaultForwarderAddressId: z.string().trim().min(1).max(64).nullable().optional(),
   addresses: z.array(addressSchema).max(50).optional(),
 });
 
@@ -77,6 +78,7 @@ export const updateSupplierSchema = z.object({
   status: z.enum(["active", "suspended"]).optional(),
   comment: z.string().trim().max(1000).optional(),
   defaultForwarderId: z.string().trim().min(1).max(64).nullable().optional(),
+  defaultForwarderAddressId: z.string().trim().min(1).max(64).nullable().optional(),
   addresses: z.array(addressSchema).max(50).optional(),
 });
 export type SupplierInput = z.infer<typeof createSupplierSchema>;
@@ -89,6 +91,7 @@ export type AddressInput = z.infer<typeof addressSchema>;
 // (First name / Last name / City / Address Line 1 / Address Line 2 / ZIP / State / Phone).
 // Старые плоские поля address/recipient оставлены для совместимости API.
 const forwarderAddressSchema = z.object({
+  id: z.string().trim().min(1).max(64).optional(),
   country: z.string().trim().max(100).optional().default(""),
   label: z.string().trim().max(100).optional().default(""),
   firstName: z.string().trim().max(100).optional().default(""),

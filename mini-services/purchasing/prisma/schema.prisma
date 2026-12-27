@@ -36,6 +36,10 @@ model Supplier {
   // заказов поставщика (адрес поставщика синхронизируется с этим форвардером)
   defaultForwarderId String?
   defaultForwarder   Forwarder? @relation("SupplierDefaultForwarder", fields: [defaultForwarderId], references: [id], onDelete: SetNull)
+  // Конкретный адрес выбранного форвардера (если у форвардера их несколько).
+  // Null — используется адрес по умолчанию форвардера.
+  defaultForwarderAddressId String?
+  defaultForwarderAddress   ForwarderAddress? @relation("SupplierDefaultForwarderAddress", fields: [defaultForwarderAddressId], references: [id], onDelete: SetNull)
   addresses SupplierAddress[]
   orders    PurchaseOrder[]
   shipments Shipment[] @relation("SupplierShipments")
@@ -43,6 +47,7 @@ model Supplier {
   updatedAt DateTime @updatedAt
 
   @@index([defaultForwarderId])
+  @@index([defaultForwarderAddressId])
 }
 
 // Адрес, на который поставщик может принять/доставить заказ.
@@ -105,6 +110,7 @@ model ForwarderAddress {
   phone       String    @default("")
   isDefault   Boolean   @default(false)
   createdAt   DateTime  @default(now())
+  defaultForSuppliers Supplier[] @relation("SupplierDefaultForwarderAddress")
 
   @@index([forwarderId])
 }

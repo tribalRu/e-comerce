@@ -196,7 +196,146 @@ describe("поставщики", () => {
       include: { addresses: true },
     });
     expect(row?.defaultForwarderId).toBeNull();
+    expect(row?.defaultForwarderAddressId).toBeNull();
     expect(row?.addresses).toHaveLength(0);
+  });
+
+  it("выбор конкретного адреса форвардера и смена выбора", async () => {
+    const forwarder = await createForwarder({
+      name: "Multi Forwarder",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [
+        { country: "US", label: "Основной", address: "1 Main St", recipient: "A", phone: "", isDefault: true },
+        { country: "US", label: "Дополнительный", address: "2 Side St", recipient: "B", phone: "", isDefault: false },
+      ],
+    });
+    const primary = forwarder.addresses.find((address) => address.label === "Основной");
+    const secondary = forwarder.addresses.find((address) => address.label === "Дополнительный");
+    expect(primary && secondary).toBeTruthy();
+
+    const supplier = await createSupplier({
+      name: "Amazon Multi",
+      country: "US",
+      status: "active",
+      comment: "",
+      defaultForwarderId: forwarder.id,
+      defaultForwarderAddressId: secondary!.id,
+    });
+    expect(supplier.defaultForwarderAddressId).toBe(secondary!.id);
+    expect(supplier.addresses).toHaveLength(1);
+    expect(supplier.addresses[0]).toMatchObject({
+      label: "Дополнительный",
+      address: "2 Side St",
+      recipient: "B",
+      isDefault: true,
+    });
+
+    // Смена выбора — только по defaultForwarderAddressId (форвардер остаётся прежним)
+    const switched = await updateSupplier(supplier.id, {
+      defaultForwarderAddressId: primary!.id,
+    });
+    expect(switched.defaultForwarderAddressId).toBe(primary!.id);
+    expect(switched.addresses[0]).toMatchObject({ label: "Основной", address: "1 Main St" });
+
+    // Переключение форвардера без адреса берёт его основной адрес
+    const other = await createForwarder({
+      name: "Other Forwarder",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [
+        { country: "US", label: "Другой склад", address: "9 Other Rd", recipient: "C", phone: "", isDefault: true },
+      ],
+    });
+    const moved = await updateSupplier(supplier.id, { defaultForwarderId: other.id });
+    expect(moved.defaultForwarderAddressId).toBe(other.addresses[0].id);
+    expect(moved.addresses[0]).toMatchObject({ address: "9 Other Rd", recipient: "C" });
+  });
+
+  it("чужой адрес форвардера отклоняется", async () => {
+    const first = await createForwarder({
+      name: "First Forwarder",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [{ country: "US", label: "", address: "1 First St", recipient: "", phone: "", isDefault: true }],
+    });
+    const second = await createForwarder({
+      name: "Second Forwarder",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [{ country: "US", label: "", address: "2 Second St", recipient: "", phone: "", isDefault: true }],
+    });
+
+    await expect(
+      createSupplier({
+        name: "Amazon Foreign Address",
+        country: "US",
+        status: "active",
+        comment: "",
+        defaultForwarderId: first.id,
+        defaultForwarderAddressId: second.addresses[0].id,
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "FORWARDER_ADDRESS_NOT_FOUND" });
+  });
+
+  it("правка форвардера сохраняет ID и выбранный адрес, удаление выбранного — откат на основной", async () => {
+    const forwarder = await createForwarder({
+      name: "Stable Forwarder",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [
+        { country: "US", label: "Основной", address: "1 Main St", recipient: "A", phone: "", isDefault: true },
+        { country: "US", label: "Дополнительный", address: "2 Side St", recipient: "B", phone: "", isDefault: false },
+      ],
+    });
+    const primary = forwarder.addresses.find((address) => address.label === "Основной");
+    const secondary = forwarder.addresses.find((address) => address.label === "Дополнительный");
+    const supplier = await createSupplier({
+      name: "Amazon Stable",
+      country: "US",
+      status: "active",
+      comment: "",
+      defaultForwarderId: forwarder.id,
+      defaultForwarderAddressId: secondary!.id,
+    });
+
+    // Правка адреса с сохранением ID не сбивает выбор поставщика
+    await updateForwarder(forwarder.id, {
+      addresses: [
+        { id: primary!.id, country: "US", label: "Основной", address: "1 Main St", recipient: "A", phone: "", isDefault: true },
+        {
+          id: secondary!.id,
+          country: "US",
+          label: "Дополнительный 2",
+          address: "2 Side St",
+          recipient: "B",
+          phone: "",
+          isDefault: false,
+        },
+      ],
+    });
+    let supplierRow = (await listSuppliers()).find((item) => item.id === supplier.id);
+    expect(supplierRow?.defaultForwarderAddressId).toBe(secondary!.id);
+    expect(supplierRow?.addresses[0]).toMatchObject({
+      label: "Дополнительный 2",
+      address: "2 Side St",
+      recipient: "B",
+    });
+
+    // Удалили выбранный адрес — поставщик откатывается на основной
+    await updateForwarder(forwarder.id, {
+      addresses: [
+        { id: primary!.id, country: "US", label: "Основной", address: "1 Main St", recipient: "A", phone: "", isDefault: true },
+      ],
+    });
+    supplierRow = (await listSuppliers()).find((item) => item.id === supplier.id);
+    expect(supplierRow?.defaultForwarderAddressId).toBe(primary!.id);
+    expect(supplierRow?.addresses[0]).toMatchObject({ label: "Основной", address: "1 Main St" });
   });
 
   it("удаление: с заказами запрещено, без заказов — можно", async () => {

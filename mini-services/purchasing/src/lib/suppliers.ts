@@ -41,46 +41,77 @@ export interface ForwarderAddressRow {
   isDefault: boolean;
 }
 
-/** Адрес приёма заказа из форвардера по умолчанию (первый/основной адрес). */
-export function forwarderDefaultAddressRow(forwarder: {
-  name: string;
-  addresses: Array<{
-    country: string;
-    label: string;
-    address: string;
-    recipient: string;
-    phone: string;
-  }>;
-}): ForwarderAddressRow | null {
-  const address = forwarder.addresses[0];
-  if (!address) return null;
+export interface ForwarderAddressSnapshot {
+  forwarderAddressId: string;
+  row: ForwarderAddressRow;
+}
+
+/**
+ * Снимок адреса форвардера: выбранный адрес, если он есть у форвардера,
+ * иначе основной (первый в отсортированном списке). Null — у форвардера нет адресов.
+ */
+export function forwarderAddressSnapshot(
+  forwarder: {
+    name: string;
+    addresses: Array<{
+      id: string;
+      country: string;
+      label: string;
+      address: string;
+      recipient: string;
+      phone: string;
+      isDefault: boolean;
+    }>;
+  },
+  forwarderAddressId?: string | null,
+): ForwarderAddressSnapshot | null {
+  if (forwarder.addresses.length === 0) return null;
+  const chosen =
+    (forwarderAddressId
+      ? forwarder.addresses.find((address) => address.id === forwarderAddressId)
+      : undefined) ?? forwarder.addresses[0];
   return {
-    country: address.country,
-    label: address.label || `Форвардер: ${forwarder.name}`,
-    address: address.address,
-    recipient: address.recipient,
-    phone: address.phone,
-    isDefault: true,
+    forwarderAddressId: chosen.id,
+    row: {
+      country: chosen.country,
+      label: chosen.label || `Форвардер: ${forwarder.name}`,
+      address: chosen.address,
+      recipient: chosen.recipient,
+      phone: chosen.phone,
+      isDefault: true,
+    },
   };
 }
 
 export async function loadForwarderAddressSnapshot(
   client: Prisma.TransactionClient,
   forwarderId: string,
-): Promise<ForwarderAddressRow> {
+  forwarderAddressId?: string | null,
+): Promise<ForwarderAddressSnapshot> {
   const forwarder = await client.forwarder.findUnique({
     where: { id: forwarderId },
-    include: { addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] } },
+    include: {
+      addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }, { id: "asc" }] },
+    },
   });
   if (!forwarder) throw notFound("FORWARDER_NOT_FOUND", "Форвардер не найден");
-  const row = forwarderDefaultAddressRow(forwarder);
-  if (!row) {
+  if (
+    forwarderAddressId &&
+    !forwarder.addresses.some((address) => address.id === forwarderAddressId)
+  ) {
+    throw badRequest(
+      "FORWARDER_ADDRESS_NOT_FOUND",
+      "Выбранный адрес не принадлежит этому форвардеру",
+    );
+  }
+  const snapshot = forwarderAddressSnapshot(forwarder, forwarderAddressId);
+  if (!snapshot) {
     throw badRequest(
       "FORWARDER_NO_ADDRESS",
       "У выбранного форвардера нет адреса — добавьте его в разделе «Форвардеры»",
     );
   }
-  return row;
+  return snapshot;
 }
 
 export async function listSuppliers(): Promise<SupplierView[]> {
@@ -99,8 +130,15 @@ export async function createSupplier(input: SupplierInput): Promise<SupplierView
   return db.$transaction(async (tx) => {
     const defaultForwarderId = input.defaultForwarderId ?? null;
     let addressRows: ForwarderAddressRow[] = [];
+    let defaultForwarderAddressId: string | null = null;
     if (defaultForwarderId) {
-      addressRows = [await loadForwarderAddressSnapshot(tx, defaultForwarderId)];
+      const snapshot = await loadForwarderAddressSnapshot(
+        tx,
+        defaultForwarderId,
+        input.defaultForwarderAddressId,
+      );
+      addressRows = [snapshot.row];
+      defaultForwarderAddressId = snapshot.forwarderAddressId;
     } else if (input.addresses && input.addresses.length > 0) {
       addressRows = normalizeAddresses(input.addresses);
     }
@@ -112,6 +150,7 @@ export async function createSupplier(input: SupplierInput): Promise<SupplierView
         status: input.status,
         comment: input.comment,
         defaultForwarderId,
+        defaultForwarderAddressId,
         ...(addressRows.length > 0 ? { addresses: { create: addressRows } } : {}),
       },
     });
@@ -137,13 +176,34 @@ export async function updateSupplier(
   }
 
   return db.$transaction(async (tx) => {
+    const forwarderTouched =
+      input.defaultForwarderId !== undefined || input.defaultForwarderAddressId !== undefined;
     let addressRows: ForwarderAddressRow[] | undefined;
-    if (input.defaultForwarderId !== undefined) {
-      if (input.defaultForwarderId) {
-        addressRows = [await loadForwarderAddressSnapshot(tx, input.defaultForwarderId)];
+    let defaultForwarderAddressId = existing.defaultForwarderAddressId;
+
+    if (forwarderTouched) {
+      const nextForwarderId =
+        input.defaultForwarderId !== undefined
+          ? input.defaultForwarderId
+          : existing.defaultForwarderId;
+      if (nextForwarderId) {
+        const nextAddressId =
+          input.defaultForwarderAddressId !== undefined
+            ? input.defaultForwarderAddressId
+            : input.defaultForwarderId !== undefined
+              ? null
+              : existing.defaultForwarderAddressId;
+        const snapshot = await loadForwarderAddressSnapshot(
+          tx,
+          nextForwarderId,
+          nextAddressId,
+        );
+        addressRows = [snapshot.row];
+        defaultForwarderAddressId = snapshot.forwarderAddressId;
       } else {
         // Связь с форвардером снята — прежний адрес-снимок больше не актуален
         addressRows = [];
+        defaultForwarderAddressId = null;
       }
     } else if (input.addresses !== undefined) {
       addressRows = normalizeAddresses(input.addresses);
@@ -163,6 +223,7 @@ export async function updateSupplier(
         ...(input.defaultForwarderId !== undefined
           ? { defaultForwarderId: input.defaultForwarderId }
           : {}),
+        ...(forwarderTouched ? { defaultForwarderAddressId } : {}),
         ...(addressRows !== undefined && addressRows.length > 0
           ? { addresses: { create: addressRows } }
           : {}),
