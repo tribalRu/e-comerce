@@ -83,6 +83,8 @@ server.log
 mini-services/importer/prisma/importer.db
 mini-services/importer/src/generated/prisma/
 mini-services/orders/src/generated/prisma/
+mini-services/purchasing/src/generated/prisma/
+mini-services/purchasing/prisma/purchasing.db
 
 # Runtime state (PID-файлы redis-ctl и т.п.)
 .run/
@@ -97,6 +99,7 @@ mini-services/orders/src/generated/prisma/
 /build/
 mini-services/importer/.next/
 mini-services/orders/.next/
+mini-services/purchasing/.next/
 
 # Logs and imported archives
 *.log

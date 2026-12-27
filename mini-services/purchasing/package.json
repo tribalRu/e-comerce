@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "test": "vitest run",
     "postinstall": "prisma generate"
   },
   "dependencies": {

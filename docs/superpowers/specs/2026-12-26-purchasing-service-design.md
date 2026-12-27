@@ -367,11 +367,48 @@ ADMIN_SESSION_SECRET=         # тот же, что у сайта
 
 ## Критерии готовности
 
-- [ ] Сервис запускается отдельно на порту 3003, `GET /api/health` отвечает 200
-- [ ] База данных (SQLite `purchasing.db`) и Prisma-схема готовы
-- [ ] Внутренний API HMAC работает (проверка ±60 с, окно 1 МиБ)
-- [ ] Админка: создать/редактировать поставщиков, склады, остатки, заказы
-- [ ] Сайт проверяет наличие через `GET /api/purchasing/stock` перед оформлением заказа
-- [ ] Заказ поставщику создается через `POST /api/purchasing/orders`
-- [ ] Платежи учтены: валюта USD, способы оплаты (Card, PayPal, Crypto)
-- [ ] `tsc --noEmit`, `eslint`, `next build` — чисто
+- [x] Сервис запускается отдельно на порту 3003, `GET /api/health` отвечает 200
+- [x] База данных (SQLite `purchasing.db`) и Prisma-схема готовы
+- [x] Внутренний API HMAC работает (проверка ±60 с, окно 1 МиБ)
+- [x] Админка: создать/редактировать поставщиков, склады, остатки, заказы
+- [x] Сайт проверяет наличие через `GET /api/purchasing/stock` перед оформлением заказа
+- [x] Заказ поставщику создается через `POST /api/purchasing/orders`
+- [x] Платежи учтены: валюта USD, способы оплаты (Card, PayPal, Crypto)
+- [x] `tsc --noEmit`, `eslint`, `next build` — чисто
+
+## Реализация (2026-12-27)
+
+Сервис доведён до рабочего состояния в `mini-services/purchasing/`.
+
+- **Схема** (фактическая, с миграциями `prisma/migrations/`): `Supplier` +
+  `SupplierAddress`, `Forwarder` + `ForwarderAddress`, `Warehouse`, `Stock`,
+  `StockTransaction`, `PurchaseOrder` (добавлены `userId`, `orderNumber`,
+  `orderItemId`, связи с `SupplierAddress`/`Warehouse`), `PurchaseOrderItem`,
+  `Payment`, `PaymentAccount`, `Shipment` (связь с `Supplier`), `ExchangeRate`,
+  `Counter`. Вместо many-to-many «поставщик↔склад» из черновика — адреса
+  `SupplierAddress`; модель `DeliveryMethod` не понадобилась (перевозчик —
+  строка в `Shipment`).
+- **Внутренний API** (HMAC, `/api/purchasing/*`): suppliers, forwarders,
+  warehouses, stock (+ `/stock/transfer`), orders (+ `[id]`, `/status`,
+  `/track`, `/shipment`, `/payments`, `/receive`), shipments, exchange-rates,
+  payment-accounts. Плюс `GET /api/health`.
+- **Админка** (порт 3003, cookie `km_admin`, login/logout/session по образцу
+  orders): список заказов и создание (`/`, `/orders/new`, `/orders/[id]` —
+  статус, позиции, платежи, приёмка, отслеживание), `/suppliers`,
+  `/forwarders`, `/warehouses`, `/stock` (+ журнал), `/shipments`,
+  `/payments` (инструменты и курсы с правилом Freedom +1%).
+- **Сайт**: `src/lib/purchasing-client.ts` (подписанный GET), проверка остатков
+  в `POST /api/orders` перед созданием заказа. Проверка мягкая: если товар в
+  purchasing не учитывается (`tracked=false`) или сервис недоступен, работает
+  локальный `Product.stock`; товары «под заказ» (`orderable`) не ограничиваются.
+  Остатков недостаточно → 409 и корзина не очищается.
+- **Без worker/BullMQ**: очередь из черновика не реализовывалась — синхронные
+  операции сервиса быстрые (своя SQLite), отдельный воркер не нужен.
+- **Тесты**: `bun run test:purchasing` (54 теста: валидация, курсы, остатки,
+  заказы/платежи/приёмка/трекинг, справочники, HMAC-API, админ-авторизация) и
+  `tests/site/checkout-purchasing-stock.test.ts` (3 теста checkout).
+  Typecheck: `bun run typecheck:purchasing`.
+- **Локальное окружение**: `mini-services/purchasing/.env` (в `.gitignore`),
+  в корневом `.env` добавлен `PURCHASING_URL=http://127.0.0.1:3003`.
+  В production nginx закрывает `/api/purchasing/` и `/api/admin/` от внешнего
+  мира (как и остальные служебные сервисы).

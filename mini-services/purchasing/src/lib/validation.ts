@@ -1,96 +1,238 @@
+// Zod-схемы входных данных API сервиса закупок.
+// Поля повторяют актуальную Prisma-схему (PurchaseOrder + items, Payment,
+// Shipment, ExchangeRate, PaymentAccount), а не устаревшие плоские формы
+// из первого черновика валидации.
+
 import { z } from "zod";
 
-const idSchema = z.string().uuid();
+const idSchema = z.string().trim().min(1, "Не указан идентификатор").max(64, "Слишком длинный идентификатор");
+const positiveInt = z.number().int().positive();
+const nonNegativeInt = z.number().int().min(0);
+const boundedInt = z.number().int().min(0).max(2_000_000_000);
 
-/* ---------- Заказ поставщику ---------- */
-export const createOrderSchema = z.object({
-  supplierId: idSchema,
-  supplierAddressId: idSchema.optional(),
-  warehouseId: idSchema.optional(),
-  deliveryMethod: z.enum(["SUPPLIER", "FORWARDER", "OWN"]),
-  productId: z.number().int().positive(),
-  name: z.string().min(1).max(300),
-  sourceCodes: z.string().max(1000).optional(),
-  quantity: z.number().int().positive(),
-  unitUSD: z.number().int().nonnegative(),
-  exchangeRate: z.number().positive(),
-  exchangeRateSource: z.enum(["unired", "freedom", "manual", "crypto"]),
-  paymentMethod: z.enum(["CARD", "PAYPAL", "CRYPTO"]),
-  cryptoWallet: z.string().optional(),
-  idempotencyKey: z.string().optional(),
-  comment: z.string().max(1000).optional(),
-});
+export const PURCHASE_ORDER_STATUSES = [
+  "draft",
+  "ordered",
+  "paid",
+  "shipped_to_forwarder",
+  "at_forwarder",
+  "shipped_to_store",
+  "received",
+  "cancelled",
+] as const;
+export const purchaseOrderStatusSchema = z.enum(PURCHASE_ORDER_STATUSES);
+export type PurchaseOrderStatus = z.infer<typeof purchaseOrderStatusSchema>;
 
-export const updateOrderStatusSchema = z.object({
-  status: z.enum([
-    "draft",
-    "ordered",
-    "paid",
-    "shipped_to_forwarder",
-    "at_forwarder",
-    "shipped_to_store",
-    "received",
-    "cancelled",
-  ]),
-  paymentMethod: z.enum(["card", "paypal", "crypto"]).optional(),
-  cryptoWallet: z.string().optional(),
-  exchangeRate: z.number().positive().optional(),
-  exchangeRateSource: z.enum(["unired", "freedom", "manual", "crypto"]).optional(),
+export const SHIPMENT_TYPES = ["supplier", "forwarder"] as const;
+export const shipmentTypeSchema = z.enum(SHIPMENT_TYPES);
+export type ShipmentType = z.infer<typeof shipmentTypeSchema>;
+
+export const SHIPMENT_STATUSES = [
+  "pending",
+  "in_transit",
+  "customs",
+  "delivered",
+  "delayed",
+  "lost",
+] as const;
+export const shipmentStatusSchema = z.enum(SHIPMENT_STATUSES);
+export type ShipmentStatus = z.infer<typeof shipmentStatusSchema>;
+
+export const EXCHANGE_RATE_SOURCES = ["unired", "freedom", "manual", "crypto"] as const;
+export const exchangeRateSourceSchema = z.enum(EXCHANGE_RATE_SOURCES);
+export type ExchangeRateSource = z.infer<typeof exchangeRateSourceSchema>;
+
+export const PAYMENT_METHODS = ["card", "paypal", "crypto"] as const;
+export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
+export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
+
+export const WAREHOUSE_KINDS = ["store", "forwarder"] as const;
+export const warehouseKindSchema = z.enum(WAREHOUSE_KINDS);
+
+/* ---------- Адреса поставщиков и форвардеров ---------- */
+
+const addressSchema = z.object({
+  country: z.string().trim().min(2, "Укажите страну").max(100),
+  label: z.string().trim().max(100).optional().default(""),
+  address: z.string().trim().min(1, "Укажите адрес").max(500),
+  recipient: z.string().trim().max(200).optional().default(""),
+  phone: z.string().trim().max(100).optional().default(""),
+  isDefault: z.boolean().optional().default(false),
 });
 
 /* ---------- Поставщик ---------- */
+
 export const createSupplierSchema = z.object({
-  name: z.string().min(1).max(200),
-  country: z.string().min(2).max(100),
+  name: z.string().trim().min(1, "Укажите название поставщика").max(200),
+  country: z.string().trim().min(2, "Укажите страну").max(100),
   status: z.enum(["active", "suspended"]).default("active"),
-  comment: z.string().max(1000).optional(),
-  addresses: z
-    .array(
-      z.object({
-        country: z.string().min(2).max(100),
-        label: z.string().max(100).optional(),
-        address: z.string().min(1).max(500),
-        recipient: z.string().max(200).optional(),
-        phone: z.string().max(100).optional(),
-        isDefault: z.boolean().optional().default(false),
-      }),
-    )
-    .optional(),
+  comment: z.string().trim().max(1000).optional().default(""),
+  addresses: z.array(addressSchema).max(50).optional(),
 });
 
-export const updateSupplierSchema = createSupplierSchema.partial();
+export const updateSupplierSchema = z.object({
+  name: z.string().trim().min(1, "Укажите название поставщика").max(200).optional(),
+  country: z.string().trim().min(2, "Укажите страну").max(100).optional(),
+  status: z.enum(["active", "suspended"]).optional(),
+  comment: z.string().trim().max(1000).optional(),
+  addresses: z.array(addressSchema).max(50).optional(),
+});
+export type SupplierInput = z.infer<typeof createSupplierSchema>;
+export type SupplierUpdateInput = z.infer<typeof updateSupplierSchema>;
+export type AddressInput = z.infer<typeof addressSchema>;
+
+/* ---------- Форвардер ---------- */
+
+export const createForwarderSchema = z.object({
+  name: z.string().trim().min(1, "Укажите название форвардера").max(200),
+  country: z.string().trim().min(2, "Укажите страну").max(100),
+  status: z.enum(["active", "suspended"]).default("active"),
+  comment: z.string().trim().max(1000).optional().default(""),
+  addresses: z.array(addressSchema).max(50).optional(),
+});
+
+export const updateForwarderSchema = z.object({
+  name: z.string().trim().min(1, "Укажите название форвардера").max(200).optional(),
+  country: z.string().trim().min(2, "Укажите страну").max(100).optional(),
+  status: z.enum(["active", "suspended"]).optional(),
+  comment: z.string().trim().max(1000).optional(),
+  addresses: z.array(addressSchema).max(50).optional(),
+});
+export type UpdateForwarderInput = z.infer<typeof updateForwarderSchema>;
 
 /* ---------- Склад ---------- */
+
 export const createWarehouseSchema = z.object({
-  name: z.string().min(1).max(200),
-  kind: z.enum(["store", "forwarder"]),
-  country: z.string().min(2).max(100),
-  address: z.string().min(1).max(500),
+  name: z.string().trim().min(1, "Укажите название склада").max(200),
+  kind: warehouseKindSchema,
+  country: z.string().trim().max(100).optional().default(""),
+  address: z.string().trim().max(500).optional().default(""),
   status: z.enum(["active", "inactive"]).default("active"),
 });
 
-export const updateWarehouseSchema = createWarehouseSchema.partial();
+export const updateWarehouseSchema = z.object({
+  name: z.string().trim().min(1, "Укажите название склада").max(200).optional(),
+  kind: warehouseKindSchema.optional(),
+  country: z.string().trim().max(100).optional(),
+  address: z.string().trim().max(500).optional(),
+  status: z.enum(["active", "inactive"]).optional(),
+});
+export type CreateWarehouseInput = z.infer<typeof createWarehouseSchema>;
+export type UpdateWarehouseInput = z.infer<typeof updateWarehouseSchema>;
 
-/* ---------- Остаток ---------- */
+/* ---------- Остатки ---------- */
+
 export const configureStockSchema = z.object({
-  productId: z.number().int().positive(),
+  productId: positiveInt,
   warehouseId: idSchema,
-  quantity: z.number().int().nonnegative(),
-  reserved: z.number().int().nonnegative().optional(),
+  quantity: nonNegativeInt,
+  reserved: nonNegativeInt.optional(),
+  note: z.string().trim().max(500).optional().default(""),
 });
 
-/* ---------- Отправка ---------- */
+export const transferStockSchema = z
+  .object({
+    productId: positiveInt,
+    fromWarehouseId: idSchema,
+    toWarehouseId: idSchema,
+    quantity: positiveInt,
+    note: z.string().trim().max(500).optional().default(""),
+  })
+  .refine((value) => value.fromWarehouseId !== value.toWarehouseId, {
+    message: "Склады-отправитель и получатель должны различаться",
+    path: ["toWarehouseId"],
+  });
+
+/* ---------- Заказ поставщику ---------- */
+
+const purchaseOrderItemSchema = z.object({
+  productId: positiveInt,
+  name: z.string().trim().min(1, "Укажите название товара").max(300),
+  sourceCodes: z.string().trim().max(1000).optional().default(""),
+  quantity: positiveInt,
+  unitUSD: boundedInt,
+  comment: z.string().trim().max(500).optional().default(""),
+});
+
+export const createPurchaseOrderSchema = z.object({
+  supplierId: idSchema,
+  supplierAddressId: idSchema.optional(),
+  warehouseId: idSchema.optional(),
+  userId: z.string().trim().max(64).optional(),
+  orderNumber: z.string().trim().max(64).optional(),
+  orderItemId: z.string().trim().max(64).optional(),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
+    .transform((value) => value.toUpperCase())
+    .optional()
+    .default("USD"),
+  shippingUSD: boundedInt.optional().default(0),
+  exchangeRate: z.number().finite().positive().max(1_000_000).optional(),
+  exchangeRateSource: exchangeRateSourceSchema.optional(),
+  orderedAt: z.coerce.date().optional(),
+  expectedAt: z.coerce.date().optional(),
+  comment: z.string().trim().max(1000).optional().default(""),
+  idempotencyKey: z.string().trim().min(8).max(100).optional(),
+  items: z
+    .array(purchaseOrderItemSchema)
+    .min(1, "Добавьте хотя бы одну позицию")
+    .max(100, "Слишком много позиций"),
+});
+export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
+
+export const updatePurchaseOrderStatusSchema = z.object({
+  status: purchaseOrderStatusSchema,
+  orderedAt: z.coerce.date().optional(),
+  paidAt: z.coerce.date().optional(),
+  expectedAt: z.coerce.date().optional(),
+  receivedAt: z.coerce.date().optional(),
+  exchangeRate: z.number().finite().positive().max(1_000_000).optional(),
+  exchangeRateSource: exchangeRateSourceSchema.optional(),
+  comment: z.string().trim().max(1000).optional(),
+});
+
+export const recordPaymentSchema = z.object({
+  amountUSD: positiveInt,
+  paymentMethod: paymentMethodSchema,
+  accountName: z.string().trim().max(200).optional().default(""),
+  accountId: z.string().trim().max(300).optional().default(""),
+  transactionId: z.string().trim().max(200).optional().default(""),
+  exchangeRate: z.number().finite().positive().max(1_000_000).optional(),
+  exchangeRateSource: exchangeRateSourceSchema.optional(),
+  paidAt: z.coerce.date().optional(),
+  comment: z.string().trim().max(1000).optional().default(""),
+});
+export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
+
+export const receiveOrderSchema = z.object({
+  warehouseId: idSchema.optional(),
+  receivedAt: z.coerce.date().optional(),
+  note: z.string().trim().max(500).optional().default(""),
+  items: z
+    .array(
+      z.object({
+        itemId: idSchema,
+        receivedQuantity: nonNegativeInt,
+      }),
+    )
+    .max(100)
+    .optional(),
+});
+
+/* ---------- Отслеживание (shipments) ---------- */
+
 export const createShipmentSchema = z.object({
-  type: z.enum(["supplier", "forwarder"]),
-  trackNumber: z.string().max(200).optional(),
-  carrier: z.string().max(200).optional(),
-  status: z
-    .enum(["pending", "in_transit", "customs", "delivered", "delayed", "lost"])
-    .default("pending"),
-  sentAt: z.string().datetime().optional(),
-  expectedAt: z.string().datetime().optional(),
-  deliveryDays: z.number().int().nonnegative().optional(),
-  notes: z.string().max(2000).optional(),
+  type: shipmentTypeSchema,
+  trackNumber: z.string().trim().max(200).optional().default(""),
+  carrier: z.string().trim().max(200).optional().default(""),
+  status: shipmentStatusSchema.optional().default("pending"),
+  sentAt: z.coerce.date().optional(),
+  expectedAt: z.coerce.date().optional(),
+  receivedAt: z.coerce.date().optional(),
+  deliveryDays: nonNegativeInt.optional(),
+  notes: z.string().trim().max(2000).optional().default(""),
   purchaseOrderId: idSchema.optional(),
   supplierId: idSchema.optional(),
   forwarderId: idSchema.optional(),
@@ -98,12 +240,76 @@ export const createShipmentSchema = z.object({
   toWarehouseId: idSchema.optional(),
 });
 
-/* ---------- Платёжный инструмент ---------- */
+export const updateShipmentSchema = z.object({
+  type: shipmentTypeSchema.optional(),
+  trackNumber: z.string().trim().max(200).optional(),
+  carrier: z.string().trim().max(200).optional(),
+  status: shipmentStatusSchema.optional(),
+  sentAt: z.coerce.date().nullable().optional(),
+  expectedAt: z.coerce.date().nullable().optional(),
+  receivedAt: z.coerce.date().nullable().optional(),
+  deliveryDays: nonNegativeInt.optional(),
+  notes: z.string().trim().max(2000).optional(),
+  purchaseOrderId: idSchema.nullable().optional(),
+  supplierId: idSchema.nullable().optional(),
+  forwarderId: idSchema.nullable().optional(),
+  fromWarehouseId: idSchema.nullable().optional(),
+  toWarehouseId: idSchema.nullable().optional(),
+});
+export type UpdateShipmentInput = z.infer<typeof updateShipmentSchema>;
+
+export const trackOrderSchema = updateShipmentSchema.extend({
+  shipmentId: idSchema.optional(),
+  type: shipmentTypeSchema.optional(),
+});
+
+/* ---------- Курсы валют ---------- */
+
+export const createExchangeRateSchema = z
+  .object({
+    source: exchangeRateSourceSchema,
+    rate: z.number().finite().positive().max(1_000_000),
+    date: z.coerce.date(),
+    amountRUB: z.number().int().positive().max(2_000_000_000).optional(),
+    comment: z.string().trim().max(500).optional().default(""),
+  })
+  .superRefine((value, ctx) => {
+    if (value.source === "freedom" && value.amountRUB === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Для курса Freedom Finance укажите сумму пополнения",
+        path: ["amountRUB"],
+      });
+    }
+  });
+
+/* ---------- Платёжные инструменты ---------- */
+
 export const createPaymentAccountSchema = z.object({
-  name: z.string().min(1).max(200),
-  kind: z.enum(["card", "paypal", "crypto"]),
-  accountId: z.string().min(1).max(300),
-  currency: z.string().min(3).max(3).default("USD"),
-  isEnabled: z.boolean().default(true),
-  comment: z.string().max(1000).optional(),
+  name: z.string().trim().min(1, "Укажите название инструмента").max(200),
+  kind: paymentMethodSchema,
+  accountId: z.string().trim().max(300).optional().default(""),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
+    .transform((value) => value.toUpperCase())
+    .optional()
+    .default("USD"),
+  isEnabled: z.boolean().optional().default(true),
+  comment: z.string().trim().max(1000).optional().default(""),
+});
+
+export const updatePaymentAccountSchema = z.object({
+  name: z.string().trim().min(1, "Укажите название инструмента").max(200).optional(),
+  kind: paymentMethodSchema.optional(),
+  accountId: z.string().trim().max(300).optional(),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
+    .transform((value) => value.toUpperCase())
+    .optional(),
+  isEnabled: z.boolean().optional(),
+  comment: z.string().trim().max(1000).optional(),
 });

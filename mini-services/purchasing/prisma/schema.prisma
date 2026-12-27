@@ -34,6 +34,7 @@ model Supplier {
   comment   String   @default("")
   addresses SupplierAddress[]
   orders    PurchaseOrder[]
+  shipments Shipment[] @relation("SupplierShipments")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -52,6 +53,7 @@ model SupplierAddress {
   phone      String @default("")
   isDefault  Boolean @default(false)
   createdAt  DateTime @default(now())
+  orders     PurchaseOrder[]
 
   @@index([supplierId])
 }
@@ -96,6 +98,7 @@ model Warehouse {
   address   String   @default("")
   status    String   @default("active")
   stock     Stock[]
+  purchaseOrders PurchaseOrder[] @relation("OrderWarehouse")
   shipmentsIn  Shipment[] @relation("ShipmentTo")
   shipmentsOut Shipment[] @relation("ShipmentFrom")
   createdAt DateTime @default(now())
@@ -146,10 +149,16 @@ model PurchaseOrder {
   number      String   @unique // ЗК-000001
   supplierId  String
   supplier    Supplier @relation(fields: [supplierId], references: [id])
+  // Покупатель сайта (строка без FK) и заказ сайта, из позиций которого создана закупка
+  userId      String?
+  orderNumber String?
+  orderItemId String?
   // Куда доставляет поставщик: адрес форвардера или склад магазина
   supplierAddressId String?
+  supplierAddress   SupplierAddress? @relation(fields: [supplierAddressId], references: [id], onDelete: SetNull)
   // Склад, на который в итоге приходит товар (Склад Магазина)
   warehouseId String?
+  warehouse   Warehouse? @relation("OrderWarehouse", fields: [warehouseId], references: [id], onDelete: SetNull)
   // Статус жизненного цикла закупки
   status      String   @default("draft")
   // draft | ordered | paid | shipped_to_forwarder | at_forwarder |
@@ -182,6 +191,7 @@ model PurchaseOrder {
   updatedAt   DateTime  @updatedAt
 
   @@index([supplierId])
+  @@index([userId])
   @@index([status])
   @@index([createdAt])
 }
@@ -277,6 +287,7 @@ model Shipment {
   purchaseOrderId  String?
   purchaseOrder    PurchaseOrder? @relation("OrderShipments", fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   supplierId       String?
+  supplier         Supplier?        @relation("SupplierShipments", fields: [supplierId], references: [id], onDelete: SetNull)
   forwarderId      String?
   forwarder        Forwarder?      @relation("ForwarderShipments", fields: [forwarderId], references: [id], onDelete: SetNull)
   // Склад-отправитель (для ветки forwarder — склад форвардера)

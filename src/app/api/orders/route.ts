@@ -16,6 +16,7 @@ import { maxPurchasable } from "@/lib/purchase-limit";
 import { priceOrderItems } from "./_pricing";
 import { notifyAdminNewOrder, notifyCustomerOrderStatus } from "@/lib/telegram-notify";
 import { createOrderInOrders, OrdersUnavailableError } from "@/lib/orders-client";
+import { fetchStockAvailability } from "@/lib/purchasing-client";
 import { lookupDeliveryInfo } from "@/lib/delivery-lookup";
 import { orderEmail, sendEmail, senderAddress } from "@/lib/email";
 import { isCompletePhone } from "@/lib/phone";
@@ -88,6 +89,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: `Товар «${insufficient.product.name}»: доступно ${available} шт., в корзине ${insufficient.quantity} шт. Уменьшите количество.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Остатки в сервисе закупок: если товар там учитывается (есть записи Stock),
+    // проверяем суммарное доступное количество. Сервис недоступен — работаем по
+    // локальному Product.stock (проверка выше).
+    const purchasingStock = await Promise.all(
+      cartItems.map(async (item) => ({
+        item,
+        availability: item.product.orderable ? null : await fetchStockAvailability(item.productId),
+      })),
+    );
+    const purchasingShortage = purchasingStock.find(
+      ({ item, availability }) =>
+        availability !== null &&
+        availability.tracked &&
+        item.quantity > availability.available,
+    );
+    if (purchasingShortage?.availability) {
+      return NextResponse.json(
+        {
+          error: `Товар «${purchasingShortage.item.product.name}»: на складах доступно ${purchasingShortage.availability.available} шт., в корзине ${purchasingShortage.item.quantity} шт. Уменьшите количество.`,
         },
         { status: 409 }
       );

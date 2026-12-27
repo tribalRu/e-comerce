@@ -34,6 +34,8 @@ process.env.BETTER_AUTH_URL = "http://localhost:3000";
 process.env.IMPORTER_URL = "http://127.0.0.1:41999";
 // Фейковый orders по умолчанию закрыт: тесты с ним подменяют ORDERS_URL сами
 process.env.ORDERS_URL ??= "http://127.0.0.1:41998";
+// Фейковый purchasing по умолчанию закрыт: проверка остатков мягкая (fallback)
+process.env.PURCHASING_URL ??= "http://127.0.0.1:41996";
 (process.env as { NODE_ENV?: string }).NODE_ENV = "test";
 
 // Настоящие миграции на временной БД.
