@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import type { UsCitySuggestion } from "@/lib/geo-us";
+import type { UsCitySuggestion, UsStreetSuggestion } from "@/lib/geo-us";
 import {
   US_STATES,
   normalizeUsStateValue,
@@ -45,7 +45,10 @@ export function UsCityInput({
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    if (!focused) return;
+    if (!focused) {
+      setLoading(false);
+      return;
+    }
     const query = value.trim();
     if (query.length < 2) {
       setSuggestions([]);
@@ -157,6 +160,157 @@ export function UsCityInput({
                 <span className="ml-auto shrink-0 text-xs text-gray-500">
                   {usStateLabel(suggestion.state, suggestion.stateCode)}
                   {suggestion.zip ? ` · ${suggestion.zip}` : ""}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+export function UsStreetInput({
+  id,
+  value,
+  onChange,
+  onPick,
+  city,
+  state,
+  required = false,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  onPick: (suggestion: UsStreetSuggestion) => void;
+  city: string;
+  state: string;
+  required?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [suggestions, setSuggestions] = useState<UsStreetSuggestion[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (!focused) {
+      setLoading(false);
+      return;
+    }
+    const query = value.trim();
+    if (query.length < 3 || !/[a-z]/i.test(query)) {
+      setSuggestions([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ q: query, city, state });
+      fetch(`/api/admin/geo/us-streets?${params.toString()}`, {
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return (await response.json()) as { suggestions?: UsStreetSuggestion[] };
+        })
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+          setActiveIndex(0);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSuggestions([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [focused, value, city, state]);
+
+  const showList = focused && suggestions.length > 0;
+  const safeActiveIndex = Math.min(activeIndex, Math.max(0, suggestions.length - 1));
+
+  const selectSuggestion = (suggestion: UsStreetSuggestion) => {
+    onPick(suggestion);
+    setFocused(false);
+    setSuggestions([]);
+    setActiveIndex(0);
+  };
+
+  return (
+    <div className="relative mt-1.5">
+      <div className="relative">
+        <Input
+          id={id}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setFocused(true);
+            setActiveIndex(0);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setFocused(true);
+              setActiveIndex((index) =>
+                Math.min(Math.max(0, suggestions.length - 1), index + 1),
+              );
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((index) => Math.max(0, index - 1));
+            } else if (event.key === "Enter" && showList) {
+              event.preventDefault();
+              const suggestion = suggestions[safeActiveIndex];
+              if (suggestion) selectSuggestion(suggestion);
+            } else if (event.key === "Escape" || event.key === "Tab") {
+              setFocused(false);
+            }
+          }}
+          required={required}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showList}
+          aria-autocomplete="list"
+          aria-controls={`${id}-listbox`}
+          className="pr-9"
+        />
+        {loading ? (
+          <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-gray-400" />
+        ) : (
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+        )}
+      </div>
+      {showList ? (
+        <ul
+          id={`${id}-listbox`}
+          role="listbox"
+          aria-label="Подсказки адресов США"
+          className={LIST_CLASS}
+        >
+          {suggestions.map((suggestion, index) => (
+            <li key={`${suggestion.line1}|${suggestion.city}|${suggestion.zip}`}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === safeActiveIndex}
+                title={suggestion.label}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => selectSuggestion(suggestion)}
+                className={cn(OPTION_CLASS, index === safeActiveIndex && ACTIVE_OPTION_CLASS)}
+              >
+                <span className="truncate font-medium">{suggestion.line1}</span>
+                <span className="ml-auto shrink-0 text-xs text-gray-500">
+                  {[suggestion.city, suggestion.stateCode, suggestion.zip]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </button>
             </li>

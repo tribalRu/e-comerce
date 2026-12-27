@@ -44,7 +44,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell, type AdminSection } from "@/components/admin-shell";
-import { UsCityInput, UsStateSelect, UsZipInput } from "@/components/us-address-fields";
+import { UsCityInput, UsStateSelect, UsStreetInput, UsZipInput } from "@/components/us-address-fields";
 import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types";
 import { normalizeUsStateValue, usStateLabel } from "@/lib/us-states";
 import { searchCountries, type CountryOption } from "@/lib/countries";
@@ -1337,13 +1337,42 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
 
               <div>
                 <Label htmlFor="fw-edit-line1">Адрес, строка 1 *</Label>
-                <Input
-                  id="fw-edit-line1"
-                  value={addressEditor.draft.line1}
-                  onChange={(event) => patchAddressDraft({ line1: event.target.value })}
-                  className="mt-1.5"
-                  required
-                />
+                {isUsAddress ? (
+                  <UsStreetInput
+                    id="fw-edit-line1"
+                    value={addressEditor.draft.line1}
+                    onChange={(value) => patchAddressDraft({ line1: value })}
+                    city={addressEditor.draft.city}
+                    state={addressEditor.draft.state}
+                    onPick={(suggestion) => {
+                      const suggestionState =
+                        suggestion.state || suggestion.stateCode
+                          ? usStateLabel(suggestion.state, suggestion.stateCode)
+                          : "";
+                      patchAddressDraft({
+                        line1: suggestion.line1,
+                        ...(addressEditor.draft.city.trim()
+                          ? {}
+                          : { city: suggestion.city }),
+                        ...(addressEditor.draft.state.trim()
+                          ? {}
+                          : { state: suggestionState }),
+                        ...(addressEditor.draft.zip.trim()
+                          ? {}
+                          : { zip: suggestion.zip }),
+                      });
+                    }}
+                    required
+                  />
+                ) : (
+                  <Input
+                    id="fw-edit-line1"
+                    value={addressEditor.draft.line1}
+                    onChange={(event) => patchAddressDraft({ line1: event.target.value })}
+                    className="mt-1.5"
+                    required
+                  />
+                )}
               </div>
 
               <div>

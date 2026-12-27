@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchUsZips, searchUsCities } from "@/lib/geo-us";
+import { fetchUsZips, searchUsCities, searchUsStreets } from "@/lib/geo-us";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -115,6 +115,138 @@ describe("подсказки городов США (Photon/Nominatim)", () => {
     vi.stubGlobal("fetch", fetchMock);
     await expect(searchUsCities("H")).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("подсказки строки 1 адреса США", () => {
+  it("с номером дома: Nominatim, house_number + road", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      expect(url.hostname).toBe("nominatim.openstreetmap.org");
+      expect(url.searchParams.get("q")).toBe("23 Ind, New Castle, DE");
+      return jsonResponse([
+        {
+          address: {
+            house_number: "23",
+            road: "Industrial Boulevard",
+            village: "Minquadale",
+            state: "Delaware",
+            postcode: "19720",
+            country_code: "us",
+            "ISO3166-2-lvl4": "US-DE",
+          },
+        },
+        {
+          address: {
+            house_number: "23",
+            road: "Industrial Boulevard",
+            village: "Minquadale",
+            state: "Delaware",
+            postcode: "19720",
+            country_code: "us",
+            "ISO3166-2-lvl4": "US-DE",
+          },
+        },
+      ]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const items = await searchUsStreets("23 Ind", "New Castle", "Delaware (DE)");
+
+    expect(items).toEqual([
+      {
+        line1: "23 Industrial Boulevard",
+        city: "Minquadale",
+        state: "Delaware",
+        stateCode: "DE",
+        zip: "19720",
+        label: "23 Industrial Boulevard, Minquadale, Delaware (DE), 19720",
+      },
+    ]);
+  });
+
+  it("без номера дома: Photon street с osm_tag=highway", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      expect(url.hostname).toBe("photon.komoot.io");
+      expect(url.searchParams.get("osm_tag")).toBe("highway");
+      expect(url.searchParams.get("q")).toBe("Industrial, New Castle, DE");
+      return jsonResponse({
+        features: [
+          {
+            properties: {
+              osm_key: "highway",
+              type: "street",
+              name: "Industrial Boulevard",
+              city: "Minquadale",
+              state: "Delaware",
+              postcode: "19720",
+              countrycode: "US",
+            },
+          },
+          {
+            properties: {
+              osm_key: "highway",
+              type: "street",
+              name: "Industrial Road",
+              city: "Toronto",
+              state: "Ontario",
+              countrycode: "CA",
+            },
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const items = await searchUsStreets("Industrial", "New Castle", "DE");
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      line1: "Industrial Boulevard",
+      city: "Minquadale",
+      stateCode: "DE",
+      zip: "19720",
+    });
+  });
+
+  it("пустой Photon → fallback на Nominatim; короткий ввод не ходит в сеть", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const hosts: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      hosts.push(url.hostname);
+      if (url.hostname === "photon.komoot.io") {
+        return jsonResponse({ features: [] });
+      }
+      return jsonResponse([
+        {
+          address: {
+            house_number: "5",
+            road: "Main Street",
+            town: "Hockessin",
+            state: "Delaware",
+            postcode: "19707",
+            country_code: "us",
+            "ISO3166-2-lvl4": "US-DE",
+          },
+        },
+      ]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const items = await searchUsStreets("Main", "Hockessin", "DE");
+    expect(hosts).toEqual(["photon.komoot.io", "nominatim.openstreetmap.org"]);
+    expect(items[0]).toMatchObject({
+      line1: "5 Main Street",
+      city: "Hockessin",
+      zip: "19707",
+    });
+
+    const callsBefore = fetchMock.mock.calls.length;
+    await expect(searchUsStreets("Ma", "Hockessin", "DE")).resolves.toEqual([]);
+    expect(fetchMock.mock.calls.length).toBe(callsBefore);
+    errorSpy.mockRestore();
   });
 });
 
