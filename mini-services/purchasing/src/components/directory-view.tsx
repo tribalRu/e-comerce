@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import {
   Building2,
   ChevronDown,
+  House,
   Loader2,
   PackageCheck,
   Pencil,
@@ -348,6 +349,10 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   const [pageError, setPageError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ id: string | null } | null>(null);
+  const [addressEditor, setAddressEditor] = useState<{
+    index: number;
+    draft: AddressForm;
+  } | null>(null);
   const [form, setForm] = useState<DirectoryForm>({ ...EMPTY_FORM, addresses: [] });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<DirectoryItem | null>(null);
@@ -439,10 +444,8 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   }, [load]);
 
   const openCreate = () => {
-    setForm({
-      ...EMPTY_FORM,
-      addresses: isSuppliers ? [] : [{ ...EMPTY_ADDRESS, isDefault: true }],
-    });
+    setForm({ ...EMPTY_FORM, addresses: [] });
+    setAddressEditor(null);
     setFormError(null);
     setDialog({ id: null });
   };
@@ -474,17 +477,16 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       status: item.status,
       comment: item.comment,
       defaultForwarderId: item.defaultForwarderId ?? "",
-      addresses:
-        !isSuppliers && mappedAddresses.length === 0
-          ? [{ ...EMPTY_ADDRESS, isDefault: true }]
-          : mappedAddresses,
+      addresses: mappedAddresses,
     });
+    setAddressEditor(null);
     setFormError(null);
     setDialog({ id: item.id });
   };
 
   const closeDialog = () => {
     setDialog(null);
+    setAddressEditor(null);
     setFormError(null);
   };
 
@@ -499,15 +501,67 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
         .join(", ")
     : "";
 
-  const patchAddress = (index: number, patch: Partial<AddressForm>) => {
+  const openAddressCreate = () => {
+    setAddressEditor({
+      index: -1,
+      draft: { ...EMPTY_ADDRESS, isDefault: form.addresses.length === 0 },
+    });
+  };
+
+  const openAddressEdit = (index: number) => {
+    setAddressEditor({ index, draft: { ...form.addresses[index] } });
+  };
+
+  const patchAddressDraft = (patch: Partial<AddressForm>) => {
+    setAddressEditor((current) =>
+      current ? { ...current, draft: { ...current.draft, ...patch } } : current,
+    );
+  };
+
+  const saveAddressDraft = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!addressEditor) return;
+    const draft: AddressForm = {
+      ...addressEditor.draft,
+      country: addressEditor.draft.country.trim() || form.country.trim(),
+    };
+    setForm((current) => {
+      const addresses = current.addresses.map((address) => ({ ...address }));
+      if (draft.isDefault) {
+        for (const address of addresses) address.isDefault = false;
+      }
+      if (addressEditor.index < 0) {
+        addresses.push({ ...draft, isDefault: draft.isDefault || addresses.length === 0 });
+      } else {
+        addresses[addressEditor.index] = draft;
+      }
+      if (addresses.length > 0 && !addresses.some((address) => address.isDefault)) {
+        addresses[0] = { ...addresses[0], isDefault: true };
+      }
+      return { ...current, addresses };
+    });
+    setAddressEditor(null);
+  };
+
+  const removeAddress = (index: number) => {
+    setForm((current) => {
+      const addresses = current.addresses
+        .filter((_, i) => i !== index)
+        .map((address) => ({ ...address }));
+      if (addresses.length > 0 && !addresses.some((address) => address.isDefault)) {
+        addresses[0] = { ...addresses[0], isDefault: true };
+      }
+      return { ...current, addresses };
+    });
+  };
+
+  const makeDefaultAddress = (index: number) => {
     setForm((current) => ({
       ...current,
-      addresses: current.addresses.map((address, i) => {
-        if (i !== index) {
-          return patch.isDefault ? { ...address, isDefault: false } : address;
-        }
-        return { ...address, ...patch };
-      }),
+      addresses: current.addresses.map((address, i) => ({
+        ...address,
+        isDefault: i === index,
+      })),
     }));
   };
 
@@ -927,7 +981,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
 
       {/* Модалка добавления/редактирования */}
       <Dialog open={dialog !== null} onOpenChange={(open) => (!open ? closeDialog() : null)}>
-        <DialogContent className={cn("sm:max-w-xl", !isSuppliers && "sm:max-w-3xl")}>
+        <DialogContent className={cn("sm:max-w-xl", !isSuppliers && "sm:max-w-2xl")}>
           <DialogHeader>
             <DialogTitle>
               {dialog?.id === null || dialog === null
@@ -1041,220 +1095,110 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   </div>
                   <div className="sm:col-span-2 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-base font-bold text-gray-900">
-                        Адрес приёма заказов
-                      </p>
+                      <div className="min-w-0">
+                        <p className="text-base font-bold text-gray-900">
+                          Адреса приёма заказов
+                        </p>
+                        <p className="mt-0.5 text-xs text-gray-500">
+                          Основной адрес подставляется поставщикам по умолчанию
+                        </p>
+                      </div>
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
-                        onClick={() =>
-                          setForm((current) => ({
-                            ...current,
-                            addresses: [...current.addresses, { ...EMPTY_ADDRESS }],
-                          }))
-                        }
-                        className="ml-auto h-8 rounded-full px-3 text-sm font-medium text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000]"
+                        onClick={openAddressCreate}
+                        className="ml-auto h-8 rounded-full border-gray-300"
                       >
                         <Plus className="size-3.5" aria-hidden="true" />
-                        Ещё адрес
+                        Добавить адрес
                       </Button>
                     </div>
                     {form.addresses.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-gray-300 px-3 py-4 text-center text-xs text-gray-500">
-                        Адресов пока нет — добавьте хотя бы один, чтобы форвардер
-                        подставлялся поставщикам
+                      <p className="rounded-xl border border-dashed border-gray-300 px-3 py-6 text-center text-xs text-gray-500">
+                        Адресов пока нет — нажмите «Добавить адрес»
                       </p>
                     ) : (
-                      <div className="space-y-3">
-                        {form.addresses.map((address, index) => (
-                          <div
-                            key={index}
-                            className="rounded-xl border border-gray-200 p-4 dark:border-white/10"
-                          >
-                            <div className="mb-3 flex items-center justify-between gap-2">
-                              <p className="text-base font-bold text-gray-900">
-                                {form.addresses.length > 1 ? `Адрес ${index + 1}` : "Адрес"}
-                                {form.country ? ` в ${form.country}` : ""}
-                              </p>
-                              {form.addresses.length > 1 ? (
-                                <Button
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {form.addresses.map((address, index) => {
+                          const fullName =
+                            [address.firstName, address.lastName].filter(Boolean).join(" ") ||
+                            "Адрес";
+                          const streetLine = [address.line1, address.line2]
+                            .filter(Boolean)
+                            .join(" ");
+                          const cityLine = [
+                            address.city,
+                            [address.state, address.zip].filter(Boolean).join(" "),
+                          ]
+                            .filter(Boolean)
+                            .join(", ");
+                          const hours = [
+                            address.workDays,
+                            [address.workTimeFrom, address.workTimeTo]
+                              .filter(Boolean)
+                              .join("–"),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
+                          return (
+                            <div
+                              key={index}
+                              className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/10"
+                            >
+                              <div className="space-y-1.5 p-4">
+                                <p className="text-sm font-bold text-gray-900">{fullName}</p>
+                                {streetLine ? (
+                                  <p className="text-sm text-gray-700">{streetLine}</p>
+                                ) : null}
+                                {cityLine ? (
+                                  <p className="text-sm text-gray-700">{cityLine}</p>
+                                ) : null}
+                                {address.phone || hours ? (
+                                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs text-gray-500">
+                                    {address.phone ? <span>{address.phone}</span> : null}
+                                    {hours ? <span>{hours}</span> : null}
+                                  </div>
+                                ) : null}
+                                {address.isDefault ? (
+                                  <div className="pt-1.5">
+                                    <span className="inline-flex rounded-full bg-[#FCE8E8] px-2.5 py-1 text-xs font-semibold leading-none text-[#CC0000]">
+                                      Основной
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+                              <div className="divide-y divide-gray-100 border-t border-gray-100 dark:divide-white/10 dark:border-white/10">
+                                {!address.isDefault ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => makeDefaultAddress(index)}
+                                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-50 dark:hover:bg-white/5"
+                                  >
+                                    <House className="size-4 text-[#CC0000]" aria-hidden="true" />
+                                    Сделать основным
+                                  </button>
+                                ) : null}
+                                <button
                                   type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() =>
-                                    setForm((current) => ({
-                                      ...current,
-                                      addresses: current.addresses.filter((_, i) => i !== index),
-                                    }))
-                                  }
-                                  className="h-8 rounded-full text-[#CC0000] hover:bg-[#FCE8E8]"
+                                  onClick={() => openAddressEdit(index)}
+                                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-50 dark:hover:bg-white/5"
                                 >
-                                  Убрать
-                                </Button>
-                              ) : null}
+                                  <Pencil className="size-4 text-gray-500" aria-hidden="true" />
+                                  Редактировать
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeAddress(index)}
+                                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-gray-900 transition-colors hover:bg-gray-50 dark:hover:bg-white/5"
+                                >
+                                  <Trash2 className="size-4 text-gray-500" aria-hidden="true" />
+                                  Удалить
+                                </button>
+                              </div>
                             </div>
-
-                            <div className="space-y-3">
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                  <Label htmlFor={`fw-first-${index}`}>Имя *</Label>
-                                  <Input
-                                    id={`fw-first-${index}`}
-                                    value={address.firstName}
-                                    onChange={(event) =>
-                                      patchAddress(index, { firstName: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                    required
-                                  />
-                                </div>
-                                <div>
-                                  <Label htmlFor={`fw-last-${index}`}>Фамилия *</Label>
-                                  <Input
-                                    id={`fw-last-${index}`}
-                                    value={address.lastName}
-                                    onChange={(event) =>
-                                      patchAddress(index, { lastName: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                    required
-                                  />
-                                </div>
-                              </div>
-
-                              {/* Address Line 1 у форвардера есть всегда — заполняется сразу */}
-                              <div>
-                                <Label htmlFor={`fw-line1-${index}`}>Адрес, строка 1 *</Label>
-                                <Input
-                                  id={`fw-line1-${index}`}
-                                  value={address.line1}
-                                  onChange={(event) =>
-                                    patchAddress(index, { line1: event.target.value })
-                                  }
-                                  className="mt-1.5"
-                                  required
-                                />
-                              </div>
-
-                              <div>
-                                <Label htmlFor={`fw-line2-${index}`}>Адрес, строка 2</Label>
-                                <Input
-                                  id={`fw-line2-${index}`}
-                                  value={address.line2}
-                                  onChange={(event) =>
-                                    patchAddress(index, { line2: event.target.value })
-                                  }
-                                  className="mt-1.5"
-                                />
-                              </div>
-
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                  <Label htmlFor={`fw-zip-${index}`}>Индекс *</Label>
-                                  <Input
-                                    id={`fw-zip-${index}`}
-                                    value={address.zip}
-                                    onChange={(event) =>
-                                      patchAddress(index, { zip: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                    required
-                                  />
-                                </div>
-                                <div>
-                                  <Label htmlFor={`fw-city-${index}`}>Город *</Label>
-                                  <Input
-                                    id={`fw-city-${index}`}
-                                    value={address.city}
-                                    onChange={(event) =>
-                                      patchAddress(index, { city: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                    required
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                  <Label htmlFor={`fw-state-${index}`}>Штат / регион *</Label>
-                                  <Input
-                                    id={`fw-state-${index}`}
-                                    value={address.state}
-                                    onChange={(event) =>
-                                      patchAddress(index, { state: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                    required
-                                  />
-                                </div>
-                                <div>
-                                  <Label htmlFor={`fw-phone-${index}`}>Телефон *</Label>
-                                  <Input
-                                    id={`fw-phone-${index}`}
-                                    value={address.phone}
-                                    onChange={(event) =>
-                                      patchAddress(index, { phone: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                    required
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="grid gap-3 sm:grid-cols-3">
-                                <div>
-                                  <Label htmlFor={`fw-work-days-${index}`}>Дни работы</Label>
-                                  <Input
-                                    id={`fw-work-days-${index}`}
-                                    value={address.workDays}
-                                    onChange={(event) =>
-                                      patchAddress(index, { workDays: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                  />
-                                </div>
-                                <div>
-                                  <Label htmlFor={`fw-work-from-${index}`}>Время работы с</Label>
-                                  <Input
-                                    id={`fw-work-from-${index}`}
-                                    type="time"
-                                    value={address.workTimeFrom}
-                                    onChange={(event) =>
-                                      patchAddress(index, { workTimeFrom: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                  />
-                                </div>
-                                <div>
-                                  <Label htmlFor={`fw-work-to-${index}`}>Время работы до</Label>
-                                  <Input
-                                    id={`fw-work-to-${index}`}
-                                    type="time"
-                                    value={address.workTimeTo}
-                                    onChange={(event) =>
-                                      patchAddress(index, { workTimeTo: event.target.value })
-                                    }
-                                    className="mt-1.5"
-                                  />
-                                </div>
-                              </div>
-
-                              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
-                                <input
-                                  type="checkbox"
-                                  checked={address.isDefault}
-                                  onChange={(event) =>
-                                    patchAddress(index, { isDefault: event.target.checked })
-                                  }
-                                  className="size-4 accent-[#CC0000]"
-                                />
-                                Сделать основным адресом
-                              </label>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -1286,6 +1230,180 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
             >
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               {dialog?.id ? "Сохранить" : "Добавить"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Модалка добавления/редактирования адреса форвардера */}
+      <Dialog
+        open={addressEditor !== null}
+        onOpenChange={(open) => (!open ? setAddressEditor(null) : null)}
+      >
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              {addressEditor?.index === -1 ? "Новый адрес" : "Редактирование адреса"}
+            </DialogTitle>
+            <DialogDescription>
+              Адрес приёма заказов форвардера{form.country ? ` в ${form.country}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {addressEditor ? (
+            <form
+              id="forwarder-address-form"
+              onSubmit={saveAddressDraft}
+              className="grid gap-4"
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="fw-edit-first">Имя *</Label>
+                  <Input
+                    id="fw-edit-first"
+                    value={addressEditor.draft.firstName}
+                    onChange={(event) => patchAddressDraft({ firstName: event.target.value })}
+                    className="mt-1.5"
+                    required
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="fw-edit-last">Фамилия *</Label>
+                  <Input
+                    id="fw-edit-last"
+                    value={addressEditor.draft.lastName}
+                    onChange={(event) => patchAddressDraft({ lastName: event.target.value })}
+                    className="mt-1.5"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="fw-edit-line1">Адрес, строка 1 *</Label>
+                <Input
+                  id="fw-edit-line1"
+                  value={addressEditor.draft.line1}
+                  onChange={(event) => patchAddressDraft({ line1: event.target.value })}
+                  className="mt-1.5"
+                  required
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="fw-edit-line2">Адрес, строка 2</Label>
+                <Input
+                  id="fw-edit-line2"
+                  value={addressEditor.draft.line2}
+                  onChange={(event) => patchAddressDraft({ line2: event.target.value })}
+                  className="mt-1.5"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="fw-edit-zip">Индекс *</Label>
+                  <Input
+                    id="fw-edit-zip"
+                    value={addressEditor.draft.zip}
+                    onChange={(event) => patchAddressDraft({ zip: event.target.value })}
+                    className="mt-1.5"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="fw-edit-city">Город *</Label>
+                  <Input
+                    id="fw-edit-city"
+                    value={addressEditor.draft.city}
+                    onChange={(event) => patchAddressDraft({ city: event.target.value })}
+                    className="mt-1.5"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="fw-edit-state">Штат / регион *</Label>
+                  <Input
+                    id="fw-edit-state"
+                    value={addressEditor.draft.state}
+                    onChange={(event) => patchAddressDraft({ state: event.target.value })}
+                    className="mt-1.5"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="fw-edit-phone">Телефон *</Label>
+                  <Input
+                    id="fw-edit-phone"
+                    value={addressEditor.draft.phone}
+                    onChange={(event) => patchAddressDraft({ phone: event.target.value })}
+                    className="mt-1.5"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <Label htmlFor="fw-edit-work-days">Дни работы</Label>
+                  <Input
+                    id="fw-edit-work-days"
+                    value={addressEditor.draft.workDays}
+                    onChange={(event) => patchAddressDraft({ workDays: event.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="fw-edit-work-from">Время работы с</Label>
+                  <Input
+                    id="fw-edit-work-from"
+                    type="time"
+                    value={addressEditor.draft.workTimeFrom}
+                    onChange={(event) => patchAddressDraft({ workTimeFrom: event.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="fw-edit-work-to">Время работы до</Label>
+                  <Input
+                    id="fw-edit-work-to"
+                    type="time"
+                    value={addressEditor.draft.workTimeTo}
+                    onChange={(event) => patchAddressDraft({ workTimeTo: event.target.value })}
+                    className="mt-1.5"
+                  />
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={addressEditor.draft.isDefault}
+                  onChange={(event) => patchAddressDraft({ isDefault: event.target.checked })}
+                  className="size-4 accent-[#CC0000]"
+                />
+                Сделать основным адресом
+              </label>
+            </form>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAddressEditor(null)}
+              className="rounded-full border-gray-300"
+            >
+              Отмена
+            </Button>
+            <Button
+              type="submit"
+              form="forwarder-address-form"
+              className="rounded-full bg-[#CC0000] text-white hover:bg-[#A80000]"
+            >
+              {addressEditor?.index === -1 ? "Добавить" : "Сохранить"}
             </Button>
           </DialogFooter>
         </DialogContent>
