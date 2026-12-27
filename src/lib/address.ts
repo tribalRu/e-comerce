@@ -11,8 +11,41 @@ const STREET_PART =
 const STREET_MARKER =
   /^(ул\.?|улица|пр-т|пр\.?|проспект|пер\.?|переулок|ш\.?|шоссе|наб\.?|набережная|пл\.?|площадь|б-р|бульвар|мкр\.?|микрорайон)$/i;
 
-// Область, край, республика, автономный округ и район - не улица
-const REGION_PART = /(область|обл\.|край|республика|респ\.|автономный округ|район|р-н)/i;
+// Федеральный округ (Приволжский и т.п.) в адрес не входит - отбрасываем
+const FEDERAL_DISTRICT_PART = /федеральн(?:ый|ого)\s+округ/i;
+
+// Область, край, республика, автономный округ/область, муниципальные образования,
+// район, город федерального значения и их сокращения - не улица и не город.
+const REGION_PART =
+  /(область|обл\.|край|республика|респ\.|автономный\s+округ|автономная\s+область|авт\.?\s*(?:округ|окр\.?|обл\.?)|муниципальный\s+округ|городской\s+округ|сельское\s+поселение|городское\s+поселение|сельсовет|поссовет|город\s+федерального\s+значения|район|р-н)/i;
+
+// Сокращения регионов (ХМАО, ЯНАО, ЕАО, ХМАО-Югра, ...)
+const REGION_ABBREVIATION = /(?<![\p{L}])(?:ао|хмао|янао|нао|чао|еао|югра)(?![\p{L}])/iu;
+
+// Республики, в названии которых нет слова «Республика»: «Татарстан», «Удмуртия».
+const REPUBLIC_NAME =
+  /^(?:татарстан|башкортостан|башкирия|удмуртия|чувашия|чувашская|якутия|саха|крым|марий\s+эл|адыгея|алтай|дагестан|ингушетия|кабардино-балкария|калмыкия|карачаево-черкесия|карелия|коми|мордовия|северная\s+осетия(?:\s*[-—–]\s*алания)?|алания|тыва|тува|хакасия|чечня)(?:\s|$)/i;
+
+/** Часть адреса - регион/район, а не город или улица. */
+function isRegionPart(part: string): boolean {
+  const value = part.trim();
+  return (
+    REGION_PART.test(value) ||
+    REGION_ABBREVIATION.test(value) ||
+    REPUBLIC_NAME.test(value)
+  );
+}
+
+/** Строка целиком - название региона (республики/области/...), а не города. */
+export function isRegionName(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    trimmed.length > 0 &&
+    (REGION_PART.test(trimmed) ||
+      REGION_ABBREVIATION.test(trimmed) ||
+      REPUBLIC_NAME.test(trimmed))
+  );
+}
 
 // Прилагательное перед маркером согласуется с ним по роду:
 // «Большая улица» - улица, а «Нижний Новгород улица» - город.
@@ -67,10 +100,10 @@ export function splitCityAddress(full: string): ParsedAddress {
   const parts = clean
     .split(",")
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter((part) => part.length > 0 && !FEDERAL_DISTRICT_PART.test(part));
 
-  const regionParts = parts.filter((part) => REGION_PART.test(part));
-  const rest = parts.filter((part) => !REGION_PART.test(part));
+  const regionParts = [...new Set(parts.filter((part) => isRegionPart(part)))];
+  const rest = parts.filter((part) => !isRegionPart(part));
 
   const parsed: ParsedAddress = {
     region: regionParts.join(", "),
@@ -111,14 +144,27 @@ export function splitCityAddress(full: string): ParsedAddress {
 }
 
 /**
+ * Город из подсказки автосаджеста: «Республика Татарстан (Татарстан), Казань» ->
+ * «Казань». Пустая строка, если подсказка - регион или страна.
+ */
+export function cityFromSuggestion(suggestion: string): string {
+  const parsed = splitCityAddress(suggestion);
+  if (parsed.city) return parsed.city;
+  const clean = suggestion.replace(/^Россия[\s,]*/i, "").replace(/\s+/g, " ").trim();
+  if (!clean || isRegionName(clean)) return "";
+  return stripCityPrefix(clean);
+}
+
+/**
  * Строки для показа адреса: индекс, область, город/село/деревня, улица, дом.
  * Адрес хранится одной строкой, поэтому разбор эвристический: отдельная
  * часть ровно из 6 цифр считается индексом.
  */
-export function addressLines(address: string): string[] {  const parts = address
+export function addressLines(address: string): string[] {
+  const parts = address
     .split(",")
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter((part) => part.length > 0 && !FEDERAL_DISTRICT_PART.test(part));
 
   let index = "";
   const indexPart = parts.findIndex((part) => /^(индекс\s*)?\d{6}$/i.test(part));
@@ -127,8 +173,8 @@ export function addressLines(address: string): string[] {  const parts = address
     parts.splice(indexPart, 1);
   }
 
-  const region = parts.filter((part) => REGION_PART.test(part)).join(", ");
-  const rest = parts.filter((part) => !REGION_PART.test(part));
+  const region = [...new Set(parts.filter((part) => isRegionPart(part)))].join(", ");
+  const rest = parts.filter((part) => !isRegionPart(part));
 
   // С маркером («село …») населённый пункт показываем как есть: тип важен.
   // Иначе разбираем общим splitCityAddress.
@@ -161,7 +207,7 @@ export function parseAddressParts(address: string): AddressParts {
   const parts = address
     .split(",")
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter((part) => part.length > 0 && !FEDERAL_DISTRICT_PART.test(part));
 
   let index = "";
   const indexPart = parts.findIndex((part) => /^(индекс\s*)?\d{6}$/i.test(part));
@@ -170,8 +216,8 @@ export function parseAddressParts(address: string): AddressParts {
     parts.splice(indexPart, 1);
   }
 
-  const region = parts.filter((part) => REGION_PART.test(part)).join(", ");
-  const rest = parts.filter((part) => !REGION_PART.test(part));
+  const region = [...new Set(parts.filter((part) => isRegionPart(part)))].join(", ");
+  const rest = parts.filter((part) => !isRegionPart(part));
   const parsed = splitCityAddress(rest.join(", "));
   return { index, region, city: parsed.city, street: parsed.address, line2: parsed.extra };
 }

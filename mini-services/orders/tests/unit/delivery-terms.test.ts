@@ -28,6 +28,53 @@ describe("normalizePlace", () => {
   it("ё заменяется на е", () => {
     expect(normalizePlace("Орёл")).toBe("орел");
   });
+
+  it("нормирует республики: официальные названия, псевдонимы и скобки", () => {
+    expect(normalizePlace("Республика Татарстан (Татарстан)")).toBe("татарстан");
+    expect(normalizePlace("Татарстан")).toBe("татарстан");
+    expect(normalizePlace("Республика Башкортостан")).toBe("башкортостан");
+    expect(normalizePlace("Башкирия")).toBe("башкортостан");
+    expect(normalizePlace("Удмуртская Республика")).toBe("удмуртская");
+    expect(normalizePlace("Удмуртия")).toBe("удмуртская");
+    expect(normalizePlace("Чувашская Республика — Чувашия")).toBe("чувашская");
+    expect(normalizePlace("Чувашия")).toBe("чувашская");
+    expect(normalizePlace("Республика Саха (Якутия)")).toBe("саха");
+    expect(normalizePlace("Якутия")).toBe("саха");
+    expect(normalizePlace("Республика Северная Осетия — Алания")).toBe("северная осетия");
+    expect(normalizePlace("Алания")).toBe("северная осетия");
+    expect(normalizePlace("Чеченская Республика")).toBe("чеченская");
+    expect(normalizePlace("Чечня")).toBe("чеченская");
+    expect(normalizePlace("Республика Крым")).toBe("крым");
+    expect(normalizePlace("Республика Марий Эл")).toBe("марий эл");
+    expect(normalizePlace("Республика Мордовия")).toBe("мордовия");
+    expect(normalizePlace("Чувашская Респ.")).toBe("чувашская");
+    expect(normalizePlace("Чукотский авт. окр.")).toBe("чукотский");
+  });
+
+  it("нормирует автономные округа и автономную область", () => {
+    expect(normalizePlace("Ханты-Мансийский автономный округ — Югра")).toBe(
+      "ханты-мансийский",
+    );
+    expect(normalizePlace("ХМАО")).toBe("ханты-мансийский");
+    expect(normalizePlace("ХМАО-Югра")).toBe("ханты-мансийский");
+    expect(normalizePlace("Югра")).toBe("ханты-мансийский");
+    expect(normalizePlace("Ямало-Ненецкий автономный округ")).toBe("ямало-ненецкий");
+    expect(normalizePlace("ЯНАО")).toBe("ямало-ненецкий");
+    expect(normalizePlace("Ненецкий автономный округ")).toBe("ненецкий");
+    expect(normalizePlace("НАО")).toBe("ненецкий");
+    expect(normalizePlace("Чукотский автономный округ")).toBe("чукотский");
+    expect(normalizePlace("ЧАО")).toBe("чукотский");
+    expect(normalizePlace("Еврейская автономная область")).toBe("еврейская");
+    expect(normalizePlace("ЕАО")).toBe("еврейская");
+  });
+
+  it("нормирует муниципальные образования", () => {
+    expect(normalizePlace("Окуловский муниципальный округ")).toBe("окуловский");
+    expect(normalizePlace("Окуловский район")).toBe("окуловский");
+    expect(normalizePlace("городской округ Салехард")).toBe("салехард");
+    expect(normalizePlace("Столбищенское сельское поселение")).toBe("столбищенское");
+    expect(normalizePlace("Ханты-Мансийский АО — Югра")).toBe("ханты-мансийский");
+  });
 });
 
 describe("actualDeliveryDays", () => {
@@ -166,5 +213,29 @@ describe("lookupDeliveryTerms", () => {
   it("неизвестный город - пусто", async () => {
     expect(await lookupDeliveryTerms({ city: "Урюпинск" })).toEqual([]);
     expect(await lookupDeliveryTerms({ city: "" })).toEqual([]);
+  });
+
+  it("находит срок для Казани при разном написании республики", async () => {
+    await db.deliveryTerm.create({
+      data: {
+        carrier: "yandex",
+        region: "Республика Татарстан",
+        city: "Казань",
+        days: 5,
+      },
+    });
+    expect(
+      (
+        await lookupDeliveryTerms({
+          city: "Казань",
+          region: "Республика Татарстан (Татарстан)",
+        })
+      ).map((row) => row.days),
+    ).toEqual([5]);
+    expect(
+      (await lookupDeliveryTerms({ city: "г. Казань", region: "Татарстан" })).map(
+        (row) => row.days,
+      ),
+    ).toEqual([5]);
   });
 });

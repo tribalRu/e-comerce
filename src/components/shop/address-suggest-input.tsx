@@ -19,6 +19,7 @@ export function AddressSuggestInput({
   maxLength,
   autoComplete,
   className,
+  kind = "street",
 }: {
   id: string;
   value: string;
@@ -30,6 +31,7 @@ export function AddressSuggestInput({
   maxLength?: number;
   autoComplete?: string;
   className?: string;
+  kind?: "city" | "street";
 }) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
@@ -57,7 +59,7 @@ export function AddressSuggestInput({
       const id = ++requestId.current;
       try {
         const response = await fetch(
-          `/api/account/address-suggest?query=${encodeURIComponent(query.trim())}`,
+          `/api/account/address-suggest?query=${encodeURIComponent(query.trim())}&kind=${kind}`,
         );
         const data = (await response.json().catch(() => null)) as
           | { suggestions?: string[] }

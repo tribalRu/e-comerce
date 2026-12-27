@@ -1,7 +1,13 @@
 // Разбор адреса ПВЗ из виджетов: область, город и улица по отдельным полям.
 
 import { describe, expect, it } from "vitest";
-import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
+import {
+  addressLines,
+  cityFromSuggestion,
+  isRegionName,
+  parseAddressParts,
+  splitCityAddress,
+} from "@/lib/address";
 
 describe("parseAddressParts", () => {
   it("разбирает готовую строку на части для формы", () => {
@@ -25,6 +31,20 @@ describe("parseAddressParts", () => {
       line2: "",
     });
   });
+
+  it("Казань: республика и город не путаются, федеральный округ отбрасывается", () => {
+    expect(
+      parseAddressParts(
+        "Россия, Приволжский федеральный округ, Республика Татарстан (Татарстан), Казань, улица Баумана, 1, 420111",
+      ),
+    ).toEqual({
+      index: "420111",
+      region: "Республика Татарстан (Татарстан)",
+      city: "Казань",
+      street: "улица Баумана, 1",
+      line2: "",
+    });
+  });
 });
 
 describe("addressLines", () => {
@@ -43,6 +63,26 @@ describe("addressLines", () => {
 
   it("пустой адрес → пустые строки", () => {
     expect(addressLines("")).toEqual([]);
+  });
+
+  it("республика, автономный округ и автономная область - регион, а не город", () => {
+    expect(
+      addressLines("Республика Татарстан (Татарстан), Казань, улица Баумана, 1"),
+    ).toEqual(["Республика Татарстан (Татарстан)", "Казань", "улица Баумана, 1"]);
+    expect(
+      addressLines("Ханты-Мансийский автономный округ — Югра, Сургут, улица Ленина, 1"),
+    ).toEqual([
+      "Ханты-Мансийский автономный округ — Югра",
+      "Сургут",
+      "улица Ленина, 1",
+    ]);
+    expect(
+      addressLines("Еврейская автономная область, Биробиджан, улица Шолом-Алейхема, 1"),
+    ).toEqual([
+      "Еврейская автономная область",
+      "Биробиджан",
+      "улица Шолом-Алейхема, 1",
+    ]);
   });
 });
 
@@ -132,5 +172,124 @@ describe("splitCityAddress", () => {
       address: "улица Ленина 5",
       extra: "",
     });
+  });
+
+  it("республика перед городом (формат Яндекс Геосаджеста)", () => {
+    expect(
+      splitCityAddress("Республика Татарстан (Татарстан), Казань, улица Баумана, 1"),
+    ).toEqual({
+      region: "Республика Татарстан (Татарстан)",
+      city: "Казань",
+      address: "улица Баумана, 1",
+      extra: "",
+    });
+  });
+
+  it("короткое название республики без слова «Республика»", () => {
+    expect(splitCityAddress("Казань, Татарстан, улица Баумана, 1")).toEqual({
+      region: "Татарстан",
+      city: "Казань",
+      address: "улица Баумана, 1",
+      extra: "",
+    });
+    expect(
+      splitCityAddress("Чувашская Республика — Чувашия, Чебоксары, улица Ленина, 1"),
+    ).toEqual({
+      region: "Чувашская Республика — Чувашия",
+      city: "Чебоксары",
+      address: "улица Ленина, 1",
+      extra: "",
+    });
+  });
+
+  it("федеральный округ не попадает в регион и город", () => {
+    expect(
+      splitCityAddress(
+        "Россия, Приволжский федеральный округ, Республика Татарстан (Татарстан), Казань, улица Баумана, 1",
+      ),
+    ).toEqual({
+      region: "Республика Татарстан (Татарстан)",
+      city: "Казань",
+      address: "улица Баумана, 1",
+      extra: "",
+    });
+  });
+
+  it("автономный округ и автономная область распознаются как регион", () => {
+    expect(
+      splitCityAddress("Ямало-Ненецкий автономный округ, Салехард, улица Ленина, 1"),
+    ).toMatchObject({
+      region: "Ямало-Ненецкий автономный округ",
+      city: "Салехард",
+    });
+    expect(
+      splitCityAddress("Еврейская автономная область, Биробиджан, улица Ленина, 1"),
+    ).toMatchObject({
+      region: "Еврейская автономная область",
+      city: "Биробиджан",
+    });
+  });
+
+  it("муниципальный округ и сельское поселение уходят в регион, а не в город", () => {
+    expect(
+      splitCityAddress(
+        "Новгородская область, Окуловский муниципальный округ, поселок Казань, улица Ленина, 1",
+      ),
+    ).toEqual({
+      region: "Новгородская область, Окуловский муниципальный округ",
+      city: "Казань",
+      address: "улица Ленина, 1",
+      extra: "",
+    });
+    expect(
+      splitCityAddress(
+        "Республика Татарстан, Лаишевский район, Столбищенское сельское поселение, улица Ленина, 1",
+      ),
+    ).toMatchObject({
+      region:
+        "Республика Татарстан, Лаишевский район, Столбищенское сельское поселение",
+      address: "улица Ленина, 1",
+    });
+  });
+});
+
+describe("cityFromSuggestion", () => {
+  it("берёт город из строки «регион, город»", () => {
+    expect(cityFromSuggestion("Республика Татарстан (Татарстан), Казань")).toBe("Казань");
+    expect(cityFromSuggestion("Россия, Республика Татарстан (Татарстан), Казань")).toBe(
+      "Казань",
+    );
+  });
+
+  it("не ставит регион или страну в город", () => {
+    expect(cityFromSuggestion("Республика Татарстан (Татарстан)")).toBe("");
+    expect(cityFromSuggestion("Россия")).toBe("");
+  });
+
+  it("снимает префикс населённого пункта и сохраняет федеральные города", () => {
+    expect(cityFromSuggestion("поселок Казань")).toBe("Казань");
+    expect(cityFromSuggestion("Москва")).toBe("Москва");
+    expect(cityFromSuggestion("Санкт-Петербург")).toBe("Санкт-Петербург");
+  });
+});
+
+describe("isRegionName", () => {
+  it("отличает регионы всех видов от городов", () => {
+    expect(isRegionName("Республика Татарстан (Татарстан)")).toBe(true);
+    expect(isRegionName("Татарстан")).toBe(true);
+    expect(isRegionName("Чувашская Республика — Чувашия")).toBe(true);
+    expect(isRegionName("Ханты-Мансийский автономный округ — Югра")).toBe(true);
+    expect(isRegionName("Ханты-Мансийский АО — Югра")).toBe(true);
+    expect(isRegionName("ХМАО-Югра")).toBe(true);
+    expect(isRegionName("Еврейская автономная область")).toBe(true);
+    expect(isRegionName("ЕАО")).toBe(true);
+    expect(isRegionName("Окуловский муниципальный округ")).toBe(true);
+    expect(isRegionName("Чувашская Респ.")).toBe(true);
+    expect(isRegionName("Чукотский авт. окр.")).toBe(true);
+    expect(isRegionName("Казань")).toBe(false);
+    expect(isRegionName("Москва")).toBe(false);
+    expect(isRegionName("Санкт-Петербург")).toBe(false);
+    expect(isRegionName("Севастополь")).toBe(false);
+    expect(isRegionName("Нижний Новгород")).toBe(false);
   });
 });

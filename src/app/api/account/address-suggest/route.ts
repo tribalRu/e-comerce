@@ -23,6 +23,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (query.length < 2) {
     return NextResponse.json({ suggestions: [] });
   }
-  const suggestions = await fetchAddressSuggestions(query);
+  // city - только населённые пункты (без областей и республик), street - адреса
+  const kind = request.nextUrl.searchParams.get("kind") === "city" ? "city" : "street";
+  const suggestions = await fetchAddressSuggestions(query, kind);
   return NextResponse.json({ suggestions }, { headers: { "cache-control": "private, no-store" } });
 }

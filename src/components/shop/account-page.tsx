@@ -85,7 +85,13 @@ import {
   type DeliveryLogoKind,
 } from "./delivery-logo";
 import { weakPasswordReason } from "@/lib/password-strength";
-import { addressLines, parseAddressParts, splitCityAddress } from "@/lib/address";
+import {
+  addressLines,
+  cityFromSuggestion,
+  isRegionName,
+  parseAddressParts,
+  splitCityAddress,
+} from "@/lib/address";
 import { invalidateCustomerAddresses } from "./use-delivery-info";
 import { PICKUP_TERM, US_RUSSIA_DELIVERY_WEEKS, RUSSIA_DELIVERY_FALLBACK, RUSSIA_DELIVERY_SHORT_LABEL, US_RUSSIA_DELIVERY_SHORT_LABEL } from "@/lib/delivery-term";
 import { orderStatusLabel } from "@/lib/order-status";
@@ -735,7 +741,11 @@ export function AccountPage({
     // line2: квартира (только Почта России); старые записи с подъездом отбрасываем
     const [apartment] = (address?.line2 || parsed?.line2 || "").split(",");
     setAddressApartment(apartment.trim());
-    setAddressCity(address?.city || parsed?.city || "");
+    setAddressCity(
+      address?.city && !isRegionName(address.city)
+        ? address.city
+        : (parsed?.city ?? ""),
+    );
     setAddressRegion(address?.region || parsed?.region || "");
     setAddressRegionOptions([]);
     setAddressMapOpen(false);
@@ -788,6 +798,9 @@ export function AccountPage({
     const fieldErrors: Partial<Record<AddressFieldKey, string>> = {};
     if (addressMethod === "carrier") {
       if (!resolvedCity) fieldErrors.city = "Укажите город";
+      else if (isRegionName(resolvedCity)) {
+        fieldErrors.city = "Укажите город, а не регион";
+      }
       if (!resolvedStreet) fieldErrors.street = "Укажите улицу и дом";
     }
     // ФИО: только буквы (обязательны фамилия и имя для Почты России)
@@ -1518,8 +1531,9 @@ export function AccountPage({
           clearAddressFieldError("city");
         }}
         onPick={(suggestion) => {
-          // В поле города оставляем только поселение, без "область, страна"
-          const city = suggestion.split(",")[0]?.trim() || suggestion;
+          // В поле города - только населённый пункт, без региона и страны
+          const city = cityFromSuggestion(suggestion);
+          if (!city) return;
           setAddressCity(city);
           clearAddressFieldError("city");
           // Область и индекс добираются геокодером по выбранному городу
@@ -1533,6 +1547,7 @@ export function AccountPage({
         }}
         placeholder="Начните вводить"
         maxLength={120}
+        kind="city"
         className={ADDRESS_INPUT_CLASS}
       />
     </FormField>
@@ -2651,7 +2666,7 @@ export function AccountPage({
                     </FormField>
                     {cityField}
                     <div className="relative">
-                      <FormField label="Область" htmlFor="address-region">
+                      <FormField label="Регион" htmlFor="address-region">
                         <Input
                           id="address-region"
                           value={addressRegion}
@@ -2670,7 +2685,7 @@ export function AccountPage({
                       {addressRegionFocused && regionChoices.length > 1 ? (
                         <ul
                           role="listbox"
-                          aria-label="Варианты области"
+                          aria-label="Варианты региона"
                           className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
                           onMouseDown={(event) => event.preventDefault()} // клик не уводит фокус с поля
                         >
@@ -2714,8 +2729,13 @@ export function AccountPage({
                           }}
                           onPick={(suggestion) => {
                             clearAddressFieldError("street");
-                            // Область, город и индекс добираются геокодером
-                            void lookupAddress(suggestion, addressCity);
+                            // Строка саджеста может начинаться с региона: в поле улицы - улица
+                            const parsed = splitCityAddress(suggestion);
+                            setAddressText(parsed.address || suggestion);
+                            if (parsed.city && !addressCity.trim()) setAddressCity(parsed.city);
+                            if (parsed.region && !addressRegion) setAddressRegion(parsed.region);
+                            // Область, город и индекс уточняются геокодером по полной строке
+                            void lookupAddress(suggestion, parsed.city || addressCity);
                           }}
                           onBlur={() => {
                             if (addressText.trim().length >= 3 && !addressRegion) {
