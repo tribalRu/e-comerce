@@ -519,7 +519,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       [address.label.trim(), address.address, address.country]
         .filter(Boolean)
         .join(", ") || "Адрес";
-    return address.isDefault ? `Основной · ${label}` : label;
+    return address.isDefault ? `★ ${label}` : label;
   };
 
   const openAddressCreate = () => {
