@@ -252,6 +252,7 @@ model User {
   listEntries   ProductListEntry[]
   orders        Order[]
   reviews       Review[]
+  supportConversations SupportConversation[]
 
   @@unique([email])
   @@map("user")
@@ -485,7 +486,51 @@ model SiteSettings {
   homeTemplate       String   @default("[]")
   // Шаблоны формы товара: JSON { templates: [{ id, name, fields }], brandTemplates: { бренд: id } }
   productFormTemplates String @default("{}")
+  // Чат поддержки: включён и расписание (JSON SupportSchedule, см. src/lib/support/availability.ts)
+  supportChatEnabled Boolean  @default(false)
+  supportSchedule    String   @default("{}")
   updatedAt          DateTime @updatedAt
+}
+
+// Диалог с поддержкой: гость (токен в httpOnly-cookie km_support, в БД только
+// SHA-256) или вошедший покупатель (userId). Зеркалируется в тему Telegram.
+model SupportConversation {
+  id               String    @id @default(cuid())
+  userId           String?
+  user             User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestName        String    @default("")
+  contactEmail     String    @default("")
+  contactPhone     String    @default("")
+  accessTokenHash  String?   @unique
+  orderId          String?
+  orderNumber      String?
+  status           String    @default("open") // open | closed
+  sourcePage       String    @default("")
+  adminUnread      Int       @default(0)
+  lastMessageAt    DateTime  @default(now())
+  telegramChatId   String?
+  telegramThreadId Int?
+  createdAt        DateTime  @default(now())
+  closedAt         DateTime?
+  messages         SupportMessage[]
+  @@unique([telegramChatId, telegramThreadId])
+  @@index([userId, status])
+  @@index([status, lastMessageAt])
+}
+
+model SupportMessage {
+  id                String              @id @default(cuid())
+  conversationId    String
+  conversation      SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author            String // customer | admin
+  body              String
+  adminLabel        String              @default("")
+  source            String              @default("site") // site | telegram
+  clientId          String?
+  telegramMessageId Int?                @unique
+  createdAt         DateTime            @default(now())
+  @@unique([conversationId, clientId])
+  @@index([conversationId, createdAt])
 }
 
 // Import/ImportItem принадлежат отдельной БД importer (mini-services/importer).

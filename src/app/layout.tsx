@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 // Стили Leaflet глобально: карта ПВЗ подключает библиотеку динамически
 import "leaflet/dist/leaflet.css";
+import { SupportWidget } from "@/components/shop/support-widget";
 import { Toaster } from "@/components/ui/toaster";
 
 // Шрифты Geist/Geist Mono подключены локально в globals.css (@font-face из
@@ -36,6 +37,7 @@ export default function RootLayout({
       <body className="bg-white text-gray-900 antialiased">
         {children}
         <Toaster />
+        <SupportWidget />
       </body>
     </html>
   );
