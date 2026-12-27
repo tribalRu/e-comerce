@@ -48,7 +48,7 @@ export function AddedToCartDrawer({
 }: AddedToCartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
   // Срок доставки основного адреса - строки «Arrives by» в референсе
-  const deliveryInfo = useDefaultDeliveryInfo();
+  const { deliveryInfo, carrier } = useDefaultDeliveryInfo();
   // Шаг панели: сначала выбор получения, после подтверждения - «Добавлено»
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -144,6 +144,7 @@ export function AddedToCartDrawer({
               ) : (
                 <DeliveryTermRows
                   deliveryInfo={deliveryInfo}
+                  carrier={carrier || undefined}
                   showUs={Boolean(product?.orderable)}
                   short
                   className="mt-0.5 text-xs text-gray-600"

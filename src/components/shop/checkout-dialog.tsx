@@ -308,6 +308,7 @@ export function CheckoutDialog({
             ) : (
               <DeliveryTermRows
                 deliveryInfo={deliveryInfo}
+                carrier={selectedAddress?.carrier || undefined}
                 showUs={cart.items.some((item) => item.product.orderable)}
                 className="mt-3 text-sm text-gray-600"
               />

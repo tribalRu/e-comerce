@@ -39,7 +39,7 @@ export function CartDrawer({
 }: CartDrawerProps) {
   const left = FREE_DELIVERY_FROM - cart.subtotal;
   // Срок доставки основного адреса - как «Arrives by» в референсе
-  const deliveryInfo = useDefaultDeliveryInfo();
+  const { deliveryInfo, carrier } = useDefaultDeliveryInfo();
 
   // Рекомендации «С этим покупают»: товары витрины, пока панель открыта
   const [suggested, setSuggested] = useState<Product[]>([]);
@@ -109,6 +109,7 @@ export function CartDrawer({
                   <Truck className="mt-0.5 size-3.5 shrink-0 text-[#CC0000]" aria-hidden="true" />
                   <DeliveryTermRows
                     deliveryInfo={deliveryInfo}
+                    carrier={carrier || undefined}
                     showUs={cart.items.some((item) => item.product.orderable)}
                   />
                 </div>

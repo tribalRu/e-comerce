@@ -54,19 +54,27 @@ function get(query: string) {
 }
 
 describe("GET /api/delivery-term", () => {
-  it("по городу без ТК берёт минимальный срок", async () => {
+  it("по городу без ТК возвращает сроки по каждой ТК и минимальный days", async () => {
     const response = await get(`q=${encodeURIComponent("Омск")}`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       found: true,
       days: 4,
       city: "Омск",
+      terms: [
+        { carrier: "post", days: 4 },
+        { carrier: "yandex", days: 6 },
+      ],
     });
   });
 
-  it("с ТК фильтрует по перевозчику", async () => {
+  it("с ТК фильтрует по перевозчику и оставляет только его срок", async () => {
     const response = await get(`q=${encodeURIComponent("Омск")}&carrier=yandex`);
-    expect(await response.json()).toMatchObject({ found: true, days: 6 });
+    expect(await response.json()).toMatchObject({
+      found: true,
+      days: 6,
+      terms: [{ carrier: "yandex", days: 6 }],
+    });
   });
 
   it("по индексу находит город через Геокодер", async () => {
@@ -98,10 +106,14 @@ describe("GET /api/delivery-term", () => {
 });
 
 describe("lookupDeliveryTerm / lookupDeliveryInfo", () => {
-  it("неизвестный carrier игнорируется", async () => {
+  it("неизвестный carrier игнорируется — возвращаются все ТК", async () => {
     expect(await lookupDeliveryTerm({ q: "Омск", carrier: "cdek" })).toMatchObject({
       found: true,
       days: 4,
+      terms: [
+        { carrier: "post", days: 4 },
+        { carrier: "yandex", days: 6 },
+      ],
     });
   });
 

@@ -68,7 +68,7 @@ export function CartPage({
 
   // Подписи срока под способом получения: доставка - срок адреса по умолчанию,
   // самовывоз - готовность магазина
-  const deliveryInfo = useDefaultDeliveryInfo();
+  const { deliveryInfo, carrier } = useDefaultDeliveryInfo();
   const pickupTerm = termHeadline("pickup", "");
   const lists = useProductLists();
   const [allProducts, setAllProducts] = useState<Product[] | null>(null);
@@ -250,6 +250,7 @@ export function CartPage({
                           </span>
                           <DeliveryTermRows
                             deliveryInfo={deliveryInfo}
+                            carrier={carrier || undefined}
                             showUs={item.product.orderable}
                             short
                             className="mt-0.5 text-xs"
@@ -292,6 +293,7 @@ export function CartPage({
                         </span>
                         <DeliveryTermRows
                           deliveryInfo={deliveryInfo}
+                          carrier={carrier || undefined}
                           showUs={item.product.orderable}
                           short
                           className="mt-0.5 text-xs"

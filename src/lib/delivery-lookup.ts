@@ -8,11 +8,19 @@ import { geocodeYandexAddress } from "@/lib/yandex-geocoder";
 const CARRIERS = ["post", "yandex", "ozon"] as const;
 const POSTAL_RE = /^\d{6}$/;
 
+export interface DeliveryMethodTerm {
+  carrier: string;
+  days: number;
+}
+
 export interface DeliveryTermLookupResult {
   found: boolean;
+  /** Минимальный срок среди найденных ТК (для прежних клиентов) */
   days?: number;
   region?: string;
   city?: string;
+  /** Сроки по каждой ТК: у одного города они могут отличаться */
+  terms?: DeliveryMethodTerm[];
 }
 
 /** Место для поиска в справочнике: город как есть или индекс через Геокодер. */
@@ -30,7 +38,7 @@ async function resolvePlace(
   }
 }
 
-/** Найти срок в справочнике по индексу или городу; без ТК - минимальный. */
+/** Найти сроки в справочнике по индексу или городу (по каждой ТК). */
 export async function lookupDeliveryTerm(input: {
   q: string;
   carrier?: string;
@@ -51,11 +59,26 @@ export async function lookupDeliveryTerm(input: {
       carrier,
     });
     if (terms.length === 0) return { found: false };
-    const best = terms.reduce((min, row) => (row.days < min.days ? row : min));
+
+    // Один срок на ТК: если совпало несколько регионов, берём минимальный
+    const byCarrier = new Map<string, number>();
+    for (const row of terms) {
+      const current = byCarrier.get(row.carrier);
+      if (current === undefined || row.days < current) byCarrier.set(row.carrier, row.days);
+    }
+    const methodTerms = [...byCarrier.entries()]
+      .sort(
+        ([a], [b]) =>
+          (CARRIERS as readonly string[]).indexOf(a) -
+          (CARRIERS as readonly string[]).indexOf(b),
+      )
+      .map(([method, days]) => ({ carrier: method, days }));
+    const bestDays = Math.min(...methodTerms.map((row) => row.days));
     return {
       found: true,
-      days: best.days,
-      region: place.region || best.region,
+      days: bestDays,
+      terms: methodTerms,
+      region: place.region || terms[0].region,
       city: place.city,
     };
   } catch (error) {

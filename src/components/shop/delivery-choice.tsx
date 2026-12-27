@@ -9,7 +9,7 @@ import { DeliveryLogo } from "./delivery-logo";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatDaysTerm, termHeadline } from "@/lib/delivery-term";
-import { DeliveryTermRows } from "./delivery-terms";
+import { DeliveryTermRows, type DeliveryMethodTerms } from "./delivery-terms";
 import {
   defaultCustomerAddress,
   loadCustomerAddresses,
@@ -43,12 +43,30 @@ export function DeliveryChoice({
   const defaultAddress = defaultCustomerAddress(addresses);
   // Индекс, введённый вручную, перекрывает адрес по умолчанию
   const [zipOverride, setZipOverride] = useState<string | null>(null);
-  const [termOverride, setTermOverride] = useState<string | null>(null);
+  const [methodTermsOverride, setMethodTermsOverride] = useState<
+    DeliveryMethodTerms[] | null
+  >(null);
   const lookupSeq = useRef(0);
   const [zipFormOpen, setZipFormOpen] = useState(false);
   const [zipDraft, setZipDraft] = useState("");
   const postalCode = zipOverride ?? defaultAddress?.postalCode ?? "";
-  const deliveryInfo = termOverride ?? defaultAddress?.deliveryInfo ?? "";
+  const defaultMethods: DeliveryMethodTerms[] =
+    defaultAddress?.method === "carrier" &&
+    (defaultAddress.carrier || defaultAddress.deliveryInfo)
+      ? [
+          {
+            carrier: defaultAddress.carrier ?? "",
+            deliveryInfo: defaultAddress.deliveryInfo ?? "",
+          },
+        ]
+      : [];
+  const methodTerms = methodTermsOverride ?? defaultMethods;
+  const deliveryInfo =
+    methodTermsOverride !== null
+      ? ""
+      : defaultAddress?.method === "carrier"
+        ? defaultAddress.deliveryInfo
+        : "";
   // Подпись адреса: «индекс, область», а если области нет - город.
   // Для введённого вручную индекса регион неизвестен - показываем только индекс
   const regionOrCity = zipOverride ? "" : (defaultAddress?.region || defaultAddress?.city || "");
@@ -68,20 +86,53 @@ export function DeliveryChoice({
           )),
     );
     setZipOverride(entered);
-    setTermOverride(match?.deliveryInfo ?? "");
+    setMethodTermsOverride(
+      match?.deliveryInfo
+        ? [{ carrier: match.carrier ?? "", deliveryInfo: match.deliveryInfo }]
+        : null,
+    );
     setZipFormOpen(false);
     if (match?.deliveryInfo) return;
     const seq = ++lookupSeq.current;
     fetch(`/api/delivery-term?q=${encodeURIComponent(entered)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { found?: boolean; days?: number } | null) => {
-        if (seq !== lookupSeq.current) return;
-        setTermOverride(
-          data?.found && typeof data.days === "number" ? formatDaysTerm(data.days) : "",
-        );
-      })
+      .then(
+        (
+          data:
+            | {
+                found?: boolean;
+                days?: number;
+                terms?: { carrier: string; days: number }[];
+              }
+            | null,
+        ) => {
+          if (seq !== lookupSeq.current) return;
+          // У каждого перевозчика свой срок: показываем все найденные ТК
+          const terms = Array.isArray(data?.terms)
+            ? data.terms
+                .filter(
+                  (row) =>
+                    typeof row?.carrier === "string" && typeof row?.days === "number",
+                )
+                .map((row) => ({
+                  carrier: row.carrier,
+                  deliveryInfo: formatDaysTerm(row.days),
+                }))
+                .filter((row) => row.deliveryInfo.length > 0)
+            : [];
+          if (terms.length > 0) {
+            setMethodTermsOverride(terms);
+            return;
+          }
+          const info =
+            data?.found && typeof data.days === "number"
+              ? formatDaysTerm(data.days)
+              : "";
+          setMethodTermsOverride(info ? [{ carrier: "", deliveryInfo: info }] : []);
+        },
+      )
       .catch(() => {
-        if (seq === lookupSeq.current) setTermOverride("");
+        if (seq === lookupSeq.current) setMethodTermsOverride([]);
       });
   };
 
@@ -119,6 +170,7 @@ export function DeliveryChoice({
               ) : (
                 <DeliveryTermRows
                   deliveryInfo={deliveryInfo}
+                  methods={methodTerms.length > 0 ? methodTerms : undefined}
                   showUs={showUsDelivery}
                   short
                   className="mt-0.5 text-xs"

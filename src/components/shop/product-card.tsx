@@ -43,7 +43,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
   const favorites = useFavorites();
   const favorite = favorites.ids.has(product.id);
   // Срок доставки основного адреса: подпись под ценой, как «Shipping arrives» у Target
-  const deliveryInfo = useDefaultDeliveryInfo();
+  const { deliveryInfo, carrier } = useDefaultDeliveryInfo();
 
   return (
     <article className="group flex h-full w-full max-w-[242px] flex-col">
@@ -153,6 +153,7 @@ export function ProductCard({ product, onOpen, onAdd, canAdd = true }: ProductCa
         {deliveryInfo ? (
           <DeliveryTermRows
             deliveryInfo={deliveryInfo}
+            carrier={carrier || undefined}
             showUs={Boolean(product.orderable)}
             className="mt-1.5 text-xs text-gray-600"
           />

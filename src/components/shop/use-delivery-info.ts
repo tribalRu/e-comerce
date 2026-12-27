@@ -9,6 +9,10 @@ import { useEffect, useState } from "react";
 export interface CustomerAddress {
   postalCode: string;
   deliveryInfo: string;
+  /** Способ получения: pickup - самовывоз; carrier - транспортная компания */
+  method?: string;
+  /** Перевозчик, для которого посчитан срок */
+  carrier?: string;
   /** Части адреса для подписи «индекс, область/город» */
   region?: string;
   city?: string;
@@ -42,17 +46,23 @@ export function defaultCustomerAddress(
   return addresses.find((address) => address.isDefault) ?? addresses[0] ?? null;
 }
 
-/** `deliveryInfo` адреса по умолчанию (виджет ТК записал его при сохранении). */
-export function useDefaultDeliveryInfo(): string {
-  const [deliveryInfo, setDeliveryInfo] = useState("");
+/** `deliveryInfo` и ТК адреса по умолчанию (виджет/справочник записал их при сохранении). */
+export function useDefaultDeliveryInfo(): { deliveryInfo: string; carrier: string } {
+  const [info, setInfo] = useState({ deliveryInfo: "", carrier: "" });
   useEffect(() => {
     let alive = true;
     void loadCustomerAddresses().then((addresses) => {
-      if (alive) setDeliveryInfo(defaultCustomerAddress(addresses)?.deliveryInfo ?? "");
+      const address = defaultCustomerAddress(addresses);
+      if (alive) {
+        setInfo({
+          deliveryInfo: address?.deliveryInfo ?? "",
+          carrier: address?.carrier ?? "",
+        });
+      }
     });
     return () => {
       alive = false;
     };
   }, []);
-  return deliveryInfo;
+  return info;
 }
