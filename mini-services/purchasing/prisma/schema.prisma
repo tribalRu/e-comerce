@@ -95,6 +95,10 @@ model ForwarderAddress {
   line2       String    @default("")
   zip         String    @default("")
   state       String    @default("")
+  // Время работы склада форвардера (отдельные поля)
+  workDays    String    @default("")
+  workTimeFrom String   @default("")
+  workTimeTo  String    @default("")
   // Собранные строки для показа и снапшотов поставщика/заказа
   address     String    @default("")
   recipient   String    @default("")

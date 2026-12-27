@@ -16,6 +16,9 @@ export interface AddressView {
   line2?: string;
   zip?: string;
   state?: string;
+  workDays?: string;
+  workTimeFrom?: string;
+  workTimeTo?: string;
 }
 
 export interface SupplierView {
