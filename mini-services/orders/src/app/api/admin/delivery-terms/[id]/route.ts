@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { normalizePlace } from "@/lib/delivery-terms";
-import { listDeliveryTerms, termSchema } from "@/lib/delivery-terms-admin";
+import { deliveryTermsPayload, termSchema } from "@/lib/delivery-terms-admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -58,10 +58,9 @@ export async function PATCH(
       samples: 0,
     },
   });
-  return NextResponse.json(
-    { terms: await listDeliveryTerms() },
-    { headers: { "cache-control": "no-store" } },
-  );
+  return NextResponse.json(await deliveryTermsPayload(), {
+    headers: { "cache-control": "no-store" },
+  });
 }
 
 export async function DELETE(
@@ -76,8 +75,7 @@ export async function DELETE(
   if (removed.count === 0) {
     return NextResponse.json({ error: "Срок не найден" }, { status: 404 });
   }
-  return NextResponse.json(
-    { terms: await listDeliveryTerms() },
-    { headers: { "cache-control": "no-store" } },
-  );
+  return NextResponse.json(await deliveryTermsPayload(), {
+    headers: { "cache-control": "no-store" },
+  });
 }

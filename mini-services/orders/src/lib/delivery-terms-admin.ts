@@ -37,3 +37,43 @@ export async function listDeliveryTerms(): Promise<AdminDeliveryTerm[]> {
     },
   });
 }
+
+export interface DeliveryTermsPayload {
+  terms: AdminDeliveryTerm[];
+  regions: string[];
+  cities: string[];
+}
+
+/** Варианты для автоподстановки: справочник и адреса доставленных заказов. */
+async function listDeliveryPlaces(): Promise<{ regions: string[]; cities: string[] }> {
+  const [terms, orders] = await Promise.all([
+    db.deliveryTerm.findMany({ select: { region: true, city: true } }),
+    db.order.findMany({
+      where: { delivery: "courier" },
+      select: { addressRegion: true, addressCity: true },
+    }),
+  ]);
+  const regions = new Map<string, string>();
+  const cities = new Map<string, string>();
+  const add = (map: Map<string, string>, value: string) => {
+    const trimmed = value.trim();
+    if (trimmed && !map.has(trimmed.toLowerCase())) map.set(trimmed.toLowerCase(), trimmed);
+  };
+  for (const row of terms) {
+    add(regions, row.region);
+    add(cities, row.city);
+  }
+  for (const row of orders) {
+    add(regions, row.addressRegion);
+    add(cities, row.addressCity);
+  }
+  const sort = (map: Map<string, string>) =>
+    [...map.values()].sort((a, b) => a.localeCompare(b, "ru"));
+  return { regions: sort(regions), cities: sort(cities) };
+}
+
+/** Справочник сроков вместе с вариантами автоподстановки области и города. */
+export async function deliveryTermsPayload(): Promise<DeliveryTermsPayload> {
+  const [terms, places] = await Promise.all([listDeliveryTerms(), listDeliveryPlaces()]);
+  return { terms, ...places };
+}

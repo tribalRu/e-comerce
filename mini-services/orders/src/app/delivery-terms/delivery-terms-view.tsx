@@ -18,6 +18,12 @@ interface Term {
   samples: number;
 }
 
+interface TermsPayload {
+  terms: Term[];
+  regions: string[];
+  cities: string[];
+}
+
 const CARRIERS: [string, string][] = [
   ["post", "Почта России"],
   ["yandex", "Яндекс Доставка"],
@@ -27,6 +33,8 @@ const CARRIERS: [string, string][] = [
 export function DeliveryTermsView() {
   const { dark, p, toggleTheme } = useAdminTheme();
   const [terms, setTerms] = useState<Term[] | null>(null);
+  const [regions, setRegions] = useState<string[]>([]);
+  const [cities, setCities] = useState<string[]>([]);
   const [carrier, setCarrier] = useState("post");
   const [region, setRegion] = useState("");
   const [city, setCity] = useState("");
@@ -36,8 +44,10 @@ export function DeliveryTermsView() {
   const [busy, setBusy] = useState(false);
   const { page, card, input, button, secondary } = adminStyles(p);
 
-  const apply = (data: { terms: Term[] }) => {
+  const apply = (data: TermsPayload) => {
     setTerms(data.terms);
+    setRegions(data.regions);
+    setCities(data.cities);
     setError(null);
   };
 
@@ -84,13 +94,13 @@ export function DeliveryTermsView() {
         },
       );
       const data = (await res.json().catch(() => null)) as
-        | { terms?: Term[]; error?: string }
+        | (Partial<TermsPayload> & { error?: string })
         | null;
-      if (!res.ok || !data?.terms) {
+      if (!res.ok || !data?.terms || !data.regions || !data.cities) {
         setError(data?.error ?? "Не удалось сохранить срок");
         return;
       }
-      apply({ terms: data.terms });
+      apply({ terms: data.terms, regions: data.regions, cities: data.cities });
       resetForm();
     } catch {
       setError("Не удалось сохранить срок");
@@ -113,13 +123,13 @@ export function DeliveryTermsView() {
     try {
       const res = await fetch(`/api/admin/delivery-terms/${id}`, { method: "DELETE" });
       const data = (await res.json().catch(() => null)) as
-        | { terms?: Term[]; error?: string }
+        | (Partial<TermsPayload> & { error?: string })
         | null;
-      if (!res.ok || !data?.terms) {
+      if (!res.ok || !data?.terms || !data.regions || !data.cities) {
         setError(data?.error ?? "Не удалось удалить срок");
         return;
       }
-      apply({ terms: data.terms });
+      apply({ terms: data.terms, regions: data.regions, cities: data.cities });
       if (editingId === id) resetForm();
     } catch {
       setError("Не удалось удалить срок");
@@ -157,17 +167,29 @@ export function DeliveryTermsView() {
             onChange={(event) => setRegion(event.target.value)}
             placeholder="Регион, например Омская область"
             aria-label="Регион"
+            list="delivery-term-regions"
             maxLength={200}
             style={{ ...input, flex: 1, minWidth: 180 }}
           />
+          <datalist id="delivery-term-regions">
+            {regions.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
           <input
             value={city}
             onChange={(event) => setCity(event.target.value)}
             placeholder="Город"
             aria-label="Город"
+            list="delivery-term-cities"
             maxLength={200}
             style={{ ...input, flex: 1, minWidth: 140 }}
           />
+          <datalist id="delivery-term-cities">
+            {cities.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
           <input
             value={days}
             onChange={(event) => setDays(event.target.value)}

@@ -145,6 +145,30 @@ describe("справочник сроков доставки (админка + �
     expect(await db.deliveryTerm.count()).toBe(1);
   });
 
+  it("подсказки области и города из справочника и адресов доставленных заказов", async () => {
+    await db.deliveryTerm.create({
+      data: { carrier: "post", region: "Омская область", city: "Омск", days: 6 },
+    });
+    await createOrder({
+      delivery: "courier",
+      addressRegion: "Новосибирская область",
+      addressCity: "Новосибирск",
+    });
+    await createOrder({
+      delivery: "pickup",
+      addressRegion: "Москва",
+      addressCity: "Москва",
+    });
+
+    const res = await GET(
+      new NextRequest(`${ORIGIN}/api/admin/delivery-terms`, { headers: COOKIE_HEADERS }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { regions: string[]; cities: string[] };
+    expect(body.regions).toEqual(["Новосибирская область", "Омская область"]);
+    expect(body.cities).toEqual(["Новосибирск", "Омск"]);
+  });
+
   it("внутренний lookup: подпись обязательна, фильтр по городу и ТК", async () => {
     await db.deliveryTerm.createMany({
       data: [

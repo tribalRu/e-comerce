@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { isAdminRequest, requireAdmin } from "@/lib/admin-auth";
 import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
 import { normalizePlace } from "@/lib/delivery-terms";
-import { listDeliveryTerms, termSchema } from "@/lib/delivery-terms-admin";
+import { deliveryTermsPayload, termSchema } from "@/lib/delivery-terms-admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,10 +19,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       { status: 401 },
     );
   }
-  return NextResponse.json(
-    { terms: await listDeliveryTerms() },
-    { headers: { "cache-control": "no-store" } },
-  );
+  return NextResponse.json(await deliveryTermsPayload(), {
+    headers: { "cache-control": "no-store" },
+  });
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -61,8 +60,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
   }
-  return NextResponse.json(
-    { terms: await listDeliveryTerms() },
-    { headers: { "cache-control": "no-store" } },
-  );
+  return NextResponse.json(await deliveryTermsPayload(), {
+    headers: { "cache-control": "no-store" },
+  });
 }
