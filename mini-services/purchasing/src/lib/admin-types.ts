@@ -82,6 +82,7 @@ export interface PaymentAccountView {
   isEnabled: boolean;
   comment: string;
   cardImage: string;
+  linkedAccountId?: string | null;
   transactions?: PaymentAccountTransactionView[];
   payments?: PaymentView[];
   balances?: PaymentAccountBalance[];
@@ -151,6 +152,7 @@ export interface PaymentView {
   accountName: string;
   accountId: string;
   paymentAccountId?: string | null;
+  paymentAccount?: { id: string; name: string; kind: string } | null;
   transactionId: string;
   paidAt: string;
   comment: string;

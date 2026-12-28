@@ -344,6 +344,7 @@ export const createPaymentAccountSchema = z.object({
   accountId: z.string().trim().max(300).optional().default(""),
   currency: paymentCurrencySchema.optional(),
   currencies: paymentCurrenciesSchema.optional(),
+  linkedAccountId: idSchema.nullable().optional(),
   isEnabled: z.boolean().optional().default(true),
   comment: z.string().trim().max(1000).optional().default(""),
 });
@@ -399,6 +400,7 @@ export const updatePaymentAccountSchema = z.object({
   accountId: z.string().trim().max(300).optional(),
   currency: paymentCurrencySchema.optional(),
   currencies: paymentCurrenciesSchema.optional(),
+  linkedAccountId: idSchema.nullable().optional(),
   isEnabled: z.boolean().optional(),
   comment: z.string().trim().max(1000).optional(),
 });

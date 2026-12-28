@@ -22,6 +22,7 @@ import {
   PAYMENT_OPERATION_LABELS,
   buildPaymentAccountOperations,
   filterPaymentHistoryOperations,
+  type PaymentBadgeFilter,
   type PaymentHistoryFilters,
   type PaymentOperationFilter,
   type PaymentPeriodKind,
@@ -30,13 +31,20 @@ import { ERROR_BANNER_CLASS, SELECT_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 
-export function PaymentAccountHistoryView({ accountId }: { accountId: string }) {
+export function PaymentAccountHistoryView({
+  accountId,
+  initialBadge = "all",
+}: {
+  accountId: string;
+  initialBadge?: PaymentBadgeFilter;
+}) {
   const [account, setAccount] = useState<PaymentAccountView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<PaymentOperationFilter>("all");
+  const [badgeFilter, setBadgeFilter] = useState<PaymentBadgeFilter>(initialBadge);
   const [periodKind, setPeriodKind] = useState<PaymentPeriodKind>("all");
   const [dateFilter, setDateFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
@@ -56,7 +64,13 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
         }
         return data.account;
       })
-      .then((loaded) => setAccount(loaded))
+      .then((loaded) => {
+        if (loaded.kind === "paypal" && loaded.linkedAccountId) {
+          window.location.replace(`/payments/${loaded.linkedAccountId}?badge=paypal`);
+          return;
+        }
+        setAccount(loaded);
+      })
       .catch((loadError: unknown) => {
         setAccount(null);
         setError(
@@ -93,13 +107,23 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
     () => ({
       search,
       kind: kindFilter,
+      badge: badgeFilter,
       periodKind,
       date: dateFilter,
       month: monthFilter,
       year: yearFilter,
       supplier: supplierFilter,
     }),
-    [search, kindFilter, periodKind, dateFilter, monthFilter, yearFilter, supplierFilter],
+    [
+      search,
+      kindFilter,
+      badgeFilter,
+      periodKind,
+      dateFilter,
+      monthFilter,
+      yearFilter,
+      supplierFilter,
+    ],
   );
   const filteredOperations = useMemo(
     () => filterPaymentHistoryOperations(operations, filters),
@@ -127,6 +151,7 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
   const hasActiveFilters = Boolean(
     search.trim() ||
       kindFilter !== "all" ||
+      badgeFilter !== "all" ||
       periodKind !== "all" ||
       dateFilter ||
       monthFilter ||
@@ -137,6 +162,7 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
   const resetFilters = () => {
     setSearch("");
     setKindFilter("all");
+    setBadgeFilter("all");
     setPeriodKind("all");
     setDateFilter("");
     setMonthFilter("");
@@ -263,6 +289,16 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
                 <option value="topup">{PAYMENT_OPERATION_LABELS.topup}</option>
                 <option value="adjustment">{PAYMENT_OPERATION_LABELS.adjustment}</option>
                 <option value="payment">{PAYMENT_OPERATION_LABELS.payment}</option>
+              </select>
+
+              <select
+                aria-label="Бейдж"
+                value={badgeFilter}
+                onChange={(event) => setBadgeFilter(event.target.value as PaymentBadgeFilter)}
+                className={cn(SELECT_CLASS, "h-9 w-auto")}
+              >
+                <option value="all">Все бейджи</option>
+                <option value="paypal">PayPal</option>
               </select>
 
               <select

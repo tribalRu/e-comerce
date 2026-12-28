@@ -17,6 +17,7 @@ export function PaymentInstrumentCardVisual({
   type,
   typeLabel,
   requisites,
+  linkedRequisites,
   comment,
   imageSrc,
   balances,
@@ -31,6 +32,7 @@ export function PaymentInstrumentCardVisual({
   type: string;
   typeLabel: string;
   requisites: string;
+  linkedRequisites?: string;
   comment?: string;
   imageSrc: string;
   balances: PaymentInstrumentBalance[];
@@ -142,6 +144,11 @@ export function PaymentInstrumentCardVisual({
                 )}
               >
                 {requisites}
+              </p>
+            ) : null}
+            {linkedRequisites ? (
+              <p className="mt-0.5 truncate font-mono text-sm font-semibold tracking-wide text-white/80">
+                {linkedRequisites}
               </p>
             ) : null}
             {comment ? (

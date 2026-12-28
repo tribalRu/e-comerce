@@ -7,10 +7,18 @@ export const dynamic = "force-dynamic";
 
 export default async function PaymentAccountHistoryPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ badge?: string }>;
 }) {
   await ensureAdminPage();
   const { id } = await params;
-  return <PaymentAccountHistoryView accountId={id} />;
+  const { badge } = await searchParams;
+  return (
+    <PaymentAccountHistoryView
+      accountId={id}
+      initialBadge={badge === "paypal" ? "paypal" : "all"}
+    />
+  );
 }

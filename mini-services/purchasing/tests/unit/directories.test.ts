@@ -868,4 +868,90 @@ describe("платёжные инструменты", () => {
     await deletePaymentAccount(second.id);
     await deletePaymentAccount(third.id);
   });
+
+  it("PayPal связывается с картой, а её история получает оплаты PayPal", async () => {
+    const supplier = await createSupplier({
+      name: "Linked Supplier",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [],
+    });
+    const card = await createPaymentAccount({
+      name: "Linked Card",
+      kind: "card",
+      cardNetwork: "visa",
+      accountId: "**** 7777",
+      currencies: ["USD", "RUB"],
+    });
+    const paypal = await createPaymentAccount({
+      name: "Linked PayPal",
+      kind: "paypal",
+      currencies: ["USD", "RUB"],
+    });
+    const crypto = await createPaymentAccount({
+      name: "Linked Crypto",
+      kind: "crypto",
+    });
+
+    const linked = await updatePaymentAccount(paypal.id, { linkedAccountId: card.id });
+    expect(linked.linkedAccountId).toBe(card.id);
+    await expect(
+      updatePaymentAccount(paypal.id, { linkedAccountId: crypto.id }),
+    ).rejects.toMatchObject({ status: 400, code: "PAYMENT_ACCOUNT_LINK_CRYPTO" });
+    await expect(
+      updatePaymentAccount(paypal.id, { linkedAccountId: paypal.id }),
+    ).rejects.toMatchObject({ status: 400, code: "PAYMENT_ACCOUNT_LINK_SELF" });
+
+    await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 100,
+      currency: "USD",
+      rate: 92,
+      occurredAt: new Date("2026-12-10T10:00:00Z"),
+    });
+    const { order } = await createPurchaseOrder({
+      supplierId: supplier.id,
+      items: [
+        {
+          productId: 1,
+          name: "Товар",
+          sourceCodes: "",
+          quantity: 1,
+          unitUSD: 50,
+          comment: "",
+        },
+      ],
+      shippingUSD: 0,
+      currency: "USD",
+      comment: "",
+    });
+    await recordOrderPayment(order.id, {
+      amountUSD: 40,
+      paymentMethod: "paypal",
+      accountName: paypal.name,
+      accountId: paypal.accountId,
+      paymentAccountId: paypal.id,
+      exchangeRate: 91,
+      exchangeRateSource: "manual",
+      transactionId: "tx-paypal-1",
+      comment: "",
+    });
+
+    const cardHistory = await getPaymentAccountHistory(card.id);
+    expect(cardHistory.payments).toHaveLength(1);
+    expect(cardHistory.payments[0]).toMatchObject({
+      amountUSD: 40,
+      paymentAccount: { id: paypal.id, name: paypal.name, kind: "paypal" },
+      purchaseOrder: { supplier: { id: supplier.id, name: "Linked Supplier" } },
+    });
+
+    // Если связанная карта перестаёт быть картой, ссылка сбрасывается
+    await updatePaymentAccount(card.id, { kind: "crypto", currencies: ["USDT"] });
+    expect((await db.paymentAccount.findUnique({ where: { id: paypal.id } }))?.linkedAccountId).toBeNull();
+
+    await deletePaymentAccount(card.id);
+    await deletePaymentAccount(paypal.id);
+    await deletePaymentAccount(crypto.id);
+  });
 });

@@ -113,4 +113,35 @@ describe("история операций платёжного инструме�
     expect(search("rub")).toEqual(["transaction:tx-rub"]);
     expect(search("нет-такого")).toEqual([]);
   });
+
+  it("оплата через PayPal получает бейдж и фильтруется по нему", () => {
+    const paypalPayment = {
+      ...account.payments![0],
+      id: "pay-pp",
+      transactionId: "tx-pp",
+      paymentAccountId: "pp-1",
+      paymentAccount: { id: "pp-1", name: "PayPal main", kind: "paypal" },
+    };
+    const paypalOperations = buildPaymentAccountOperations({
+      ...account,
+      payments: [...(account.payments ?? []), paypalPayment],
+    } as PaymentAccountView);
+    const paypalOp = paypalOperations.find((operation) => operation.id === "payment:pay-pp");
+    expect(paypalOp).toMatchObject({ isPaypal: true, kind: "payment" });
+    expect(
+      paypalOperations.find((operation) => operation.id === "payment:pay-1")?.isPaypal,
+    ).toBe(false);
+
+    const byBadge = filterPaymentHistoryOperations(paypalOperations, {
+      ...EMPTY_PAYMENT_HISTORY_FILTERS,
+      badge: "paypal",
+    });
+    expect(byBadge.map((operation) => operation.id)).toEqual(["payment:pay-pp"]);
+
+    const bySearch = filterPaymentHistoryOperations(paypalOperations, {
+      ...EMPTY_PAYMENT_HISTORY_FILTERS,
+      search: "paypal",
+    });
+    expect(bySearch.map((operation) => operation.id)).toEqual(["payment:pay-pp"]);
+  });
 });

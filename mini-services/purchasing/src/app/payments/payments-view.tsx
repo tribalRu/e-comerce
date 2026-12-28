@@ -63,6 +63,7 @@ export function PaymentsView() {
   const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD"]);
   const [isEnabled, setIsEnabled] = useState(true);
   const [accountComment, setAccountComment] = useState("");
+  const [linkedAccountId, setLinkedAccountId] = useState("");
   const [cardImageFile, setCardImageFile] = useState<File | null>(null);
   const [cardImagePreview, setCardImagePreview] = useState<string | null>(null);
   const [existingCardImage, setExistingCardImage] = useState("");
@@ -109,6 +110,7 @@ export function PaymentsView() {
     accountComment,
     accountType,
     selectedCurrencies,
+    linkedAccountId,
     isEnabled,
   ]);
 
@@ -120,6 +122,7 @@ export function PaymentsView() {
     setSelectedCurrencies(["USD"]);
     setIsEnabled(true);
     setAccountComment("");
+    setLinkedAccountId("");
     setCardImageFile(null);
     setCardImagePreview(null);
     setExistingCardImage("");
@@ -161,6 +164,7 @@ export function PaymentsView() {
     );
     setIsEnabled(account.isEnabled);
     setAccountComment(account.comment);
+    setLinkedAccountId(account.kind === "paypal" ? (account.linkedAccountId ?? "") : "");
     setExistingCardImage(account.cardImage ?? "");
     setCardImageFile(null);
     setCardImagePreview(null);
@@ -201,6 +205,7 @@ export function PaymentsView() {
 
   const selectAccountType = (nextType: PaymentAccountType) => {
     setAccountType(nextType);
+    if (nextType !== "paypal") setLinkedAccountId("");
     const allowed = PAYMENT_ACCOUNT_TYPE_CURRENCIES[nextType];
     setSelectedCurrencies((current) => {
       const kept = current.filter((code) => allowed.includes(code));
@@ -250,6 +255,7 @@ export function PaymentsView() {
           accountId: accountId.trim(),
           currency: selectedCurrencies[0] ?? "USD",
           currencies: selectedCurrencies,
+          linkedAccountId: accountType === "paypal" && linkedAccountId ? linkedAccountId : null,
           isEnabled,
           comment: accountComment.trim(),
         }),
@@ -497,14 +503,38 @@ export function PaymentsView() {
   const previewCardImage =
     cardImagePreview || existingCardImageUrl || referencePaymentCardImage(accountType);
   const editingAccount = accounts?.find((account) => account.id === editingAccountId);
-  const previewBalances = selectedCurrencies.map((currency) => {
-    const existing = editingAccount?.balances?.find((balance) => balance.currency === currency);
-    if (existing) return existing;
-    const amount = (editingAccount?.transactions ?? [])
-      .filter((transaction) => transaction.currency === currency)
-      .reduce((sum, transaction) => sum + transaction.amount, 0);
-    return { currency, amount: Math.round(amount * 100) / 100 };
-  });
+  const linkedCardOptions = (accounts ?? []).filter(
+    (account) => account.kind === "card" && account.id !== editingAccountId,
+  );
+  const previewLinkedAccount =
+    accountType === "paypal" && linkedAccountId
+      ? ((accounts ?? []).find((account) => account.id === linkedAccountId) ?? null)
+      : null;
+  const previewLinkedRequisites = previewLinkedAccount
+    ? maskRequisites(previewLinkedAccount.accountId)
+    : "";
+  const linkedAccountBalances = previewLinkedAccount
+    ? (previewLinkedAccount.balances ??
+      accountCurrencies(previewLinkedAccount).map((currency) => ({
+        currency,
+        amount:
+          Math.round(
+            (previewLinkedAccount.transactions ?? [])
+              .filter((transaction) => transaction.currency === currency)
+              .reduce((sum, transaction) => sum + transaction.amount, 0) * 100,
+          ) / 100,
+      })))
+    : null;
+  const previewBalances =
+    linkedAccountBalances ??
+    selectedCurrencies.map((currency) => {
+      const existing = editingAccount?.balances?.find((balance) => balance.currency === currency);
+      if (existing) return existing;
+      const amount = (editingAccount?.transactions ?? [])
+        .filter((transaction) => transaction.currency === currency)
+        .reduce((sum, transaction) => sum + transaction.amount, 0);
+      return { currency, amount: Math.round(amount * 100) / 100 };
+    });
   const currencyGridClass =
     availableCurrencyOptions.length >= 3
       ? "grid-cols-3"
@@ -565,8 +595,12 @@ export function PaymentsView() {
               const type = accountTypeOf(account);
               const label = accountTypeLabel(account);
               const requisites = maskRequisites(account.accountId);
+              const linkedAccount =
+                type === "paypal" && account.linkedAccountId
+                  ? ((accounts ?? []).find((item) => item.id === account.linkedAccountId) ?? null)
+                  : null;
               const transactions = account.transactions ?? [];
-              const balances =
+              const ownBalances =
                 account.balances ??
                 accountCurrencies(account).map((currency) => ({
                   currency,
@@ -577,6 +611,24 @@ export function PaymentsView() {
                         .reduce((sum, transaction) => sum + transaction.amount, 0) * 100,
                     ) / 100,
                 }));
+              const balances = linkedAccount
+                ? (linkedAccount.balances ??
+                  accountCurrencies(linkedAccount).map((currency) => ({
+                    currency,
+                    amount:
+                      Math.round(
+                        (linkedAccount.transactions ?? [])
+                          .filter((transaction) => transaction.currency === currency)
+                          .reduce((sum, transaction) => sum + transaction.amount, 0) * 100,
+                      ) / 100,
+                  })))
+                : ownBalances;
+              const linkedRequisites = linkedAccount
+                ? maskRequisites(linkedAccount.accountId)
+                : "";
+              const nameHref = linkedAccount
+                ? `/payments/${linkedAccount.id}?badge=paypal`
+                : `/payments/${account.id}`;
               const menuOpen = menuOpenAccountId === account.id;
               return (
                 <div
@@ -600,10 +652,11 @@ export function PaymentsView() {
                 >
                   <PaymentInstrumentCardVisual
                     name={account.name}
-                    nameHref={`/payments/${account.id}`}
+                    nameHref={nameHref}
                     type={type}
                     typeLabel={label}
                     requisites={requisites}
+                    linkedRequisites={linkedRequisites}
                     comment={account.comment}
                     imageSrc={paymentAccountCardImageSrc(account)}
                     balances={balances}
@@ -711,6 +764,7 @@ export function PaymentsView() {
                   type={accountType}
                   typeLabel={accountType ? PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType] : "Тип инструмента"}
                   requisites={previewRequisites}
+                  linkedRequisites={previewLinkedRequisites}
                   imageSrc={previewCardImage}
                   balances={previewBalances}
                   isEnabled={isEnabled}
@@ -803,6 +857,33 @@ export function PaymentsView() {
                 />
               </div>
             </div>
+
+              {accountType === "paypal" ? (
+                <div>
+                  <Label htmlFor="account-linked-card">Связанная карта</Label>
+                  <select
+                    id="account-linked-card"
+                    value={linkedAccountId}
+                    onChange={(event) => setLinkedAccountId(event.target.value)}
+                    className={`mt-1.5 ${SELECT_CLASS}`}
+                  >
+                    <option value="">Без связанной карты</option>
+                    {linkedCardOptions.map((card) => {
+                      const cardNumber = maskRequisites(card.accountId);
+                      return (
+                        <option key={card.id} value={card.id}>
+                          {card.name}
+                          {cardNumber ? ` — ${cardNumber}` : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Номер и баланс карты показываются на PayPal; оплаты PayPal попадут в
+                    историю карты с бейджем PayPal.
+                  </p>
+                </div>
+              ) : null}
 
             <div>
               <Label id="account-currencies-label">Валюты</Label>

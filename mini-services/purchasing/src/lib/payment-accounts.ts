@@ -28,23 +28,18 @@ const adminAccountsInclude = {
   },
 } satisfies Prisma.PaymentAccountInclude;
 
-const accountHistoryInclude = {
-  transactions: {
-    orderBy: [{ occurredAt: "desc" as const }, { createdAt: "desc" as const }],
-  },
-  payments: {
-    orderBy: [{ paidAt: "desc" as const }, { createdAt: "desc" as const }],
-    include: {
-      purchaseOrder: {
-        select: {
-          id: true,
-          number: true,
-          supplier: { select: { id: true, name: true } },
-        },
-      },
+const historyPaymentInclude = {
+  purchaseOrder: {
+    select: {
+      id: true,
+      number: true,
+      supplier: { select: { id: true, name: true } },
     },
   },
-} satisfies Prisma.PaymentAccountInclude;
+  paymentAccount: {
+    select: { id: true, name: true, kind: true },
+  },
+} satisfies Prisma.PaymentInclude;
 
 type PaymentAccountWithTransactions = Prisma.PaymentAccountGetPayload<{
   include: typeof adminAccountsInclude;
@@ -54,9 +49,8 @@ export type PaymentAccountAdminView = PaymentAccountWithTransactions & {
   balances: PaymentAccountBalance[];
 };
 
-export type PaymentAccountHistoryAdminView = Prisma.PaymentAccountGetPayload<{
-  include: typeof accountHistoryInclude;
-}> & {
+export type PaymentAccountHistoryAdminView = PaymentAccountWithTransactions & {
+  payments: Prisma.PaymentGetPayload<{ include: typeof historyPaymentInclude }>[];
   balances: PaymentAccountBalance[];
 };
 
@@ -118,6 +112,7 @@ export interface CreatePaymentAccountInput {
   accountId?: string;
   currency?: string;
   currencies?: string[];
+  linkedAccountId?: string | null;
   isEnabled?: boolean;
   comment?: string;
 }
@@ -129,6 +124,7 @@ export interface UpdatePaymentAccountInput {
   accountId?: string;
   currency?: string;
   currencies?: string[];
+  linkedAccountId?: string | null;
   isEnabled?: boolean;
   comment?: string;
 }
@@ -214,13 +210,55 @@ export async function getPaymentAccountHistory(
 ): Promise<PaymentAccountHistoryAdminView> {
   const account = await db.paymentAccount.findUnique({
     where: { id: accountId },
-    include: accountHistoryInclude,
+    include: adminAccountsInclude,
   });
   if (!account) throw notFound("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+
+  const linkedPaypals = await db.paymentAccount.findMany({
+    where: { linkedAccountId: accountId, kind: "paypal" },
+    select: { id: true },
+  });
+  const payerAccountIds = [accountId, ...linkedPaypals.map((item) => item.id)];
+  const payments = await db.payment.findMany({
+    where: { paymentAccountId: { in: payerAccountIds } },
+    orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+    include: historyPaymentInclude,
+  });
+
   return {
     ...account,
+    payments,
     balances: calculatePaymentAccountBalances(account, account.transactions),
   };
+}
+
+async function resolveLinkedAccountId(
+  linkedAccountId: string | null | undefined,
+  currentId?: string,
+): Promise<string | null> {
+  if (linkedAccountId === undefined || linkedAccountId === null) return null;
+  const targetId = linkedAccountId.trim();
+  if (!targetId) return null;
+  if (currentId && targetId === currentId) {
+    throw badRequest("PAYMENT_ACCOUNT_LINK_SELF", "Нельзя связать PayPal с самим собой");
+  }
+  const target = await db.paymentAccount.findUnique({
+    where: { id: targetId },
+    select: { id: true, kind: true },
+  });
+  if (!target) {
+    throw badRequest("PAYMENT_ACCOUNT_LINK_NOT_FOUND", "Связанная карта не найдена");
+  }
+  if (target.kind === "crypto") {
+    throw badRequest("PAYMENT_ACCOUNT_LINK_CRYPTO", "Нельзя связать PayPal с крипто-инструментом");
+  }
+  if (target.kind !== "card") {
+    throw badRequest(
+      "PAYMENT_ACCOUNT_LINK_NOT_CARD",
+      "Связанный инструмент должен быть картой Visa, MasterCard или UnionPay",
+    );
+  }
+  return target.id;
 }
 
 export interface CreatePaymentAccountTransactionInput {
@@ -331,6 +369,8 @@ export async function createPaymentAccount(
   );
   assertCurrenciesAllowedForType(input.kind, cardNetwork, currencies);
   const currency = currencies.split(",")[0] || "USD";
+  const linkedAccountId =
+    input.kind === "paypal" ? await resolveLinkedAccountId(input.linkedAccountId) : null;
   const lastAccount = await db.paymentAccount.findFirst({
     orderBy: [{ sortOrder: "desc" }],
     select: { sortOrder: true },
@@ -343,6 +383,7 @@ export async function createPaymentAccount(
       accountId: input.accountId ?? "",
       currency,
       currencies,
+      linkedAccountId,
       isEnabled: input.isEnabled ?? true,
       comment: input.comment ?? "",
       sortOrder: (lastAccount?.sortOrder ?? -1) + 1,
@@ -404,7 +445,12 @@ export async function updatePaymentAccount(
   assertCurrenciesAllowedForType(nextKind, nextCardNetwork, effectiveCurrencies);
   const nextCurrency = nextCurrencies?.split(",")[0];
 
-  return db.paymentAccount.update({
+  const linkedInput =
+    input.linkedAccountId !== undefined ? input.linkedAccountId : existing.linkedAccountId;
+  const nextLinkedAccountId =
+    nextKind === "paypal" ? await resolveLinkedAccountId(linkedInput, id) : null;
+
+  const updated = await db.paymentAccount.update({
     where: { id },
     data: {
       ...(input.name !== undefined ? { name: input.name } : {}),
@@ -414,10 +460,20 @@ export async function updatePaymentAccount(
       ...(nextCurrencies !== undefined
         ? { currency: nextCurrency, currencies: nextCurrencies }
         : {}),
+      linkedAccountId: nextLinkedAccountId,
       ...(input.isEnabled !== undefined ? { isEnabled: input.isEnabled } : {}),
       ...(input.comment !== undefined ? { comment: input.comment } : {}),
     },
   });
+
+  if (nextKind !== "card") {
+    await db.paymentAccount.updateMany({
+      where: { linkedAccountId: id },
+      data: { linkedAccountId: null },
+    });
+  }
+
+  return updated;
 }
 
 export async function setPaymentAccountImage(

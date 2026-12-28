@@ -25,14 +25,17 @@ export interface PaymentHistoryOperation {
   orderNumber: string;
   comment: string;
   transactionId: string;
+  isPaypal: boolean;
 }
 
 export type PaymentPeriodKind = "all" | "date" | "month" | "year";
 export type PaymentOperationFilter = "all" | PaymentOperationKind;
+export type PaymentBadgeFilter = "all" | "paypal";
 
 export interface PaymentHistoryFilters {
   search: string;
   kind: PaymentOperationFilter;
+  badge: PaymentBadgeFilter;
   periodKind: PaymentPeriodKind;
   date: string;
   month: string;
@@ -43,6 +46,7 @@ export interface PaymentHistoryFilters {
 export const EMPTY_PAYMENT_HISTORY_FILTERS: PaymentHistoryFilters = {
   search: "",
   kind: "all",
+  badge: "all",
   periodKind: "all",
   date: "",
   month: "",
@@ -68,6 +72,7 @@ export function buildPaymentAccountOperations(
       orderNumber: "",
       comment: "",
       transactionId: "",
+      isPaypal: false,
     }),
   );
   const payments: PaymentHistoryOperation[] = (account.payments ?? []).map((payment) => ({
@@ -83,6 +88,7 @@ export function buildPaymentAccountOperations(
     orderNumber: payment.purchaseOrder?.number ?? "",
     comment: payment.comment ?? "",
     transactionId: payment.transactionId ?? "",
+    isPaypal: payment.paymentAccount?.kind === "paypal",
   }));
   return [...transactions, ...payments].sort((a, b) =>
     b.occurredAt.localeCompare(a.occurredAt),
@@ -102,6 +108,7 @@ export function filterPaymentHistoryOperations(
   const compactQuery = query.replace(/\s+/g, "");
   return operations.filter((operation) => {
     if (filters.kind !== "all" && operation.kind !== filters.kind) return false;
+    if (filters.badge === "paypal" && !operation.isPaypal) return false;
     if (filters.supplier === "none" && operation.supplierId) return false;
     if (
       filters.supplier !== "all" &&
@@ -139,6 +146,7 @@ export function filterPaymentHistoryOperations(
       operation.orderNumber,
       operation.comment,
       operation.transactionId,
+      operation.isPaypal ? "paypal" : "",
     ]
       .filter(Boolean)
       .join(" ")

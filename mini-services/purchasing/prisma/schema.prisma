@@ -299,11 +299,16 @@ model PaymentAccount {
   cardImage String   @default("")
   // Пользовательский порядок карточек на странице «Платежи»
   sortOrder Int      @default(0)
+  // Для PayPal: связанная карта, чей номер/баланс показывается и чья история получает оплаты PayPal
+  linkedAccountId String?
+  linkedAccount   PaymentAccount? @relation("PaymentAccountLink", fields: [linkedAccountId], references: [id], onDelete: SetNull)
+  linkedBy        PaymentAccount[] @relation("PaymentAccountLink")
   createdAt DateTime @default(now())
   transactions PaymentAccountTransaction[]
   payments     Payment[]
 
   @@index([sortOrder])
+  @@index([linkedAccountId])
 }
 
 // Операция по платёжному инструменту: пополнение или корректировка баланса.

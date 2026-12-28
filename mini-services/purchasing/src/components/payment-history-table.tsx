@@ -54,14 +54,21 @@ export function PaymentHistoryTable({
               </TableCell>
               <TableCell className="text-sm">
                 <div className="flex flex-col items-start gap-0.5">
-                  <span
-                    className={cn(
-                      "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
-                      OPERATION_BADGE_CLASS[operation.kind],
-                    )}
-                  >
-                    {PAYMENT_OPERATION_LABELS[operation.kind]}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
+                        OPERATION_BADGE_CLASS[operation.kind],
+                      )}
+                    >
+                      {PAYMENT_OPERATION_LABELS[operation.kind]}
+                    </span>
+                    {operation.isPaypal ? (
+                      <span className="inline-flex rounded-full bg-[#E8F3FB] px-2 py-0.5 text-[11px] font-semibold leading-none text-[#0070BA] dark:bg-sky-500/15 dark:text-sky-300">
+                        PayPal
+                      </span>
+                    ) : null}
+                  </div>
                   {operation.orderNumber ? (
                     <span className="text-[11px] text-gray-400 dark:text-gray-500">
                       {operation.orderNumber}
