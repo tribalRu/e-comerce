@@ -498,14 +498,26 @@ export function PaymentsView() {
                   <div className="relative flex h-full flex-col justify-between p-5 text-white">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <a
-                            href={`/payments/${account.id}`}
-                            className="min-w-0 truncate text-lg font-bold text-white hover:underline"
-                            title="История операций"
-                          >
-                            {account.name}
-                          </a>
+                        <a
+                          href={`/payments/${account.id}`}
+                          className="block truncate text-lg font-bold text-white hover:underline"
+                          title="История операций"
+                        >
+                          {account.name}
+                        </a>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/80">
+                          {type ? (
+                            <span title={label} className="inline-flex">
+                              <PaymentTypeLogo type={type} className="h-5 w-auto" />
+                            </span>
+                          ) : (
+                            <span>{label}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end">
+                        <div className="flex h-8 items-center justify-end gap-1">
                           <span
                             className={cn(
                               "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none backdrop-blur-sm",
@@ -523,20 +535,70 @@ export function PaymentsView() {
                             />
                             {account.isEnabled ? "Активно" : "Отключено"}
                           </span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/80">
-                          {type ? (
-                            <span title={label} className="inline-flex">
-                              <PaymentTypeLogo type={type} className="h-5 w-auto" />
-                            </span>
-                          ) : (
-                            <span>{label}</span>
-                          )}
-                        </div>
-                      </div>
 
-                      <div className="flex shrink-0 items-start gap-1">
-                        <div className="mt-8 flex flex-col items-end gap-1 text-right">
+                          <Popover
+                            open={menuOpen}
+                            onOpenChange={(open) =>
+                              setMenuOpenAccountId(open ? account.id : null)
+                            }
+                          >
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`Действия: ${account.name}`}
+                                title="Действия"
+                                className="-mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                              >
+                                <MoreVertical className="size-4" aria-hidden="true" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="z-[60] w-44 rounded-xl p-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuOpenAccountId(null);
+                                  openOperation(account, "topup");
+                                }}
+                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                              >
+                                Пополнить
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuOpenAccountId(null);
+                                  openOperation(account, "adjustment");
+                                }}
+                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                              >
+                                Скорректировать
+                              </button>
+                              <div className="my-1 border-t border-gray-100 dark:border-white/10" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuOpenAccountId(null);
+                                  startEditAccount(account);
+                                }}
+                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                              >
+                                Изменить
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuOpenAccountId(null);
+                                  void removeAccount(account);
+                                }}
+                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-[#CC0000] transition-colors hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+                              >
+                                Удалить
+                              </button>
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1 text-right">
                           {balances.map((balance) => (
                             <span
                               key={balance.currency}
@@ -556,67 +618,6 @@ export function PaymentsView() {
                             </span>
                           ))}
                         </div>
-
-                        <Popover
-                          open={menuOpen}
-                          onOpenChange={(open) =>
-                            setMenuOpenAccountId(open ? account.id : null)
-                          }
-                        >
-                          <PopoverTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label={`Действия: ${account.name}`}
-                              title="Действия"
-                              className="-mr-1 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                            >
-                              <MoreVertical className="size-4" aria-hidden="true" />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent align="end" className="z-[60] w-44 rounded-xl p-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMenuOpenAccountId(null);
-                                openOperation(account, "topup");
-                              }}
-                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                            >
-                              Пополнить
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMenuOpenAccountId(null);
-                                openOperation(account, "adjustment");
-                              }}
-                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                            >
-                              Скорректировать
-                            </button>
-                            <div className="my-1 border-t border-gray-100 dark:border-white/10" />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMenuOpenAccountId(null);
-                                startEditAccount(account);
-                              }}
-                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                            >
-                              Изменить
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMenuOpenAccountId(null);
-                                void removeAccount(account);
-                              }}
-                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-[#CC0000] transition-colors hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
-                            >
-                              Удалить
-                            </button>
-                          </PopoverContent>
-                        </Popover>
                       </div>
                     </div>
 
