@@ -600,75 +600,79 @@ export function PaymentsView() {
               </div>
             ) : null}
 
-            <PaymentInstrumentCardVisual
-              name={previewName || "Новый инструмент"}
-              type={accountType}
-              typeLabel={accountType ? PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType] : "Тип инструмента"}
-              requisites={previewRequisites}
-              imageSrc={previewCardImage}
-              balances={previewBalances}
-              isEnabled={isEnabled}
-              nameMuted={!previewName}
-              requisitesMuted={!accountId.trim()}
-            />
-
-            <div>
-              <Label htmlFor="account-image">Картинка карты</Label>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <Input
-                  key={imageInputKey}
-                  id="account-image"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleCardImageChange}
-                  className="h-10 w-auto min-w-0 max-w-full flex-1 cursor-pointer rounded-xl text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-sm file:font-medium dark:file:bg-white/10"
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_160px] sm:items-start">
+              <div className="grid gap-3">
+                <PaymentInstrumentCardVisual
+                  name={previewName || "Новый инструмент"}
+                  type={accountType}
+                  typeLabel={accountType ? PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType] : "Тип инструмента"}
+                  requisites={previewRequisites}
+                  imageSrc={previewCardImage}
+                  balances={previewBalances}
+                  isEnabled={isEnabled}
+                  nameMuted={!previewName}
+                  requisitesMuted={!accountId.trim()}
                 />
-                {cardImagePreview || (existingCardImage && !removeCardImage) ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearCardImage}
-                    className="h-9 rounded-lg px-3 text-xs text-gray-500 hover:text-gray-900 dark:hover:text-gray-100"
-                  >
-                    Вернуть стандартную
-                  </Button>
-                ) : null}
-              </div>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                PNG, JPEG или WebP до 3 МБ. Без своей картинки показывается референс типа.
-              </p>
-            </div>
 
-            <div>
-              <Label id="account-type-label">Тип</Label>
-              <div
-                role="radiogroup"
-                aria-labelledby="account-type-label"
-                className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-5"
-              >
-                {PAYMENT_ACCOUNT_TYPES.map((type) => {
-                  const selected = accountType === type;
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
-                      title={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
-                      onClick={() => selectAccountType(type)}
-                      className={cn(
-                        "flex h-12 items-center justify-center rounded-xl border px-2 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
-                        selected
-                          ? "border-[#CC0000] bg-[#FCE8E8] dark:border-[#CC0000] dark:bg-[#CC0000]/15"
-                          : "border-input bg-transparent hover:border-gray-400 dark:hover:border-white/30",
-                      )}
-                    >
-                      <PaymentTypeLogo type={type} className="h-8 w-auto" />
-                    </button>
-                  );
-                })}
+                <div>
+                  <Label htmlFor="account-image">Картинка карты</Label>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <Input
+                      key={imageInputKey}
+                      id="account-image"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleCardImageChange}
+                      className="h-10 w-auto min-w-0 max-w-full flex-1 cursor-pointer rounded-xl text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-sm file:font-medium dark:file:bg-white/10"
+                    />
+                    {cardImagePreview || (existingCardImage && !removeCardImage) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={clearCardImage}
+                        className="h-9 rounded-lg px-3 text-xs text-gray-500 hover:text-gray-900 dark:hover:text-gray-100"
+                      >
+                        Вернуть стандартную
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    PNG, JPEG или WebP до 3 МБ. Без своей картинки показывается референс типа.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <Label id="account-type-label">Тип</Label>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="account-type-label"
+                  className="mt-1.5 flex flex-col gap-2"
+                >
+                  {PAYMENT_ACCOUNT_TYPES.map((type) => {
+                    const selected = accountType === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
+                        title={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
+                        onClick={() => selectAccountType(type)}
+                        className={cn(
+                          "flex h-11 w-full items-center justify-center rounded-xl border px-2 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
+                          selected
+                            ? "border-[#CC0000] bg-[#FCE8E8] dark:border-[#CC0000] dark:bg-[#CC0000]/15"
+                            : "border-input bg-transparent hover:border-gray-400 dark:hover:border-white/30",
+                        )}
+                      >
+                        <PaymentTypeLogo type={type} className="h-7 w-auto" />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
