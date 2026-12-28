@@ -498,13 +498,32 @@ export function PaymentsView() {
                   <div className="relative flex h-full flex-col justify-between p-5 text-white">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <a
-                          href={`/payments/${account.id}`}
-                          className="block truncate text-lg font-bold text-white hover:underline"
-                          title="История операций"
-                        >
-                          {account.name}
-                        </a>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <a
+                            href={`/payments/${account.id}`}
+                            className="min-w-0 truncate text-lg font-bold text-white hover:underline"
+                            title="История операций"
+                          >
+                            {account.name}
+                          </a>
+                          <span
+                            className={cn(
+                              "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none backdrop-blur-sm",
+                              account.isEnabled
+                                ? "bg-emerald-500/25 text-emerald-100"
+                                : "bg-white/15 text-white/75",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                account.isEnabled ? "bg-emerald-400" : "bg-gray-300",
+                              )}
+                              aria-hidden="true"
+                            />
+                            {account.isEnabled ? "Активно" : "Отключено"}
+                          </span>
+                        </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/80">
                           {type ? (
                             <span title={label} className="inline-flex">
@@ -517,21 +536,23 @@ export function PaymentsView() {
                       </div>
 
                       <div className="flex shrink-0 items-start gap-1">
-                        <div className="flex flex-col items-end gap-0.5 text-right text-xs">
+                        <div className="flex flex-col items-end gap-1 text-right">
                           {balances.map((balance) => (
                             <span
                               key={balance.currency}
-                              className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                              className="inline-flex items-baseline gap-1.5 whitespace-nowrap"
                             >
                               <span
                                 className={cn(
-                                  "font-semibold",
+                                  "text-base font-bold leading-tight",
                                   balance.amount < 0 && "text-red-300",
                                 )}
                               >
                                 {formatAmount(balance.amount)}
                               </span>
-                              <span className="text-white/70">{balance.currency}</span>
+                              <span className="text-xs font-medium text-white/70">
+                                {balance.currency}
+                              </span>
                             </span>
                           ))}
                         </div>
@@ -606,21 +627,11 @@ export function PaymentsView() {
                             {requisites}
                           </p>
                         ) : null}
-                        <div className="mt-1 flex items-center gap-2 text-xs font-medium text-white/85">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span
-                              className={cn(
-                                "size-1.5 rounded-full",
-                                account.isEnabled ? "bg-emerald-400" : "bg-gray-400",
-                              )}
-                              aria-hidden="true"
-                            />
-                            {account.isEnabled ? "Включён" : "Отключён"}
-                          </span>
-                          {account.comment ? (
-                            <span className="truncate text-white/60">· {account.comment}</span>
-                          ) : null}
-                        </div>
+                        {account.comment ? (
+                          <p className="mt-1 truncate text-xs font-medium text-white/65">
+                            {account.comment}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -848,7 +859,7 @@ export function PaymentsView() {
                   onChange={(event) => setIsEnabled(event.target.checked)}
                   className="size-4 accent-[#CC0000]"
                 />
-                Включён
+                Активно
               </label>
               <div className="flex items-center gap-2">
                 {editingAccountId ? (

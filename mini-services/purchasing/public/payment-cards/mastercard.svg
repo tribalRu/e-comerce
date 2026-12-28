@@ -13,5 +13,4 @@
   <circle cx="540" cy="326" r="56" fill="#EB001B" opacity="0.95"/>
   <circle cx="594" cy="326" r="56" fill="#F79E1B" opacity="0.92"/>
   <circle cx="567" cy="326" r="28" fill="#FF5F00" opacity="0.8"/>
-  <text x="44" y="370" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800" fill="#FFFFFF" opacity="0.85">mastercard</text>
 </svg>

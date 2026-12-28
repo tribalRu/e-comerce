@@ -15,5 +15,4 @@
   <circle cx="88" cy="365" r="150" fill="#56A0FF" opacity="0.16"/>
   <path d="M0 310 C170 250 330 380 640 240 L640 404 L0 404 Z" fill="url(#wave)"/>
   <text x="590" y="360" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="70" font-style="italic" font-weight="800" letter-spacing="-2" fill="#FFFFFF">VISA</text>
-  <text x="44" y="370" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF" opacity="0.75">VISA</text>
 </svg>

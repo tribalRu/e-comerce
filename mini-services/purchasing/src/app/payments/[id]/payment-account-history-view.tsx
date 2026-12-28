@@ -94,7 +94,26 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
             <div className="relative flex h-full flex-col justify-between p-6 text-white">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="truncate text-2xl font-bold">{account.name}</p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <p className="truncate text-2xl font-bold">{account.name}</p>
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold leading-none backdrop-blur-sm",
+                        account.isEnabled
+                          ? "bg-emerald-500/25 text-emerald-100"
+                          : "bg-white/15 text-white/75",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          account.isEnabled ? "bg-emerald-400" : "bg-gray-300",
+                        )}
+                        aria-hidden="true"
+                      />
+                      {account.isEnabled ? "Активно" : "Отключено"}
+                    </span>
+                  </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-base text-white/80">
                     {type ? (
                       <span title={label} className="inline-flex">
@@ -107,16 +126,16 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 text-right">
                   {balances.map((balance) => (
-                    <span key={balance.currency} className="inline-flex items-center gap-2 text-sm">
+                    <span key={balance.currency} className="inline-flex items-baseline gap-2">
                       <span
                         className={cn(
-                          "font-semibold",
+                          "text-lg font-bold leading-tight",
                           balance.amount < 0 && "text-red-300",
                         )}
                       >
                         {formatAmount(balance.amount)}
                       </span>
-                      <span className="text-white/75">{balance.currency}</span>
+                      <span className="text-sm font-medium text-white/75">{balance.currency}</span>
                     </span>
                   ))}
                 </div>
@@ -128,16 +147,6 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
                     {requisites}
                   </p>
                 ) : null}
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/90">
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      account.isEnabled ? "bg-emerald-400" : "bg-gray-400",
-                    )}
-                    aria-hidden="true"
-                  />
-                  {account.isEnabled ? "Включён" : "Отключён"}
-                </span>
                 {account.comment ? (
                   <span className="truncate text-sm text-white/70">{account.comment}</span>
                 ) : null}

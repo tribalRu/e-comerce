@@ -9,5 +9,4 @@
   <rect width="640" height="404" fill="url(#bg)"/>
   <circle cx="590" cy="40" r="190" fill="#FFFFFF" opacity="0.06"/>
   <circle cx="70" cy="360" r="160" fill="#FFFFFF" opacity="0.06"/>
-  <rect x="44" y="340" width="120" height="16" rx="8" fill="#FFFFFF" opacity="0.28"/>
 </svg>
