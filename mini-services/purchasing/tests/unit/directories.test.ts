@@ -490,7 +490,7 @@ describe("форвардеры", () => {
     ).rejects.toMatchObject({ status: 409, code: "FORWARDER_EXISTS" });
     expect((await listWarehouses()).filter((item) => item.name === forwarder.name)).toHaveLength(1);
 
-    // Существующий склад с тем же названием приводится к типу/стране форвардера
+    // Склад с тем же названием в другой стране — отдельная запись, не трогаем
     const existing = await createWarehouse({
       name: "Existing Sync Fwd",
       kind: "store",
@@ -504,20 +504,53 @@ describe("форвардеры", () => {
       status: "active",
       comment: "",
     });
-    const synced = await db.warehouse.findUnique({ where: { id: existing.id } });
-    expect(synced).toMatchObject({
+    const usWarehouse = await db.warehouse.findUnique({
+      where: { name_country: { name: "Existing Sync Fwd", country: "US" } },
+    });
+    expect(usWarehouse).toMatchObject({
       kind: "forwarder",
       country: "US",
+      address: "",
+    });
+    const ruWarehouse = await db.warehouse.findUnique({ where: { id: existing.id } });
+    expect(ruWarehouse).toMatchObject({
+      kind: "store",
+      country: "RU",
       address: "Старый адрес",
+    });
+
+    // Склад с тем же названием И страной — переиспользуется
+    const sameCountry = await createWarehouse({
+      name: "Same Country Fwd",
+      kind: "store",
+      country: "US",
+      address: "Сохранённый адрес",
+      status: "active",
+    });
+    await createForwarder({
+      name: "Same Country Fwd",
+      country: "US",
+      status: "active",
+      comment: "",
+    });
+    const sameCountryWarehouses = await db.warehouse.findMany({
+      where: { name: "Same Country Fwd", country: "US" },
+    });
+    expect(sameCountryWarehouses).toHaveLength(1);
+    expect(sameCountryWarehouses[0]).toMatchObject({
+      id: sameCountry.id,
+      kind: "forwarder",
+      address: "Сохранённый адрес",
     });
 
     await deleteForwarder(forwarder.id);
     await deleteWarehouse(autoWarehouse!.id);
-    const secondForwarder = (await db.forwarder.findUnique({
-      where: { name: "Existing Sync Fwd" },
-    }))!;
-    await deleteForwarder(secondForwarder.id);
-    await deleteWarehouse(existing.id);
+    for (const name of ["Existing Sync Fwd", "Same Country Fwd"]) {
+      const fwd = await db.forwarder.findUnique({ where: { name } });
+      if (fwd) await deleteForwarder(fwd.id);
+      const rows = await db.warehouse.findMany({ where: { name } });
+      for (const row of rows) await deleteWarehouse(row.id);
+    }
   });
 });
 
@@ -540,6 +573,31 @@ describe("склады", () => {
       }),
     ).rejects.toMatchObject({ status: 409, code: "WAREHOUSE_EXISTS" });
 
+    // Дубль только при совпадении названия И страны
+    const sameNameOtherCountry = await createWarehouse({
+      name: "Склад Магазина",
+      kind: "forwarder",
+      country: "DE",
+      address: "",
+      status: "active",
+    });
+    expect(sameNameOtherCountry).toMatchObject({
+      name: "Склад Магазина",
+      country: "DE",
+    });
+    await expect(
+      createWarehouse({
+        name: "Склад Магазина",
+        kind: "forwarder",
+        country: "DE",
+        address: "",
+        status: "active",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "WAREHOUSE_EXISTS" });
+    await expect(
+      updateWarehouse(sameNameOtherCountry.id, { country: "RU" }),
+    ).rejects.toMatchObject({ status: 409, code: "WAREHOUSE_EXISTS" });
+
     await db.stock.create({
       data: { productId: 1, warehouseId: warehouse.id, quantity: 1 },
     });
@@ -550,8 +608,9 @@ describe("склады", () => {
     await db.stock.deleteMany();
     const updated = await updateWarehouse(warehouse.id, { status: "inactive" });
     expect(updated.status).toBe("inactive");
-    expect(await listWarehouses()).toHaveLength(1);
+    expect(await listWarehouses()).toHaveLength(2);
     await deleteWarehouse(warehouse.id);
+    await deleteWarehouse(sameNameOtherCountry.id);
     expect(await db.warehouse.count()).toBe(0);
   });
 });

@@ -684,8 +684,8 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               >
                 {warehouses.map((warehouse) => (
                   <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.name}
-                  </option>
+                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
+                    </option>
                 ))}
               </select>
             </div>

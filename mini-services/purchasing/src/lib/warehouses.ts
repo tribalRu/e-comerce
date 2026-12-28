@@ -20,8 +20,12 @@ export async function listWarehouses(): Promise<WarehouseView[]> {
 }
 
 export async function createWarehouse(input: CreateWarehouseInput): Promise<WarehouseView> {
-  const existing = await db.warehouse.findUnique({ where: { name: input.name } });
-  if (existing) throw conflict("WAREHOUSE_EXISTS", "Склад с таким названием уже есть");
+  const existing = await db.warehouse.findUnique({
+    where: { name_country: { name: input.name, country: input.country } },
+  });
+  if (existing) {
+    throw conflict("WAREHOUSE_EXISTS", "Склад с таким названием уже есть в этой стране");
+  }
   return db.warehouse.create({
     data: {
       name: input.name,
@@ -41,9 +45,15 @@ export async function updateWarehouse(
   const existing = await db.warehouse.findUnique({ where: { id } });
   if (!existing) throw notFound("WAREHOUSE_NOT_FOUND", "Склад не найден");
 
-  if (input.name && input.name !== existing.name) {
-    const duplicate = await db.warehouse.findUnique({ where: { name: input.name } });
-    if (duplicate) throw conflict("WAREHOUSE_EXISTS", "Склад с таким названием уже есть");
+  const nextName = input.name ?? existing.name;
+  const nextCountry = input.country ?? existing.country;
+  if (nextName !== existing.name || nextCountry !== existing.country) {
+    const duplicate = await db.warehouse.findUnique({
+      where: { name_country: { name: nextName, country: nextCountry } },
+    });
+    if (duplicate && duplicate.id !== id) {
+      throw conflict("WAREHOUSE_EXISTS", "Склад с таким названием уже есть в этой стране");
+    }
   }
   return db.warehouse.update({
     where: { id },

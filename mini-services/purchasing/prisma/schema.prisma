@@ -119,7 +119,7 @@ model ForwarderAddress {
 // «Склад Магазина» (РФ); может быть больше одного каждого вида.
 model Warehouse {
   id        String   @id @default(cuid())
-  name      String   @unique // «Склад Магазина», «Склад Форвардера Yumecs»
+  name      String   // «Склад Магазина», «Склад Форвардера Yumecs»
   kind      String   @default("store") // store | forwarder
   country   String   @default("")
   address   String   @default("")
@@ -130,6 +130,8 @@ model Warehouse {
   shipmentsOut Shipment[] @relation("ShipmentFrom")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([name, country])
 }
 
 // Остаток товара на складе (сайт проверяет наличие перед оформлением).

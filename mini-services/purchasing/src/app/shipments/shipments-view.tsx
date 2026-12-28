@@ -291,8 +291,8 @@ export function ShipmentsView() {
               <option value="">—</option>
               {warehouses.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.name}
-                </option>
+                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
+                    </option>
               ))}
             </select>
           </div>
@@ -307,8 +307,8 @@ export function ShipmentsView() {
               <option value="">—</option>
               {warehouses.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.name}
-                </option>
+                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
+                    </option>
               ))}
             </select>
           </div>
