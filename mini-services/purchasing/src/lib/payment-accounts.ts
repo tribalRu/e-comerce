@@ -72,6 +72,29 @@ function accountTypeKey(kind: string, cardNetwork: string): string {
   return kind === "card" ? cardNetwork : kind;
 }
 
+function paymentAccountDuplicateMessage(account: {
+  name: string;
+  kind: string;
+  cardNetwork: string;
+  accountId: string;
+}): string {
+  const cardNetworkLabels: Record<string, string> = {
+    visa: "Visa",
+    mastercard: "MasterCard",
+    unionpay: "UnionPay",
+  };
+  const kindLabels: Record<string, string> = {
+    paypal: "PayPal",
+    crypto: "Crypto",
+  };
+  const typeLabel =
+    account.kind === "card"
+      ? (cardNetworkLabels[account.cardNetwork] ?? (account.cardNetwork || "Карта"))
+      : (kindLabels[account.kind] ?? account.kind);
+  const details = [typeLabel, account.accountId].filter(Boolean).join(", ");
+  return `Инструмент «${account.name}» уже существует${details ? ` (${details})` : ""}. Укажите другое название.`;
+}
+
 function assertCurrenciesAllowedForType(
   kind: string,
   cardNetwork: string,
@@ -272,7 +295,9 @@ export async function createPaymentAccount(
   input: CreatePaymentAccountInput,
 ): Promise<PaymentAccountView> {
   const existing = await db.paymentAccount.findUnique({ where: { name: input.name } });
-  if (existing) throw conflict("PAYMENT_ACCOUNT_EXISTS", "Инструмент с таким названием уже есть");
+  if (existing) {
+    throw conflict("PAYMENT_ACCOUNT_EXISTS", paymentAccountDuplicateMessage(existing));
+  }
   const cardNetwork = input.kind === "card" ? (input.cardNetwork ?? "") : "";
   const defaultCurrency =
     ALLOWED_CURRENCY_BY_TYPE[accountTypeKey(input.kind, cardNetwork)]?.[0] ?? "USD";
@@ -306,7 +331,7 @@ export async function updatePaymentAccount(
   if (input.name && input.name !== existing.name) {
     const duplicate = await db.paymentAccount.findUnique({ where: { name: input.name } });
     if (duplicate) {
-      throw conflict("PAYMENT_ACCOUNT_EXISTS", "Инструмент с таким названием уже есть");
+      throw conflict("PAYMENT_ACCOUNT_EXISTS", paymentAccountDuplicateMessage(duplicate));
     }
   }
 

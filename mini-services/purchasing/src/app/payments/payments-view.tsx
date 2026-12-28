@@ -96,6 +96,19 @@ export function PaymentsView() {
     load();
   }, [load]);
 
+  // Ошибка прошлой попытки сохранения не должна висеть при исправлении полей.
+  useEffect(() => {
+    if (accountDialogOpen) setError(null);
+  }, [
+    accountDialogOpen,
+    accountName,
+    accountId,
+    accountComment,
+    accountType,
+    selectedCurrencies,
+    isEnabled,
+  ]);
+
   const resetAccountForm = () => {
     setEditingAccountId(null);
     setAccountName("");
@@ -433,7 +446,7 @@ export function PaymentsView() {
         description="Платёжные инструменты, балансы и операции по ним"
       />
 
-      {error ? (
+      {error && !accountDialogOpen ? (
         <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
           {error}
         </div>
