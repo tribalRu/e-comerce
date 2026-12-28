@@ -23,8 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -35,6 +33,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import {
+  FloatingCountryInput,
+  FloatingInput,
+  FloatingSelect,
+} from "@/components/floating-fields";
 import type { WarehouseView } from "@/lib/admin-types";
 import {
   SUPPLIER_STATUS_CLASSES,
@@ -46,7 +49,6 @@ import {
   ERROR_BANNER_CLASS,
   OUTLINE_PILL_BUTTON_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { Loader2, Pencil, Plus, Trash2, Warehouse as WarehouseIcon } from "lucide-react";
@@ -55,7 +57,6 @@ const EMPTY_FORM = {
   name: "",
   kind: "store",
   country: "",
-  address: "",
   status: "active",
 };
 
@@ -96,7 +97,6 @@ export function WarehousesView() {
       name: warehouse.name,
       kind: warehouse.kind,
       country: warehouse.country,
-      address: warehouse.address,
       status: warehouse.status,
     });
     setFormError(null);
@@ -122,7 +122,6 @@ export function WarehousesView() {
           name: form.name.trim(),
           kind: form.kind,
           country: form.country.trim(),
-          address: form.address.trim(),
           status: form.status,
         }),
       },
@@ -295,64 +294,41 @@ export function WarehousesView() {
             </DialogDescription>
           </DialogHeader>
           <form id="warehouse-form" onSubmit={(event) => void save(event)} className="grid gap-4">
-            <div>
-              <Label htmlFor="warehouse-name">Название *</Label>
-              <Input
-                id="warehouse-name"
-                value={form.name}
-                onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                placeholder="Склад Магазина"
-                className="mt-1.5"
-                required
-                autoFocus
-              />
-            </div>
+            <FloatingInput
+              id="warehouse-name"
+              label="Название"
+              value={form.name}
+              onChange={(value) => setForm((current) => ({ ...current, name: value }))}
+              required
+            />
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="warehouse-kind">Тип</Label>
-                <select
-                  id="warehouse-kind"
-                  value={form.kind}
-                  onChange={(event) => setForm((current) => ({ ...current, kind: event.target.value }))}
-                  className={`mt-1.5 ${SELECT_CLASS}`}
-                >
-                  <option value="store">{WAREHOUSE_KIND_LABELS.store}</option>
-                  <option value="forwarder">{WAREHOUSE_KIND_LABELS.forwarder}</option>
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="warehouse-status">Статус</Label>
-                <select
-                  id="warehouse-status"
-                  value={form.status}
-                  onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}
-                  className={`mt-1.5 ${SELECT_CLASS}`}
-                >
-                  <option value="active">{WAREHOUSE_STATUS_LABELS.active}</option>
-                  <option value="inactive">{WAREHOUSE_STATUS_LABELS.inactive}</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="warehouse-country">Страна</Label>
-              <Input
-                id="warehouse-country"
-                value={form.country}
-                onChange={(event) => setForm((current) => ({ ...current, country: event.target.value }))}
-                placeholder="RU"
-                className="mt-1.5"
+              <FloatingSelect
+                id="warehouse-kind"
+                label="Тип"
+                value={form.kind}
+                onValueChange={(value) => setForm((current) => ({ ...current, kind: value }))}
+                options={[
+                  { value: "store", label: WAREHOUSE_KIND_LABELS.store },
+                  { value: "forwarder", label: WAREHOUSE_KIND_LABELS.forwarder },
+                ]}
+              />
+              <FloatingSelect
+                id="warehouse-status"
+                label="Статус"
+                value={form.status}
+                onValueChange={(value) => setForm((current) => ({ ...current, status: value }))}
+                options={[
+                  { value: "active", label: WAREHOUSE_STATUS_LABELS.active },
+                  { value: "inactive", label: WAREHOUSE_STATUS_LABELS.inactive },
+                ]}
               />
             </div>
-            <div>
-              <Label htmlFor="warehouse-address">Адрес</Label>
-              <Input
-                id="warehouse-address"
-                value={form.address}
-                onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))}
-                placeholder="Полный адрес склада"
-                className="mt-1.5"
-              />
-            </div>
+            <FloatingCountryInput
+              id="warehouse-country"
+              label="Страна"
+              value={form.country}
+              onChange={(value) => setForm((current) => ({ ...current, country: value }))}
+            />
             {formError ? (
               <p role="alert" className="text-sm text-[#CC0000]">
                 {formError}
