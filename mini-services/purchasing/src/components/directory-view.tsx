@@ -49,18 +49,21 @@ import { UsCityInput, UsStateSelect, UsStreetInput, UsZipInput } from "@/compone
 import { WeekDayPicker } from "@/components/week-day-picker";
 import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types";
 import { normalizeUsStateValue, usStateLabel } from "@/lib/us-states";
-import { searchCountries, type CountryOption } from "@/lib/countries";
+import { COUNTRIES, searchCountries, type CountryOption } from "@/lib/countries";
 import { SUPPLIER_STATUS_CLASSES, SUPPLIER_STATUS_LABELS } from "@/lib/purchase-ui";
 import { cn } from "@/lib/utils";
 import {
   Building2,
   ChevronDown,
+  ChevronRight,
   House,
   Loader2,
   PackageCheck,
   Pencil,
   Plus,
+  Search,
   Trash2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 
@@ -350,6 +353,295 @@ function statusChipClass(status: string): string {
   return SUPPLIER_STATUS_CLASSES[status] ?? "bg-gray-100 text-gray-600";
 }
 
+// Страна в списке форвардеров — английская аббревиатура (US, DE, …):
+// старые значения-названия тоже приводим к ISO-коду.
+function countryCodeForDisplay(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const upper = trimmed.toUpperCase();
+  if (COUNTRIES.some((country) => country.code === upper)) return upper;
+  const byName = COUNTRIES.find(
+    (country) =>
+      country.name.toLowerCase() === trimmed.toLowerCase() ||
+      country.english.toLowerCase() === trimmed.toLowerCase(),
+  );
+  return byName?.code ?? trimmed;
+}
+
+function countrySearchText(value: string): string {
+  const code = countryCodeForDisplay(value);
+  const country = COUNTRIES.find((item) => item.code === code);
+  return [value, code, country?.name ?? "", country?.english ?? ""].filter(Boolean).join(" ");
+}
+
+function forwarderAddressFull(address: AddressView): string {
+  const street = [address.line1?.trim() ?? "", address.line2?.trim() ?? ""]
+    .filter(Boolean)
+    .join(", ");
+  const cityLine = [address.city, address.state, address.zip]
+    .map((part) => part?.trim() ?? "")
+    .filter(Boolean)
+    .join(", ");
+  const structured = [street, cityLine].filter(Boolean).join(", ");
+  return structured || address.address.trim();
+}
+
+function forwarderAddressWithCountry(address: AddressView): string {
+  const base = forwarderAddressFull(address);
+  const country = address.country?.trim();
+  return [base, country ? `(${country})` : ""].filter(Boolean).join(" ");
+}
+
+function forwarderAddressCopyText(address: AddressView): string {
+  const base = forwarderAddressFull(address);
+  return [base, address.country?.trim()].filter(Boolean).join(", ");
+}
+
+function forwarderAddressHours(address: AddressView): string {
+  const from = address.workTimeFrom?.trim() ?? "";
+  const to = address.workTimeTo?.trim() ?? "";
+  return [address.workDays?.trim() ?? "", [from, to].filter(Boolean).join("–")]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function ForwarderAddressCard({
+  address,
+  copied,
+  onCopy,
+}: {
+  address: AddressView;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  const street =
+    [address.line1?.trim() ?? "", address.line2?.trim() ?? ""].filter(Boolean).join(", ") ||
+    address.address.trim() ||
+    "Адрес не указан";
+  const cityLine = [address.city, address.state, address.zip]
+    .map((part) => part?.trim() ?? "")
+    .filter(Boolean)
+    .join(", ");
+  const location = [cityLine, address.country?.trim() ? `(${address.country.trim()})` : ""]
+    .filter(Boolean)
+    .join(" ");
+  const hours = forwarderAddressHours(address);
+
+  return (
+    <div
+      className={cn(
+        "flex flex-col rounded-xl border p-4",
+        address.isDefault
+          ? "border-[#CC0000]/60 bg-[#FDF2F2] dark:border-[#CC0000]/70 dark:bg-[#CC0000]/10"
+          : "border-gray-200 bg-white dark:border-white/10 dark:bg-white/[0.03]",
+      )}
+    >
+      <p
+        className={cn(
+          "text-xs font-semibold",
+          address.isDefault ? "text-[#CC0000] dark:text-[#ff6b6b]" : "text-gray-500 dark:text-gray-400",
+        )}
+      >
+        {address.isDefault ? "★ По умолчанию" : address.label.trim() || "Дополнительный"}
+      </p>
+      <p className="mt-1.5 text-base font-bold text-gray-900 dark:text-gray-100">{street}</p>
+      {location ? (
+        <p className="mt-0.5 text-sm text-gray-700 dark:text-gray-300">{location}</p>
+      ) : null}
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          Приём: {hours || "не указано"}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCopy}
+          className="h-9 rounded-lg border-gray-300 bg-transparent px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 dark:border-white/15 dark:text-gray-100 dark:hover:bg-white/10"
+        >
+          {copied ? "Скопировано" : "Копировать адрес"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ForwarderListRow({
+  item,
+  expanded,
+  copiedAddressId,
+  onToggle,
+  onEdit,
+  onDelete,
+  onCopy,
+}: {
+  item: DirectoryItem;
+  expanded: boolean;
+  copiedAddressId: string | null;
+  onToggle: (id: string) => void;
+  onEdit: (item: DirectoryItem) => void;
+  onDelete: (item: DirectoryItem) => void;
+  onCopy: (address: AddressView) => void;
+}) {
+  const primaryAddress = item.addresses.find((address) => address.isDefault) ?? item.addresses[0];
+  const primaryLine = primaryAddress ? forwarderAddressWithCountry(primaryAddress) : "";
+  const primaryHours = primaryAddress ? forwarderAddressHours(primaryAddress) : "";
+  const summary = [primaryHours, `всего адресов: ${item.addresses.length}`]
+    .filter(Boolean)
+    .join(" · ");
+  const recipientText = primaryAddress
+    ? [
+        primaryAddress.recipient.trim() ||
+          [primaryAddress.firstName, primaryAddress.lastName]
+            .map((part) => part?.trim() ?? "")
+            .filter(Boolean)
+            .join(" "),
+        primaryAddress.phone.trim(),
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  const statusLabel = SUPPLIER_STATUS_LABELS[item.status] ?? item.status;
+  const statusClass =
+    item.status === "active"
+      ? "text-emerald-600 dark:text-emerald-400"
+      : "text-[#CC0000] dark:text-red-400";
+
+  return (
+    <div
+      className={cn(
+        "border-b border-gray-100 last:border-b-0 dark:border-white/10",
+        expanded && "bg-gray-50/60 dark:bg-white/[0.02]",
+      )}
+    >
+      <div className="grid gap-3 px-4 py-4 lg:grid-cols-[40px_minmax(170px,1fr)_minmax(260px,2fr)_auto_auto] lg:items-center lg:gap-4">
+        <button
+          type="button"
+          onClick={() => onToggle(item.id)}
+          aria-expanded={expanded}
+          aria-label={`${expanded ? "Свернуть" : "Развернуть"}: ${item.name}`}
+          title={expanded ? "Свернуть" : "Развернуть"}
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-gray-300 bg-white text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30 dark:border-white/15 dark:bg-transparent dark:text-gray-300 dark:hover:bg-white/10"
+        >
+          {expanded ? (
+            <ChevronDown className="size-4" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="size-4" aria-hidden="true" />
+          )}
+        </button>
+
+        <div className="min-w-0">
+          <p className="truncate text-base font-bold text-gray-900 dark:text-gray-100">
+            {item.name}
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm">
+            <span className="text-gray-500 dark:text-gray-400">
+              {countryCodeForDisplay(item.country) || "—"}
+            </span>
+            <span className="text-gray-300 dark:text-gray-600">·</span>
+            <span className={cn("font-medium", statusClass)}>{statusLabel}</span>
+          </p>
+        </div>
+
+        <div className="min-w-0">
+          {primaryAddress ? (
+            <>
+              <p
+                className="truncate text-sm font-medium text-gray-900 dark:text-gray-100"
+                title={primaryLine}
+              >
+                <span className="text-[#CC0000] dark:text-[#ff6b6b]">★ </span>
+                {primaryLine}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{summary}</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-gray-400 dark:text-gray-500">Адрес не добавлен</p>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                всего адресов: 0
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="space-y-0.5 text-xs text-gray-500 dark:text-gray-400 lg:min-w-[112px]">
+          <p>
+            Поставщиков:{" "}
+            <span className="font-medium text-gray-700 dark:text-gray-200">
+              {item.defaultSuppliersCount}
+            </span>
+          </p>
+          <p>
+            Отправок:{" "}
+            <span className="font-medium text-gray-700 dark:text-gray-200">{item.count}</span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 lg:justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => onEdit(item)}
+            aria-label={`Редактировать: ${item.name}`}
+            title="Редактировать"
+            className="size-9 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
+          >
+            <Pencil className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => onDelete(item)}
+            aria-label={`Удалить: ${item.name}`}
+            title="Удалить"
+            className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+
+      {expanded ? (
+        <div className="border-t border-gray-100 px-4 pb-4 pt-3 dark:border-white/10">
+          <div className="space-y-1.5">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Получатель:{" "}
+              <span className="font-medium text-gray-800 dark:text-gray-200">
+                {recipientText || "—"}
+              </span>
+            </p>
+            {item.comment.trim() ? (
+              <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{item.comment.trim()}</span>
+              </p>
+            ) : null}
+          </div>
+
+          {item.addresses.length > 0 ? (
+            <div className="mt-4 grid gap-4 xl:grid-cols-2">
+              {item.addresses.map((address) => (
+                <ForwarderAddressCard
+                  key={address.id}
+                  address={address}
+                  copied={copiedAddressId === address.id}
+                  onCopy={() => onCopy(address)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 rounded-xl border border-dashed border-gray-300 px-3 py-6 text-center text-xs text-gray-500 dark:border-white/15 dark:text-gray-400">
+              Адресов пока нет — добавьте их в карточке форвардера
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   const isSuppliers = kind === "suppliers";
   const [items, setItems] = useState<DirectoryItem[] | null>(null);
@@ -368,6 +660,9 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   const [countryFilter, setCountryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [forwarderFilter, setForwarderFilter] = useState("all");
+  const [forwarderQuery, setForwarderQuery] = useState("");
+  const [expandedForwarders, setExpandedForwarders] = useState<Set<string>>(new Set());
+  const [copiedAddressId, setCopiedAddressId] = useState<string | null>(null);
 
   const labels = isSuppliers
     ? {
@@ -664,6 +959,12 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       setPageError(data?.error ?? "Не удалось удалить");
       return;
     }
+    setExpandedForwarders((current) => {
+      if (!current.has(item.id)) return current;
+      const next = new Set(current);
+      next.delete(item.id);
+      return next;
+    });
     await load();
   };
 
@@ -698,9 +999,20 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
     statusFilter !== "all" ||
     forwarderFilter !== "all";
 
+  const normalizedForwarderQuery = forwarderQuery.trim().toLowerCase();
+
   const filteredItems = useMemo(() => {
     if (items === null) return null;
-    if (!isSuppliers) return items;
+    if (!isSuppliers) {
+      if (!normalizedForwarderQuery) return items;
+      return items.filter((item) => {
+        const haystack = [item.name, countrySearchText(item.country)]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(normalizedForwarderQuery);
+      });
+    }
     return items.filter((item) => {
       if (supplierFilter !== "all" && item.id !== supplierFilter) return false;
       if (countryFilter !== "all" && item.country !== countryFilter) return false;
@@ -715,7 +1027,76 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
       }
       return true;
     });
-  }, [items, isSuppliers, supplierFilter, countryFilter, statusFilter, forwarderFilter]);
+  }, [
+    items,
+    isSuppliers,
+    supplierFilter,
+    countryFilter,
+    statusFilter,
+    forwarderFilter,
+    normalizedForwarderQuery,
+  ]);
+
+  const visibleForwarders = !isSuppliers && filteredItems ? filteredItems : [];
+  const allForwardersExpanded =
+    visibleForwarders.length > 0 &&
+    visibleForwarders.every((item) => expandedForwarders.has(item.id));
+
+  const toggleForwarderExpanded = (id: string) => {
+    setExpandedForwarders((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllForwardersExpanded = () => {
+    setExpandedForwarders((current) => {
+      const next = new Set(current);
+      const allExpanded =
+        visibleForwarders.length > 0 &&
+        visibleForwarders.every((item) => current.has(item.id));
+      for (const item of visibleForwarders) {
+        if (allExpanded) next.delete(item.id);
+        else next.add(item.id);
+      }
+      return next;
+    });
+  };
+
+  const copyForwarderAddress = async (address: AddressView) => {
+    const text = forwarderAddressCopyText(address);
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(area);
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) return;
+    setCopiedAddressId(address.id);
+    window.setTimeout(() => {
+      setCopiedAddressId((current) => (current === address.id ? null : current));
+    }, 1600);
+  };
 
   const resetFilters = () => {
     setSupplierFilter("all");
@@ -724,9 +1105,24 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
     setForwarderFilter("all");
   };
 
+  const addButton = (
+    <Button
+      type="button"
+      onClick={openCreate}
+      className="h-10 rounded-full bg-[#CC0000] px-4 text-white hover:bg-[#A80000]"
+    >
+      <Plus className="size-4" aria-hidden="true" />
+      {labels.add}
+    </Button>
+  );
+
   return (
     <AdminShell active={labels.section}>
-      <AdminPageHeader title={labels.title} description={labels.description} />
+      <AdminPageHeader
+        title={labels.title}
+        description={labels.description}
+        actions={!isSuppliers ? addButton : undefined}
+      />
 
       {pageError ? (
         <div
@@ -737,99 +1133,134 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-gray-900">{labels.cardTitle}</h2>
-            <p className="mt-0.5 text-xs text-gray-500">{labels.cardHint}</p>
-          </div>
-          <Button
-            type="button"
-            onClick={openCreate}
-            className="ml-auto h-10 rounded-full bg-[#CC0000] px-4 text-white hover:bg-[#A80000]"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            {labels.add}
-          </Button>
-        </div>
-
+      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-[#18181b] sm:p-5">
         {isSuppliers ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <select
-              aria-label="Фильтр по поставщику"
-              value={supplierFilter}
-              onChange={(event) => setSupplierFilter(event.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">Все поставщики</option>
-              {supplierFilterOptions.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Фильтр по стране"
-              value={countryFilter}
-              onChange={(event) => setCountryFilter(event.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">Все страны</option>
-              {countryFilterOptions.map((country) => (
-                <option key={country} value={country}>
-                  {country}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Фильтр по статусу"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">Все статусы</option>
-              <option value="active">{SUPPLIER_STATUS_LABELS.active}</option>
-              <option value="suspended">{SUPPLIER_STATUS_LABELS.suspended}</option>
-            </select>
-            <select
-              aria-label="Фильтр по форвардеру по умолчанию"
-              value={forwarderFilter}
-              onChange={(event) => setForwarderFilter(event.target.value)}
-              className={FILTER_SELECT_CLASS}
-            >
-              <option value="all">Все форвардеры</option>
-              <option value={NO_FORWARDER_FILTER}>— без форвардера —</option>
-              {forwarderFilterOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            {hasActiveFilters ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={resetFilters}
-                className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
+                  {labels.cardTitle}
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-500">{labels.cardHint}</p>
+              </div>
+              <div className="ml-auto">{addButton}</div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <select
+                aria-label="Фильтр по поставщику"
+                value={supplierFilter}
+                onChange={(event) => setSupplierFilter(event.target.value)}
+                className={FILTER_SELECT_CLASS}
               >
-                <X className="size-3.5" aria-hidden="true" />
-                Сбросить
-              </Button>
-            ) : null}
-            {filteredItems ? (
-              <span className="ml-auto text-xs text-gray-400">
-                Показано {filteredItems.length} из {items?.length ?? 0}
-              </span>
-            ) : null}
+                <option value="all">Все поставщики</option>
+                {supplierFilterOptions.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Фильтр по стране"
+                value={countryFilter}
+                onChange={(event) => setCountryFilter(event.target.value)}
+                className={FILTER_SELECT_CLASS}
+              >
+                <option value="all">Все страны</option>
+                {countryFilterOptions.map((country) => (
+                  <option key={country} value={country}>
+                    {country}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Фильтр по статусу"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className={FILTER_SELECT_CLASS}
+              >
+                <option value="all">Все статусы</option>
+                <option value="active">{SUPPLIER_STATUS_LABELS.active}</option>
+                <option value="suspended">{SUPPLIER_STATUS_LABELS.suspended}</option>
+              </select>
+              <select
+                aria-label="Фильтр по форвардеру по умолчанию"
+                value={forwarderFilter}
+                onChange={(event) => setForwarderFilter(event.target.value)}
+                className={FILTER_SELECT_CLASS}
+              >
+                <option value="all">Все форвардеры</option>
+                <option value={NO_FORWARDER_FILTER}>— без форвардера —</option>
+                {forwarderFilterOptions.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetFilters}
+                  className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                  Сбросить
+                </Button>
+              ) : null}
+              {filteredItems ? (
+                <span className="ml-auto text-xs text-gray-400">
+                  Показано {filteredItems.length} из {items?.length ?? 0}
+                </span>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400"
+                aria-hidden="true"
+              />
+              <Input
+                aria-label="Поиск по форвардерам"
+                value={forwarderQuery}
+                onChange={(event) => setForwarderQuery(event.target.value)}
+                placeholder="Поиск по названию или стране"
+                className="h-10 rounded-xl pl-9 pr-9 text-sm dark:bg-input/30"
+              />
+              {forwarderQuery ? (
+                <button
+                  type="button"
+                  aria-label="Очистить поиск"
+                  onClick={() => setForwarderQuery("")}
+                  className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/10 dark:hover:text-gray-200"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={toggleAllForwardersExpanded}
+              disabled={visibleForwarders.length === 0}
+              className="h-10 rounded-xl border-gray-300 px-4 text-sm font-medium dark:border-white/15 dark:bg-transparent dark:hover:bg-white/10"
+            >
+              {allForwardersExpanded ? "Свернуть все" : "Развернуть все"}
+            </Button>
           </div>
-        ) : null}
+        )}
 
         <div className="mt-4">
           {items === null ? (
             <div className="space-y-2.5">
               {Array.from({ length: 4 }, (_, index) => (
-                <Skeleton key={index} className="h-14 w-full rounded-lg" />
+                <Skeleton
+                  key={index}
+                  className={cn("w-full rounded-lg", isSuppliers ? "h-14" : "h-20")}
+                />
               ))}
             </div>
           ) : items.length === 0 ? (
@@ -845,22 +1276,42 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
               </p>
             </div>
           ) : filteredItems && filteredItems.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 py-12 text-center">
-              <p className="text-sm font-bold text-gray-900">По фильтрам ничего не найдено</p>
-              <p className="max-w-xs text-xs text-gray-500">
-                Измените условия фильтрации или сбросьте фильтры
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={resetFilters}
-                className="mt-1 h-8 rounded-full border-gray-300"
-              >
-                Сбросить фильтры
-              </Button>
-            </div>
-          ) : (
+            isSuppliers ? (
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 py-12 text-center">
+                <p className="text-sm font-bold text-gray-900">По фильтрам ничего не найдено</p>
+                <p className="max-w-xs text-xs text-gray-500">
+                  Измените условия фильтрации или сбросьте фильтры
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={resetFilters}
+                  className="mt-1 h-8 rounded-full border-gray-300"
+                >
+                  Сбросить фильтры
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-300 py-12 text-center dark:border-white/15">
+                <p className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                  Ничего не найдено
+                </p>
+                <p className="max-w-xs text-xs text-gray-500">
+                  Измените поисковый запрос или очистите поиск
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setForwarderQuery("")}
+                  className="mt-1 h-8 rounded-full border-gray-300 dark:border-white/15"
+                >
+                  Очистить поиск
+                </Button>
+              </div>
+            )
+          ) : isSuppliers ? (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -1005,6 +1456,21 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                 </TableBody>
               </Table>
             </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/10">
+              {(filteredItems ?? []).map((item) => (
+                <ForwarderListRow
+                  key={item.id}
+                  item={item}
+                  expanded={expandedForwarders.has(item.id)}
+                  copiedAddressId={copiedAddressId}
+                  onToggle={toggleForwarderExpanded}
+                  onEdit={openEdit}
+                  onDelete={(target) => setDeleting(target)}
+                  onCopy={(address) => void copyForwarderAddress(address)}
+                />
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -1146,7 +1612,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   <div className="sm:col-span-2">
                     <FloatingInput
                       id="directory-comment"
-                      label="Комментарий"
+                      label="Примечание о доплате"
                       value={form.comment}
                       onChange={(value) => setForm((current) => ({ ...current, comment: value }))}
                     />
