@@ -13,7 +13,5 @@
     <path d="M300 404 L430 150 L475 150 L365 404 Z" fill="#007B84" opacity="0.6"/>
   </g>
   <circle cx="74" cy="330" r="150" fill="#FFFFFF" opacity="0.05"/>
-  <rect x="44" y="42" width="72" height="52" rx="12" fill="#D9B46A" opacity="0.9"/>
-  <path d="M44 60 H116 M44 76 H116 M74 42 V94" stroke="#8C6A28" stroke-width="3" opacity="0.65"/>
   <text x="592" y="360" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="56" font-weight="700" fill="#FFFFFF">UnionPay</text>
 </svg>

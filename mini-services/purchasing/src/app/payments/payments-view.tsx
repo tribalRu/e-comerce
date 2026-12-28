@@ -513,7 +513,6 @@ export function PaymentsView() {
                           ) : (
                             <span>{label}</span>
                           )}
-                          {requisites ? <span>{requisites}</span> : null}
                         </div>
                       </div>
 
@@ -524,7 +523,6 @@ export function PaymentsView() {
                               key={balance.currency}
                               className="inline-flex items-center gap-1.5 whitespace-nowrap"
                             >
-                              <span className="text-white/70">{balance.currency}</span>
                               <span
                                 className={cn(
                                   "font-semibold",
@@ -533,6 +531,7 @@ export function PaymentsView() {
                               >
                                 {formatAmount(balance.amount)}
                               </span>
+                              <span className="text-white/70">{balance.currency}</span>
                             </span>
                           ))}
                         </div>
@@ -601,17 +600,28 @@ export function PaymentsView() {
                     </div>
 
                     <div className="flex items-end justify-between gap-3">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/90">
-                        <span
-                          className={cn(
-                            "size-1.5 rounded-full",
-                            account.isEnabled ? "bg-emerald-400" : "bg-gray-400",
-                          )}
-                          aria-hidden="true"
-                        />
-                        {account.isEnabled ? "Включён" : "Отключён"}
-                      </span>
-                      <span className="truncate text-xs text-white/60">{account.comment}</span>
+                      <div className="min-w-0">
+                        {requisites ? (
+                          <p className="truncate font-mono text-base font-semibold tracking-wide text-white">
+                            {requisites}
+                          </p>
+                        ) : null}
+                        <div className="mt-1 flex items-center gap-2 text-xs font-medium text-white/85">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                account.isEnabled ? "bg-emerald-400" : "bg-gray-400",
+                              )}
+                              aria-hidden="true"
+                            />
+                            {account.isEnabled ? "Включён" : "Отключён"}
+                          </span>
+                          {account.comment ? (
+                            <span className="truncate text-white/60">· {account.comment}</span>
+                          ) : null}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
