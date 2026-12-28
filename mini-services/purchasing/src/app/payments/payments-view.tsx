@@ -6,6 +6,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,13 +41,12 @@ import {
 import {
   CARD_CLASS,
   ERROR_BANNER_CLASS,
-  OUTLINE_PILL_BUTTON_CLASS,
   RED_PILL_BUTTON_CLASS,
   SELECT_CLASS,
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 
 function formatRate(value: number): string {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
@@ -68,6 +74,24 @@ function accountTypeLabel(account: PaymentAccountView): string {
   return PAYMENT_METHOD_LABELS[account.kind] ?? account.kind;
 }
 
+function maskRequisites(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const match = trimmed.match(/(\d{4})(?!.*\d)/);
+  return match ? `•••• ${match[1]}` : trimmed;
+}
+
+function accountCurrencies(account: PaymentAccountView): string[] {
+  return [
+    ...new Set(
+      (account.currencies || account.currency)
+        .split(",")
+        .map((value) => value.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
+}
+
 export function PaymentsView() {
   const [accounts, setAccounts] = useState<PaymentAccountView[] | null>(null);
   const [rates, setRates] = useState<ExchangeRateView[] | null>(null);
@@ -76,6 +100,7 @@ export function PaymentsView() {
   const [saving, setSaving] = useState(false);
 
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false);
   const [accountName, setAccountName] = useState("");
   const [accountType, setAccountType] = useState<string>("visa");
   const [accountId, setAccountId] = useState("");
@@ -129,7 +154,19 @@ export function PaymentsView() {
     setAccountComment("");
   };
 
+  const openCreateAccount = () => {
+    setError(null);
+    resetAccountForm();
+    setAccountDialogOpen(true);
+  };
+
+  const closeAccountDialog = () => {
+    setAccountDialogOpen(false);
+    resetAccountForm();
+  };
+
   const startEditAccount = (account: PaymentAccountView) => {
+    setError(null);
     const type = accountTypeOf(account);
     const storedCurrencies = (account.currencies || account.currency)
       .split(",")
@@ -151,6 +188,7 @@ export function PaymentsView() {
     );
     setIsEnabled(account.isEnabled);
     setAccountComment(account.comment);
+    setAccountDialogOpen(true);
   };
 
   const selectAccountType = (nextType: PaymentAccountType) => {
@@ -216,7 +254,7 @@ export function PaymentsView() {
       return;
     }
     setNotice("Платёжный инструмент сохранён");
-    resetAccountForm();
+    closeAccountDialog();
     load();
   };
 
@@ -230,7 +268,7 @@ export function PaymentsView() {
       setError(data?.error ?? "Не удалось удалить инструмент");
       return;
     }
-    if (editingAccountId === account.id) resetAccountForm();
+    if (editingAccountId === account.id) closeAccountDialog();
     load();
   };
 
@@ -270,6 +308,16 @@ export function PaymentsView() {
         ),
       )
     : [];
+  const isCardPreview = ["visa", "mastercard", "unionpay"].includes(accountType);
+  const previewName = accountName.trim();
+  const previewRequisites = maskRequisites(accountId) || "•••• ••••";
+  const previewCurrencyText = selectedCurrencies.join(" · ");
+  const currencyGridClass =
+    availableCurrencyOptions.length >= 3
+      ? "grid-cols-3"
+      : availableCurrencyOptions.length === 2
+        ? "grid-cols-2"
+        : "grid-cols-1";
 
   return (
     <AdminShell active="payments">
@@ -289,248 +337,107 @@ export function PaymentsView() {
         </div>
       ) : null}
 
-      <section className={`${CARD_CLASS} mb-4 grid gap-4`}>
-        <h2 className="text-base font-bold text-gray-900">Платёжные инструменты</h2>
-        <form onSubmit={(event) => void saveAccount(event)} className="grid gap-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="lg:col-span-2">
-              <Label htmlFor="account-name">Название</Label>
-              <Input
-                id="account-name"
-                value={accountName}
-                onChange={(event) => setAccountName(event.target.value)}
-                placeholder="Карта Тинькофф …1234"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div className="lg:col-span-2">
-              <Label htmlFor="account-ref">Реквизиты (без секретов)</Label>
-              <Input
-                id="account-ref"
-                value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
-                placeholder="**** 1234 / e-mail PayPal / 0x…"
-                className="mt-1.5"
-              />
-            </div>
-
-            <div className="lg:col-span-4">
-              <Label id="account-type-label">Тип</Label>
-              <div
-                role="radiogroup"
-                aria-labelledby="account-type-label"
-                className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
-              >
-                {PAYMENT_ACCOUNT_TYPES.map((type) => {
-                  const selected = accountType === type;
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
-                      onClick={() => selectAccountType(type)}
-                      className={cn(
-                        "flex h-12 items-center justify-center gap-2 rounded-lg border px-2 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
-                        selected
-                          ? "border-[#CC0000] bg-[#FCE8E8] text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
-                          : "border-input bg-transparent text-gray-700 hover:border-gray-400 dark:text-gray-200",
-                      )}
-                    >
-                      <PaymentTypeLogo type={type} className="h-7 w-auto" />
-                      <span className="text-sm font-medium">
-                        {PAYMENT_ACCOUNT_TYPE_LABELS[type]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="lg:col-span-2">
-              <Label id="account-currencies-label">Валюты</Label>
-              {accountType ? (
-                <div
-                  role="group"
-                  aria-labelledby="account-currencies-label"
-                  className="mt-1.5 flex flex-wrap gap-2"
-                >
-                  {availableCurrencyOptions.map((currencyOption) => {
-                    const selected = selectedCurrencies.includes(currencyOption.code);
-                    return (
-                      <button
-                        key={currencyOption.code}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => toggleCurrency(currencyOption.code)}
-                        className={cn(
-                          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
-                          selected
-                            ? "border-[#CC0000] bg-[#FCE8E8] font-semibold text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
-                            : "border-input text-gray-600 hover:border-gray-400 dark:text-gray-300",
-                        )}
-                      >
-                        <span className="text-base font-semibold">{currencyOption.symbol}</span>
-                        {currencyOption.label ? <span>{currencyOption.label}</span> : null}
-                        <span className="text-xs opacity-70">{currencyOption.code}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                  Сначала выберите тип инструмента
-                </p>
-              )}
-            </div>
-
-            <div className="lg:col-span-2">
-              <Label htmlFor="account-comment">Комментарий</Label>
-              <Input
-                id="account-comment"
-                value={accountComment}
-                onChange={(event) => setAccountComment(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
-              <input
-                type="checkbox"
-                checked={isEnabled}
-                onChange={(event) => setIsEnabled(event.target.checked)}
-                className="size-4 accent-[#CC0000]"
-              />
-              Включён
-            </label>
-            <Button
-              type="submit"
-              disabled={saving}
-              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
-            >
-              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {editingAccountId ? "Сохранить изменения" : "Добавить инструмент"}
-            </Button>
-            {editingAccountId ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={resetAccountForm}
-                className={`h-9 px-4 ${OUTLINE_PILL_BUTTON_CLASS}`}
-              >
-                Отмена
-              </Button>
-            ) : null}
-          </div>
-        </form>
+      <section className="mb-4 grid gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+            Платёжные инструменты
+          </h2>
+          <Button
+            type="button"
+            onClick={openCreateAccount}
+            className={`ml-auto h-10 px-4 ${RED_PILL_BUTTON_CLASS}`}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Добавить инструмент
+          </Button>
+        </div>
 
         {accounts === null ? (
-          <div className="space-y-2.5">
-            {Array.from({ length: 3 }, (_, index) => (
-              <Skeleton key={index} className="h-10 w-full rounded-lg" />
+          <div className="grid gap-3">
+            {Array.from({ length: 2 }, (_, index) => (
+              <Skeleton key={index} className="h-32 w-full rounded-2xl" />
             ))}
           </div>
         ) : accounts.length === 0 ? (
-          <p className="text-sm text-gray-500">Инструментов нет.</p>
+          <div className="rounded-2xl border border-dashed border-gray-300 px-4 py-10 text-center text-sm text-gray-500 dark:border-white/15 dark:text-gray-400">
+            Инструментов нет. Нажмите «Добавить инструмент», чтобы создать первый.
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-gray-100 hover:bg-transparent">
-                  <TableHead>Название</TableHead>
-                  <TableHead>Тип</TableHead>
-                  <TableHead>Реквизиты</TableHead>
-                  <TableHead>Валюта</TableHead>
-                  <TableHead>Статус</TableHead>
-                  <TableHead className="w-[120px]" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {accounts.map((account) => (
-                  <TableRow key={account.id} className="border-gray-100">
-                    <TableCell className="text-sm font-semibold text-gray-900">
-                      {account.name}
-                      {account.comment ? (
-                        <span className="mt-0.5 block text-xs font-normal text-gray-400">
-                          {account.comment}
+          <div className="grid gap-3">
+            {accounts.map((account) => {
+              const type = accountTypeOf(account);
+              const label = accountTypeLabel(account);
+              const requisites = maskRequisites(account.accountId);
+              const currencies = accountCurrencies(account);
+              return (
+                <div
+                  key={account.id}
+                  className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs transition-colors dark:border-white/10 dark:bg-[#18181b]"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-lg font-bold text-gray-900 dark:text-gray-100">
+                        {account.name}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+                        {type ? (
+                          <span title={label} className="inline-flex">
+                            <PaymentTypeLogo type={type} className="h-5 w-auto" />
+                          </span>
+                        ) : (
+                          <span>{label}</span>
+                        )}
+                        {requisites ? <span>{requisites}</span> : null}
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 text-xs font-medium",
+                        account.isEnabled
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-gray-400 dark:text-gray-500",
+                      )}
+                    >
+                      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                      {account.isEnabled ? "Включён" : "Отключён"}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {currencies.map((code) => (
+                        <span
+                          key={code}
+                          className="inline-flex rounded-md bg-gray-100 px-2 py-1 text-[11px] font-semibold leading-none text-gray-700 dark:bg-white/10 dark:text-gray-200"
+                        >
+                          {code}
                         </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-700 dark:text-gray-300">
-                      <span className="inline-flex items-center gap-2">
-                        {(() => {
-                          const type = accountTypeOf(account);
-                          const label = accountTypeLabel(account);
-                          return type ? (
-                            <>
-                              <PaymentTypeLogo type={type} className="h-7 w-auto" />
-                              <span>{label}</span>
-                            </>
-                          ) : (
-                            label
-                          );
-                        })()}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-700 dark:text-gray-300">
-                      {account.accountId || "—"}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {(account.currencies || account.currency)
-                          .split(",")
-                          .map((value) => value.trim())
-                          .filter(Boolean)
-                          .map((code) => (
-                            <span
-                              key={code}
-                              className="inline-flex rounded-md border border-gray-200 px-1.5 py-0.5 text-xs font-semibold text-gray-700 dark:border-white/15 dark:text-gray-200"
-                            >
-                              {code}
-                            </span>
-                          ))}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={
-                          account.isEnabled
-                            ? "inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold leading-none text-emerald-700"
-                            : "inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold leading-none text-gray-500"
-                        }
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => startEditAccount(account)}
+                        className="h-10 rounded-lg border-gray-300 px-4 text-sm font-medium dark:border-white/15"
                       >
-                        {account.isEnabled ? "Включён" : "Отключён"}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => startEditAccount(account)}
-                          className="h-8 rounded-full border-gray-300"
-                        >
-                          Изменить
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void removeAccount(account)}
-                          className="h-8 rounded-full text-[#CC0000] hover:bg-[#FCE8E8]"
-                        >
-                          Удалить
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                        Изменить
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void removeAccount(account)}
+                        className="h-10 rounded-lg px-3 text-sm font-medium text-[#CC0000] hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+                      >
+                        Удалить
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
@@ -682,6 +589,205 @@ export function PaymentsView() {
           </div>
         )}
       </section>
+      <Dialog
+        open={accountDialogOpen}
+        onOpenChange={(open) => (open ? setAccountDialogOpen(true) : closeAccountDialog())}
+      >
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold">
+              {editingAccountId ? "Редактирование инструмента" : "Новый инструмент"}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {editingAccountId
+                ? "Изменение параметров платёжного инструмента"
+                : "Создание нового платёжного инструмента"}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            id="payment-account-modal-form"
+            onSubmit={(event) => void saveAccount(event)}
+            className="grid gap-4"
+          >
+            {error ? (
+              <div role="alert" className={ERROR_BANNER_CLASS}>
+                {error}
+              </div>
+            ) : null}
+
+            <div className="relative overflow-hidden rounded-2xl border border-[#7A1F26] bg-gradient-to-br from-[#4A1016] via-[#5B171D] to-[#360A0F] p-5 text-white shadow-lg">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-medium text-white/80">
+                  {isCardPreview ? "Название карты" : "Название инструмента"}
+                </p>
+                {accountType ? (
+                  <span title={PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType]}>
+                    <PaymentTypeLogo type={accountType} className="h-8 w-auto" />
+                  </span>
+                ) : null}
+              </div>
+              <p
+                className={cn(
+                  "mt-1 truncate text-xl font-bold",
+                  !previewName && "text-white/40",
+                )}
+              >
+                {previewName || "Новый инструмент"}
+              </p>
+              <p
+                className={cn(
+                  "mt-5 font-mono text-2xl font-semibold tracking-wide",
+                  !accountId.trim() && "text-white/50",
+                )}
+              >
+                {previewRequisites}
+              </p>
+              {previewCurrencyText ? (
+                <p className="mt-4 text-sm font-medium text-white/90">
+                  {previewCurrencyText}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <Label id="account-type-label">Тип</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="account-type-label"
+                className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-5"
+              >
+                {PAYMENT_ACCOUNT_TYPES.map((type) => {
+                  const selected = accountType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
+                      title={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
+                      onClick={() => selectAccountType(type)}
+                      className={cn(
+                        "flex h-12 items-center justify-center rounded-xl border px-2 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
+                        selected
+                          ? "border-[#CC0000] bg-[#FCE8E8] dark:border-[#CC0000] dark:bg-[#CC0000]/15"
+                          : "border-input bg-transparent hover:border-gray-400 dark:hover:border-white/30",
+                      )}
+                    >
+                      <PaymentTypeLogo type={type} className="h-8 w-auto" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="account-name">Название</Label>
+                <Input
+                  id="account-name"
+                  value={accountName}
+                  onChange={(event) => setAccountName(event.target.value)}
+                  placeholder="Карта Тинькофф …1234"
+                  className="mt-1.5 h-11 rounded-xl"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="account-ref">Реквизиты (без секретов)</Label>
+                <Input
+                  id="account-ref"
+                  value={accountId}
+                  onChange={(event) => setAccountId(event.target.value)}
+                  placeholder="**** 1234 / e-mail / 0x…"
+                  className="mt-1.5 h-11 rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label id="account-currencies-label">Валюты</Label>
+              {accountType ? (
+                <div
+                  role="group"
+                  aria-labelledby="account-currencies-label"
+                  className={cn("mt-1.5 grid gap-2", currencyGridClass)}
+                >
+                  {availableCurrencyOptions.map((currencyOption) => {
+                    const selected = selectedCurrencies.includes(currencyOption.code);
+                    return (
+                      <button
+                        key={currencyOption.code}
+                        type="button"
+                        aria-pressed={selected}
+                        title={currencyOption.label || currencyOption.code}
+                        onClick={() => toggleCurrency(currencyOption.code)}
+                        className={cn(
+                          "inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
+                          selected
+                            ? "border-[#CC0000] bg-[#FCE8E8] font-semibold text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
+                            : "border-input text-gray-600 hover:border-gray-400 dark:text-gray-300",
+                        )}
+                      >
+                        <span className="text-base font-semibold">{currencyOption.symbol}</span>
+                        <span>{currencyOption.code}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                  Сначала выберите тип инструмента
+                </p>
+              )}
+            </div>
+
+            <div>
+              <Label htmlFor="account-comment">Комментарий</Label>
+              <Input
+                id="account-comment"
+                value={accountComment}
+                onChange={(event) => setAccountComment(event.target.value)}
+                placeholder="Необязательно"
+                className="mt-1.5 h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={isEnabled}
+                  onChange={(event) => setIsEnabled(event.target.checked)}
+                  className="size-4 accent-[#CC0000]"
+                />
+                Включён
+              </label>
+              <div className="flex items-center gap-2">
+                {editingAccountId ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={closeAccountDialog}
+                    className="h-10 rounded-xl border-gray-300 px-4 dark:border-white/15"
+                  >
+                    Отмена
+                  </Button>
+                ) : null}
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="h-10 rounded-xl bg-[#CC0000] px-5 text-sm font-semibold text-white hover:bg-[#A80000]"
+                >
+                  {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                  {editingAccountId ? "Сохранить изменения" : "Добавить инструмент"}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AdminShell>
   );
 }
