@@ -110,19 +110,41 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   crypto: "Крипта",
 };
 
-export const CARD_NETWORKS = ["visa", "mastercard"] as const;
-export type CardNetwork = (typeof CARD_NETWORKS)[number];
-export const CARD_NETWORK_LABELS: Record<CardNetwork, string> = {
+export const PAYMENT_ACCOUNT_TYPES = [
+  "visa",
+  "mastercard",
+  "unionpay",
+  "paypal",
+  "crypto",
+] as const;
+export type PaymentAccountType = (typeof PAYMENT_ACCOUNT_TYPES)[number];
+
+export const PAYMENT_ACCOUNT_TYPE_LABELS: Record<PaymentAccountType, string> = {
   visa: "Visa",
   mastercard: "MasterCard",
+  unionpay: "UnionPay",
+  paypal: "PayPal",
+  crypto: "Crypto",
 };
 
-export const CARD_CURRENCIES = [
+export const PAYMENT_ACCOUNT_TYPE_CURRENCIES: Record<
+  PaymentAccountType,
+  readonly string[]
+> = {
+  visa: ["USD", "EUR", "RUB"],
+  mastercard: ["USD", "EUR", "RUB"],
+  unionpay: ["CNY", "RUB"],
+  paypal: ["USD", "RUB"],
+  crypto: ["USDT"],
+};
+
+export const PAYMENT_CURRENCY_OPTIONS = [
   { code: "USD", symbol: "$", label: "Доллар" },
   { code: "EUR", symbol: "€", label: "Евро" },
   { code: "RUB", symbol: "₽", label: "Рубли" },
+  { code: "CNY", symbol: "¥", label: "Юани" },
+  { code: "USDT", symbol: "₮", label: "" },
 ] as const;
-export type CardCurrency = (typeof CARD_CURRENCIES)[number]["code"];
 
 export const WAREHOUSE_KIND_LABELS: Record<string, string> = {
   store: "Склад магазина",

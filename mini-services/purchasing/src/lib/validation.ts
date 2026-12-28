@@ -46,7 +46,7 @@ export const PAYMENT_METHODS = ["card", "paypal", "crypto"] as const;
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
-export const CARD_NETWORKS = ["visa", "mastercard"] as const;
+export const CARD_NETWORKS = ["visa", "mastercard", "unionpay"] as const;
 export type CardNetwork = (typeof CARD_NETWORKS)[number];
 
 const cardNetworkSchema = z
@@ -55,13 +55,13 @@ const cardNetworkSchema = z
   .transform((value) => value.toLowerCase())
   .refine(
     (value) => value === "" || (CARD_NETWORKS as readonly string[]).includes(value),
-    { message: "Платёжная система — Visa или MasterCard" },
+    { message: "Платёжная система — Visa, MasterCard или UnionPay" },
   );
 
 const paymentCurrencySchema = z
   .string()
   .trim()
-  .regex(/^[A-Za-z]{3}$/, "Валюта — не латинский код")
+  .regex(/^(?:[A-Za-z]{3}|USDT)$/i, "Валюта — код из 3 букв или USDT")
   .transform((value) => value.toUpperCase());
 
 const paymentCurrenciesSchema = z
@@ -341,7 +341,7 @@ export const createPaymentAccountSchema = z.object({
   kind: paymentMethodSchema,
   cardNetwork: cardNetworkSchema.optional().default(""),
   accountId: z.string().trim().max(300).optional().default(""),
-  currency: paymentCurrencySchema.optional().default("USD"),
+  currency: paymentCurrencySchema.optional(),
   currencies: paymentCurrenciesSchema.optional(),
   isEnabled: z.boolean().optional().default(true),
   comment: z.string().trim().max(1000).optional().default(""),

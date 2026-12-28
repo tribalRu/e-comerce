@@ -1,22 +1,16 @@
-// Небольшие SVG-логотипы Visa и MasterCard для формы и таблицы платежей.
+// Небольшие SVG-логотипы типов платёжных инструментов:
+// Visa, MasterCard, UnionPay, PayPal и Crypto (USDT).
 
-import type { CardNetwork } from "@/lib/purchase-ui";
-
-export function CardNetworkLogo({
-  network,
+export function PaymentTypeLogo({
+  type,
   className,
 }: {
-  network: CardNetwork | string;
+  type: string;
   className?: string;
 }) {
-  if (network === "visa") {
+  if (type === "visa") {
     return (
-      <svg
-        viewBox="0 0 76 32"
-        className={className}
-        role="img"
-        aria-label="Visa"
-      >
+      <svg viewBox="0 0 76 32" className={className} role="img" aria-label="Visa">
         <rect
           x="0.75"
           y="0.75"
@@ -42,7 +36,7 @@ export function CardNetworkLogo({
       </svg>
     );
   }
-  if (network === "mastercard") {
+  if (type === "mastercard") {
     return (
       <svg
         viewBox="0 0 76 32"
@@ -72,6 +66,111 @@ export function CardNetworkLogo({
           fill="#111827"
         >
           mastercard
+        </text>
+      </svg>
+    );
+  }
+  if (type === "unionpay") {
+    return (
+      <svg
+        viewBox="0 0 76 32"
+        className={className}
+        role="img"
+        aria-label="UnionPay"
+      >
+        <rect
+          x="0.75"
+          y="0.75"
+          width="74.5"
+          height="30.5"
+          rx="5"
+          className="fill-white stroke-gray-200 dark:stroke-white/20"
+          strokeWidth="1.5"
+        />
+        <rect x="10" y="5" width="18" height="14" rx="2.5" fill="#E21836" fillOpacity="0.9" />
+        <rect x="24" y="5" width="18" height="14" rx="2.5" fill="#00447C" fillOpacity="0.88" />
+        <rect x="38" y="5" width="18" height="14" rx="2.5" fill="#007B84" fillOpacity="0.88" />
+        <text
+          x="38"
+          y="27.5"
+          textAnchor="middle"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="7.5"
+          fontWeight="700"
+          fill="#1F2E4A"
+        >
+          UnionPay
+        </text>
+      </svg>
+    );
+  }
+  if (type === "paypal") {
+    return (
+      <svg
+        viewBox="0 0 76 32"
+        className={className}
+        role="img"
+        aria-label="PayPal"
+      >
+        <rect
+          x="0.75"
+          y="0.75"
+          width="74.5"
+          height="30.5"
+          rx="5"
+          className="fill-white stroke-gray-200 dark:stroke-white/20"
+          strokeWidth="1.5"
+        />
+        <text
+          x="38"
+          y="23"
+          textAnchor="middle"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="16"
+          fontStyle="italic"
+          fontWeight="800"
+        >
+          <tspan fill="#003087">Pay</tspan>
+          <tspan fill="#009CDE">Pal</tspan>
+        </text>
+      </svg>
+    );
+  }
+  if (type === "crypto") {
+    return (
+      <svg
+        viewBox="0 0 76 32"
+        className={className}
+        role="img"
+        aria-label="Crypto USDT"
+      >
+        <rect
+          x="0.75"
+          y="0.75"
+          width="74.5"
+          height="30.5"
+          rx="5"
+          className="fill-white stroke-gray-200 dark:stroke-white/20"
+          strokeWidth="1.5"
+        />
+        <circle cx="22" cy="16" r="10" fill="#26A17B" />
+        <path
+          d="M16 12.5 H28 M22 12.5 V22 M18.5 17.5 H25.5"
+          stroke="#FFFFFF"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <text
+          x="49"
+          y="20.5"
+          textAnchor="middle"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="12"
+          fontWeight="800"
+          fill="#26A17B"
+        >
+          USDT
         </text>
       </svg>
     );

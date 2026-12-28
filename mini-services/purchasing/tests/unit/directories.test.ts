@@ -543,13 +543,78 @@ describe("платёжные инструменты", () => {
       currencies: "RUB",
     });
 
-    // Для не-карты платёжная система очищается, валюта одна
+    // Для не-карты платёжная система очищается, остаются только допустимые валюты
     const paypal = await updatePaymentAccount(card.id, { kind: "paypal" });
-    expect(paypal).toMatchObject({ kind: "paypal", cardNetwork: "", currencies: "EUR" });
+    expect(paypal).toMatchObject({
+      kind: "paypal",
+      cardNetwork: "",
+      currency: "RUB",
+      currencies: "RUB",
+    });
 
     expect(await listPaymentAccounts()).toHaveLength(2);
     await deletePaymentAccount(account.id);
     await deletePaymentAccount(card.id);
     expect(await db.paymentAccount.count()).toBe(0);
+  });
+
+  it("UnionPay, PayPal, Crypto: валюты по типу и проверка допустимых", async () => {
+    const unionpay = await createPaymentAccount({
+      name: "UnionPay Card",
+      kind: "card",
+      cardNetwork: "unionpay",
+      currencies: ["CNY", "RUB"],
+    });
+    expect(unionpay).toMatchObject({
+      cardNetwork: "unionpay",
+      currency: "CNY",
+      currencies: "CNY,RUB",
+    });
+
+    const crypto = await createPaymentAccount({
+      name: "Crypto Wallet",
+      kind: "crypto",
+    });
+    expect(crypto).toMatchObject({
+      kind: "crypto",
+      cardNetwork: "",
+      currency: "USDT",
+      currencies: "USDT",
+    });
+
+    const paypal = await createPaymentAccount({
+      name: "PayPal Main",
+      kind: "paypal",
+      currencies: ["USD", "RUB"],
+    });
+    expect(paypal).toMatchObject({
+      kind: "paypal",
+      currency: "USD",
+      currencies: "USD,RUB",
+    });
+
+    await expect(
+      createPaymentAccount({
+        name: "Bad Visa",
+        kind: "card",
+        cardNetwork: "visa",
+        currencies: ["CNY"],
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "PAYMENT_CURRENCY_NOT_ALLOWED" });
+    await expect(
+      updatePaymentAccount(unionpay.id, { currencies: ["USD"] }),
+    ).rejects.toMatchObject({ status: 400, code: "PAYMENT_CURRENCY_NOT_ALLOWED" });
+
+    const switched = await updatePaymentAccount(paypal.id, { kind: "crypto" });
+    expect(switched).toMatchObject({
+      kind: "crypto",
+      cardNetwork: "",
+      currency: "USDT",
+      currencies: "USDT",
+    });
+
+    await deletePaymentAccount(unionpay.id);
+    await deletePaymentAccount(crypto.id);
+    await deletePaymentAccount(paypal.id);
   });
 });

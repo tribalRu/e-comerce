@@ -113,6 +113,7 @@ describe("zod-схемы purchasing", () => {
       name: " Карта Premium ",
       kind: "card",
       cardNetwork: "Visa",
+      currency: "usd",
       currencies: ["usd", "eur", "rub"],
     });
     expect(parsed).toMatchObject({
@@ -122,6 +123,13 @@ describe("zod-схемы purchasing", () => {
       currency: "USD",
       currencies: ["USD", "EUR", "RUB"],
     });
+    expect(
+      createPaymentAccountSchema.parse({
+        name: "Crypto wallet",
+        kind: "crypto",
+        currencies: ["usdt"],
+      }).currencies,
+    ).toEqual(["USDT"]);
     expect(
       createPaymentAccountSchema.safeParse({
         name: "Карта",

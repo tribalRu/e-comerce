@@ -18,17 +18,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
-import { CardNetworkLogo } from "@/components/card-network-logos";
+import { PaymentTypeLogo } from "@/components/card-network-logos";
 import { formatDate } from "@/lib/admin-theme";
 import type { ExchangeRateView, PaymentAccountView } from "@/lib/admin-types";
 import {
-  CARD_CURRENCIES,
-  CARD_NETWORKS,
-  CARD_NETWORK_LABELS,
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
+  PAYMENT_ACCOUNT_TYPES,
+  PAYMENT_ACCOUNT_TYPE_CURRENCIES,
+  PAYMENT_ACCOUNT_TYPE_LABELS,
+  PAYMENT_CURRENCY_OPTIONS,
   PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  type PaymentAccountType,
 } from "@/lib/purchase-ui";
 import {
   CARD_CLASS,
@@ -49,6 +50,24 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function accountTypeOf(account: { kind: string; cardNetwork: string }): string {
+  if (account.kind === "card") {
+    return (PAYMENT_ACCOUNT_TYPES as readonly string[]).includes(account.cardNetwork)
+      ? account.cardNetwork
+      : "";
+  }
+  if (account.kind === "paypal" || account.kind === "crypto") return account.kind;
+  return "";
+}
+
+function accountTypeLabel(account: PaymentAccountView): string {
+  const type = accountTypeOf(account);
+  if (type && type in PAYMENT_ACCOUNT_TYPE_LABELS) {
+    return PAYMENT_ACCOUNT_TYPE_LABELS[type as PaymentAccountType];
+  }
+  return PAYMENT_METHOD_LABELS[account.kind] ?? account.kind;
+}
+
 export function PaymentsView() {
   const [accounts, setAccounts] = useState<PaymentAccountView[] | null>(null);
   const [rates, setRates] = useState<ExchangeRateView[] | null>(null);
@@ -58,11 +77,9 @@ export function PaymentsView() {
 
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [accountName, setAccountName] = useState("");
-  const [accountKind, setAccountKind] = useState("card");
-  const [cardNetwork, setCardNetwork] = useState("");
+  const [accountType, setAccountType] = useState<string>("visa");
   const [accountId, setAccountId] = useState("");
-  const [currency, setCurrency] = useState("USD");
-  const [cardCurrencies, setCardCurrencies] = useState<string[]>(["USD"]);
+  const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD"]);
   const [isEnabled, setIsEnabled] = useState(true);
   const [accountComment, setAccountComment] = useState("");
 
@@ -105,75 +122,73 @@ export function PaymentsView() {
   const resetAccountForm = () => {
     setEditingAccountId(null);
     setAccountName("");
-    setAccountKind("card");
-    setCardNetwork("");
+    setAccountType("visa");
     setAccountId("");
-    setCurrency("USD");
-    setCardCurrencies(["USD"]);
+    setSelectedCurrencies(["USD"]);
     setIsEnabled(true);
     setAccountComment("");
   };
 
   const startEditAccount = (account: PaymentAccountView) => {
+    const type = accountTypeOf(account);
     const storedCurrencies = (account.currencies || account.currency)
       .split(",")
       .map((value) => value.trim().toUpperCase())
       .filter(Boolean);
+    const defaults = type
+      ? PAYMENT_ACCOUNT_TYPE_CURRENCIES[type as PaymentAccountType]
+      : undefined;
     setEditingAccountId(account.id);
     setAccountName(account.name);
-    setAccountKind(account.kind);
-    setCardNetwork(account.cardNetwork ?? "");
+    setAccountType(type);
     setAccountId(account.accountId);
-    setCurrency(account.currency || storedCurrencies[0] || "USD");
-    setCardCurrencies(
-      storedCurrencies.length > 0 ? [...new Set(storedCurrencies)] : ["USD"],
+    setSelectedCurrencies(
+      storedCurrencies.length > 0
+        ? [...new Set(storedCurrencies)]
+        : defaults?.[0]
+          ? [defaults[0]]
+          : ["USD"],
     );
     setIsEnabled(account.isEnabled);
     setAccountComment(account.comment);
   };
 
-  const toggleCardCurrency = (code: string) => {
-    setCardCurrencies((current) => {
-      if (current.includes(code)) return current.filter((item) => item !== code);
-      return CARD_CURRENCIES.map((item) => item.code).filter(
-        (item) => item === code || current.includes(item),
-      );
+  const selectAccountType = (nextType: PaymentAccountType) => {
+    setAccountType(nextType);
+    const allowed = PAYMENT_ACCOUNT_TYPE_CURRENCIES[nextType];
+    setSelectedCurrencies((current) => {
+      const kept = current.filter((code) => allowed.includes(code));
+      return kept.length > 0 ? kept : [allowed[0]];
     });
   };
 
-  const handleAccountKindChange = (value: string) => {
-    setAccountKind(value);
-    if (value === "card") {
-      const code = currency.trim().toUpperCase();
-      if (
-        code &&
-        cardCurrencies.length === 1 &&
-        cardCurrencies[0] !== code &&
-        CARD_CURRENCIES.some((item) => item.code === code)
-      ) {
-        setCardCurrencies([code]);
+  const toggleCurrency = (code: string) => {
+    if (!accountType) return;
+    const allowed = PAYMENT_ACCOUNT_TYPE_CURRENCIES[accountType as PaymentAccountType];
+    setSelectedCurrencies((current) => {
+      if (current.includes(code)) {
+        if (current.length <= 1) return current;
+        return current.filter((item) => item !== code);
       }
-    } else if (cardCurrencies.length > 0) {
-      setCurrency(cardCurrencies[0]);
-    }
+      return allowed.filter((item) => item === code || current.includes(item));
+    });
   };
 
   const saveAccount = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
     setNotice(null);
-    const isCard = accountKind === "card";
-    const selectedCurrencies = isCard
-      ? cardCurrencies
-      : [currency.trim().toUpperCase() || "USD"];
-    if (isCard && !cardNetwork) {
-      setError("Выберите платёжную систему Visa или MasterCard");
+    if (!accountType) {
+      setError("Выберите тип платёжного инструмента");
       return;
     }
-    if (isCard && selectedCurrencies.length === 0) {
+    if (selectedCurrencies.length === 0) {
       setError("Выберите хотя бы одну валюту");
       return;
     }
+    const isCard = ["visa", "mastercard", "unionpay"].includes(accountType);
+    const kind = isCard ? "card" : accountType;
+    const cardNetwork = isCard ? accountType : "";
     setSaving(true);
     const response = await fetch(
       editingAccountId
@@ -184,8 +199,8 @@ export function PaymentsView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: accountName.trim(),
-          kind: accountKind,
-          cardNetwork: isCard ? cardNetwork : "",
+          kind,
+          cardNetwork,
           accountId: accountId.trim(),
           currency: selectedCurrencies[0] ?? "USD",
           currencies: selectedCurrencies,
@@ -248,6 +263,14 @@ export function PaymentsView() {
     load();
   };
 
+  const availableCurrencyOptions = accountType
+    ? PAYMENT_CURRENCY_OPTIONS.filter((option) =>
+        PAYMENT_ACCOUNT_TYPE_CURRENCIES[accountType as PaymentAccountType].includes(
+          option.code,
+        ),
+      )
+    : [];
+
   return (
     <AdminShell active="payments">
       <AdminPageHeader
@@ -281,102 +304,6 @@ export function PaymentsView() {
                 required
               />
             </div>
-            <div className={accountKind === "card" ? "lg:col-span-2" : undefined}>
-              <Label htmlFor="account-kind">Способ</Label>
-              <select
-                id="account-kind"
-                value={accountKind}
-                onChange={(event) => handleAccountKindChange(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {PAYMENT_METHOD_LABELS[method]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {accountKind === "card" ? (
-              <>
-                <div className="lg:col-span-2">
-                  <Label id="account-network-label">Платёжная система</Label>
-                  <div
-                    role="radiogroup"
-                    aria-labelledby="account-network-label"
-                    className="mt-1.5 grid grid-cols-2 gap-2"
-                  >
-                    {CARD_NETWORKS.map((network) => {
-                      const selected = cardNetwork === network;
-                      return (
-                        <button
-                          key={network}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          aria-label={CARD_NETWORK_LABELS[network]}
-                          onClick={() => setCardNetwork(network)}
-                          className={cn(
-                            "flex h-12 items-center justify-center gap-2 rounded-lg border px-3 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
-                            selected
-                              ? "border-[#CC0000] bg-[#FCE8E8] text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
-                              : "border-input bg-transparent text-gray-700 hover:border-gray-400 dark:text-gray-200",
-                          )}
-                        >
-                          <CardNetworkLogo network={network} className="h-8 w-auto" />
-                          <span className="text-sm font-medium">
-                            {CARD_NETWORK_LABELS[network]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="lg:col-span-2">
-                  <Label id="account-currencies-label">Валюты карты</Label>
-                  <div
-                    role="group"
-                    aria-labelledby="account-currencies-label"
-                    className="mt-1.5 flex flex-wrap gap-2"
-                  >
-                    {CARD_CURRENCIES.map((currencyOption) => {
-                      const selected = cardCurrencies.includes(currencyOption.code);
-                      return (
-                        <button
-                          key={currencyOption.code}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => toggleCardCurrency(currencyOption.code)}
-                          className={cn(
-                            "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
-                            selected
-                              ? "border-[#CC0000] bg-[#FCE8E8] font-semibold text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
-                              : "border-input text-gray-600 hover:border-gray-400 dark:text-gray-300",
-                          )}
-                        >
-                          <span className="text-base font-semibold">{currencyOption.symbol}</span>
-                          <span>{currencyOption.label}</span>
-                          <span className="text-xs opacity-70">{currencyOption.code}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div>
-                <Label htmlFor="account-currency">Валюта</Label>
-                <Input
-                  id="account-currency"
-                  value={currency}
-                  onChange={(event) => setCurrency(event.target.value)}
-                  className="mt-1.5"
-                  maxLength={3}
-                />
-              </div>
-            )}
-
             <div className="lg:col-span-2">
               <Label htmlFor="account-ref">Реквизиты (без секретов)</Label>
               <Input
@@ -387,6 +314,78 @@ export function PaymentsView() {
                 className="mt-1.5"
               />
             </div>
+
+            <div className="lg:col-span-4">
+              <Label id="account-type-label">Тип</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="account-type-label"
+                className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+              >
+                {PAYMENT_ACCOUNT_TYPES.map((type) => {
+                  const selected = accountType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={PAYMENT_ACCOUNT_TYPE_LABELS[type]}
+                      onClick={() => selectAccountType(type)}
+                      className={cn(
+                        "flex h-12 items-center justify-center gap-2 rounded-lg border px-2 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
+                        selected
+                          ? "border-[#CC0000] bg-[#FCE8E8] text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
+                          : "border-input bg-transparent text-gray-700 hover:border-gray-400 dark:text-gray-200",
+                      )}
+                    >
+                      <PaymentTypeLogo type={type} className="h-7 w-auto" />
+                      <span className="text-sm font-medium">
+                        {PAYMENT_ACCOUNT_TYPE_LABELS[type]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="lg:col-span-2">
+              <Label id="account-currencies-label">Валюты</Label>
+              {accountType ? (
+                <div
+                  role="group"
+                  aria-labelledby="account-currencies-label"
+                  className="mt-1.5 flex flex-wrap gap-2"
+                >
+                  {availableCurrencyOptions.map((currencyOption) => {
+                    const selected = selectedCurrencies.includes(currencyOption.code);
+                    return (
+                      <button
+                        key={currencyOption.code}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleCurrency(currencyOption.code)}
+                        className={cn(
+                          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20",
+                          selected
+                            ? "border-[#CC0000] bg-[#FCE8E8] font-semibold text-[#CC0000] dark:border-[#CC0000] dark:bg-[#CC0000]/15 dark:text-red-300"
+                            : "border-input text-gray-600 hover:border-gray-400 dark:text-gray-300",
+                        )}
+                      >
+                        <span className="text-base font-semibold">{currencyOption.symbol}</span>
+                        {currencyOption.label ? <span>{currencyOption.label}</span> : null}
+                        <span className="text-xs opacity-70">{currencyOption.code}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                  Сначала выберите тип инструмента
+                </p>
+              )}
+            </div>
+
             <div className="lg:col-span-2">
               <Label htmlFor="account-comment">Комментарий</Label>
               <Input
@@ -442,7 +441,7 @@ export function PaymentsView() {
               <TableHeader>
                 <TableRow className="border-gray-100 hover:bg-transparent">
                   <TableHead>Название</TableHead>
-                  <TableHead>Способ</TableHead>
+                  <TableHead>Тип</TableHead>
                   <TableHead>Реквизиты</TableHead>
                   <TableHead>Валюта</TableHead>
                   <TableHead>Статус</TableHead>
@@ -462,13 +461,18 @@ export function PaymentsView() {
                     </TableCell>
                     <TableCell className="text-sm text-gray-700 dark:text-gray-300">
                       <span className="inline-flex items-center gap-2">
-                        {PAYMENT_METHOD_LABELS[account.kind] ?? account.kind}
-                        {account.kind === "card" && account.cardNetwork ? (
-                          <CardNetworkLogo
-                            network={account.cardNetwork}
-                            className="h-6 w-auto"
-                          />
-                        ) : null}
+                        {(() => {
+                          const type = accountTypeOf(account);
+                          const label = accountTypeLabel(account);
+                          return type ? (
+                            <>
+                              <PaymentTypeLogo type={type} className="h-7 w-auto" />
+                              <span>{label}</span>
+                            </>
+                          ) : (
+                            label
+                          );
+                        })()}
                       </span>
                     </TableCell>
                     <TableCell className="text-sm text-gray-700 dark:text-gray-300">
