@@ -206,7 +206,6 @@ export function WarehousesView() {
                     <TableHead>Название</TableHead>
                     <TableHead>Тип</TableHead>
                     <TableHead>Страна</TableHead>
-                    <TableHead>Адрес</TableHead>
                     <TableHead>Статус</TableHead>
                     <TableHead>Позиций остатка</TableHead>
                     <TableHead className="w-[88px]" />
@@ -223,9 +222,6 @@ export function WarehousesView() {
                       </TableCell>
                       <TableCell className="text-sm text-gray-700">
                         {warehouse.country || "—"}
-                      </TableCell>
-                      <TableCell className="max-w-[320px] text-sm text-gray-700">
-                        {warehouse.address || "—"}
                       </TableCell>
                       <TableCell>
                         <span
