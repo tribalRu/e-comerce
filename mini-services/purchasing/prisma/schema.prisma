@@ -267,12 +267,16 @@ model Payment {
   accountName      String        @default("")
   // Идентификатор платёжного инструмента (маскированная карта, e-mail PayPal, адрес кошелька)
   accountId        String        @default("")
+  // Ссылка на справочник платёжных инструментов (если оплата выбрана из него)
+  paymentAccountId String?
+  paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
   transactionId    String        @default("") // номер транзакции у платёжной системы
   paidAt           DateTime      @default(now())
   comment          String        @default("")
   createdAt        DateTime      @default(now())
 
   @@index([purchaseOrderId])
+  @@index([paymentAccountId])
 }
 
 // Справочник платёжных инструментов: карты банков, PayPal-аккаунты,
@@ -295,6 +299,7 @@ model PaymentAccount {
   cardImage String   @default("")
   createdAt DateTime @default(now())
   transactions PaymentAccountTransaction[]
+  payments     Payment[]
 }
 
 // Операция по платёжному инструменту: пополнение или корректировка баланса.

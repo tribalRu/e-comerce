@@ -207,6 +207,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         paymentMethod: payMethod,
         accountName: payAccountName.trim(),
         accountId: payAccountRef.trim(),
+        paymentAccountId: payAccountId || null,
         transactionId: payTransactionId.trim(),
         ...(payRate !== "" ? { exchangeRate: Number(payRate) } : {}),
         ...(payRate !== "" ? { exchangeRateSource: payRateSource } : {}),

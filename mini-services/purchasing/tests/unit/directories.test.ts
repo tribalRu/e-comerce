@@ -6,10 +6,12 @@ import {
   createPaymentAccount,
   createPaymentAccountTransaction,
   deletePaymentAccount,
+  getPaymentAccountHistory,
   listPaymentAccounts,
   listPaymentAccountsWithTransactions,
   updatePaymentAccount,
 } from "@/lib/payment-accounts";
+import { createPurchaseOrder, recordOrderPayment } from "@/lib/purchase-orders";
 import {
   createSupplier,
   deleteSupplier,
@@ -738,5 +740,87 @@ describe("платёжные инструменты", () => {
 
     await deletePaymentAccount(card.id);
     expect(await db.paymentAccountTransaction.count()).toBe(0);
+  });
+
+  it("история инструмента включает оплаты заказов с поставщиком", async () => {
+    const supplier = await createSupplier({
+      name: "History Supplier",
+      country: "US",
+      status: "active",
+      comment: "",
+      addresses: [],
+    });
+    const card = await createPaymentAccount({
+      name: "History Card",
+      kind: "card",
+      cardNetwork: "visa",
+      accountId: "**** 4321",
+      currencies: ["USD", "RUB"],
+    });
+    await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 300,
+      currency: "USD",
+      rate: 92,
+      occurredAt: new Date("2026-12-10T10:00:00Z"),
+    });
+    const { order } = await createPurchaseOrder({
+      supplierId: supplier.id,
+      items: [
+        {
+          productId: 1,
+          name: "Товар",
+          sourceCodes: "",
+          quantity: 1,
+          unitUSD: 150,
+          comment: "",
+        },
+      ],
+      shippingUSD: 0,
+      currency: "USD",
+      comment: "",
+    });
+    const explicit = await recordOrderPayment(order.id, {
+      amountUSD: 100,
+      paymentMethod: "card",
+      accountName: card.name,
+      accountId: card.accountId,
+      paymentAccountId: card.id,
+      exchangeRate: 91,
+      exchangeRateSource: "manual",
+      transactionId: "tx-history-1",
+      comment: "Оплата заказа",
+    });
+    expect(explicit.payment.paymentAccountId).toBe(card.id);
+
+    // Оплата без явного id, но с названием инструмента — тоже привязывается
+    const byName = await recordOrderPayment(order.id, {
+      amountUSD: 50,
+      paymentMethod: "card",
+      accountName: card.name,
+      accountId: card.accountId,
+      transactionId: "tx-history-2",
+      comment: "",
+    });
+    expect(byName.payment.paymentAccountId).toBe(card.id);
+
+    const history = await getPaymentAccountHistory(card.id);
+    expect(history.transactions).toHaveLength(1);
+    expect(history.payments).toHaveLength(2);
+    expect(history.payments[0]).toMatchObject({
+      paymentAccountId: card.id,
+      transactionId: "tx-history-2",
+      purchaseOrder: {
+        number: order.number,
+        supplier: { id: supplier.id, name: "History Supplier" },
+      },
+    });
+    expect(history.balances).toEqual([
+      { currency: "USD", amount: 300 },
+      { currency: "RUB", amount: 0 },
+    ]);
+
+    await deletePaymentAccount(card.id);
+    expect((await db.payment.findUnique({ where: { id: explicit.payment.id } }))?.paymentAccountId).toBeNull();
   });
 });

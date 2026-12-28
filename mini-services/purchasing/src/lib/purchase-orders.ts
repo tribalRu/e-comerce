@@ -241,6 +241,23 @@ export async function recordOrderPayment(
     }
     const paidAt = input.paidAt ?? new Date();
 
+    let paymentAccountId = input.paymentAccountId ?? null;
+    if (paymentAccountId) {
+      const account = await tx.paymentAccount.findUnique({
+        where: { id: paymentAccountId },
+        select: { id: true },
+      });
+      if (!account) {
+        throw badRequest("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+      }
+    } else if (input.accountName) {
+      const matched = await tx.paymentAccount.findUnique({
+        where: { name: input.accountName },
+        select: { id: true },
+      });
+      if (matched) paymentAccountId = matched.id;
+    }
+
     const payment = await tx.payment.create({
       data: {
         purchaseOrderId: orderId,
@@ -251,6 +268,7 @@ export async function recordOrderPayment(
         paymentMethod: input.paymentMethod,
         accountName: input.accountName ?? "",
         accountId: input.accountId ?? "",
+        paymentAccountId,
         transactionId: input.transactionId ?? "",
         paidAt,
         comment: input.comment ?? "",

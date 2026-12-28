@@ -1,11 +1,14 @@
 "use client";
 
-// Экран платежного инструмента: карточка, балансы и полная история операций.
+// Экран платёжного инструмента: компактная шапка, балансы и история операций
+// (пополнения, корректировки и оплаты заказов) с живым поиском и фильтрами.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { PaymentHistoryTable } from "@/components/payment-history-table";
 import { PaymentTypeLogo } from "@/components/card-network-logos";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PaymentAccountView } from "@/lib/admin-types";
 import {
@@ -15,25 +18,53 @@ import {
   formatAmount,
   maskRequisites,
 } from "@/lib/payment-account-ui";
-import { ERROR_BANNER_CLASS } from "@/lib/ui";
+import {
+  PAYMENT_OPERATION_LABELS,
+  buildPaymentAccountOperations,
+  filterPaymentHistoryOperations,
+  type PaymentHistoryFilters,
+  type PaymentOperationFilter,
+  type PaymentPeriodKind,
+} from "@/lib/payment-history";
+import { ERROR_BANNER_CLASS, SELECT_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+import { Search, X } from "lucide-react";
 
 export function PaymentAccountHistoryView({ accountId }: { accountId: string }) {
   const [account, setAccount] = useState<PaymentAccountView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [search, setSearch] = useState("");
+  const [kindFilter, setKindFilter] = useState<PaymentOperationFilter>("all");
+  const [periodKind, setPeriodKind] = useState<PaymentPeriodKind>("all");
+  const [dateFilter, setDateFilter] = useState("");
+  const [monthFilter, setMonthFilter] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
+  const [supplierFilter, setSupplierFilter] = useState("all");
+
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetch("/api/admin/payment-accounts", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("accounts"))))
-      .then((data: { accounts: PaymentAccountView[] }) => {
-        const found = data.accounts.find((item) => item.id === accountId) ?? null;
-        setAccount(found);
-        if (!found) setError("Платёжный инструмент не найден");
+    fetch(`/api/admin/payment-accounts/${accountId}/history`, { cache: "no-store" })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as
+          | { account?: PaymentAccountView; error?: string }
+          | null;
+        if (!res.ok || !data?.account) {
+          throw new Error(data?.error ?? "Не удалось загрузить историю операций");
+        }
+        return data.account;
       })
-      .catch(() => setError("Не удалось загрузить историю операций"))
+      .then((loaded) => setAccount(loaded))
+      .catch((loadError: unknown) => {
+        setAccount(null);
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Не удалось загрузить историю операций",
+        );
+      })
       .finally(() => setLoading(false));
   }, [accountId]);
 
@@ -56,6 +87,62 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
   const type = account ? accountTypeOf(account) : "";
   const label = account ? accountTypeLabel(account) : "";
   const requisites = account ? maskRequisites(account.accountId) : "";
+
+  const operations = useMemo(() => buildPaymentAccountOperations(account), [account]);
+  const filters = useMemo<PaymentHistoryFilters>(
+    () => ({
+      search,
+      kind: kindFilter,
+      periodKind,
+      date: dateFilter,
+      month: monthFilter,
+      year: yearFilter,
+      supplier: supplierFilter,
+    }),
+    [search, kindFilter, periodKind, dateFilter, monthFilter, yearFilter, supplierFilter],
+  );
+  const filteredOperations = useMemo(
+    () => filterPaymentHistoryOperations(operations, filters),
+    [operations, filters],
+  );
+
+  const supplierOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const operation of operations) {
+      if (operation.supplierId) map.set(operation.supplierId, operation.supplierName);
+    }
+    return [...map.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  }, [operations]);
+
+  const yearOptions = useMemo(
+    () =>
+      [...new Set(operations.map((operation) => operation.occurredAt.slice(0, 4)).filter(Boolean))]
+        .sort()
+        .reverse(),
+    [operations],
+  );
+
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      kindFilter !== "all" ||
+      periodKind !== "all" ||
+      dateFilter ||
+      monthFilter ||
+      yearFilter ||
+      supplierFilter !== "all",
+  );
+
+  const resetFilters = () => {
+    setSearch("");
+    setKindFilter("all");
+    setPeriodKind("all");
+    setDateFilter("");
+    setMonthFilter("");
+    setYearFilter("");
+    setSupplierFilter("all");
+  };
 
   return (
     <AdminShell active="payments">
@@ -147,8 +234,127 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
             <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">
               История операций
             </h2>
-            <div className="mt-3">
-              <PaymentHistoryTable transactions={account.transactions ?? []} />
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[220px] flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="history-search"
+                  aria-label="Поиск по истории операций"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Поиск по дате, операции, сумме, валюте, поставщику…"
+                  className="h-9 rounded-lg pl-9 text-sm"
+                />
+              </div>
+
+              <select
+                aria-label="Тип операции"
+                value={kindFilter}
+                onChange={(event) =>
+                  setKindFilter(event.target.value as PaymentOperationFilter)
+                }
+                className={cn(SELECT_CLASS, "h-9 w-auto")}
+              >
+                <option value="all">Все операции</option>
+                <option value="topup">{PAYMENT_OPERATION_LABELS.topup}</option>
+                <option value="adjustment">{PAYMENT_OPERATION_LABELS.adjustment}</option>
+                <option value="payment">{PAYMENT_OPERATION_LABELS.payment}</option>
+              </select>
+
+              <select
+                aria-label="Период"
+                value={periodKind}
+                onChange={(event) => setPeriodKind(event.target.value as PaymentPeriodKind)}
+                className={cn(SELECT_CLASS, "h-9 w-auto")}
+              >
+                <option value="all">Все даты</option>
+                <option value="date">Дата</option>
+                <option value="month">Месяц</option>
+                <option value="year">Год</option>
+              </select>
+
+              {periodKind === "date" ? (
+                <Input
+                  aria-label="Дата операции"
+                  type="date"
+                  value={dateFilter}
+                  onChange={(event) => setDateFilter(event.target.value)}
+                  className="h-9 w-[150px] rounded-lg text-sm"
+                />
+              ) : null}
+
+              {periodKind === "month" ? (
+                <Input
+                  aria-label="Месяц операции"
+                  type="month"
+                  value={monthFilter}
+                  onChange={(event) => setMonthFilter(event.target.value)}
+                  className="h-9 w-[160px] rounded-lg text-sm"
+                />
+              ) : null}
+
+              {periodKind === "year" ? (
+                <select
+                  aria-label="Год операции"
+                  value={yearFilter}
+                  onChange={(event) => setYearFilter(event.target.value)}
+                  className={cn(SELECT_CLASS, "h-9 w-auto")}
+                >
+                  <option value="">Все годы</option>
+                  {yearOptions.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              <select
+                aria-label="Поставщик"
+                value={supplierFilter}
+                onChange={(event) => setSupplierFilter(event.target.value)}
+                className={cn(SELECT_CLASS, "h-9 w-auto")}
+              >
+                <option value="all">Все поставщики</option>
+                <option value="none">— без поставщика —</option>
+                {supplierOptions.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetFilters}
+                  className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-gray-100"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                  Сбросить
+                </Button>
+              ) : null}
+
+              <span className="ml-auto text-xs text-gray-400">
+                Показано {filteredOperations.length} из {operations.length}
+              </span>
+            </div>
+
+            <div className="mt-4">
+              <PaymentHistoryTable
+                operations={filteredOperations}
+                emptyMessage={
+                  operations.length === 0
+                    ? "Операций пока нет."
+                    : "Ничего не найдено по выбранным фильтрам."
+                }
+              />
             </div>
           </div>
         </>

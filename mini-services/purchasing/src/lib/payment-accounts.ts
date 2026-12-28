@@ -28,11 +28,35 @@ const adminAccountsInclude = {
   },
 } satisfies Prisma.PaymentAccountInclude;
 
+const accountHistoryInclude = {
+  transactions: {
+    orderBy: [{ occurredAt: "desc" as const }, { createdAt: "desc" as const }],
+  },
+  payments: {
+    orderBy: [{ paidAt: "desc" as const }, { createdAt: "desc" as const }],
+    include: {
+      purchaseOrder: {
+        select: {
+          id: true,
+          number: true,
+          supplier: { select: { id: true, name: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.PaymentAccountInclude;
+
 type PaymentAccountWithTransactions = Prisma.PaymentAccountGetPayload<{
   include: typeof adminAccountsInclude;
 }>;
 
 export type PaymentAccountAdminView = PaymentAccountWithTransactions & {
+  balances: PaymentAccountBalance[];
+};
+
+export type PaymentAccountHistoryAdminView = Prisma.PaymentAccountGetPayload<{
+  include: typeof accountHistoryInclude;
+}> & {
   balances: PaymentAccountBalance[];
 };
 
@@ -136,6 +160,20 @@ export async function listPaymentAccountsWithTransactions(): Promise<
     ...account,
     balances: calculatePaymentAccountBalances(account, account.transactions),
   }));
+}
+
+export async function getPaymentAccountHistory(
+  accountId: string,
+): Promise<PaymentAccountHistoryAdminView> {
+  const account = await db.paymentAccount.findUnique({
+    where: { id: accountId },
+    include: accountHistoryInclude,
+  });
+  if (!account) throw notFound("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+  return {
+    ...account,
+    balances: calculatePaymentAccountBalances(account, account.transactions),
+  };
 }
 
 export interface CreatePaymentAccountTransactionInput {

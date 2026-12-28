@@ -249,6 +249,7 @@ export const recordPaymentSchema = z.object({
   paymentMethod: paymentMethodSchema,
   accountName: z.string().trim().max(200).optional().default(""),
   accountId: z.string().trim().max(300).optional().default(""),
+  paymentAccountId: idSchema.nullable().optional(),
   transactionId: z.string().trim().max(200).optional().default(""),
   exchangeRate: z.number().finite().positive().max(1_000_000).optional(),
   exchangeRateSource: exchangeRateSourceSchema.optional(),

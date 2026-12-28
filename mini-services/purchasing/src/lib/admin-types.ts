@@ -83,6 +83,7 @@ export interface PaymentAccountView {
   comment: string;
   cardImage: string;
   transactions?: PaymentAccountTransactionView[];
+  payments?: PaymentView[];
   balances?: PaymentAccountBalance[];
 }
 
@@ -149,10 +150,16 @@ export interface PaymentView {
   paymentMethod: string;
   accountName: string;
   accountId: string;
+  paymentAccountId?: string | null;
   transactionId: string;
   paidAt: string;
   comment: string;
   createdAt: string;
+  purchaseOrder?: {
+    id: string;
+    number: string;
+    supplier?: { id: string; name: string } | null;
+  } | null;
 }
 
 export interface ShipmentView {

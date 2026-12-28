@@ -1,5 +1,5 @@
 // Таблица истории операций платёжного инструмента:
-// дата / операция / сумма / валюта / курс (с отметкой +1% для RUB-пополнений).
+// дата / операция / сумма / валюта / поставщик / курс.
 
 import {
   Table,
@@ -10,17 +10,28 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/admin-theme";
-import type { PaymentAccountTransactionView } from "@/lib/admin-types";
 import { formatAmount, formatRate } from "@/lib/payment-account-ui";
+import {
+  PAYMENT_OPERATION_LABELS,
+  type PaymentHistoryOperation,
+} from "@/lib/payment-history";
 import { cn } from "@/lib/utils";
 
+const OPERATION_BADGE_CLASS: Record<string, string> = {
+  topup: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  adjustment: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+  payment: "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+};
+
 export function PaymentHistoryTable({
-  transactions,
+  operations,
+  emptyMessage = "Операций пока нет.",
 }: {
-  transactions: PaymentAccountTransactionView[];
+  operations: PaymentHistoryOperation[];
+  emptyMessage?: string;
 }) {
-  if (transactions.length === 0) {
-    return <p className="text-sm text-gray-500 dark:text-gray-400">Операций пока нет.</p>;
+  if (operations.length === 0) {
+    return <p className="text-sm text-gray-500 dark:text-gray-400">{emptyMessage}</p>;
   }
   return (
     <div className="overflow-x-auto">
@@ -31,47 +42,56 @@ export function PaymentHistoryTable({
             <TableHead>Операция</TableHead>
             <TableHead>Сумма</TableHead>
             <TableHead>Валюта</TableHead>
+            <TableHead>Поставщик</TableHead>
             <TableHead>Курс</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {transactions.map((transaction) => (
-            <TableRow key={transaction.id} className="border-gray-100 dark:border-white/10">
+          {operations.map((operation) => (
+            <TableRow key={operation.id} className="border-gray-100 dark:border-white/10">
               <TableCell className="whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
-                {formatDate(transaction.occurredAt)}
+                {formatDate(operation.occurredAt)}
               </TableCell>
               <TableCell className="text-sm">
-                <span
-                  className={cn(
-                    "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
-                    transaction.type === "topup"
-                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                      : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
-                  )}
-                >
-                  {transaction.type === "topup" ? "Пополнение" : "Корректировка"}
-                </span>
+                <div className="flex flex-col items-start gap-0.5">
+                  <span
+                    className={cn(
+                      "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
+                      OPERATION_BADGE_CLASS[operation.kind],
+                    )}
+                  >
+                    {PAYMENT_OPERATION_LABELS[operation.kind]}
+                  </span>
+                  {operation.orderNumber ? (
+                    <span className="text-[11px] text-gray-400 dark:text-gray-500">
+                      {operation.orderNumber}
+                    </span>
+                  ) : null}
+                </div>
               </TableCell>
               <TableCell
                 className={cn(
                   "whitespace-nowrap text-sm font-medium",
-                  transaction.amount < 0
+                  operation.amount < 0
                     ? "text-[#CC0000] dark:text-red-400"
                     : "text-emerald-600 dark:text-emerald-400",
                 )}
               >
-                {transaction.amount > 0 ? "+" : ""}
-                {formatAmount(transaction.amount)}
+                {operation.amount > 0 ? "+" : ""}
+                {formatAmount(operation.amount)}
               </TableCell>
               <TableCell className="text-sm text-gray-700 dark:text-gray-300">
-                {transaction.currency}
+                {operation.currency}
+              </TableCell>
+              <TableCell className="max-w-[180px] truncate text-sm text-gray-700 dark:text-gray-300">
+                {operation.supplierName || "—"}
               </TableCell>
               <TableCell className="text-sm text-gray-700 dark:text-gray-300">
-                {transaction.rate !== null ? (
-                  `${formatRate(transaction.rate)} ₽`
-                ) : transaction.type === "topup" &&
-                  transaction.currency === "RUB" &&
-                  transaction.isSubsequent ? (
+                {operation.rate !== null ? (
+                  `${formatRate(operation.rate)} ₽`
+                ) : operation.kind === "topup" &&
+                  operation.currency === "RUB" &&
+                  operation.isSubsequent ? (
                   <span className="inline-flex items-center gap-1.5">
                     <span>—</span>
                     <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
