@@ -14,7 +14,6 @@ import {
   accountTypeOf,
   formatAmount,
   maskRequisites,
-  paymentAccountCardImageSrc,
 } from "@/lib/payment-account-ui";
 import { ERROR_BANNER_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -78,78 +77,68 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
 
       {loading ? (
         <div className="grid gap-4">
-          <Skeleton className="h-56 w-full max-w-md rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
           <Skeleton className="h-48 w-full rounded-2xl" />
         </div>
       ) : account ? (
         <>
-          <div className="relative mb-4 aspect-[1.586/1] w-full max-w-4xl overflow-hidden rounded-2xl border border-black/20 shadow-lg">
-            <img
-              src={paymentAccountCardImageSrc(account)}
-              alt=""
-              draggable={false}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/25" />
-            <div className="relative flex h-full flex-col justify-between p-6 text-white">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <p className="truncate text-2xl font-bold">{account.name}</p>
+          <div className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-[#18181b]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-xl font-bold text-gray-900 dark:text-gray-100">
+                    {account.name}
+                  </h2>
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
+                      account.isEnabled
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                        : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
+                    )}
+                  >
                     <span
                       className={cn(
-                        "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold leading-none backdrop-blur-sm",
-                        account.isEnabled
-                          ? "bg-emerald-500/25 text-emerald-100"
-                          : "bg-white/15 text-white/75",
+                        "size-1.5 rounded-full",
+                        account.isEnabled ? "bg-emerald-500" : "bg-gray-400",
                       )}
-                    >
-                      <span
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          account.isEnabled ? "bg-emerald-400" : "bg-gray-300",
-                        )}
-                        aria-hidden="true"
-                      />
-                      {account.isEnabled ? "Активно" : "Отключено"}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-base text-white/80">
-                    {type ? (
-                      <span title={label} className="inline-flex">
-                        <PaymentTypeLogo type={type} className="h-6 w-auto" />
-                      </span>
-                    ) : (
-                      <span>{label}</span>
-                    )}
-                  </div>
+                      aria-hidden="true"
+                    />
+                    {account.isEnabled ? "Активно" : "Отключено"}
+                  </span>
                 </div>
-                <div className="mt-10 flex shrink-0 flex-col items-end gap-1 text-right">
-                  {balances.map((balance) => (
-                    <span key={balance.currency} className="inline-flex items-baseline gap-2">
-                      <span
-                        className={cn(
-                          "text-lg font-bold leading-tight",
-                          balance.amount < 0 && "text-red-300",
-                        )}
-                      >
-                        {formatAmount(balance.amount)}
-                      </span>
-                      <span className="text-sm font-medium text-white/75">{balance.currency}</span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                  {type ? (
+                    <span title={label} className="inline-flex">
+                      <PaymentTypeLogo type={type} className="h-5 w-auto" />
                     </span>
-                  ))}
+                  ) : (
+                    <span>{label}</span>
+                  )}
+                  {requisites ? <span className="font-mono font-medium">{requisites}</span> : null}
+                  {account.comment ? (
+                    <span className="truncate text-gray-500 dark:text-gray-400">
+                      · {account.comment}
+                    </span>
+                  ) : null}
                 </div>
               </div>
-
-              <div className="flex flex-col gap-1 pb-2">
-                {requisites ? (
-                  <p className="font-mono text-lg font-semibold tracking-wide text-white">
-                    {requisites}
-                  </p>
-                ) : null}
-                {account.comment ? (
-                  <span className="truncate text-sm text-white/70">{account.comment}</span>
-                ) : null}
+              <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                {balances.map((balance) => (
+                  <span key={balance.currency} className="inline-flex items-baseline gap-2">
+                    <span
+                      className={cn(
+                        "text-base font-bold leading-tight text-gray-900 dark:text-gray-100",
+                        balance.amount < 0 && "text-[#CC0000] dark:text-red-400",
+                      )}
+                    >
+                      {formatAmount(balance.amount)}
+                    </span>
+                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                      {balance.currency}
+                    </span>
+                  </span>
+                ))}
               </div>
             </div>
           </div>

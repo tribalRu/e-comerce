@@ -19,12 +19,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { PaymentTypeLogo } from "@/components/card-network-logos";
+import { PaymentInstrumentCardVisual } from "@/components/payment-instrument-card";
 import type { PaymentAccountView } from "@/lib/admin-types";
 import {
   accountCurrencies,
   accountTypeLabel,
   accountTypeOf,
-  formatAmount,
   maskRequisites,
   paymentAccountCardImageSrc,
   referencePaymentCardImage,
@@ -402,16 +402,23 @@ export function PaymentsView() {
         ),
       )
     : [];
-  const isCardPreview = ["visa", "mastercard", "unionpay"].includes(accountType);
   const previewName = accountName.trim();
   const previewRequisites = maskRequisites(accountId) || "•••• ••••";
-  const previewCurrencyText = selectedCurrencies.join(" · ");
   const existingCardImageUrl =
     editingAccountId && existingCardImage && !removeCardImage
       ? `/api/admin/payment-accounts/${editingAccountId}/image?v=${encodeURIComponent(existingCardImage)}`
       : null;
   const previewCardImage =
     cardImagePreview || existingCardImageUrl || referencePaymentCardImage(accountType);
+  const editingAccount = accounts?.find((account) => account.id === editingAccountId);
+  const previewBalances = selectedCurrencies.map((currency) => {
+    const existing = editingAccount?.balances?.find((balance) => balance.currency === currency);
+    if (existing) return existing;
+    const amount = (editingAccount?.transactions ?? [])
+      .filter((transaction) => transaction.currency === currency)
+      .reduce((sum, transaction) => sum + transaction.amount, 0);
+    return { currency, amount: Math.round(amount * 100) / 100 };
+  });
   const currencyGridClass =
     availableCurrencyOptions.length >= 3
       ? "grid-cols-3"
@@ -485,157 +492,79 @@ export function PaymentsView() {
                 <div
                   key={account.id}
                   data-payment-card={account.id}
-                  className="relative aspect-[1.586/1] overflow-hidden rounded-2xl border border-black/20 shadow-lg transition-transform hover:-translate-y-0.5"
+                  className="transition-transform hover:-translate-y-0.5"
                 >
-                  <img
-                    src={paymentAccountCardImageSrc(account)}
-                    alt=""
-                    draggable={false}
-                    className="absolute inset-0 h-full w-full object-cover"
+                  <PaymentInstrumentCardVisual
+                    name={account.name}
+                    nameHref={`/payments/${account.id}`}
+                    type={type}
+                    typeLabel={label}
+                    requisites={requisites}
+                    comment={account.comment}
+                    imageSrc={paymentAccountCardImageSrc(account)}
+                    balances={balances}
+                    isEnabled={account.isEnabled}
+                    actions={
+                      <Popover
+                        open={menuOpen}
+                        onOpenChange={(open) => setMenuOpenAccountId(open ? account.id : null)}
+                      >
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Действия: ${account.name}`}
+                            title="Действия"
+                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                          >
+                            <MoreVertical className="size-4" aria-hidden="true" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="z-[60] w-44 rounded-xl p-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuOpenAccountId(null);
+                              openOperation(account, "topup");
+                            }}
+                            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                          >
+                            Пополнить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuOpenAccountId(null);
+                              openOperation(account, "adjustment");
+                            }}
+                            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                          >
+                            Скорректировать
+                          </button>
+                          <div className="my-1 border-t border-gray-100 dark:border-white/10" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuOpenAccountId(null);
+                              startEditAccount(account);
+                            }}
+                            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                          >
+                            Изменить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuOpenAccountId(null);
+                              void removeAccount(account);
+                            }}
+                            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-[#CC0000] transition-colors hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+                          >
+                            Удалить
+                          </button>
+                        </PopoverContent>
+                      </Popover>
+                    }
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/25" />
-
-                  <div className="relative flex h-full flex-col justify-between p-5 text-white">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <a
-                          href={`/payments/${account.id}`}
-                          className="block truncate text-lg font-bold text-white hover:underline"
-                          title="История операций"
-                        >
-                          {account.name}
-                        </a>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/80">
-                          {type ? (
-                            <span title={label} className="inline-flex">
-                              <PaymentTypeLogo type={type} className="h-5 w-auto" />
-                            </span>
-                          ) : (
-                            <span>{label}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 flex-col items-end">
-                        <div className="flex h-8 items-center justify-end gap-1">
-                          <span
-                            className={cn(
-                              "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none backdrop-blur-sm",
-                              account.isEnabled
-                                ? "bg-emerald-500/25 text-emerald-100"
-                                : "bg-white/15 text-white/75",
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "size-1.5 rounded-full",
-                                account.isEnabled ? "bg-emerald-400" : "bg-gray-300",
-                              )}
-                              aria-hidden="true"
-                            />
-                            {account.isEnabled ? "Активно" : "Отключено"}
-                          </span>
-
-                          <Popover
-                            open={menuOpen}
-                            onOpenChange={(open) =>
-                              setMenuOpenAccountId(open ? account.id : null)
-                            }
-                          >
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={`Действия: ${account.name}`}
-                                title="Действия"
-                                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                              >
-                                <MoreVertical className="size-4" aria-hidden="true" />
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent align="end" className="z-[60] w-44 rounded-xl p-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMenuOpenAccountId(null);
-                                  openOperation(account, "topup");
-                                }}
-                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                              >
-                                Пополнить
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMenuOpenAccountId(null);
-                                  openOperation(account, "adjustment");
-                                }}
-                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                              >
-                                Скорректировать
-                              </button>
-                              <div className="my-1 border-t border-gray-100 dark:border-white/10" />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMenuOpenAccountId(null);
-                                  startEditAccount(account);
-                                }}
-                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
-                              >
-                                Изменить
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMenuOpenAccountId(null);
-                                  void removeAccount(account);
-                                }}
-                                className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-[#CC0000] transition-colors hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
-                              >
-                                Удалить
-                              </button>
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-
-                        <div className="mr-9 flex flex-col items-end gap-1 text-right">
-                          {balances.map((balance) => (
-                            <span
-                              key={balance.currency}
-                              className="inline-flex items-baseline gap-1.5 whitespace-nowrap"
-                            >
-                              <span
-                                className={cn(
-                                  "text-base font-bold leading-tight",
-                                  balance.amount < 0 && "text-red-300",
-                                )}
-                              >
-                                {formatAmount(balance.amount)}
-                              </span>
-                              <span className="text-xs font-medium text-white/70">
-                                {balance.currency}
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-end justify-between gap-3 pb-2">
-                      <div className="min-w-0">
-                        {requisites ? (
-                          <p className="truncate font-mono text-base font-semibold tracking-wide text-white">
-                            {requisites}
-                          </p>
-                        ) : null}
-                        {account.comment ? (
-                          <p className="mt-1 truncate text-xs font-medium text-white/65">
-                            {account.comment}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
                 </div>
               );
             })}
@@ -671,54 +600,17 @@ export function PaymentsView() {
               </div>
             ) : null}
 
-            <div className="relative aspect-[1.586/1] w-full overflow-hidden rounded-2xl border border-black/20 shadow-lg">
-              <img
-                src={previewCardImage}
-                alt=""
-                draggable={false}
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/25" />
-              <div className="relative flex h-full flex-col justify-between p-5 text-white">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-white/75">
-                      {isCardPreview ? "Название карты" : "Название инструмента"}
-                    </p>
-                    <p
-                      className={cn(
-                        "mt-1 truncate text-xl font-bold",
-                        !previewName && "text-white/40",
-                      )}
-                    >
-                      {previewName || "Новый инструмент"}
-                    </p>
-                  </div>
-                  {accountType ? (
-                    <span
-                      title={PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType]}
-                    >
-                      <PaymentTypeLogo type={accountType} className="h-8 w-auto" />
-                    </span>
-                  ) : null}
-                </div>
-                <div>
-                  <p
-                    className={cn(
-                      "font-mono text-2xl font-semibold tracking-wide",
-                      !accountId.trim() && "text-white/50",
-                    )}
-                  >
-                    {previewRequisites}
-                  </p>
-                  {previewCurrencyText ? (
-                    <p className="mt-2 text-sm font-medium text-white/90">
-                      {previewCurrencyText}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            </div>
+            <PaymentInstrumentCardVisual
+              name={previewName || "Новый инструмент"}
+              type={accountType}
+              typeLabel={accountType ? PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType] : "Тип инструмента"}
+              requisites={previewRequisites}
+              imageSrc={previewCardImage}
+              balances={previewBalances}
+              isEnabled={isEnabled}
+              nameMuted={!previewName}
+              requisitesMuted={!accountId.trim()}
+            />
 
             <div>
               <Label htmlFor="account-image">Картинка карты</Label>
