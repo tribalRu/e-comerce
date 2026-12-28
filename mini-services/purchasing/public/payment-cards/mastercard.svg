@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 404">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17090C"/>
+      <stop offset="0.55" stop-color="#3E0E13"/>
+      <stop offset="1" stop-color="#7A1D20"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="404" fill="url(#bg)"/>
+  <circle cx="570" cy="330" r="220" fill="#EB001B" opacity="0.22"/>
+  <circle cx="660" cy="70" r="170" fill="#F79E1B" opacity="0.13"/>
+  <path d="M0 90 C190 150 300 20 640 110 L640 0 L0 0 Z" fill="#FFFFFF" opacity="0.04"/>
+  <rect x="44" y="42" width="72" height="52" rx="12" fill="#D9B46A" opacity="0.9"/>
+  <path d="M44 60 H116 M44 76 H116 M74 42 V94" stroke="#8C6A28" stroke-width="3" opacity="0.65"/>
+  <circle cx="540" cy="326" r="56" fill="#EB001B" opacity="0.95"/>
+  <circle cx="594" cy="326" r="56" fill="#F79E1B" opacity="0.92"/>
+  <circle cx="567" cy="326" r="28" fill="#FF5F00" opacity="0.8"/>
+  <text x="44" y="370" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800" fill="#FFFFFF" opacity="0.85">mastercard</text>
+</svg>

@@ -291,6 +291,8 @@ model PaymentAccount {
   currencies String   @default("")
   isEnabled Boolean  @default(true)
   comment   String   @default("")
+  // Имя загруженной пользовательской картинки карты (пусто — референс типа)
+  cardImage String   @default("")
   createdAt DateTime @default(now())
   transactions PaymentAccountTransaction[]
 }

@@ -81,6 +81,7 @@ export interface PaymentAccountView {
   currencies: string;
   isEnabled: boolean;
   comment: string;
+  cardImage: string;
   transactions?: PaymentAccountTransactionView[];
   balances?: PaymentAccountBalance[];
 }

@@ -15,25 +15,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { PaymentTypeLogo } from "@/components/card-network-logos";
-import { formatDate } from "@/lib/admin-theme";
 import type { PaymentAccountView } from "@/lib/admin-types";
+import {
+  accountCurrencies,
+  accountTypeLabel,
+  accountTypeOf,
+  formatAmount,
+  maskRequisites,
+  paymentAccountCardImageSrc,
+  referencePaymentCardImage,
+} from "@/lib/payment-account-ui";
 import {
   PAYMENT_ACCOUNT_TYPES,
   PAYMENT_ACCOUNT_TYPE_CURRENCIES,
   PAYMENT_ACCOUNT_TYPE_LABELS,
   PAYMENT_CURRENCY_OPTIONS,
-  PAYMENT_METHOD_LABELS,
   type PaymentAccountType,
 } from "@/lib/purchase-ui";
 import {
@@ -43,54 +43,10 @@ import {
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { Loader2, Plus } from "lucide-react";
-
-function formatRate(value: number): string {
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
-}
-
-function formatAmount(value: number): string {
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
-}
+import { Loader2, MoreVertical, Plus } from "lucide-react";
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function accountTypeOf(account: { kind: string; cardNetwork: string }): string {
-  if (account.kind === "card") {
-    return (PAYMENT_ACCOUNT_TYPES as readonly string[]).includes(account.cardNetwork)
-      ? account.cardNetwork
-      : "";
-  }
-  if (account.kind === "paypal" || account.kind === "crypto") return account.kind;
-  return "";
-}
-
-function accountTypeLabel(account: PaymentAccountView): string {
-  const type = accountTypeOf(account);
-  if (type && type in PAYMENT_ACCOUNT_TYPE_LABELS) {
-    return PAYMENT_ACCOUNT_TYPE_LABELS[type as PaymentAccountType];
-  }
-  return PAYMENT_METHOD_LABELS[account.kind] ?? account.kind;
-}
-
-function maskRequisites(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  const match = trimmed.match(/(\d{4})(?!.*\d)/);
-  return match ? `•••• ${match[1]}` : trimmed;
-}
-
-function accountCurrencies(account: PaymentAccountView): string[] {
-  return [
-    ...new Set(
-      (account.currencies || account.currency)
-        .split(",")
-        .map((value) => value.trim().toUpperCase())
-        .filter(Boolean),
-    ),
-  ];
 }
 
 export function PaymentsView() {
@@ -107,10 +63,13 @@ export function PaymentsView() {
   const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD"]);
   const [isEnabled, setIsEnabled] = useState(true);
   const [accountComment, setAccountComment] = useState("");
+  const [cardImageFile, setCardImageFile] = useState<File | null>(null);
+  const [cardImagePreview, setCardImagePreview] = useState<string | null>(null);
+  const [existingCardImage, setExistingCardImage] = useState("");
+  const [removeCardImage, setRemoveCardImage] = useState(false);
+  const [imageInputKey, setImageInputKey] = useState(0);
 
-  const [expandedHistoryAccounts, setExpandedHistoryAccounts] = useState<Set<string>>(
-    new Set(),
-  );
+  const [menuOpenAccountId, setMenuOpenAccountId] = useState<string | null>(null);
   const [operationAccount, setOperationAccount] = useState<PaymentAccountView | null>(null);
   const [operationMode, setOperationMode] = useState<"topup" | "adjustment">("topup");
   const [operationDate, setOperationDate] = useState(today());
@@ -145,6 +104,11 @@ export function PaymentsView() {
     setSelectedCurrencies(["USD"]);
     setIsEnabled(true);
     setAccountComment("");
+    setCardImageFile(null);
+    setCardImagePreview(null);
+    setExistingCardImage("");
+    setRemoveCardImage(false);
+    setImageInputKey((value) => value + 1);
   };
 
   const openCreateAccount = () => {
@@ -181,7 +145,42 @@ export function PaymentsView() {
     );
     setIsEnabled(account.isEnabled);
     setAccountComment(account.comment);
+    setExistingCardImage(account.cardImage ?? "");
+    setCardImageFile(null);
+    setCardImagePreview(null);
+    setRemoveCardImage(false);
+    setImageInputKey((value) => value + 1);
     setAccountDialogOpen(true);
+  };
+
+  const handleCardImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setError("Поддерживаются картинки PNG, JPEG или WebP");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setError("Картинка больше 3 МБ");
+      event.target.value = "";
+      return;
+    }
+    setError(null);
+    setCardImageFile(file);
+    setRemoveCardImage(false);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCardImagePreview(typeof reader.result === "string" ? reader.result : null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const clearCardImage = () => {
+    setCardImageFile(null);
+    setCardImagePreview(null);
+    setRemoveCardImage(true);
+    setImageInputKey((value) => value + 1);
   };
 
   const selectAccountType = (nextType: PaymentAccountType) => {
@@ -246,7 +245,32 @@ export function PaymentsView() {
       setError(data?.error ?? "Не удалось сохранить инструмент");
       return;
     }
-    setNotice("Платёжный инструмент сохранён");
+    const savedData = (await response.json().catch(() => null)) as {
+      account?: { id?: string };
+    } | null;
+    const savedId = savedData?.account?.id ?? editingAccountId;
+    let imageError: string | null = null;
+    if (savedId && cardImageFile) {
+      const formData = new FormData();
+      formData.append("file", cardImageFile);
+      const imageResponse = await fetch(`/api/admin/payment-accounts/${savedId}/image`, {
+        method: "POST",
+        body: formData,
+      }).catch(() => null);
+      if (!imageResponse?.ok) {
+        const data = (await imageResponse?.json().catch(() => null)) as { error?: string } | null;
+        imageError = data?.error ?? "Не удалось загрузить картинку";
+      }
+    } else if (savedId && removeCardImage && editingAccountId) {
+      await fetch(`/api/admin/payment-accounts/${savedId}/image`, {
+        method: "DELETE",
+      }).catch(() => null);
+    }
+    if (imageError) {
+      setError(`Инструмент сохранён, но картинку загрузить не удалось: ${imageError}`);
+    } else {
+      setNotice("Платёжный инструмент сохранён");
+    }
     closeAccountDialog();
     load();
   };
@@ -263,15 +287,6 @@ export function PaymentsView() {
     }
     if (editingAccountId === account.id) closeAccountDialog();
     load();
-  };
-
-  const toggleHistory = (accountId: string) => {
-    setExpandedHistoryAccounts((current) => {
-      const next = new Set(current);
-      if (next.has(accountId)) next.delete(accountId);
-      else next.add(accountId);
-      return next;
-    });
   };
 
   const openOperation = (account: PaymentAccountView, mode: "topup" | "adjustment") => {
@@ -353,7 +368,6 @@ export function PaymentsView() {
       return;
     }
     setNotice(operationMode === "topup" ? "Баланс пополнен" : "Баланс скорректирован");
-    setExpandedHistoryAccounts((current) => new Set(current).add(operationAccount.id));
     setOperationAccount(null);
     load();
   };
@@ -392,6 +406,12 @@ export function PaymentsView() {
   const previewName = accountName.trim();
   const previewRequisites = maskRequisites(accountId) || "•••• ••••";
   const previewCurrencyText = selectedCurrencies.join(" · ");
+  const existingCardImageUrl =
+    editingAccountId && existingCardImage && !removeCardImage
+      ? `/api/admin/payment-accounts/${editingAccountId}/image?v=${encodeURIComponent(existingCardImage)}`
+      : null;
+  const previewCardImage =
+    cardImagePreview || existingCardImageUrl || referencePaymentCardImage(accountType);
   const currencyGridClass =
     availableCurrencyOptions.length >= 3
       ? "grid-cols-3"
@@ -433,9 +453,9 @@ export function PaymentsView() {
         </div>
 
         {accounts === null ? (
-          <div className="grid gap-3">
-            {Array.from({ length: 2 }, (_, index) => (
-              <Skeleton key={index} className="h-36 w-full rounded-2xl" />
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="aspect-[1.586/1] w-full rounded-2xl" />
             ))}
           </div>
         ) : accounts.length === 0 ? (
@@ -443,7 +463,7 @@ export function PaymentsView() {
             Инструментов нет. Нажмите «Добавить инструмент», чтобы создать первый.
           </div>
         ) : (
-          <div className="grid gap-3">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {accounts.map((account) => {
               const type = accountTypeOf(account);
               const label = accountTypeLabel(account);
@@ -460,193 +480,140 @@ export function PaymentsView() {
                         .reduce((sum, transaction) => sum + transaction.amount, 0) * 100,
                     ) / 100,
                 }));
-              const showHistory = expandedHistoryAccounts.has(account.id);
+              const menuOpen = menuOpenAccountId === account.id;
               return (
                 <div
                   key={account.id}
-                  className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs transition-colors dark:border-white/10 dark:bg-[#18181b]"
+                  data-payment-card={account.id}
+                  className="relative aspect-[1.586/1] overflow-hidden rounded-2xl border border-black/20 shadow-lg transition-transform hover:-translate-y-0.5"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-lg font-bold text-gray-900 dark:text-gray-100">
-                        {account.name}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                        {type ? (
-                          <span title={label} className="inline-flex">
-                            <PaymentTypeLogo type={type} className="h-5 w-auto" />
-                          </span>
-                        ) : (
-                          <span>{label}</span>
-                        )}
-                        {requisites ? <span>{requisites}</span> : null}
+                  <img
+                    src={paymentAccountCardImageSrc(account)}
+                    alt=""
+                    draggable={false}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/25" />
+
+                  <div className="relative flex h-full flex-col justify-between p-5 text-white">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <a
+                          href={`/payments/${account.id}`}
+                          className="block truncate text-lg font-bold text-white hover:underline"
+                          title="История операций"
+                        >
+                          {account.name}
+                        </a>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/80">
+                          {type ? (
+                            <span title={label} className="inline-flex">
+                              <PaymentTypeLogo type={type} className="h-5 w-auto" />
+                            </span>
+                          ) : (
+                            <span>{label}</span>
+                          )}
+                          {requisites ? <span>{requisites}</span> : null}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-start gap-1">
+                        <div className="flex flex-col items-end gap-0.5 text-right text-xs">
+                          {balances.map((balance) => (
+                            <span
+                              key={balance.currency}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <span className="text-white/70">{balance.currency}</span>
+                              <span
+                                className={cn(
+                                  "font-semibold",
+                                  balance.amount < 0 && "text-red-300",
+                                )}
+                              >
+                                {formatAmount(balance.amount)}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+
+                        <Popover
+                          open={menuOpen}
+                          onOpenChange={(open) =>
+                            setMenuOpenAccountId(open ? account.id : null)
+                          }
+                        >
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={`Действия: ${account.name}`}
+                              title="Действия"
+                              className="-mr-1 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                            >
+                              <MoreVertical className="size-4" aria-hidden="true" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="z-[60] w-44 rounded-xl p-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuOpenAccountId(null);
+                                openOperation(account, "topup");
+                              }}
+                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                              Пополнить
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuOpenAccountId(null);
+                                openOperation(account, "adjustment");
+                              }}
+                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                              Скорректировать
+                            </button>
+                            <div className="my-1 border-t border-gray-100 dark:border-white/10" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuOpenAccountId(null);
+                                startEditAccount(account);
+                              }}
+                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10"
+                            >
+                              Изменить
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuOpenAccountId(null);
+                                void removeAccount(account);
+                              }}
+                              className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-[#CC0000] transition-colors hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+                            >
+                              Удалить
+                            </button>
+                          </PopoverContent>
+                        </Popover>
                       </div>
                     </div>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 text-xs font-medium",
-                        account.isEnabled
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-gray-400 dark:text-gray-500",
-                      )}
-                    >
-                      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-                      {account.isEnabled ? "Включён" : "Отключён"}
-                    </span>
-                  </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                    {balances.map((balance) => (
-                      <span
-                        key={balance.currency}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs text-gray-700 dark:bg-white/10 dark:text-gray-200"
-                      >
-                        <span className="font-semibold">{balance.currency}</span>
+                    <div className="flex items-end justify-between gap-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/90">
                         <span
                           className={cn(
-                            "font-medium",
-                            balance.amount < 0 && "text-[#CC0000] dark:text-red-400",
+                            "size-1.5 rounded-full",
+                            account.isEnabled ? "bg-emerald-400" : "bg-gray-400",
                           )}
-                        >
-                          {formatAmount(balance.amount)}
-                        </span>
+                          aria-hidden="true"
+                        />
+                        {account.isEnabled ? "Включён" : "Отключён"}
                       </span>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => openOperation(account, "topup")}
-                        className="h-10 rounded-lg bg-[#CC0000] px-4 text-sm font-semibold text-white hover:bg-[#A80000]"
-                      >
-                        Пополнить
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openOperation(account, "adjustment")}
-                        className="h-10 rounded-lg border-gray-300 px-4 text-sm font-medium dark:border-white/15"
-                      >
-                        Скорректировать
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => toggleHistory(account.id)}
-                        className="h-10 rounded-lg border-gray-300 px-3 text-sm font-medium dark:border-white/15"
-                      >
-                        {showHistory ? "Скрыть историю" : `История (${transactions.length})`}
-                      </Button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => startEditAccount(account)}
-                        className="h-10 rounded-lg border-gray-300 px-4 text-sm font-medium dark:border-white/15"
-                      >
-                        Изменить
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void removeAccount(account)}
-                        className="h-10 rounded-lg px-3 text-sm font-medium text-[#CC0000] hover:bg-[#FCE8E8] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
-                      >
-                        Удалить
-                      </Button>
+                      <span className="truncate text-xs text-white/60">{account.comment}</span>
                     </div>
                   </div>
-
-                  {showHistory ? (
-                    <div className="mt-4 border-t border-gray-200 pt-4 dark:border-white/10">
-                      <h3 className="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
-                        История операций
-                      </h3>
-                      {transactions.length === 0 ? (
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          Операций пока нет.
-                        </p>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <Table>
-                            <TableHeader>
-                              <TableRow className="border-gray-100 hover:bg-transparent dark:border-white/10">
-                                <TableHead>Дата</TableHead>
-                                <TableHead>Операция</TableHead>
-                                <TableHead>Сумма</TableHead>
-                                <TableHead>Валюта</TableHead>
-                                <TableHead>Курс</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {transactions.map((transaction) => (
-                                <TableRow
-                                  key={transaction.id}
-                                  className="border-gray-100 dark:border-white/10"
-                                >
-                                  <TableCell className="whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
-                                    {formatDate(transaction.occurredAt)}
-                                  </TableCell>
-                                  <TableCell className="text-sm">
-                                    <span
-                                      className={cn(
-                                        "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
-                                        transaction.type === "topup"
-                                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                          : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
-                                      )}
-                                    >
-                                      {transaction.type === "topup"
-                                        ? "Пополнение"
-                                        : "Корректировка"}
-                                    </span>
-                                  </TableCell>
-                                  <TableCell
-                                    className={cn(
-                                      "whitespace-nowrap text-sm font-medium",
-                                      transaction.amount < 0
-                                        ? "text-[#CC0000] dark:text-red-400"
-                                        : "text-emerald-600 dark:text-emerald-400",
-                                    )}
-                                  >
-                                    {transaction.amount > 0 ? "+" : ""}
-                                    {formatAmount(transaction.amount)}
-                                  </TableCell>
-                                  <TableCell className="text-sm text-gray-700 dark:text-gray-300">
-                                    {transaction.currency}
-                                  </TableCell>
-                                  <TableCell className="text-sm text-gray-700 dark:text-gray-300">
-                                    {transaction.rate !== null ? (
-                                      `${formatRate(transaction.rate)} ₽`
-                                    ) : transaction.type === "topup" &&
-                                      transaction.currency === "RUB" &&
-                                      transaction.isSubsequent ? (
-                                      <span className="inline-flex items-center gap-1.5">
-                                        <span>—</span>
-                                        <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                                          +1%
-                                        </span>
-                                      </span>
-                                    ) : (
-                                      "—"
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-                    </div>
-                  ) : null}
                 </div>
               );
             })}
@@ -682,38 +649,81 @@ export function PaymentsView() {
               </div>
             ) : null}
 
-            <div className="relative overflow-hidden rounded-2xl border border-[#7A1F26] bg-gradient-to-br from-[#4A1016] via-[#5B171D] to-[#360A0F] p-5 text-white shadow-lg">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-medium text-white/80">
-                  {isCardPreview ? "Название карты" : "Название инструмента"}
-                </p>
-                {accountType ? (
-                  <span title={PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType]}>
-                    <PaymentTypeLogo type={accountType} className="h-8 w-auto" />
-                  </span>
+            <div className="relative aspect-[1.586/1] w-full overflow-hidden rounded-2xl border border-black/20 shadow-lg">
+              <img
+                src={previewCardImage}
+                alt=""
+                draggable={false}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/25" />
+              <div className="relative flex h-full flex-col justify-between p-5 text-white">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-white/75">
+                      {isCardPreview ? "Название карты" : "Название инструмента"}
+                    </p>
+                    <p
+                      className={cn(
+                        "mt-1 truncate text-xl font-bold",
+                        !previewName && "text-white/40",
+                      )}
+                    >
+                      {previewName || "Новый инструмент"}
+                    </p>
+                  </div>
+                  {accountType ? (
+                    <span
+                      title={PAYMENT_ACCOUNT_TYPE_LABELS[accountType as PaymentAccountType]}
+                    >
+                      <PaymentTypeLogo type={accountType} className="h-8 w-auto" />
+                    </span>
+                  ) : null}
+                </div>
+                <div>
+                  <p
+                    className={cn(
+                      "font-mono text-2xl font-semibold tracking-wide",
+                      !accountId.trim() && "text-white/50",
+                    )}
+                  >
+                    {previewRequisites}
+                  </p>
+                  {previewCurrencyText ? (
+                    <p className="mt-2 text-sm font-medium text-white/90">
+                      {previewCurrencyText}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="account-image">Картинка карты</Label>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <Input
+                  key={imageInputKey}
+                  id="account-image"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleCardImageChange}
+                  className="h-10 w-auto min-w-0 max-w-full flex-1 cursor-pointer rounded-xl text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-sm file:font-medium dark:file:bg-white/10"
+                />
+                {cardImagePreview || (existingCardImage && !removeCardImage) ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearCardImage}
+                    className="h-9 rounded-lg px-3 text-xs text-gray-500 hover:text-gray-900 dark:hover:text-gray-100"
+                  >
+                    Вернуть стандартную
+                  </Button>
                 ) : null}
               </div>
-              <p
-                className={cn(
-                  "mt-1 truncate text-xl font-bold",
-                  !previewName && "text-white/40",
-                )}
-              >
-                {previewName || "Новый инструмент"}
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                PNG, JPEG или WebP до 3 МБ. Без своей картинки показывается референс типа.
               </p>
-              <p
-                className={cn(
-                  "mt-5 font-mono text-2xl font-semibold tracking-wide",
-                  !accountId.trim() && "text-white/50",
-                )}
-              >
-                {previewRequisites}
-              </p>
-              {previewCurrencyText ? (
-                <p className="mt-4 text-sm font-medium text-white/90">
-                  {previewCurrencyText}
-                </p>
-              ) : null}
             </div>
 
             <div>

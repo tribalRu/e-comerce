@@ -5,6 +5,11 @@ import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { isSubsequentFreedomTopUp, monthRange } from "@/lib/exchange-rates";
+import {
+  deletePaymentCardImage,
+  readPaymentCardImage,
+  savePaymentCardImage,
+} from "@/lib/payment-card-images";
 import type { PaymentMethod } from "@/lib/validation";
 
 export type PaymentAccountView = Prisma.PaymentAccountGetPayload<Record<string, never>>;
@@ -323,8 +328,53 @@ export async function updatePaymentAccount(
   });
 }
 
+export async function setPaymentAccountImage(
+  accountId: string,
+  file: File,
+): Promise<PaymentAccountView> {
+  const existing = await db.paymentAccount.findUnique({ where: { id: accountId } });
+  if (!existing) throw notFound("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+  const filename = await savePaymentCardImage(accountId, file);
+  try {
+    const updated = await db.paymentAccount.update({
+      where: { id: accountId },
+      data: { cardImage: filename },
+    });
+    if (existing.cardImage) await deletePaymentCardImage(existing.cardImage);
+    return updated;
+  } catch (error) {
+    await deletePaymentCardImage(filename);
+    throw error;
+  }
+}
+
+export async function clearPaymentAccountImage(
+  accountId: string,
+): Promise<PaymentAccountView> {
+  const existing = await db.paymentAccount.findUnique({ where: { id: accountId } });
+  if (!existing) throw notFound("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+  const updated = await db.paymentAccount.update({
+    where: { id: accountId },
+    data: { cardImage: "" },
+  });
+  if (existing.cardImage) await deletePaymentCardImage(existing.cardImage);
+  return updated;
+}
+
+export async function getPaymentAccountImage(
+  accountId: string,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const account = await db.paymentAccount.findUnique({
+    where: { id: accountId },
+    select: { cardImage: true },
+  });
+  if (!account?.cardImage) return null;
+  return readPaymentCardImage(account.cardImage);
+}
+
 export async function deletePaymentAccount(id: string): Promise<void> {
   const existing = await db.paymentAccount.findUnique({ where: { id } });
   if (!existing) throw notFound("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
   await db.paymentAccount.delete({ where: { id } });
+  if (existing.cardImage) await deletePaymentCardImage(existing.cardImage);
 }
