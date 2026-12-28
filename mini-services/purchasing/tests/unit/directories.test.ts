@@ -472,7 +472,9 @@ describe("форвардеры", () => {
       comment: "",
     });
     const warehouses = await listWarehouses();
-    const autoWarehouse = warehouses.find((item) => item.name === forwarder.name);
+    const autoWarehouse = warehouses.find(
+      (item) => item.name === forwarder.name && item.country === "DE",
+    );
     expect(autoWarehouse).toMatchObject({
       name: "Auto Warehouse Fwd",
       kind: "forwarder",
@@ -488,7 +490,31 @@ describe("форвардеры", () => {
         comment: "",
       }),
     ).rejects.toMatchObject({ status: 409, code: "FORWARDER_EXISTS" });
-    expect((await listWarehouses()).filter((item) => item.name === forwarder.name)).toHaveLength(1);
+
+    // То же имя форвардера в другой стране допустимо и создаёт свой склад
+    const sameNameOtherCountry = await createForwarder({
+      name: "Auto Warehouse Fwd",
+      country: "US",
+      status: "active",
+      comment: "",
+    });
+    expect(sameNameOtherCountry).toMatchObject({ name: "Auto Warehouse Fwd", country: "US" });
+    const sameNameWarehouses = await db.warehouse.findMany({
+      where: { name: "Auto Warehouse Fwd" },
+    });
+    expect(sameNameWarehouses).toHaveLength(2);
+    expect(sameNameWarehouses.map((item) => `${item.country}:${item.kind}`).sort()).toEqual([
+      "DE:forwarder",
+      "US:forwarder",
+    ]);
+    await expect(
+      createForwarder({
+        name: "Auto Warehouse Fwd",
+        country: "US",
+        status: "active",
+        comment: "",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "FORWARDER_EXISTS" });
 
     // Склад с тем же названием в другой стране — отдельная запись, не трогаем
     const existing = await createWarehouse({
@@ -544,10 +570,10 @@ describe("форвардеры", () => {
     });
 
     await deleteForwarder(forwarder.id);
-    await deleteWarehouse(autoWarehouse!.id);
-    for (const name of ["Existing Sync Fwd", "Same Country Fwd"]) {
-      const fwd = await db.forwarder.findUnique({ where: { name } });
-      if (fwd) await deleteForwarder(fwd.id);
+    await deleteForwarder(sameNameOtherCountry.id);
+    for (const name of ["Auto Warehouse Fwd", "Existing Sync Fwd", "Same Country Fwd"]) {
+      const fwds = await db.forwarder.findMany({ where: { name } });
+      for (const fwd of fwds) await deleteForwarder(fwd.id);
       const rows = await db.warehouse.findMany({ where: { name } });
       for (const row of rows) await deleteWarehouse(row.id);
     }

@@ -41,12 +41,14 @@ function pointAt(angleDeg: number, radius: number): { x: number; y: number } {
 
 export function TimeDialPicker({
   id,
+  label,
   value,
   onChange,
   defaultTime = "09:00",
   align = "start",
 }: {
   id?: string;
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   defaultTime?: string;
@@ -107,18 +109,19 @@ export function TimeDialPicker({
   const selectedPoint = pointAt(selectedAngle, selectedRadius);
 
   return (
+    <div className={cn(label && "group relative")}>
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           id={id}
           type="button"
           className={cn(
-            "border-input dark:bg-input/30 mt-1.5 flex h-9 w-full items-center justify-between rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm",
+            "flex h-11 w-full items-center justify-between rounded-xl border border-gray-400 bg-transparent px-3 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-[#CC0000] focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20 dark:bg-input/30",
             "data-[state=open]:border-[#CC0000] data-[state=open]:ring-[3px] data-[state=open]:ring-[#CC0000]/20",
           )}
         >
           <span className={cn("tabular-nums", value ? "font-mono" : "text-muted-foreground")}>
-            {value || "--:--"}
+            {value || (label ? "" : "--:--")}
           </span>
           <Clock3 className="size-4 text-gray-500" aria-hidden="true" />
         </button>
@@ -347,5 +350,17 @@ export function TimeDialPicker({
         </div>
       </PopoverContent>
     </Popover>
+    {label ? (
+      <label
+        htmlFor={id}
+        className={cn(
+          "pointer-events-none absolute left-3 -translate-y-1/2 bg-background px-1 transition-all duration-150",
+          value || open ? "top-0 text-xs text-gray-600" : "top-1/2 text-base text-gray-500",
+        )}
+      >
+        {label}
+      </label>
+    ) : null}
+    </div>
   );
 }

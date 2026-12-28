@@ -26,7 +26,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -1347,7 +1346,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                         { value: NO_FORWARDER, label: "— не выбран —" },
                         ...forwarders.map((forwarder) => ({
                           value: forwarder.id,
-                          label: forwarder.name,
+                          label: forwarder.country ? `${forwarder.name} (${forwarder.country})` : forwarder.name,
                         })),
                       ]}
                     />
@@ -1578,195 +1577,163 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
               className="grid gap-4"
             >
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="fw-edit-first">Имя *</Label>
-                  <Input
-                    id="fw-edit-first"
-                    value={addressEditor.draft.firstName}
-                    onChange={(event) => patchAddressDraft({ firstName: event.target.value })}
-                    className="mt-1.5"
-                    required
-                    autoFocus
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="fw-edit-last">Фамилия *</Label>
-                  <Input
-                    id="fw-edit-last"
-                    value={addressEditor.draft.lastName}
-                    onChange={(event) => patchAddressDraft({ lastName: event.target.value })}
-                    className="mt-1.5"
-                    required
-                  />
-                </div>
+                <FloatingInput
+                  id="fw-edit-first"
+                  label="Имя"
+                  value={addressEditor.draft.firstName}
+                  onChange={(value) => patchAddressDraft({ firstName: value })}
+                  required
+                  autoFocus
+                />
+                <FloatingInput
+                  id="fw-edit-last"
+                  label="Фамилия"
+                  value={addressEditor.draft.lastName}
+                  onChange={(value) => patchAddressDraft({ lastName: value })}
+                  required
+                />
               </div>
 
-              <div>
-                <Label htmlFor="fw-edit-line1">Адрес, строка 1 *</Label>
+              {isUsAddress ? (
+                <UsStreetInput
+                  id="fw-edit-line1"
+                  label="Адрес, строка 1"
+                  value={addressEditor.draft.line1}
+                  onChange={(value) => patchAddressDraft({ line1: value })}
+                  city={addressEditor.draft.city}
+                  state={addressEditor.draft.state}
+                  onPick={(suggestion) => {
+                    const suggestionState =
+                      suggestion.state || suggestion.stateCode
+                        ? usStateLabel(suggestion.state, suggestion.stateCode)
+                        : "";
+                    patchAddressDraft({
+                      line1: suggestion.line1,
+                      ...(addressEditor.draft.city.trim() ? {} : { city: suggestion.city }),
+                      ...(addressEditor.draft.state.trim() ? {} : { state: suggestionState }),
+                      ...(addressEditor.draft.zip.trim() ? {} : { zip: suggestion.zip }),
+                    });
+                  }}
+                  required
+                />
+              ) : (
+                <FloatingInput
+                  id="fw-edit-line1"
+                  label="Адрес, строка 1"
+                  value={addressEditor.draft.line1}
+                  onChange={(value) => patchAddressDraft({ line1: value })}
+                  required
+                />
+              )}
+
+              <FloatingInput
+                id="fw-edit-line2"
+                label="Адрес, строка 2"
+                value={addressEditor.draft.line2}
+                onChange={(value) => patchAddressDraft({ line2: value })}
+              />
+
+              <div className="grid gap-4 sm:grid-cols-2">
                 {isUsAddress ? (
-                  <UsStreetInput
-                    id="fw-edit-line1"
-                    value={addressEditor.draft.line1}
-                    onChange={(value) => patchAddressDraft({ line1: value })}
-                    city={addressEditor.draft.city}
+                  <UsZipInput
+                    id="fw-edit-zip"
+                    label="Индекс"
+                    value={addressEditor.draft.zip}
+                    onChange={(value) => patchAddressDraft({ zip: value })}
                     state={addressEditor.draft.state}
-                    onPick={(suggestion) => {
-                      const suggestionState =
-                        suggestion.state || suggestion.stateCode
-                          ? usStateLabel(suggestion.state, suggestion.stateCode)
-                          : "";
-                      patchAddressDraft({
-                        line1: suggestion.line1,
-                        ...(addressEditor.draft.city.trim()
-                          ? {}
-                          : { city: suggestion.city }),
-                        ...(addressEditor.draft.state.trim()
-                          ? {}
-                          : { state: suggestionState }),
-                        ...(addressEditor.draft.zip.trim()
-                          ? {}
-                          : { zip: suggestion.zip }),
-                      });
-                    }}
+                    city={addressEditor.draft.city}
                     required
                   />
                 ) : (
-                  <Input
-                    id="fw-edit-line1"
-                    value={addressEditor.draft.line1}
-                    onChange={(event) => patchAddressDraft({ line1: event.target.value })}
-                    className="mt-1.5"
+                  <FloatingInput
+                    id="fw-edit-zip"
+                    label="Индекс"
+                    value={addressEditor.draft.zip}
+                    onChange={(value) => patchAddressDraft({ zip: value })}
+                    required
+                  />
+                )}
+                {isUsAddress ? (
+                  <UsCityInput
+                    id="fw-edit-city"
+                    label="Город"
+                    value={addressEditor.draft.city}
+                    onChange={(value) => patchAddressDraft({ city: value })}
+                    onPick={(suggestion) =>
+                      patchAddressDraft({
+                        city: suggestion.name,
+                        state: usStateLabel(suggestion.state, suggestion.stateCode),
+                        zip: suggestion.zip,
+                      })
+                    }
+                    required
+                  />
+                ) : (
+                  <FloatingInput
+                    id="fw-edit-city"
+                    label="Город"
+                    value={addressEditor.draft.city}
+                    onChange={(value) => patchAddressDraft({ city: value })}
                     required
                   />
                 )}
               </div>
 
-              <div>
-                <Label htmlFor="fw-edit-line2">Адрес, строка 2</Label>
-                <Input
-                  id="fw-edit-line2"
-                  value={addressEditor.draft.line2}
-                  onChange={(event) => patchAddressDraft({ line2: event.target.value })}
-                  className="mt-1.5"
+              <div className="grid gap-4 sm:grid-cols-2">
+                {isUsAddress ? (
+                  <UsStateSelect
+                    id="fw-edit-state"
+                    label="Штат / регион"
+                    value={addressEditor.draft.state}
+                    onChange={(value) => patchAddressDraft({ state: value, zip: "" })}
+                    required
+                  />
+                ) : (
+                  <FloatingInput
+                    id="fw-edit-state"
+                    label="Штат / регион"
+                    value={addressEditor.draft.state}
+                    onChange={(value) => patchAddressDraft({ state: value })}
+                    required
+                  />
+                )}
+                <FloatingInput
+                  id="fw-edit-phone"
+                  label="Телефон"
+                  value={addressEditor.draft.phone}
+                  onChange={(value) => patchAddressDraft({ phone: value })}
+                  required
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="fw-edit-zip">Индекс *</Label>
-                  {isUsAddress ? (
-                    <UsZipInput
-                      id="fw-edit-zip"
-                      value={addressEditor.draft.zip}
-                      onChange={(value) => patchAddressDraft({ zip: value })}
-                      state={addressEditor.draft.state}
-                      city={addressEditor.draft.city}
-                      required
-                    />
-                  ) : (
-                    <Input
-                      id="fw-edit-zip"
-                      value={addressEditor.draft.zip}
-                      onChange={(event) => patchAddressDraft({ zip: event.target.value })}
-                      className="mt-1.5"
-                      required
-                    />
-                  )}
-                </div>
-                <div>
-                  <Label htmlFor="fw-edit-city">Город *</Label>
-                  {isUsAddress ? (
-                    <UsCityInput
-                      id="fw-edit-city"
-                      value={addressEditor.draft.city}
-                      onChange={(value) => patchAddressDraft({ city: value })}
-                      onPick={(suggestion) =>
-                        patchAddressDraft({
-                          city: suggestion.name,
-                          state: usStateLabel(suggestion.state, suggestion.stateCode),
-                          zip: suggestion.zip,
-                        })
-                      }
-                      required
-                    />
-                  ) : (
-                    <Input
-                      id="fw-edit-city"
-                      value={addressEditor.draft.city}
-                      onChange={(event) => patchAddressDraft({ city: event.target.value })}
-                      className="mt-1.5"
-                      required
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="fw-edit-state">Штат / регион *</Label>
-                  {isUsAddress ? (
-                    <UsStateSelect
-                      id="fw-edit-state"
-                      value={addressEditor.draft.state}
-                      onChange={(value) => patchAddressDraft({ state: value, zip: "" })}
-                      required
-                    />
-                  ) : (
-                    <Input
-                      id="fw-edit-state"
-                      value={addressEditor.draft.state}
-                      onChange={(event) => patchAddressDraft({ state: event.target.value })}
-                      className="mt-1.5"
-                      required
-                    />
-                  )}
-                </div>
-                <div>
-                  <Label htmlFor="fw-edit-phone">Телефон *</Label>
-                  <Input
-                    id="fw-edit-phone"
-                    value={addressEditor.draft.phone}
-                    onChange={(event) => patchAddressDraft({ phone: event.target.value })}
-                    className="mt-1.5"
-                    required
-                  />
-                </div>
-              </div>
-
               <div className="grid gap-4">
-                <div>
-                  <Label>Дни работы</Label>
-                  <WeekDayPicker
-                    id="fw-edit-work-days"
-                    value={addressEditor.draft.workDays}
-                    onChange={(value) => patchAddressDraft({ workDays: value })}
-                  />
-                </div>
+                <WeekDayPicker
+                  id="fw-edit-work-days"
+                  label="Дни работы"
+                  value={addressEditor.draft.workDays}
+                  onChange={(value) => patchAddressDraft({ workDays: value })}
+                />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label htmlFor="fw-edit-work-from">Время работы с</Label>
-                    <TimeDialPicker
-                      id="fw-edit-work-from"
-                      value={addressEditor.draft.workTimeFrom}
-                      onChange={(value) => patchAddressDraft({ workTimeFrom: value })}
-                      defaultTime="09:00"
-                      align="start"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="fw-edit-work-to">Время работы до</Label>
-                    <TimeDialPicker
-                      id="fw-edit-work-to"
-                      value={addressEditor.draft.workTimeTo}
-                      onChange={(value) => patchAddressDraft({ workTimeTo: value })}
-                      defaultTime="18:00"
-                      align="end"
-                    />
-                  </div>
+                  <TimeDialPicker
+                    id="fw-edit-work-from"
+                    label="Время работы с"
+                    value={addressEditor.draft.workTimeFrom}
+                    onChange={(value) => patchAddressDraft({ workTimeFrom: value })}
+                    defaultTime="09:00"
+                    align="start"
+                  />
+                  <TimeDialPicker
+                    id="fw-edit-work-to"
+                    label="Время работы до"
+                    value={addressEditor.draft.workTimeTo}
+                    onChange={(value) => patchAddressDraft({ workTimeTo: value })}
+                    defaultTime="18:00"
+                    align="end"
+                  />
                 </div>
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
                 <input
                   type="checkbox"
                   checked={addressEditor.draft.isDefault}

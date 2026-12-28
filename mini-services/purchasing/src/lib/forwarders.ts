@@ -70,9 +70,11 @@ export async function listForwarders(): Promise<ForwarderView[]> {
 }
 
 export async function createForwarder(input: CreateForwarderInput): Promise<ForwarderView> {
-  const existing = await db.forwarder.findUnique({ where: { name: input.name } });
+  const existing = await db.forwarder.findUnique({
+    where: { name_country: { name: input.name, country: input.country } },
+  });
   if (existing) {
-    throw conflict("FORWARDER_EXISTS", "Форвардер с таким названием уже есть");
+    throw conflict("FORWARDER_EXISTS", "Форвардер с таким названием уже есть в этой стране");
   }
   return db.$transaction(async (tx) => {
     const forwarder = await tx.forwarder.create({
@@ -154,10 +156,14 @@ export async function updateForwarder(
   const existing = await db.forwarder.findUnique({ where: { id } });
   if (!existing) throw notFound("FORWARDER_NOT_FOUND", "Форвардер не найден");
 
-  if (input.name && input.name !== existing.name) {
-    const duplicate = await db.forwarder.findUnique({ where: { name: input.name } });
-    if (duplicate) {
-      throw conflict("FORWARDER_EXISTS", "Форвардер с таким названием уже есть");
+  const nextName = input.name ?? existing.name;
+  const nextCountry = input.country ?? existing.country;
+  if (nextName !== existing.name || nextCountry !== existing.country) {
+    const duplicate = await db.forwarder.findUnique({
+      where: { name_country: { name: nextName, country: nextCountry } },
+    });
+    if (duplicate && duplicate.id !== id) {
+      throw conflict("FORWARDER_EXISTS", "Форвардер с таким названием уже есть в этой стране");
     }
   }
 

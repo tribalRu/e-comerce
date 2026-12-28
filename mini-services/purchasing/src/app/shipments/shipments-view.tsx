@@ -276,6 +276,7 @@ export function ShipmentsView() {
               {forwarders.map((forwarder) => (
                 <option key={forwarder.id} value={forwarder.id}>
                   {forwarder.name}
+                  {forwarder.country ? ` (${forwarder.country})` : ""}
                 </option>
               ))}
             </select>

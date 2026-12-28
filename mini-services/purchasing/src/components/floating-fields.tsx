@@ -24,6 +24,7 @@ export function FloatingInput({
   required = false,
   placeholder = " ",
   readOnly = false,
+  autoFocus = false,
   className,
 }: {
   id: string;
@@ -33,6 +34,7 @@ export function FloatingInput({
   required?: boolean;
   placeholder?: string;
   readOnly?: boolean;
+  autoFocus?: boolean;
   className?: string;
 }) {
   return (
@@ -44,6 +46,7 @@ export function FloatingInput({
         placeholder={placeholder}
         required={required}
         readOnly={readOnly}
+        autoFocus={autoFocus}
         className={cn(
           "h-11 rounded-xl border-gray-400 bg-transparent px-3 text-base placeholder:text-transparent focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 md:text-base dark:bg-input/30",
           readOnly && "bg-[#F7F7F7] text-gray-700 dark:bg-input/30",
