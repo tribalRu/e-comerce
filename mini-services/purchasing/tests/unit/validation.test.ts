@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   configureStockSchema,
   createExchangeRateSchema,
+  createPaymentAccountSchema,
   createPurchaseOrderSchema,
   createSupplierSchema,
   transferStockSchema,
@@ -105,5 +106,35 @@ describe("zod-схемы purchasing", () => {
         quantity: 1,
       }).success,
     ).toBe(true);
+  });
+
+  it("платёжная карта: Visa/MasterCard и список валют", () => {
+    const parsed = createPaymentAccountSchema.parse({
+      name: " Карта Premium ",
+      kind: "card",
+      cardNetwork: "Visa",
+      currencies: ["usd", "eur", "rub"],
+    });
+    expect(parsed).toMatchObject({
+      name: "Карта Premium",
+      kind: "card",
+      cardNetwork: "visa",
+      currency: "USD",
+      currencies: ["USD", "EUR", "RUB"],
+    });
+    expect(
+      createPaymentAccountSchema.safeParse({
+        name: "Карта",
+        kind: "card",
+        cardNetwork: "amex",
+      }).success,
+    ).toBe(false);
+    expect(
+      createPaymentAccountSchema.safeParse({
+        name: "Карта",
+        kind: "card",
+        currencies: [],
+      }).success,
+    ).toBe(false);
   });
 });

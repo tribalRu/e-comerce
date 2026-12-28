@@ -279,11 +279,16 @@ model Payment {
 // криптокошельки. Секреты не хранятся: только название и маска/идентификатор.
 model PaymentAccount {
   id        String   @id @default(cuid())
-  name      String   @unique // «Карта Тинькофф …1234», «PayPal main»
+  name      String   @unique // «Карта Тинькофф :1234», «PayPal main»
   kind      String   @default("card") // card | paypal | crypto
-  // Маска карты / e-mail PayPal / адрес кошелька (без секретов)
+  // Платёжная система банковской карты: visa | mastercard (для kind = card)
+  cardNetwork String @default("")
+  // Реквизиты карты / e-mail PayPal / адрес кошелька (без секретов)
   accountId String    @default("")
-  currency  String   @default("USD")
+  // Основная валюта (первая из списка currencies) — совместимость со старыми данными
+  currency  String    @default("USD")
+  // Валюты инструмента через запятую: USD,EUR,RUB
+  currencies String   @default("")
   isEnabled Boolean  @default(true)
   comment   String   @default("")
   createdAt DateTime @default(now())

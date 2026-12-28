@@ -110,6 +110,20 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   crypto: "Крипта",
 };
 
+export const CARD_NETWORKS = ["visa", "mastercard"] as const;
+export type CardNetwork = (typeof CARD_NETWORKS)[number];
+export const CARD_NETWORK_LABELS: Record<CardNetwork, string> = {
+  visa: "Visa",
+  mastercard: "MasterCard",
+};
+
+export const CARD_CURRENCIES = [
+  { code: "USD", symbol: "$", label: "Доллар" },
+  { code: "EUR", symbol: "€", label: "Евро" },
+  { code: "RUB", symbol: "₽", label: "Рубли" },
+] as const;
+export type CardCurrency = (typeof CARD_CURRENCIES)[number]["code"];
+
 export const WAREHOUSE_KIND_LABELS: Record<string, string> = {
   store: "Склад магазина",
   forwarder: "Склад форвардера",

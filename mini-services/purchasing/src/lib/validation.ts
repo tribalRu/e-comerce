@@ -46,6 +46,29 @@ export const PAYMENT_METHODS = ["card", "paypal", "crypto"] as const;
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
+export const CARD_NETWORKS = ["visa", "mastercard"] as const;
+export type CardNetwork = (typeof CARD_NETWORKS)[number];
+
+const cardNetworkSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.toLowerCase())
+  .refine(
+    (value) => value === "" || (CARD_NETWORKS as readonly string[]).includes(value),
+    { message: "Платёжная система — Visa или MasterCard" },
+  );
+
+const paymentCurrencySchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z]{3}$/, "Валюта — не латинский код")
+  .transform((value) => value.toUpperCase());
+
+const paymentCurrenciesSchema = z
+  .array(paymentCurrencySchema)
+  .min(1, "Выберите хотя бы одну валюту")
+  .max(10);
+
 export const WAREHOUSE_KINDS = ["store", "forwarder"] as const;
 export const warehouseKindSchema = z.enum(WAREHOUSE_KINDS);
 
@@ -316,14 +339,10 @@ export const createExchangeRateSchema = z
 export const createPaymentAccountSchema = z.object({
   name: z.string().trim().min(1, "Укажите название инструмента").max(200),
   kind: paymentMethodSchema,
+  cardNetwork: cardNetworkSchema.optional().default(""),
   accountId: z.string().trim().max(300).optional().default(""),
-  currency: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
-    .transform((value) => value.toUpperCase())
-    .optional()
-    .default("USD"),
+  currency: paymentCurrencySchema.optional().default("USD"),
+  currencies: paymentCurrenciesSchema.optional(),
   isEnabled: z.boolean().optional().default(true),
   comment: z.string().trim().max(1000).optional().default(""),
 });
@@ -331,13 +350,10 @@ export const createPaymentAccountSchema = z.object({
 export const updatePaymentAccountSchema = z.object({
   name: z.string().trim().min(1, "Укажите название инструмента").max(200).optional(),
   kind: paymentMethodSchema.optional(),
+  cardNetwork: cardNetworkSchema.optional(),
   accountId: z.string().trim().max(300).optional(),
-  currency: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
-    .transform((value) => value.toUpperCase())
-    .optional(),
+  currency: paymentCurrencySchema.optional(),
+  currencies: paymentCurrenciesSchema.optional(),
   isEnabled: z.boolean().optional(),
   comment: z.string().trim().max(1000).optional(),
 });

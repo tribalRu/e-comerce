@@ -58,8 +58,10 @@ export interface PaymentAccountView {
   id: string;
   name: string;
   kind: string;
+  cardNetwork: string;
   accountId: string;
   currency: string;
+  currencies: string;
   isEnabled: boolean;
   comment: string;
 }

@@ -494,21 +494,62 @@ describe("склады", () => {
 });
 
 describe("платёжные инструменты", () => {
-  it("CRUD и уникальность названия", async () => {
+  it("CRUD, уникальность названия, Visa/MasterCard и несколько валют", async () => {
     const account = await createPaymentAccount({
       name: "Карта Тинькофф …1234",
       kind: "card",
       accountId: "**** 1234",
     });
-    expect(account).toMatchObject({ currency: "USD", isEnabled: true });
+    expect(account).toMatchObject({
+      currency: "USD",
+      currencies: "USD",
+      cardNetwork: "",
+      isEnabled: true,
+    });
     await expect(
       createPaymentAccount({ name: "Карта Тинькофф …1234", kind: "card" }),
     ).rejects.toMatchObject({ status: 409, code: "PAYMENT_ACCOUNT_EXISTS" });
 
-    const updated = await updatePaymentAccount(account.id, { isEnabled: false, currency: "RUB" });
-    expect(updated).toMatchObject({ isEnabled: false, currency: "RUB" });
-    expect(await listPaymentAccounts()).toHaveLength(1);
+    const card = await createPaymentAccount({
+      name: "Карта Premium …5678",
+      kind: "card",
+      cardNetwork: "visa",
+      accountId: "**** 5678",
+      currencies: ["USD", "EUR", "RUB"],
+    });
+    expect(card).toMatchObject({
+      cardNetwork: "visa",
+      currency: "USD",
+      currencies: "USD,EUR,RUB",
+    });
+
+    const updated = await updatePaymentAccount(card.id, {
+      cardNetwork: "mastercard",
+      currencies: ["EUR", "RUB"],
+    });
+    expect(updated).toMatchObject({
+      cardNetwork: "mastercard",
+      currency: "EUR",
+      currencies: "EUR,RUB",
+    });
+
+    const singleUpdated = await updatePaymentAccount(account.id, {
+      isEnabled: false,
+      currency: "RUB",
+    });
+    expect(singleUpdated).toMatchObject({
+      isEnabled: false,
+      currency: "RUB",
+      currencies: "RUB",
+    });
+
+    // Для не-карты платёжная система очищается, валюта одна
+    const paypal = await updatePaymentAccount(card.id, { kind: "paypal" });
+    expect(paypal).toMatchObject({ kind: "paypal", cardNetwork: "", currencies: "EUR" });
+
+    expect(await listPaymentAccounts()).toHaveLength(2);
     await deletePaymentAccount(account.id);
+    await deletePaymentAccount(card.id);
     expect(await db.paymentAccount.count()).toBe(0);
   });
 });
