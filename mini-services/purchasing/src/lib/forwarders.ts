@@ -86,6 +86,20 @@ export async function createForwarder(input: CreateForwarderInput): Promise<Forw
           : {}),
       },
     });
+    await tx.warehouse.upsert({
+      where: { name: input.name },
+      create: {
+        name: input.name,
+        kind: "forwarder",
+        country: input.country,
+        address: "",
+        status: "active",
+      },
+      update: {
+        kind: "forwarder",
+        country: input.country,
+      },
+    });
     return tx.forwarder.findUniqueOrThrow({
       where: { id: forwarder.id },
       include: forwarderInclude,

@@ -463,6 +463,62 @@ describe("форвардеры", () => {
     await deleteForwarder(forwarder.id);
     expect(await db.forwarder.count()).toBe(0);
   });
+
+  it("при создании форвардера автоматически создаётся склад форвардера", async () => {
+    const forwarder = await createForwarder({
+      name: "Auto Warehouse Fwd",
+      country: "DE",
+      status: "active",
+      comment: "",
+    });
+    const warehouses = await listWarehouses();
+    const autoWarehouse = warehouses.find((item) => item.name === forwarder.name);
+    expect(autoWarehouse).toMatchObject({
+      name: "Auto Warehouse Fwd",
+      kind: "forwarder",
+      country: "DE",
+      status: "active",
+    });
+
+    await expect(
+      createForwarder({
+        name: "Auto Warehouse Fwd",
+        country: "DE",
+        status: "active",
+        comment: "",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "FORWARDER_EXISTS" });
+    expect((await listWarehouses()).filter((item) => item.name === forwarder.name)).toHaveLength(1);
+
+    // Существующий склад с тем же названием приводится к типу/стране форвардера
+    const existing = await createWarehouse({
+      name: "Existing Sync Fwd",
+      kind: "store",
+      country: "RU",
+      address: "Старый адрес",
+      status: "active",
+    });
+    await createForwarder({
+      name: "Existing Sync Fwd",
+      country: "US",
+      status: "active",
+      comment: "",
+    });
+    const synced = await db.warehouse.findUnique({ where: { id: existing.id } });
+    expect(synced).toMatchObject({
+      kind: "forwarder",
+      country: "US",
+      address: "Старый адрес",
+    });
+
+    await deleteForwarder(forwarder.id);
+    await deleteWarehouse(autoWarehouse!.id);
+    const secondForwarder = (await db.forwarder.findUnique({
+      where: { name: "Existing Sync Fwd" },
+    }))!;
+    await deleteForwarder(secondForwarder.id);
+    await deleteWarehouse(existing.id);
+  });
 });
 
 describe("склады", () => {
