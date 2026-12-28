@@ -61,6 +61,7 @@ export function PaymentInstrumentCardVisual({
             {nameHref ? (
               <a
                 href={nameHref}
+                draggable={false}
                 className={cn(
                   "block truncate text-lg font-bold text-white hover:underline",
                   nameMuted && "text-white/40",

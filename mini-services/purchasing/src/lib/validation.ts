@@ -385,6 +385,13 @@ export const createPaymentAccountTransactionSchema = z
     }
   });
 
+export const reorderPaymentAccountsSchema = z.object({
+  ids: z
+    .array(idSchema)
+    .min(1, "Не передан порядок инструментов")
+    .max(500, "Слишком много инструментов"),
+});
+
 export const updatePaymentAccountSchema = z.object({
   name: z.string().trim().min(1, "Укажите название инструмента").max(200).optional(),
   kind: paymentMethodSchema.optional(),

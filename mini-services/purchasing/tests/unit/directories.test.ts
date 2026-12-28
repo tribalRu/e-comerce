@@ -9,6 +9,7 @@ import {
   getPaymentAccountHistory,
   listPaymentAccounts,
   listPaymentAccountsWithTransactions,
+  reorderPaymentAccounts,
   updatePaymentAccount,
 } from "@/lib/payment-accounts";
 import { createPurchaseOrder, recordOrderPayment } from "@/lib/purchase-orders";
@@ -822,5 +823,49 @@ describe("платёжные инструменты", () => {
 
     await deletePaymentAccount(card.id);
     expect((await db.payment.findUnique({ where: { id: explicit.payment.id } }))?.paymentAccountId).toBeNull();
+  });
+
+  it("пользовательский порядок инструментов сохраняется при выборке", async () => {
+    const first = await createPaymentAccount({
+      name: "Order A",
+      kind: "paypal",
+      currencies: ["USD"],
+    });
+    const second = await createPaymentAccount({
+      name: "Order B",
+      kind: "paypal",
+      currencies: ["USD"],
+    });
+    const third = await createPaymentAccount({
+      name: "Order C",
+      kind: "paypal",
+      currencies: ["USD"],
+    });
+    expect((await listPaymentAccounts()).map((account) => account.id)).toEqual([
+      first.id,
+      second.id,
+      third.id,
+    ]);
+
+    const reordered = await reorderPaymentAccounts([third.id, first.id, second.id]);
+    expect(reordered.map((account) => account.id)).toEqual([third.id, first.id, second.id]);
+    expect((await listPaymentAccounts()).map((account) => account.id)).toEqual([
+      third.id,
+      first.id,
+      second.id,
+    ]);
+    expect((await listPaymentAccountsWithTransactions()).map((account) => account.id)).toEqual([
+      third.id,
+      first.id,
+      second.id,
+    ]);
+
+    await expect(
+      reorderPaymentAccounts([third.id, "missing-account"]),
+    ).rejects.toMatchObject({ status: 400, code: "PAYMENT_ACCOUNT_NOT_FOUND" });
+
+    await deletePaymentAccount(first.id);
+    await deletePaymentAccount(second.id);
+    await deletePaymentAccount(third.id);
   });
 });

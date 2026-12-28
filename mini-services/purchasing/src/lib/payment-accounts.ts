@@ -147,7 +147,9 @@ function normalizeCurrencyList(list: string[] | undefined, fallback?: string): s
 }
 
 export async function listPaymentAccounts(): Promise<PaymentAccountView[]> {
-  return db.paymentAccount.findMany({ orderBy: { name: "asc" } });
+  return db.paymentAccount.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
 }
 
 export function calculatePaymentAccountBalances(
@@ -176,13 +178,35 @@ export async function listPaymentAccountsWithTransactions(): Promise<
   PaymentAccountAdminView[]
 > {
   const accounts = await db.paymentAccount.findMany({
-    orderBy: { name: "asc" },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: adminAccountsInclude,
   });
   return accounts.map((account) => ({
     ...account,
     balances: calculatePaymentAccountBalances(account, account.transactions),
   }));
+}
+
+export async function reorderPaymentAccounts(
+  ids: string[],
+): Promise<PaymentAccountAdminView[]> {
+  const accounts = await db.paymentAccount.findMany({
+    select: { id: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+  const existingIds = new Set(accounts.map((account) => account.id));
+  if (ids.some((id) => !existingIds.has(id))) {
+    throw badRequest("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+  }
+  const ordered = [...new Set(ids)];
+  const rest = accounts.map((account) => account.id).filter((id) => !ordered.includes(id));
+  const finalOrder = [...ordered, ...rest];
+  await db.$transaction(
+    finalOrder.map((id, index) =>
+      db.paymentAccount.update({ where: { id }, data: { sortOrder: index } }),
+    ),
+  );
+  return listPaymentAccountsWithTransactions();
 }
 
 export async function getPaymentAccountHistory(
@@ -307,6 +331,10 @@ export async function createPaymentAccount(
   );
   assertCurrenciesAllowedForType(input.kind, cardNetwork, currencies);
   const currency = currencies.split(",")[0] || "USD";
+  const lastAccount = await db.paymentAccount.findFirst({
+    orderBy: [{ sortOrder: "desc" }],
+    select: { sortOrder: true },
+  });
   return db.paymentAccount.create({
     data: {
       name: input.name,
@@ -317,6 +345,7 @@ export async function createPaymentAccount(
       currencies,
       isEnabled: input.isEnabled ?? true,
       comment: input.comment ?? "",
+      sortOrder: (lastAccount?.sortOrder ?? -1) + 1,
     },
   });
 }

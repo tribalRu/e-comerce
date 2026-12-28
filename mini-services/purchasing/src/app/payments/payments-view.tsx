@@ -4,7 +4,7 @@
 // пополнения и корректировки. Для RUB-пополнений действует правило Freedom:
 // первое пополнение месяца ≤ 25 000 ₽ — без надбавки, остальные — +1%.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,7 +43,7 @@ import {
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { Loader2, MoreVertical, Plus } from "lucide-react";
+import { GripVertical, Loader2, MoreVertical, Plus } from "lucide-react";
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -70,6 +70,9 @@ export function PaymentsView() {
   const [imageInputKey, setImageInputKey] = useState(0);
 
   const [menuOpenAccountId, setMenuOpenAccountId] = useState<string | null>(null);
+  const [draggedAccountId, setDraggedAccountId] = useState<string | null>(null);
+  const [dragOverAccountId, setDragOverAccountId] = useState<string | null>(null);
+  const dragAccountIdRef = useRef<string | null>(null);
   const [operationAccount, setOperationAccount] = useState<PaymentAccountView | null>(null);
   const [operationMode, setOperationMode] = useState<"topup" | "adjustment">("topup");
   const [operationDate, setOperationDate] = useState(today());
@@ -302,6 +305,76 @@ export function PaymentsView() {
     load();
   };
 
+  const handleCardDragStart = (
+    event: React.DragEvent<HTMLDivElement>,
+    accountId: string,
+  ) => {
+    dragAccountIdRef.current = accountId;
+    setDraggedAccountId(accountId);
+    setDragOverAccountId(null);
+    setMenuOpenAccountId(null);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", accountId);
+  };
+
+  const handleCardDragOver = (
+    event: React.DragEvent<HTMLDivElement>,
+    accountId: string,
+  ) => {
+    if (!dragAccountIdRef.current) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDragOverAccountId((current) => (current === accountId ? current : accountId));
+  };
+
+  const handleCardDragLeave = (
+    event: React.DragEvent<HTMLDivElement>,
+    accountId: string,
+  ) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setDragOverAccountId((current) => (current === accountId ? null : current));
+    }
+  };
+
+  const handleCardDragEnd = () => {
+    dragAccountIdRef.current = null;
+    setDraggedAccountId(null);
+    setDragOverAccountId(null);
+  };
+
+  const handleCardDrop = async (
+    event: React.DragEvent<HTMLDivElement>,
+    targetId: string,
+  ) => {
+    event.preventDefault();
+    const draggedId = dragAccountIdRef.current;
+    dragAccountIdRef.current = null;
+    setDraggedAccountId(null);
+    setDragOverAccountId(null);
+    if (!draggedId || draggedId === targetId || !accounts) return;
+    const from = accounts.findIndex((account) => account.id === draggedId);
+    const to = accounts.findIndex((account) => account.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...accounts];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setAccounts(next);
+    setError(null);
+    setNotice(null);
+    const response = await fetch("/api/admin/payment-accounts/reorder", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: next.map((account) => account.id) }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setError(data?.error ?? "Не удалось сохранить порядок инструментов");
+      load();
+      return;
+    }
+    setNotice("Порядок инструментов сохранён");
+  };
+
   const openOperation = (account: PaymentAccountView, mode: "topup" | "adjustment") => {
     setError(null);
     setOperationError(null);
@@ -462,6 +535,10 @@ export function PaymentsView() {
           <h2 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
             Платёжные инструменты
           </h2>
+          <p className="hidden items-center gap-1 text-xs text-gray-500 sm:flex dark:text-gray-400">
+            <GripVertical className="size-3.5" aria-hidden="true" />
+            Перетаскивайте карточки, чтобы изменить порядок
+          </p>
           <Button
             type="button"
             onClick={openCreateAccount}
@@ -505,7 +582,21 @@ export function PaymentsView() {
                 <div
                   key={account.id}
                   data-payment-card={account.id}
-                  className="transition-transform hover:-translate-y-0.5"
+                  draggable
+                  onDragStart={(event) => handleCardDragStart(event, account.id)}
+                  onDragOver={(event) => handleCardDragOver(event, account.id)}
+                  onDragLeave={(event) => handleCardDragLeave(event, account.id)}
+                  onDrop={(event) => void handleCardDrop(event, account.id)}
+                  onDragEnd={handleCardDragEnd}
+                  className={cn(
+                    "cursor-grab transition-all active:cursor-grabbing",
+                    draggedAccountId === account.id
+                      ? "opacity-50"
+                      : "hover:-translate-y-0.5",
+                    dragOverAccountId === account.id &&
+                      draggedAccountId !== account.id &&
+                      "scale-[1.02] rounded-2xl ring-2 ring-[#CC0000]/70",
+                  )}
                 >
                   <PaymentInstrumentCardVisual
                     name={account.name}

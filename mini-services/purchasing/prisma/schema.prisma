@@ -297,9 +297,13 @@ model PaymentAccount {
   comment   String   @default("")
   // Имя загруженной пользовательской картинки карты (пусто — референс типа)
   cardImage String   @default("")
+  // Пользовательский порядок карточек на странице «Платежи»
+  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   transactions PaymentAccountTransaction[]
   payments     Payment[]
+
+  @@index([sortOrder])
 }
 
 // Операция по платёжному инструменту: пополнение или корректировка баланса.
