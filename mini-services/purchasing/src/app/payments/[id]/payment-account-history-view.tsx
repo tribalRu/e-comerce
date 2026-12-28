@@ -141,7 +141,7 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1 pb-2">
                 {requisites ? (
                   <p className="font-mono text-lg font-semibold tracking-wide text-white">
                     {requisites}

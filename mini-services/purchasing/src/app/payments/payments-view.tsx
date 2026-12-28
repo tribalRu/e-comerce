@@ -547,7 +547,7 @@ export function PaymentsView() {
                                 type="button"
                                 aria-label={`Действия: ${account.name}`}
                                 title="Действия"
-                                className="-mr-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
                               >
                                 <MoreVertical className="size-4" aria-hidden="true" />
                               </button>
@@ -598,7 +598,7 @@ export function PaymentsView() {
                           </Popover>
                         </div>
 
-                        <div className="flex flex-col items-end gap-1 text-right">
+                        <div className="mr-9 flex flex-col items-end gap-1 text-right">
                           {balances.map((balance) => (
                             <span
                               key={balance.currency}
@@ -621,7 +621,7 @@ export function PaymentsView() {
                       </div>
                     </div>
 
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex items-end justify-between gap-3 pb-2">
                       <div className="min-w-0">
                         {requisites ? (
                           <p className="truncate font-mono text-base font-semibold tracking-wide text-white">
