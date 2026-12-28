@@ -347,6 +347,43 @@ export const createPaymentAccountSchema = z.object({
   comment: z.string().trim().max(1000).optional().default(""),
 });
 
+export const PAYMENT_ACCOUNT_TRANSACTION_TYPES = ["topup", "adjustment"] as const;
+export type PaymentAccountTransactionType =
+  (typeof PAYMENT_ACCOUNT_TRANSACTION_TYPES)[number];
+
+export const createPaymentAccountTransactionSchema = z
+  .object({
+    type: z.enum(PAYMENT_ACCOUNT_TRANSACTION_TYPES),
+    amount: z.number().finite().min(-100_000_000).max(100_000_000),
+    currency: paymentCurrencySchema,
+    rate: z.number().finite().positive().max(1_000_000).nullable().optional(),
+    occurredAt: z.coerce.date().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type === "topup") {
+      if (value.amount <= 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Сумма пополнения должна быть больше нуля",
+          path: ["amount"],
+        });
+      }
+      if (value.currency !== "RUB" && (value.rate === undefined || value.rate === null)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Для пополнения в валюте укажите курс",
+          path: ["rate"],
+        });
+      }
+    } else if (value.amount === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Сумма корректировки не может быть нулевой",
+        path: ["amount"],
+      });
+    }
+  });
+
 export const updatePaymentAccountSchema = z.object({
   name: z.string().trim().min(1, "Укажите название инструмента").max(200).optional(),
   kind: paymentMethodSchema.optional(),

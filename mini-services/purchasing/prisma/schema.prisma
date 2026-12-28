@@ -292,6 +292,27 @@ model PaymentAccount {
   isEnabled Boolean  @default(true)
   comment   String   @default("")
   createdAt DateTime @default(now())
+  transactions PaymentAccountTransaction[]
+}
+
+// Операция по платёжному инструменту: пополнение или корректировка баланса.
+// Баланс по каждой валюте — сумма amount по операциям этой валюты.
+model PaymentAccountTransaction {
+  id           String         @id @default(cuid())
+  accountId    String
+  account      PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // topup — пополнение (amount > 0); adjustment — корректировка (amount со знаком)
+  type         String
+  amount       Float
+  currency     String
+  // Для пополнений в валюте, отличной от RUB: 1 единица валюты = rate ₽
+  rate         Float?
+  // Для RUB-пополнения: действует ли надбавка +1% к курсу списания
+  isSubsequent Boolean        @default(false)
+  occurredAt   DateTime       @default(now())
+  createdAt    DateTime       @default(now())
+
+  @@index([accountId, occurredAt])
 }
 
 // Логистическая отправка — одна из двух веток доставки:

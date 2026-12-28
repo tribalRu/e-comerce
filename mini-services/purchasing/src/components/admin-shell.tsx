@@ -48,7 +48,7 @@ const NAV_ITEMS: Array<{
   { key: "warehouses", href: "/warehouses", label: "Склады", icon: Warehouse },
   { key: "stock", href: "/stock", label: "Остатки", icon: Boxes },
   { key: "shipments", href: "/shipments", label: "Отправки", icon: Ship },
-  { key: "payments", href: "/payments", label: "Платежи и курсы", icon: Wallet },
+  { key: "payments", href: "/payments", label: "Платежи", icon: Wallet },
 ];
 
 const SIDEBAR_COLLAPSED_KEY = "purchasing-admin-sidebar-collapsed";

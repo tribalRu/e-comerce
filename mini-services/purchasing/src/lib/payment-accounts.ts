@@ -4,9 +4,32 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { badRequest, conflict, notFound } from "@/lib/errors";
+import { isSubsequentFreedomTopUp, monthRange } from "@/lib/exchange-rates";
 import type { PaymentMethod } from "@/lib/validation";
 
 export type PaymentAccountView = Prisma.PaymentAccountGetPayload<Record<string, never>>;
+export type PaymentAccountTransactionView = Prisma.PaymentAccountTransactionGetPayload<
+  Record<string, never>
+>;
+
+export interface PaymentAccountBalance {
+  currency: string;
+  amount: number;
+}
+
+const adminAccountsInclude = {
+  transactions: {
+    orderBy: [{ occurredAt: "desc" as const }, { createdAt: "desc" as const }],
+  },
+} satisfies Prisma.PaymentAccountInclude;
+
+type PaymentAccountWithTransactions = Prisma.PaymentAccountGetPayload<{
+  include: typeof adminAccountsInclude;
+}>;
+
+export type PaymentAccountAdminView = PaymentAccountWithTransactions & {
+  balances: PaymentAccountBalance[];
+};
 
 const ALLOWED_CURRENCY_BY_TYPE: Record<string, readonly string[]> = {
   visa: ["USD", "EUR", "RUB"],
@@ -73,6 +96,133 @@ function normalizeCurrencyList(list: string[] | undefined, fallback?: string): s
 
 export async function listPaymentAccounts(): Promise<PaymentAccountView[]> {
   return db.paymentAccount.findMany({ orderBy: { name: "asc" } });
+}
+
+export function calculatePaymentAccountBalances(
+  account: { currency: string; currencies: string },
+  transactions: Array<{ currency: string; amount: number }>,
+): PaymentAccountBalance[] {
+  const currencies = [
+    ...new Set(
+      normalizeCurrencyList(
+        undefined,
+        account.currencies || account.currency || "USD",
+      )
+        .split(",")
+        .filter(Boolean),
+    ),
+  ];
+  return currencies.map((currency) => {
+    const sum = transactions
+      .filter((transaction) => transaction.currency === currency)
+      .reduce((total, transaction) => total + transaction.amount, 0);
+    return { currency, amount: Math.round(sum * 100) / 100 };
+  });
+}
+
+export async function listPaymentAccountsWithTransactions(): Promise<
+  PaymentAccountAdminView[]
+> {
+  const accounts = await db.paymentAccount.findMany({
+    orderBy: { name: "asc" },
+    include: adminAccountsInclude,
+  });
+  return accounts.map((account) => ({
+    ...account,
+    balances: calculatePaymentAccountBalances(account, account.transactions),
+  }));
+}
+
+export interface CreatePaymentAccountTransactionInput {
+  type: "topup" | "adjustment";
+  amount: number;
+  currency: string;
+  rate?: number | null;
+  occurredAt?: Date;
+}
+
+export async function createPaymentAccountTransaction(
+  accountId: string,
+  input: CreatePaymentAccountTransactionInput,
+): Promise<PaymentAccountTransactionView> {
+  const account = await db.paymentAccount.findUnique({ where: { id: accountId } });
+  if (!account) throw notFound("PAYMENT_ACCOUNT_NOT_FOUND", "Платёжный инструмент не найден");
+
+  const allowedCurrencies = normalizeCurrencyList(
+    undefined,
+    account.currencies || account.currency || "USD",
+  )
+    .split(",")
+    .filter(Boolean);
+  const currency = input.currency.trim().toUpperCase();
+  if (!allowedCurrencies.includes(currency)) {
+    throw badRequest("PAYMENT_CURRENCY_NOT_ALLOWED", "Валюта не относится к этому инструменту");
+  }
+
+  const occurredAt = input.occurredAt ?? new Date();
+
+  if (input.type === "topup") {
+    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+      throw badRequest("INVALID_AMOUNT", "Сумма пополнения должна быть больше нуля");
+    }
+    let rate: number | null = null;
+    let isSubsequent = false;
+    if (currency === "RUB") {
+      const { start, end } = monthRange(occurredAt);
+      const existingInMonth = await db.paymentAccountTransaction.count({
+        where: {
+          accountId,
+          type: "topup",
+          currency: "RUB",
+          occurredAt: { gte: start, lt: end },
+        },
+      });
+      isSubsequent = isSubsequentFreedomTopUp({
+        existingInMonth,
+        amountRUB: input.amount,
+      });
+    } else {
+      if (
+        input.rate === undefined ||
+        input.rate === null ||
+        !Number.isFinite(input.rate) ||
+        input.rate <= 0
+      ) {
+        throw badRequest("RATE_REQUIRED", "Укажите курс для пополнения в валюте");
+      }
+      rate = input.rate;
+    }
+    return db.paymentAccountTransaction.create({
+      data: {
+        accountId,
+        type: "topup",
+        amount: input.amount,
+        currency,
+        rate,
+        isSubsequent,
+        occurredAt,
+      },
+    });
+  }
+
+  if (input.type === "adjustment") {
+    if (!Number.isFinite(input.amount) || input.amount === 0) {
+      throw badRequest("INVALID_AMOUNT", "Сумма корректировки не может быть нулевой");
+    }
+    return db.paymentAccountTransaction.create({
+      data: {
+        accountId,
+        type: "adjustment",
+        amount: input.amount,
+        currency,
+        rate: null,
+        isSubsequent: false,
+        occurredAt,
+      },
+    });
+  }
+
+  throw badRequest("INVALID_TRANSACTION_TYPE", "Неизвестный тип операции");
 }
 
 export async function createPaymentAccount(

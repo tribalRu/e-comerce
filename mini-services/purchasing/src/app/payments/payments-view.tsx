@@ -1,8 +1,8 @@
 "use client";
 
-// Платёжные инструменты (карты, PayPal, криптокошельки) и журнал курсов валют.
-// Для Freedom Finance указывается сумма пополнения: первое пополнение месяца
-// до 25 000 ₽ получает курс без надбавки, последующие — +1%.
+// Платёжные инструменты (карты, PayPal, криптокошельки): балансы по валютам,
+// пополнения и корректировки. Для RUB-пополнений действует правило Freedom:
+// первое пополнение месяца ≤ 25 000 ₽ — без надбавки, остальные — +1%.
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -27,10 +27,8 @@ import {
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { PaymentTypeLogo } from "@/components/card-network-logos";
 import { formatDate } from "@/lib/admin-theme";
-import type { ExchangeRateView, PaymentAccountView } from "@/lib/admin-types";
+import type { PaymentAccountView } from "@/lib/admin-types";
 import {
-  EXCHANGE_RATE_SOURCES,
-  EXCHANGE_RATE_SOURCE_LABELS,
   PAYMENT_ACCOUNT_TYPES,
   PAYMENT_ACCOUNT_TYPE_CURRENCIES,
   PAYMENT_ACCOUNT_TYPE_LABELS,
@@ -39,7 +37,6 @@ import {
   type PaymentAccountType,
 } from "@/lib/purchase-ui";
 import {
-  CARD_CLASS,
   ERROR_BANNER_CLASS,
   RED_PILL_BUTTON_CLASS,
   SELECT_CLASS,
@@ -50,6 +47,10 @@ import { Loader2, Plus } from "lucide-react";
 
 function formatRate(value: number): string {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
+}
+
+function formatAmount(value: number): string {
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
 }
 
 function today(): string {
@@ -94,7 +95,6 @@ function accountCurrencies(account: PaymentAccountView): string[] {
 
 export function PaymentsView() {
   const [accounts, setAccounts] = useState<PaymentAccountView[] | null>(null);
-  const [rates, setRates] = useState<ExchangeRateView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -108,35 +108,28 @@ export function PaymentsView() {
   const [isEnabled, setIsEnabled] = useState(true);
   const [accountComment, setAccountComment] = useState("");
 
-  const [source, setSource] = useState("manual");
-  const [rate, setRate] = useState("");
-  const [date, setDate] = useState(today());
-  const [amountRUB, setAmountRUB] = useState("");
-  const [rateComment, setRateComment] = useState("");
+  const [expandedHistoryAccounts, setExpandedHistoryAccounts] = useState<Set<string>>(
+    new Set(),
+  );
+  const [operationAccount, setOperationAccount] = useState<PaymentAccountView | null>(null);
+  const [operationMode, setOperationMode] = useState<"topup" | "adjustment">("topup");
+  const [operationDate, setOperationDate] = useState(today());
+  const [operationCurrency, setOperationCurrency] = useState("");
+  const [operationAmount, setOperationAmount] = useState("");
+  const [operationRate, setOperationRate] = useState("");
+  const [operationSaving, setOperationSaving] = useState(false);
+  const [operationError, setOperationError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
-    Promise.all([
-      fetch("/api/admin/payment-accounts", { cache: "no-store" }).then((res) =>
-        res.ok ? res.json() : Promise.reject(new Error("accounts")),
-      ),
-      fetch("/api/admin/exchange-rates", { cache: "no-store" }).then((res) =>
-        res.ok ? res.json() : Promise.reject(new Error("rates")),
-      ),
-    ])
-      .then(
-        ([accountData, rateData]: [
-          { accounts: PaymentAccountView[] },
-          { exchangeRates: ExchangeRateView[] },
-        ]) => {
-          setAccounts(accountData.accounts);
-          setRates(rateData.exchangeRates);
-        },
-      )
+    fetch("/api/admin/payment-accounts", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("accounts"))))
+      .then((accountData: { accounts: PaymentAccountView[] }) => {
+        setAccounts(accountData.accounts);
+      })
       .catch(() => {
-        setError("Не удалось загрузить платежи и курсы");
+        setError("Не удалось загрузить платёжные инструменты");
         setAccounts([]);
-        setRates([]);
       });
   }, []);
 
@@ -272,34 +265,121 @@ export function PaymentsView() {
     load();
   };
 
-  const saveRate = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const toggleHistory = (accountId: string) => {
+    setExpandedHistoryAccounts((current) => {
+      const next = new Set(current);
+      if (next.has(accountId)) next.delete(accountId);
+      else next.add(accountId);
+      return next;
+    });
+  };
+
+  const openOperation = (account: PaymentAccountView, mode: "topup" | "adjustment") => {
     setError(null);
-    setNotice(null);
-    setSaving(true);
-    const response = await fetch("/api/admin/exchange-rates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        source,
-        rate: Number(rate),
-        date,
-        ...(source === "freedom" && amountRUB !== "" ? { amountRUB: Number(amountRUB) } : {}),
-        comment: rateComment.trim(),
-      }),
-    }).catch(() => null);
-    setSaving(false);
-    if (!response?.ok) {
-      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
-      setError(data?.error ?? "Не удалось сохранить курс");
+    setOperationError(null);
+    const currencies = accountCurrencies(account);
+    const initialCurrency = currencies[0] ?? account.currency;
+    const lastRate = account.transactions?.find(
+      (transaction) => transaction.currency === initialCurrency && transaction.rate !== null,
+    )?.rate;
+    setOperationAccount(account);
+    setOperationMode(mode);
+    setOperationDate(today());
+    setOperationCurrency(initialCurrency);
+    setOperationAmount("");
+    setOperationRate(
+      mode === "topup" && initialCurrency !== "RUB" && lastRate !== null && lastRate !== undefined
+        ? String(lastRate)
+        : "",
+    );
+  };
+
+  const changeOperationCurrency = (code: string) => {
+    setOperationCurrency(code);
+    const lastRate = operationAccount?.transactions?.find(
+      (transaction) => transaction.currency === code && transaction.rate !== null,
+    )?.rate;
+    setOperationRate(
+      code !== "RUB" && lastRate !== null && lastRate !== undefined ? String(lastRate) : "",
+    );
+  };
+
+  const saveOperation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setOperationError(null);
+    if (!operationAccount) return;
+
+    const amount = Number(operationAmount.replace(",", "."));
+    if (!Number.isFinite(amount)) {
+      setOperationError("Введите корректную сумму");
       return;
     }
-    setNotice("Курс зафиксирован");
-    setRate("");
-    setAmountRUB("");
-    setRateComment("");
+    if (operationMode === "topup" && amount <= 0) {
+      setOperationError("Сумма пополнения должна быть больше нуля");
+      return;
+    }
+    if (operationMode === "adjustment" && amount === 0) {
+      setOperationError("Сумма корректировки не может быть нулевой");
+      return;
+    }
+    let rateValue: number | undefined;
+    if (operationMode === "topup" && operationCurrency !== "RUB") {
+      rateValue = Number(operationRate.replace(",", "."));
+      if (!Number.isFinite(rateValue) || rateValue <= 0) {
+        setOperationError("Укажите курс валюты");
+        return;
+      }
+    }
+
+    setOperationSaving(true);
+    const response = await fetch(
+      `/api/admin/payment-accounts/${operationAccount.id}/transactions`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: operationMode,
+          amount,
+          currency: operationCurrency,
+          ...(rateValue !== undefined ? { rate: rateValue } : {}),
+          occurredAt: operationDate,
+        }),
+      },
+    ).catch(() => null);
+    setOperationSaving(false);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setOperationError(data?.error ?? "Не удалось сохранить операцию");
+      return;
+    }
+    setNotice(operationMode === "topup" ? "Баланс пополнен" : "Баланс скорректирован");
+    setExpandedHistoryAccounts((current) => new Set(current).add(operationAccount.id));
+    setOperationAccount(null);
     load();
   };
+
+  const operationCurrencies = operationAccount ? accountCurrencies(operationAccount) : [];
+  const operationIsRubTopup =
+    operationMode === "topup" && operationCurrency === "RUB";
+  const operationMonthKey = operationDate.slice(0, 7);
+  const operationExistingRubTopups =
+    operationAccount?.transactions?.filter(
+      (transaction) =>
+        transaction.type === "topup" &&
+        transaction.currency === "RUB" &&
+        transaction.occurredAt.slice(0, 7) === operationMonthKey,
+    ).length ?? 0;
+  const operationAmountNumber = Number(operationAmount.replace(",", "."));
+  const operationRubMarkup =
+    operationIsRubTopup &&
+    (operationExistingRubTopups > 0 ||
+      (Number.isFinite(operationAmountNumber) && operationAmountNumber > 25000));
+  const operationRubReason =
+    operationExistingRubTopups > 0
+      ? "В этом месяце уже было пополнение — действует надбавка +1%."
+      : Number.isFinite(operationAmountNumber) && operationAmountNumber > 25000
+        ? "Первое пополнение месяца больше 25 000 ₽ — действует надбавка +1%."
+        : "Первое пополнение месяца до 25 000 ₽ — курс без надбавки.";
 
   const availableCurrencyOptions = accountType
     ? PAYMENT_CURRENCY_OPTIONS.filter((option) =>
@@ -322,8 +402,8 @@ export function PaymentsView() {
   return (
     <AdminShell active="payments">
       <AdminPageHeader
-        title="Платежи и курсы"
-        description="Платёжные инструменты поставщикам и курс валюты для расчёта закупок"
+        title="Платежи"
+        description="Платёжные инструменты, балансы и операции по ним"
       />
 
       {error ? (
@@ -355,7 +435,7 @@ export function PaymentsView() {
         {accounts === null ? (
           <div className="grid gap-3">
             {Array.from({ length: 2 }, (_, index) => (
-              <Skeleton key={index} className="h-32 w-full rounded-2xl" />
+              <Skeleton key={index} className="h-36 w-full rounded-2xl" />
             ))}
           </div>
         ) : accounts.length === 0 ? (
@@ -368,7 +448,19 @@ export function PaymentsView() {
               const type = accountTypeOf(account);
               const label = accountTypeLabel(account);
               const requisites = maskRequisites(account.accountId);
-              const currencies = accountCurrencies(account);
+              const transactions = account.transactions ?? [];
+              const balances =
+                account.balances ??
+                accountCurrencies(account).map((currency) => ({
+                  currency,
+                  amount:
+                    Math.round(
+                      transactions
+                        .filter((transaction) => transaction.currency === currency)
+                        .reduce((sum, transaction) => sum + transaction.amount, 0) * 100,
+                    ) / 100,
+                }));
+              const showHistory = expandedHistoryAccounts.has(account.id);
               return (
                 <div
                   key={account.id}
@@ -403,16 +495,53 @@ export function PaymentsView() {
                     </span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {currencies.map((code) => (
+                  <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                    {balances.map((balance) => (
+                      <span
+                        key={balance.currency}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs text-gray-700 dark:bg-white/10 dark:text-gray-200"
+                      >
+                        <span className="font-semibold">{balance.currency}</span>
                         <span
-                          key={code}
-                          className="inline-flex rounded-md bg-gray-100 px-2 py-1 text-[11px] font-semibold leading-none text-gray-700 dark:bg-white/10 dark:text-gray-200"
+                          className={cn(
+                            "font-medium",
+                            balance.amount < 0 && "text-[#CC0000] dark:text-red-400",
+                          )}
                         >
-                          {code}
+                          {formatAmount(balance.amount)}
                         </span>
-                      ))}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => openOperation(account, "topup")}
+                        className="h-10 rounded-lg bg-[#CC0000] px-4 text-sm font-semibold text-white hover:bg-[#A80000]"
+                      >
+                        Пополнить
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openOperation(account, "adjustment")}
+                        className="h-10 rounded-lg border-gray-300 px-4 text-sm font-medium dark:border-white/15"
+                      >
+                        Скорректировать
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => toggleHistory(account.id)}
+                        className="h-10 rounded-lg border-gray-300 px-3 text-sm font-medium dark:border-white/15"
+                      >
+                        {showHistory ? "Скрыть историю" : `История (${transactions.length})`}
+                      </Button>
                     </div>
                     <div className="flex items-center gap-2">
                       <Button
@@ -435,6 +564,89 @@ export function PaymentsView() {
                       </Button>
                     </div>
                   </div>
+
+                  {showHistory ? (
+                    <div className="mt-4 border-t border-gray-200 pt-4 dark:border-white/10">
+                      <h3 className="mb-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        История операций
+                      </h3>
+                      {transactions.length === 0 ? (
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                          Операций пока нет.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="border-gray-100 hover:bg-transparent dark:border-white/10">
+                                <TableHead>Дата</TableHead>
+                                <TableHead>Операция</TableHead>
+                                <TableHead>Сумма</TableHead>
+                                <TableHead>Валюта</TableHead>
+                                <TableHead>Курс</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {transactions.map((transaction) => (
+                                <TableRow
+                                  key={transaction.id}
+                                  className="border-gray-100 dark:border-white/10"
+                                >
+                                  <TableCell className="whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                                    {formatDate(transaction.occurredAt)}
+                                  </TableCell>
+                                  <TableCell className="text-sm">
+                                    <span
+                                      className={cn(
+                                        "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none",
+                                        transaction.type === "topup"
+                                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                          : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+                                      )}
+                                    >
+                                      {transaction.type === "topup"
+                                        ? "Пополнение"
+                                        : "Корректировка"}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell
+                                    className={cn(
+                                      "whitespace-nowrap text-sm font-medium",
+                                      transaction.amount < 0
+                                        ? "text-[#CC0000] dark:text-red-400"
+                                        : "text-emerald-600 dark:text-emerald-400",
+                                    )}
+                                  >
+                                    {transaction.amount > 0 ? "+" : ""}
+                                    {formatAmount(transaction.amount)}
+                                  </TableCell>
+                                  <TableCell className="text-sm text-gray-700 dark:text-gray-300">
+                                    {transaction.currency}
+                                  </TableCell>
+                                  <TableCell className="text-sm text-gray-700 dark:text-gray-300">
+                                    {transaction.rate !== null ? (
+                                      `${formatRate(transaction.rate)} ₽`
+                                    ) : transaction.type === "topup" &&
+                                      transaction.currency === "RUB" &&
+                                      transaction.isSubsequent ? (
+                                      <span className="inline-flex items-center gap-1.5">
+                                        <span>—</span>
+                                        <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                                          +1%
+                                        </span>
+                                      </span>
+                                    ) : (
+                                      "—"
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
@@ -442,153 +654,7 @@ export function PaymentsView() {
         )}
       </section>
 
-      <section className={`${CARD_CLASS} grid gap-4`}>
-        <div>
-          <h2 className="text-base font-bold text-gray-900">Курсы валют (1 USD = rate ₽)</h2>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Курс фиксируется на дату и применяется к заказам и платежам
-          </p>
-        </div>
-        <form onSubmit={(event) => void saveRate(event)} className="grid gap-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <Label htmlFor="rate-source">Источник</Label>
-              <select
-                id="rate-source"
-                value={source}
-                onChange={(event) => setSource(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {EXCHANGE_RATE_SOURCES.map((value) => (
-                  <option key={value} value={value}>
-                    {EXCHANGE_RATE_SOURCE_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="rate-value">Курс</Label>
-              <Input
-                id="rate-value"
-                value={rate}
-                onChange={(event) => setRate(event.target.value)}
-                inputMode="decimal"
-                placeholder="92,5"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="rate-date">Дата</Label>
-              <Input
-                id="rate-date"
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                className="mt-1.5"
-                required
-              />
-            </div>
-            {source === "freedom" ? (
-              <div>
-                <Label htmlFor="rate-amount">Сумма пополнения, ₽</Label>
-                <Input
-                  id="rate-amount"
-                  value={amountRUB}
-                  onChange={(event) => setAmountRUB(event.target.value)}
-                  inputMode="numeric"
-                  className="mt-1.5"
-                  required
-                />
-              </div>
-            ) : (
-              <div>
-                <Label htmlFor="rate-comment">Комментарий</Label>
-                <Input
-                  id="rate-comment"
-                  value={rateComment}
-                  onChange={(event) => setRateComment(event.target.value)}
-                  className="mt-1.5"
-                />
-              </div>
-            )}
-            {source === "freedom" ? (
-              <div className="sm:col-span-2 lg:col-span-4">
-                <Label htmlFor="rate-comment">Комментарий</Label>
-                <Input
-                  id="rate-comment"
-                  value={rateComment}
-                  onChange={(event) => setRateComment(event.target.value)}
-                  className="mt-1.5"
-                />
-              </div>
-            ) : null}
-          </div>
-          {source === "freedom" ? (
-            <p className="text-xs text-gray-500">
-              Первое пополнение месяца до 25 000 ₽ включительно — курс без надбавки; все
-              последующие пополнения — курс + 1%.
-            </p>
-          ) : null}
-          <div>
-            <Button
-              type="submit"
-              disabled={saving}
-              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
-            >
-              Зафиксировать курс
-            </Button>
-          </div>
-        </form>
 
-        {rates === null ? (
-          <div className="space-y-2.5">
-            {Array.from({ length: 3 }, (_, index) => (
-              <Skeleton key={index} className="h-10 w-full rounded-lg" />
-            ))}
-          </div>
-        ) : rates.length === 0 ? (
-          <p className="text-sm text-gray-500">Курсов пока нет.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-gray-100 hover:bg-transparent">
-                  <TableHead>Дата</TableHead>
-                  <TableHead>Источник</TableHead>
-                  <TableHead>Курс</TableHead>
-                  <TableHead>Пополнение</TableHead>
-                  <TableHead>Комментарий</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rates.map((item) => (
-                  <TableRow key={item.id} className="border-gray-100">
-                    <TableCell className="text-sm text-gray-700">{formatDate(item.date)}</TableCell>
-                    <TableCell className="text-sm text-gray-700">
-                      {EXCHANGE_RATE_SOURCE_LABELS[item.source] ?? item.source}
-                    </TableCell>
-                    <TableCell className="text-sm font-semibold text-gray-900">
-                      {formatRate(item.rate)} ₽
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-700">
-                      {item.amountRUB !== null
-                        ? `${new Intl.NumberFormat("ru-RU").format(item.amountRUB)} ₽`
-                        : "—"}
-                      {item.isSubsequent ? (
-                        <span className="ml-1.5 text-xs text-amber-700">· +1%</span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-500">
-                      {item.comment || "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </section>
       <Dialog
         open={accountDialogOpen}
         onOpenChange={(open) => (open ? setAccountDialogOpen(true) : closeAccountDialog())}
@@ -784,6 +850,140 @@ export function PaymentsView() {
                   {editingAccountId ? "Сохранить изменения" : "Добавить инструмент"}
                 </Button>
               </div>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={operationAccount !== null}
+        onOpenChange={(open) => (!open ? setOperationAccount(null) : null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {operationMode === "topup" ? "Пополнить баланс" : "Корректировка баланса"}
+            </DialogTitle>
+            <DialogDescription>{operationAccount?.name}</DialogDescription>
+          </DialogHeader>
+
+          <form
+            id="account-operation-form"
+            onSubmit={(event) => void saveOperation(event)}
+            className="grid gap-3"
+          >
+            {operationError ? (
+              <div role="alert" className={ERROR_BANNER_CLASS}>
+                {operationError}
+              </div>
+            ) : null}
+
+            <div>
+              <Label htmlFor="operation-date">Дата</Label>
+              <Input
+                id="operation-date"
+                type="date"
+                value={operationDate}
+                onChange={(event) => setOperationDate(event.target.value)}
+                className="mt-1.5 h-10 rounded-xl"
+                required
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="operation-currency">Валюта</Label>
+              <select
+                id="operation-currency"
+                value={operationCurrency}
+                onChange={(event) => changeOperationCurrency(event.target.value)}
+                className={`mt-1.5 ${SELECT_CLASS}`}
+              >
+                {operationCurrencies.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <Label htmlFor="operation-amount">
+                {operationMode === "topup" ? "Сумма пополнения" : "Сумма корректировки"}
+              </Label>
+              <Input
+                id="operation-amount"
+                value={operationAmount}
+                onChange={(event) => setOperationAmount(event.target.value)}
+                inputMode="decimal"
+                className="mt-1.5 h-10 rounded-xl"
+                required
+              />
+            </div>
+
+            {operationMode === "adjustment" ? (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Положительная сумма увеличит баланс, отрицательная — спишет часть.
+              </p>
+            ) : null}
+
+            {operationMode === "topup" && operationCurrency !== "RUB" ? (
+              <div>
+                <Label htmlFor="operation-rate">Курс, ₽ за 1 {operationCurrency}</Label>
+                <Input
+                  id="operation-rate"
+                  value={operationRate}
+                  onChange={(event) => setOperationRate(event.target.value)}
+                  inputMode="decimal"
+                  className="mt-1.5 h-10 rounded-xl"
+                  required
+                />
+              </div>
+            ) : null}
+
+            {operationIsRubTopup ? (
+              <div
+                className={cn(
+                  "rounded-xl border px-3 py-2.5 text-sm",
+                  operationRubMarkup
+                    ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200",
+                )}
+              >
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={operationRubMarkup}
+                    readOnly
+                    className="mt-0.5 size-4 accent-amber-500"
+                  />
+                  <span>
+                    <span className="font-semibold">
+                      {operationRubMarkup ? "Курс +1% к списанию" : "Без надбавки к курсу"}
+                    </span>
+                    <span className="mt-0.5 block text-xs opacity-80">
+                      {operationRubReason}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOperationAccount(null)}
+                className="h-10 rounded-xl border-gray-300 px-4 dark:border-white/15"
+              >
+                Отмена
+              </Button>
+              <Button
+                type="submit"
+                disabled={operationSaving}
+                className="h-10 rounded-xl bg-[#CC0000] px-4 text-sm font-semibold text-white hover:bg-[#A80000]"
+              >
+                {operationSaving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                {operationMode === "topup" ? "Пополнить" : "Скорректировать"}
+              </Button>
             </div>
           </form>
         </DialogContent>

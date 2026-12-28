@@ -10,7 +10,10 @@ import {
   readAdminJson,
   validateAdmin,
 } from "@/lib/route-helpers";
-import { createPaymentAccount, listPaymentAccounts } from "@/lib/payment-accounts";
+import {
+  createPaymentAccount,
+  listPaymentAccountsWithTransactions,
+} from "@/lib/payment-accounts";
 import { createPaymentAccountSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +23,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const denied = adminReadGuard(request);
   if (denied) return denied;
   try {
-    return NextResponse.json({ accounts: await listPaymentAccounts() }, NO_STORE);
+    return NextResponse.json(
+      { accounts: await listPaymentAccountsWithTransactions() },
+      NO_STORE,
+    );
   } catch (error) {
     return adminFailure(error, "GET /api/admin/payment-accounts");
   }

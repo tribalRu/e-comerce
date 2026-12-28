@@ -54,6 +54,23 @@ export interface WarehouseView {
   _count: { stock: number };
 }
 
+export interface PaymentAccountTransactionView {
+  id: string;
+  accountId: string;
+  type: string;
+  amount: number;
+  currency: string;
+  rate: number | null;
+  isSubsequent: boolean;
+  occurredAt: string;
+  createdAt: string;
+}
+
+export interface PaymentAccountBalance {
+  currency: string;
+  amount: number;
+}
+
 export interface PaymentAccountView {
   id: string;
   name: string;
@@ -64,6 +81,8 @@ export interface PaymentAccountView {
   currencies: string;
   isEnabled: boolean;
   comment: string;
+  transactions?: PaymentAccountTransactionView[];
+  balances?: PaymentAccountBalance[];
 }
 
 export interface ExchangeRateView {

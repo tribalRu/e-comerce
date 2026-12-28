@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { formatUSD } from "@/lib/admin-theme";
-import type { ExchangeRateView, SupplierView, WarehouseView } from "@/lib/admin-types";
+import type { SupplierView, WarehouseView } from "@/lib/admin-types";
 import {
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
@@ -81,15 +81,11 @@ export function NewOrderView() {
       fetch("/api/admin/warehouses", { cache: "no-store" }).then((res) =>
         res.ok ? res.json() : Promise.reject(new Error("warehouses")),
       ),
-      fetch("/api/admin/exchange-rates?limit=10", { cache: "no-store" }).then((res) =>
-        res.ok ? res.json() : Promise.reject(new Error("rates")),
-      ),
     ])
       .then(
-        ([supplierData, warehouseData, rateData]: [
+        ([supplierData, warehouseData]: [
           { suppliers: SupplierView[] },
           { warehouses: WarehouseView[] },
-          { exchangeRates: ExchangeRateView[] },
         ]) => {
           setSuppliers(supplierData.suppliers);
           setWarehouses(warehouseData.warehouses);
@@ -103,11 +99,6 @@ export function NewOrderView() {
           }
           const firstWarehouse = warehouseData.warehouses[0];
           if (firstWarehouse) setWarehouseId(firstWarehouse.id);
-          const latestRate = rateData.exchangeRates[0];
-          if (latestRate) {
-            setExchangeRate(String(latestRate.rate));
-            setExchangeRateSource(latestRate.source);
-          }
         },
       )
       .catch(() => setLoadError("Не удалось загрузить справочники"));

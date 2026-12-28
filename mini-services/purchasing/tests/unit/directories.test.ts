@@ -2,9 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createForwarder, deleteForwarder, listForwarders, updateForwarder } from "@/lib/forwarders";
 import {
+  calculatePaymentAccountBalances,
   createPaymentAccount,
+  createPaymentAccountTransaction,
   deletePaymentAccount,
   listPaymentAccounts,
+  listPaymentAccountsWithTransactions,
   updatePaymentAccount,
 } from "@/lib/payment-accounts";
 import {
@@ -28,6 +31,7 @@ beforeEach(async () => {
   await db.forwarderAddress.deleteMany();
   await db.forwarder.deleteMany();
   await db.warehouse.deleteMany();
+  await db.paymentAccountTransaction.deleteMany();
   await db.paymentAccount.deleteMany();
 });
 
@@ -616,5 +620,123 @@ describe("платёжные инструменты", () => {
     await deletePaymentAccount(unionpay.id);
     await deletePaymentAccount(crypto.id);
     await deletePaymentAccount(paypal.id);
+  });
+
+  it("пополнения, корректировки, надбавка +1% и баланс по валютам", async () => {
+    const card = await createPaymentAccount({
+      name: "Balance Card",
+      kind: "card",
+      cardNetwork: "visa",
+      currencies: ["USD", "EUR", "RUB"],
+    });
+
+    const usd = await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 100,
+      currency: "USD",
+      rate: 92.5,
+      occurredAt: new Date("2026-12-10T10:00:00Z"),
+    });
+    expect(usd).toMatchObject({
+      type: "topup",
+      amount: 100,
+      currency: "USD",
+      rate: 92.5,
+      isSubsequent: false,
+    });
+
+    await expect(
+      createPaymentAccountTransaction(card.id, {
+        type: "topup",
+        amount: 50,
+        currency: "EUR",
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "RATE_REQUIRED" });
+    await expect(
+      createPaymentAccountTransaction(card.id, {
+        type: "topup",
+        amount: 10,
+        currency: "CNY",
+        rate: 12,
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "PAYMENT_CURRENCY_NOT_ALLOWED" });
+
+    const adjustment = await createPaymentAccountTransaction(card.id, {
+      type: "adjustment",
+      amount: -30,
+      currency: "USD",
+      occurredAt: new Date("2026-12-11T10:00:00Z"),
+    });
+    expect(adjustment).toMatchObject({
+      type: "adjustment",
+      amount: -30,
+      rate: null,
+      isSubsequent: false,
+    });
+    await expect(
+      createPaymentAccountTransaction(card.id, {
+        type: "adjustment",
+        amount: 0,
+        currency: "USD",
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "INVALID_AMOUNT" });
+
+    // Первое пополнение месяца до 25 000 ₽ — без надбавки
+    const firstRub = await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 25000,
+      currency: "RUB",
+      occurredAt: new Date("2026-12-05T10:00:00Z"),
+    });
+    expect(firstRub).toMatchObject({ rate: null, isSubsequent: false });
+
+    // Любое последующее пополнение в том же месяце — +1%
+    const secondRub = await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 100,
+      currency: "RUB",
+      occurredAt: new Date("2026-12-20T10:00:00Z"),
+    });
+    expect(secondRub.isSubsequent).toBe(true);
+
+    // Первое пополнение месяца больше 25 000 ₽ — тоже +1%
+    const firstOverLimit = await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 30000,
+      currency: "RUB",
+      occurredAt: new Date("2027-01-05T10:00:00Z"),
+    });
+    expect(firstOverLimit.isSubsequent).toBe(true);
+
+    // В новом месяце счётчик сбрасывается
+    const nextMonth = await createPaymentAccountTransaction(card.id, {
+      type: "topup",
+      amount: 20000,
+      currency: "RUB",
+      occurredAt: new Date("2027-02-05T10:00:00Z"),
+    });
+    expect(nextMonth.isSubsequent).toBe(false);
+
+    const detailed = (await listPaymentAccountsWithTransactions()).find(
+      (account) => account.id === card.id,
+    );
+    expect(detailed?.transactions).toHaveLength(6);
+    expect(detailed?.balances).toEqual([
+      { currency: "USD", amount: 70 },
+      { currency: "EUR", amount: 0 },
+      { currency: "RUB", amount: 75100 },
+    ]);
+    expect(
+      calculatePaymentAccountBalances(
+        { currency: "USD", currencies: "USD,EUR" },
+        [{ currency: "USD", amount: 10.005 }],
+      ),
+    ).toEqual([
+      { currency: "USD", amount: 10.01 },
+      { currency: "EUR", amount: 0 },
+    ]);
+
+    await deletePaymentAccount(card.id);
+    expect(await db.paymentAccountTransaction.count()).toBe(0);
   });
 });

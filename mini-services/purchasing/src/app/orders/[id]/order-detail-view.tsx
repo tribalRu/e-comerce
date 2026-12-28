@@ -23,7 +23,6 @@ import {
   formatUSD,
 } from "@/lib/admin-theme";
 import type {
-  ExchangeRateView,
   PaymentAccountView,
   PurchaseOrderView,
   WarehouseView,
@@ -72,7 +71,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
 
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
   const [accounts, setAccounts] = useState<PaymentAccountView[]>([]);
-  const [rates, setRates] = useState<ExchangeRateView[]>([]);
 
   const [status, setStatus] = useState("draft");
   const [statusExpectedAt, setStatusExpectedAt] = useState("");
@@ -149,10 +147,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       fetch("/api/admin/payment-accounts", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
-      fetch("/api/admin/exchange-rates?limit=20", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
-    ]).then(([warehouseData, accountData, rateData]) => {
+    ]).then(([warehouseData, accountData]) => {
       if (warehouseData) {
         const list = (warehouseData as { warehouses: WarehouseView[] }).warehouses;
         setWarehouses(list);
@@ -160,14 +155,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       }
       if (accountData) {
         setAccounts((accountData as { accounts: PaymentAccountView[] }).accounts);
-      }
-      if (rateData) {
-        const list = (rateData as { exchangeRates: ExchangeRateView[] }).exchangeRates;
-        setRates(list);
-        if (list[0]) {
-          setPayRate((value) => value || String(list[0].rate));
-          setPayRateSource((value) => (value !== "manual" ? value : list[0].source));
-        }
       }
     });
   }, []);
@@ -609,18 +596,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               className="mt-1.5"
             />
           </div>
-          {rates.length > 0 ? (
-            <p className="text-xs text-gray-400">
-              Последние курсы:{" "}
-              {rates
-                .slice(0, 4)
-                .map(
-                  (item) =>
-                    `${EXCHANGE_RATE_SOURCE_LABELS[item.source] ?? item.source} ${item.rate} (${formatDate(item.date)})`,
-                )
-                .join(" · ")}
-            </p>
-          ) : null}
           <div>
             <Button
               type="submit"
