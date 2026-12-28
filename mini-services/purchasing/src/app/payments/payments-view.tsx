@@ -536,7 +536,7 @@ export function PaymentsView() {
                       </div>
 
                       <div className="flex shrink-0 items-start gap-1">
-                        <div className="flex flex-col items-end gap-1 text-right">
+                        <div className="mt-8 flex flex-col items-end gap-1 text-right">
                           {balances.map((balance) => (
                             <span
                               key={balance.currency}

@@ -124,7 +124,7 @@ export function PaymentAccountHistoryView({ accountId }: { accountId: string }) 
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                <div className="mt-10 flex shrink-0 flex-col items-end gap-1 text-right">
                   {balances.map((balance) => (
                     <span key={balance.currency} className="inline-flex items-baseline gap-2">
                       <span
