@@ -45,20 +45,32 @@ afterEach(async () => {
 });
 
 describe("orders: позиции заказов покупателей для закупок", () => {
-  it("агрегирует позиции, исключает отменённые без предоплаты, сортирует по алфавиту", async () => {
-    const active = await createOrder({ status: "new" });
-    await addItem(active.id, {
+  it("агрегирует подтверждённые заказы, исключает неоплаченные новые и отменённые без предоплаты", async () => {
+    const prepaymentOrder = await createOrder({ status: "prepayment", paidAmount: 1000 });
+    await addItem(prepaymentOrder.id, {
       productId: 3,
       name: "Кукла Зебра",
       nameOriginal: "Zebra doll",
       quantity: 2,
       sourceCodes: JSON.stringify({ amazon: "B001", upc: "111" }),
     });
-    await addItem(active.id, {
+    await addItem(prepaymentOrder.id, {
       productId: 1,
       name: "Alpha",
       nameOriginal: "",
       quantity: 1,
+    });
+
+    // Новый неоплаченный заказ с ожидаемой предоплатой не учитывается
+    const newUnpaid = await createOrder({
+      status: "new",
+      prepaymentExpected: 1000,
+      paidAmount: 0,
+    });
+    await addItem(newUnpaid.id, {
+      productId: 5,
+      nameOriginal: "New unpaid",
+      quantity: 7,
     });
 
     const cancelledUnpaid = await createOrder({
@@ -100,7 +112,7 @@ describe("orders: позиции заказов покупателей для з
     });
 
     // Доставленный заказ не исключается
-    const delivered = await createOrder({ status: "delivered" });
+    const delivered = await createOrder({ status: "delivered", paidAmount: 1000 });
     await addItem(delivered.id, {
       productId: 2,
       name: "Бета",

@@ -1,9 +1,18 @@
-// Сводка позиций из заказов покупателей с сайта (для сервиса закупок).
-// Исключаются только отменённые заказы без предоплаты (нет ни ожидаемой
-// предоплаты, ни оплаченной суммы). Позиции группируются по товару.
+// Сводка позиций из оплаченных/предоплаченных заказов покупателей с сайта
+// (подтверждённые статусы жизненного цикла заказа). Неоплаченные новые заказы
+// и отменённые без предоплаты не учитываются. Позиции группируются по товару.
 
 import { db } from "@/lib/db";
 import { parseOrderSourceCodes, sourceCodeOrder } from "@/lib/order-codes";
+
+const CONFIRMED_ORDER_STATUSES = [
+  "prepayment",
+  "paid",
+  "ordered",
+  "ready",
+  "shipped",
+  "delivered",
+] as const;
 
 export interface CustomerOrderCode {
   key: string;
@@ -35,9 +44,9 @@ export async function listCustomerOrderPositions(): Promise<CustomerOrderPositio
   const orders = await db.order.findMany({
     where: {
       OR: [
-        { status: { not: "cancelled" } },
-        { prepaymentExpected: { gt: 0 } },
+        { status: { in: [...CONFIRMED_ORDER_STATUSES] } },
         { paidAmount: { gt: 0 } },
+        { status: "cancelled", prepaymentExpected: { gt: 0 } },
       ],
     },
     orderBy: { createdAt: "desc" },

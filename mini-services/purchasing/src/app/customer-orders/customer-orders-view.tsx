@@ -1,8 +1,8 @@
 "use client";
 
-// Подраздел «Заказы покупателей»: суммарные количества позиций из заказов
-// сайта. Не учитываются только отменённые заказы без предоплаты.
-// Список отсортирован по алфавиту; есть живой поиск и фильтры по полям.
+// Подраздел «Заказы покупателей»: суммарные количества позиций из оплаченных
+// и предоплаченных заказов сайта. Неоплаченные новые заказы и отменённые без
+// предоплаты не учитываются. Список отсортирован по алфавиту; есть живой поиск и фильтры по полям.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
@@ -144,7 +144,7 @@ export function CustomerOrdersView() {
     <AdminShell active="orders">
       <AdminPageHeader
         title="Заказы покупателей"
-        description="Позиции из заказов покупателей с сайта, кроме отменённых без предоплаты"
+        description="Позиции из оплаченных и предоплаченных заказов покупателей с сайта"
       />
       <OrdersSectionTabs active="customer" />
 
@@ -177,7 +177,7 @@ export function CustomerOrdersView() {
             className={FILTER_SELECT_CLASS}
           >
             <option value="all">Все поля</option>
-            <option value="name">Английское название</option>
+            <option value="name">Название</option>
             <option value="codes">Код площадок</option>
             <option value="quantity">Количество</option>
           </select>
@@ -263,7 +263,7 @@ export function CustomerOrdersView() {
                 <Table>
                   <TableHeader>
                     <TableRow className="border-gray-100 hover:bg-transparent dark:border-white/10">
-                      <TableHead>Английское название</TableHead>
+                      <TableHead>Название</TableHead>
                       <TableHead>Код площадок</TableHead>
                       <TableHead className="text-right">Количество</TableHead>
                     </TableRow>
