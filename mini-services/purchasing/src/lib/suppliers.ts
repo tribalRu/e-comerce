@@ -122,9 +122,11 @@ export async function listSuppliers(): Promise<SupplierView[]> {
 }
 
 export async function createSupplier(input: SupplierInput): Promise<SupplierView> {
-  const existing = await db.supplier.findUnique({ where: { name: input.name } });
+  const existing = await db.supplier.findUnique({
+    where: { name_country: { name: input.name, country: input.country } },
+  });
   if (existing) {
-    throw conflict("SUPPLIER_EXISTS", "Поставщик с таким названием уже есть");
+    throw conflict("SUPPLIER_EXISTS", "Поставщик с таким названием уже есть в этой стране");
   }
 
   return db.$transaction(async (tx) => {
@@ -168,10 +170,14 @@ export async function updateSupplier(
   const existing = await db.supplier.findUnique({ where: { id } });
   if (!existing) throw notFound("SUPPLIER_NOT_FOUND", "Поставщик не найден");
 
-  if (input.name && input.name !== existing.name) {
-    const duplicate = await db.supplier.findUnique({ where: { name: input.name } });
-    if (duplicate) {
-      throw conflict("SUPPLIER_EXISTS", "Поставщик с таким названием уже есть");
+  const nextName = input.name ?? existing.name;
+  const nextCountry = input.country ?? existing.country;
+  if (nextName !== existing.name || nextCountry !== existing.country) {
+    const duplicate = await db.supplier.findUnique({
+      where: { name_country: { name: nextName, country: nextCountry } },
+    });
+    if (duplicate && duplicate.id !== id) {
+      throw conflict("SUPPLIER_EXISTS", "Поставщик с таким названием уже есть в этой стране");
     }
   }
 

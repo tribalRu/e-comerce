@@ -27,7 +27,7 @@ model Counter {
 // поставщика их несколько, у каждой своя страна.
 model Supplier {
   id        String   @id @default(cuid())
-  name      String   @unique // Amazon, Target, Mattel Shop, youloveit…
+  name      String // Amazon, Target, Mattel Shop, youloveit…
   // Страна, где работает поставщик (US, DE, …)
   country   String   @default("")
   status    String   @default("active") // active | suspended
@@ -46,6 +46,7 @@ model Supplier {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([name, country])
   @@index([defaultForwarderId])
   @@index([defaultForwarderAddressId])
 }

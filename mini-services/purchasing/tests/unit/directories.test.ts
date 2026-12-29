@@ -56,15 +56,27 @@ describe("поставщики", () => {
     expect(supplier._count.orders).toBe(0);
   });
 
-  it("дубль названия → 409, редактирование заменяет адреса", async () => {
+  it("дубль названия в той же стране → 409, в другой стране допустим", async () => {
     const supplier = await createSupplier({
       name: "Amazon",
       country: "US",
       status: "active",
       comment: "",
     });
+    const germany = await createSupplier({
+      name: "Amazon",
+      country: "DE",
+      status: "active",
+      comment: "",
+    });
+    expect(germany.name).toBe("Amazon");
+    expect(germany.country).toBe("DE");
+
     await expect(
       createSupplier({ name: "Amazon", country: "US", status: "active", comment: "" }),
+    ).rejects.toMatchObject({ status: 409, code: "SUPPLIER_EXISTS" });
+    await expect(
+      updateSupplier(germany.id, { country: "US" }),
     ).rejects.toMatchObject({ status: 409, code: "SUPPLIER_EXISTS" });
 
     const updated = await updateSupplier(supplier.id, {
@@ -78,7 +90,7 @@ describe("поставщики", () => {
     expect(updated.addresses[0].address).toBe("9 New Rd");
 
     const list = await listSuppliers();
-    expect(list).toHaveLength(1);
+    expect(list).toHaveLength(2);
   });
 
   it("форвардер по умолчанию подставляет адрес и синхронизируется", async () => {
