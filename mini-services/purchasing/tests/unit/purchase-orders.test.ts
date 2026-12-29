@@ -218,6 +218,7 @@ describe("создание заказа поставщику", () => {
     const updated = await updatePurchaseOrder(order.id, {
       comment: "изменено",
       status: "paid",
+      supplierOrderNumber: "AMZ-123456",
       shippingUSD: 25,
       exchangeRate: 100,
       exchangeRateSource: "freedom",
@@ -243,6 +244,7 @@ describe("создание заказа поставщику", () => {
     });
     expect(updated.comment).toBe("изменено");
     expect(updated.status).toBe("paid");
+    expect(updated.supplierOrderNumber).toBe("AMZ-123456");
     expect(updated.exchangeRate).toBe(100);
     expect(updated.subtotalUSD).toBe(410);
     expect(updated.shippingUSD).toBe(25);

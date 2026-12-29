@@ -214,6 +214,7 @@ export const createPurchaseOrderSchema = z.object({
   userId: z.string().trim().max(64).optional(),
   orderNumber: z.string().trim().max(64).optional(),
   orderItemId: z.string().trim().max(64).optional(),
+  supplierOrderNumber: z.string().trim().max(100).optional(),
   currency: z
     .string()
     .trim()
@@ -242,6 +243,7 @@ export const updatePurchaseOrderSchema = z.object({
   supplierAddressId: idSchema.nullable().optional(),
   forwarderAddressId: idSchema.nullable().optional(),
   warehouseId: idSchema.nullable().optional(),
+  supplierOrderNumber: z.string().trim().max(100).nullable().optional(),
   currency: z
     .string()
     .trim()

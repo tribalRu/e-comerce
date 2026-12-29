@@ -185,6 +185,8 @@ model PurchaseOrder {
   userId      String?
   orderNumber String?
   orderItemId String?
+  // Номер заказа, присвоенный поставщиком
+  supplierOrderNumber String?
   // Куда доставляет поставщик: адрес форвардера или склад магазина
   supplierAddressId String?
   supplierAddress   SupplierAddress? @relation(fields: [supplierAddressId], references: [id], onDelete: SetNull)

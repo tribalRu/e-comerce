@@ -163,6 +163,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
 
   const [idempotencyKey] = useState(newIdempotencyKey);
   const [supplierId, setSupplierId] = useState("");
+  const [supplierOrderNumber, setSupplierOrderNumber] = useState("");
   const [supplierAddressId, setSupplierAddressId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [currency, setCurrency] = useState("USD");
@@ -231,6 +232,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
               : undefined;
             setOrderNumber(order.number);
             setSupplierId(order.supplierId);
+            setSupplierOrderNumber(order.supplierOrderNumber ?? "");
             setSupplierAddressId(
               bySnapshotId?.value ??
                 byAddress?.value ??
@@ -512,6 +514,11 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
           supplierId,
           warehouseId: warehouseId ? warehouseId : orderId ? null : undefined,
           ...addressPayload,
+          ...(supplierOrderNumber.trim()
+            ? { supplierOrderNumber: supplierOrderNumber.trim() }
+            : orderId
+              ? { supplierOrderNumber: null }
+              : {}),
           currency: currency.trim().toUpperCase(),
           shippingUSD: shippingValue,
           status,
@@ -626,7 +633,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       <form onSubmit={(event) => void save(event)} className="grid gap-4">
         <section className={`${CARD_CLASS} grid gap-4`}>
           <h2 className="text-base font-bold text-gray-900">Поставщик и склад</h2>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <FloatingSelect
               id="new-order-supplier"
               label="Поставщик"
@@ -637,6 +644,12 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
                 label: `${supplier.name} (${supplier.country || "—"})`,
               }))}
               required
+            />
+            <FloatingInput
+              id="new-order-supplier-order-number"
+              label="Номер заказа"
+              value={supplierOrderNumber}
+              onChange={setSupplierOrderNumber}
             />
             <FloatingInput
               id="new-order-shipping"
@@ -676,7 +689,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
                 </p>
               ) : null}
             </div>
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-4">
               <FloatingSelect
                 id="new-order-address"
                 label="Адрес приёма заказа"
@@ -691,7 +704,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
                 </p>
               ) : null}
             </div>
-            <div className="sm:col-span-2 lg:col-span-4">
+            <div className="sm:col-span-2 lg:col-span-5">
               <FloatingInput
                 id="new-order-comment"
                 label="Комментарий"

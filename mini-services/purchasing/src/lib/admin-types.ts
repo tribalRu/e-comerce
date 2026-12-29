@@ -203,6 +203,7 @@ export interface PurchaseOrderView {
   userId: string | null;
   orderNumber: string | null;
   orderItemId: string | null;
+  supplierOrderNumber: string | null;
   status: string;
   currency: string;
   subtotalUSD: number;

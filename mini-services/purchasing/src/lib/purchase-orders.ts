@@ -339,6 +339,7 @@ export async function createPurchaseOrder(
           userId: input.userId ?? null,
           orderNumber: input.orderNumber ?? null,
           orderItemId: input.orderItemId ?? null,
+          supplierOrderNumber: input.supplierOrderNumber ?? null,
           status,
           currency: input.currency,
           subtotalUSD,
@@ -516,6 +517,9 @@ export async function updatePurchaseOrder(
       ...(input.supplierId !== undefined ? { supplierId: input.supplierId } : {}),
       ...(supplierAddressId !== undefined ? { supplierAddressId } : {}),
       ...(input.warehouseId !== undefined ? { warehouseId: input.warehouseId } : {}),
+      ...(input.supplierOrderNumber !== undefined
+        ? { supplierOrderNumber: input.supplierOrderNumber }
+        : {}),
       ...(input.currency !== undefined ? { currency: input.currency } : {}),
       ...(input.exchangeRate !== undefined ? { exchangeRate: input.exchangeRate } : {}),
       ...(input.exchangeRateSource !== undefined

@@ -496,6 +496,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             `предзаказ ${formatDate(order.orderedAt)} · оплата ${formatDate(order.paidAt)} · ожидается ${formatDate(order.expectedAt)} · получен ${formatDate(order.receivedAt)}`,
           )}
           {order.orderNumber ? infoRow("Заказ сайта", order.orderNumber) : null}
+          {order.supplierOrderNumber
+            ? infoRow("Номер заказа у поставщика", order.supplierOrderNumber)
+            : null}
           {order.userId ? infoRow("Покупатель", order.userId) : null}
           {order.orderItemId ? infoRow("Позиция заказа сайта", order.orderItemId) : null}
           {order.comment ? infoRow("Комментарий", order.comment) : null}
