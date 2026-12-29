@@ -14,10 +14,19 @@ import {
   FloatingInput,
   FloatingSelect,
 } from "@/components/floating-fields";
+import {
+  paymentAccountOptions,
+  paymentAccountSelection,
+} from "@/components/payment-account-options";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import { ProductSearchSelect } from "@/components/product-search-select";
 import { formatUSD } from "@/lib/admin-theme";
-import type { PurchaseOrderView, SupplierView, WarehouseView } from "@/lib/admin-types";
+import type {
+  PaymentAccountView,
+  PurchaseOrderView,
+  SupplierView,
+  WarehouseView,
+} from "@/lib/admin-types";
 import { currencyForCountry } from "@/lib/currencies";
 import {
   catalogProductCodeValues,
@@ -33,6 +42,7 @@ import {
   ERROR_BANNER_CLASS,
   OUTLINE_PILL_BUTTON_CLASS,
   RED_PILL_BUTTON_CLASS,
+  SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 
 interface ItemForm {
@@ -144,6 +154,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
   const router = useRouter();
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
+  const [accounts, setAccounts] = useState<PaymentAccountView[]>([]);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [productsError, setProductsError] = useState<string | null>(null);
@@ -163,7 +174,15 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
   const [paymentDate, setPaymentDate] = useState("");
   const [exchangeRate, setExchangeRate] = useState("");
   const [exchangeRateSource, setExchangeRateSource] = useState("manual");
+  const [paymentAccountId, setPaymentAccountId] = useState("");
+  const [paymentAccountName, setPaymentAccountName] = useState("");
+  const [paymentAccountRef, setPaymentAccountRef] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("card");
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [persistedTotalUSD, setPersistedTotalUSD] = useState(0);
+  const [persistedPaidUSD, setPersistedPaidUSD] = useState(0);
+  const [pendingPayment, setPendingPayment] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [orderNumber, setOrderNumber] = useState("");
 
   useEffect(() => {
@@ -172,6 +191,11 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
           res.ok ? res.json() : Promise.reject(new Error("order")),
         )
       : Promise.resolve(null);
+    const accountsRequest = fetch("/api/admin/payment-accounts", {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
     Promise.all([
       fetch("/api/admin/suppliers", { cache: "no-store" }).then((res) =>
         res.ok ? res.json() : Promise.reject(new Error("suppliers")),
@@ -179,16 +203,19 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       fetch("/api/admin/warehouses", { cache: "no-store" }).then((res) =>
         res.ok ? res.json() : Promise.reject(new Error("warehouses")),
       ),
+      accountsRequest,
       orderRequest,
     ])
       .then(
-        ([supplierData, warehouseData, orderData]: [
+        ([supplierData, warehouseData, accountData, orderData]: [
           { suppliers: SupplierView[] },
           { warehouses: WarehouseView[] },
+          { accounts: PaymentAccountView[] } | null,
           { order: PurchaseOrderView } | null,
         ]) => {
           setSuppliers(supplierData.suppliers);
           setWarehouses(warehouseData.warehouses);
+          if (accountData) setAccounts(accountData.accounts);
           if (orderData) {
             const order = orderData.order;
             const supplier = supplierData.suppliers.find(
@@ -228,6 +255,8 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
               order.exchangeRate !== null ? String(order.exchangeRate) : "",
             );
             setExchangeRateSource(order.exchangeRateSource ?? "manual");
+            setPersistedTotalUSD(order.totalUSD);
+            setPersistedPaidUSD(order.paidUSD);
             return;
           }
           const firstSupplier = supplierData.suppliers[0];
@@ -333,7 +362,15 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
     setPaymentOpen(true);
   };
 
-  const savePayment = () => {
+  const choosePaymentAccount = (id: string) => {
+    const selection = paymentAccountSelection(accounts, id);
+    setPaymentAccountId(selection.paymentAccountId);
+    setPaymentAccountName(selection.name);
+    setPaymentAccountRef(selection.accountId);
+    setPaymentMethod(selection.method);
+  };
+
+  const savePayment = async () => {
     setPaymentError(null);
     if (exchangeRate.trim() !== "") {
       const rate = Number(exchangeRate);
@@ -346,8 +383,69 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       setPaymentError("Укажите корректную дату");
       return;
     }
-    setStatus((current) => (current === "ordered" ? "paid" : current));
+    const paidAt = paymentDate
+      ? new Date(`${paymentDate}T00:00:00`).toISOString()
+      : undefined;
+    const rate = exchangeRate.trim() !== "" ? Number(exchangeRate) : undefined;
+    if (!orderId) {
+      setPendingPayment(true);
+      setStatus((current) => (current === "ordered" ? "paid" : current));
+      setPaymentOpen(false);
+      return;
+    }
+    const remaining = Math.max(0, persistedTotalUSD - persistedPaidUSD);
+    setSaving(true);
+    let response: Response | null;
+    if (remaining > 0) {
+      response = await fetch(`/api/admin/orders/${orderId}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountUSD: remaining,
+          paymentMethod,
+          accountName: paymentAccountName,
+          accountId: paymentAccountRef,
+          paymentAccountId: paymentAccountId || null,
+          transactionId: "",
+          comment: "",
+          ...(paidAt ? { paidAt } : {}),
+          ...(rate !== undefined ? { exchangeRate: rate } : {}),
+          exchangeRateSource,
+        }),
+      }).catch(() => null);
+    } else {
+      const nextStatus =
+        status === "draft" || status === "ordered" ? "paid" : status;
+      response = await fetch(`/api/admin/orders/${orderId}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: nextStatus,
+          ...(paidAt ? { paidAt } : {}),
+          ...(rate !== undefined ? { exchangeRate: rate } : {}),
+          exchangeRateSource,
+        }),
+      }).catch(() => null);
+    }
+    if (!response?.ok) {
+      setSaving(false);
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setPaymentError(data?.error ?? "Не удалось сохранить оплату");
+      return;
+    }
+    const data = (await response.json().catch(() => null)) as
+      | { order?: PurchaseOrderView }
+      | null;
+    if (data?.order) {
+      setPersistedTotalUSD(data.order.totalUSD);
+      setPersistedPaidUSD(data.order.paidUSD);
+      setStatus(data.order.status);
+    } else if (status === "draft" || status === "ordered") {
+      setStatus("paid");
+    }
+    setSaving(false);
     setPaymentOpen(false);
+    setNotice("Оплата сохранена");
   };
 
   const save = async (event: React.FormEvent) => {
@@ -382,6 +480,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       return;
     }
 
+    setNotice(null);
     setSaving(true);
     const addressPayload = supplierAddressId.startsWith("fw:")
       ? { forwarderAddressId: supplierAddressId.slice(3) }
@@ -416,13 +515,51 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
         }),
       },
     ).catch(() => null);
-    setSaving(false);
     if (!response?.ok) {
+      setSaving(false);
       const data = (await response?.json().catch(() => null)) as { error?: string } | null;
       setError(data?.error ?? (orderId ? "Не удалось сохранить заказ" : "Не удалось создать заказ"));
       return;
     }
-    const data = (await response.json()) as { order: { id: string } };
+    const data = (await response.json()) as { order: PurchaseOrderView };
+    if (!orderId && pendingPayment) {
+      const remaining = Math.max(0, data.order.totalUSD - data.order.paidUSD);
+      if (remaining > 0) {
+        const paymentResponse = await fetch(`/api/admin/orders/${data.order.id}/payments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amountUSD: remaining,
+            paymentMethod,
+            accountName: paymentAccountName,
+            accountId: paymentAccountRef,
+            paymentAccountId: paymentAccountId || null,
+            transactionId: "",
+            comment: "",
+            ...(paymentDate
+              ? { paidAt: new Date(`${paymentDate}T00:00:00`).toISOString() }
+              : {}),
+            ...(exchangeRate.trim() !== ""
+              ? { exchangeRate: Number(exchangeRate) }
+              : {}),
+            exchangeRateSource,
+          }),
+        }).catch(() => null);
+        if (!paymentResponse?.ok) {
+          setSaving(false);
+          const paymentData = (await paymentResponse?.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          setError(
+            paymentData?.error
+              ? `Заказ создан, но оплата не сохранена: ${paymentData.error}`
+              : "Заказ создан, но оплата не сохранена",
+          );
+          return;
+        }
+      }
+    }
+    setSaving(false);
     router.push(`/orders/${orderId ?? data.order.id}`);
   };
 
@@ -465,6 +602,11 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       {error ? (
         <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
           {error}
+        </div>
+      ) : null}
+      {notice ? (
+        <div role="status" className={`mb-4 ${SUCCESS_BANNER_CLASS}`}>
+          {notice}
         </div>
       ) : null}
 
@@ -679,10 +821,13 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
         date={paymentDate}
         rate={exchangeRate}
         source={exchangeRateSource}
+        accountId={paymentAccountId}
+        accountOptions={paymentAccountOptions(accounts)}
         onDateChange={setPaymentDate}
         onRateChange={setExchangeRate}
         onSourceChange={setExchangeRateSource}
-        onSubmit={savePayment}
+        onAccountChange={choosePaymentAccount}
+        onSubmit={() => void savePayment()}
         error={paymentError}
       />
     </AdminShell>

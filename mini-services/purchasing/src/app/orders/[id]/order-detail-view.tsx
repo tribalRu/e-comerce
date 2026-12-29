@@ -27,7 +27,10 @@ import {
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
-import { PaymentTypeLogo } from "@/components/card-network-logos";
+import {
+  paymentAccountOptions,
+  paymentAccountSelection,
+} from "@/components/payment-account-options";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import {
   formatDate,
@@ -40,7 +43,6 @@ import type {
   WarehouseView,
 } from "@/lib/admin-types";
 import { catalogProductCodeValues } from "@/lib/catalog-types";
-import { accountTypeOf } from "@/lib/payment-account-ui";
 import {
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
@@ -221,23 +223,11 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   };
 
   const choosePaymentAccount = (id: string) => {
-    if (!id || id === "__none__") {
-      setPaymentAccountId("");
-      setPaymentAccountName("");
-      setPaymentAccountRef("");
-      setPaymentMethod("card");
-      return;
-    }
-    setPaymentAccountId(id);
-    const account = accounts.find((value) => value.id === id);
-    setPaymentAccountName(account?.name ?? "");
-    setPaymentAccountRef(account?.accountId ?? "");
-    if (
-      account &&
-      (account.kind === "card" || account.kind === "paypal" || account.kind === "crypto")
-    ) {
-      setPaymentMethod(account.kind);
-    }
+    const selection = paymentAccountSelection(accounts, id);
+    setPaymentAccountId(selection.paymentAccountId);
+    setPaymentAccountName(selection.name);
+    setPaymentAccountRef(selection.accountId);
+    setPaymentMethod(selection.method);
   };
 
   const savePaymentDetails = async () => {
@@ -843,19 +833,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         rate={paymentRate}
         source={paymentSource}
         accountId={paymentAccountId}
-        accountOptions={[
-          { value: "__none__", label: "— вручную —" },
-          ...accounts.map((account) => ({
-            value: account.id,
-            label: account.name,
-            icon: (
-              <PaymentTypeLogo
-                type={accountTypeOf(account)}
-                className="h-4 w-auto shrink-0"
-              />
-            ),
-          })),
-        ]}
+        accountOptions={paymentAccountOptions(accounts)}
         onDateChange={setPaymentDate}
         onRateChange={setPaymentRate}
         onSourceChange={setPaymentSource}
