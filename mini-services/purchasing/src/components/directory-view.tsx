@@ -1692,7 +1692,6 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                     label="Штат / регион"
                     value={addressEditor.draft.state}
                     onChange={(value) => patchAddressDraft({ state: value })}
-                    required
                   />
                 )}
                 <FloatingInput
