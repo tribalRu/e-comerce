@@ -363,11 +363,14 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
   };
 
   const choosePaymentAccount = (id: string) => {
-    const selection = paymentAccountSelection(accounts, id);
+    const selection = paymentAccountSelection(accounts, id, currency);
     setPaymentAccountId(selection.paymentAccountId);
     setPaymentAccountName(selection.name);
     setPaymentAccountRef(selection.accountId);
     setPaymentMethod(selection.method);
+    if (selection.topUpRate !== null) {
+      setExchangeRate(String(selection.topUpRate));
+    }
   };
 
   const savePayment = async () => {

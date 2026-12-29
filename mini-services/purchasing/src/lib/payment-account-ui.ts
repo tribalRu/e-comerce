@@ -38,6 +38,36 @@ export function accountCurrencies(account: PaymentAccountView): string[] {
   ];
 }
 
+export function latestTopUpRate(
+  account: Pick<PaymentAccountView, "kind" | "currency" | "transactions">,
+  orderCurrency: string,
+): number | null {
+  const currency = orderCurrency.trim().toUpperCase();
+  if (!currency || currency === "RUB") return null;
+  const topups = (account.transactions ?? [])
+    .filter(
+      (transaction) =>
+        transaction.type === "topup" &&
+        transaction.rate !== null &&
+        transaction.rate > 0,
+    )
+    .sort(
+      (left, right) =>
+        new Date(right.occurredAt).getTime() - new Date(left.occurredAt).getTime(),
+    );
+  const direct = topups.find(
+    (transaction) => transaction.currency.trim().toUpperCase() === currency,
+  );
+  if (direct?.rate != null) return direct.rate;
+  if (currency === "USD" && account.kind === "crypto") {
+    const usdt = topups.find(
+      (transaction) => transaction.currency.trim().toUpperCase() === "USDT",
+    );
+    if (usdt?.rate != null) return usdt.rate;
+  }
+  return null;
+}
+
 export function maskRequisites(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
