@@ -97,6 +97,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [paymentDate, setPaymentDate] = useState("");
   const [paymentRate, setPaymentRate] = useState("");
   const [paymentSource, setPaymentSource] = useState("manual");
+  const [paymentMethod, setPaymentMethod] = useState("card");
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
   const [receiveWarehouseId, setReceiveWarehouseId] = useState("");
@@ -223,7 +224,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amountUSD: remaining,
-          paymentMethod: "card",
+          paymentMethod,
           accountName: "",
           accountId: "",
           transactionId: "",
@@ -805,9 +806,11 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         date={paymentDate}
         rate={paymentRate}
         source={paymentSource}
+        method={paymentMethod}
         onDateChange={setPaymentDate}
         onRateChange={setPaymentRate}
         onSourceChange={setPaymentSource}
+        onMethodChange={setPaymentMethod}
         onSubmit={() => void savePaymentDetails()}
         saving={saving}
         error={paymentError}
