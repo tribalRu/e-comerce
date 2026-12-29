@@ -337,6 +337,7 @@ describe("платежи", () => {
       paymentMethod: "card",
     });
     expect(first.order.paidUSD).toBe(100);
+    expect(first.order.status).toBe("draft");
     expect(first.order.exchangeRate).toBe(92);
     expect(first.order.exchangeRateSource).toBe("unired");
 
@@ -349,6 +350,7 @@ describe("платежи", () => {
       comment: "",
     });
     expect(second.order.paidUSD).toBe(210);
+    expect(second.order.status).toBe("paid");
     expect(second.payment.exchangeRate).toBe(92);
     expect(second.payment.amountRUB).toBe(110 * 92);
     expect(second.order.payments).toHaveLength(2);

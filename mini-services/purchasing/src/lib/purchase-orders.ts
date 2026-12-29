@@ -664,11 +664,17 @@ export async function recordOrderPayment(
       _sum: { amountUSD: true },
     });
     const paidUSD = sum._sum.amountUSD ?? 0;
+    const fullyPaid = paidUSD >= order.totalUSD;
+    const nextStatus =
+      fullyPaid && (order.status === "draft" || order.status === "ordered")
+        ? "paid"
+        : order.status;
 
     const updated = await tx.purchaseOrder.update({
       where: { id: orderId },
       data: {
         paidUSD,
+        status: nextStatus,
         ...(order.exchangeRate === null && rate !== null
           ? { exchangeRate: rate, exchangeRateSource: rateSource }
           : input.exchangeRate !== undefined

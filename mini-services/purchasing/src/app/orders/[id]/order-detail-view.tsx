@@ -34,7 +34,6 @@ import {
   formatUSD,
 } from "@/lib/admin-theme";
 import type {
-  PaymentAccountView,
   PurchaseOrderView,
   WarehouseView,
 } from "@/lib/admin-types";
@@ -44,7 +43,6 @@ import {
   ORDER_STATUSES,
   ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
-  PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
   SHIPMENT_STATUSES,
   SHIPMENT_STATUS_CLASSES,
@@ -90,19 +88,10 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [saving, setSaving] = useState(false);
 
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
-  const [accounts, setAccounts] = useState<PaymentAccountView[]>([]);
 
   const [status, setStatus] = useState("draft");
   const [statusExpectedAt, setStatusExpectedAt] = useState("");
   const [statusComment, setStatusComment] = useState("");
-
-  const [payAmount, setPayAmount] = useState("");
-  const [payMethod, setPayMethod] = useState("card");
-  const [payAccountId, setPayAccountId] = useState("");
-  const [payAccountName, setPayAccountName] = useState("");
-  const [payAccountRef, setPayAccountRef] = useState("");
-  const [payTransactionId, setPayTransactionId] = useState("");
-  const [payComment, setPayComment] = useState("");
 
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentDate, setPaymentDate] = useState("");
@@ -162,23 +151,15 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   }, [load]);
 
   useEffect(() => {
-    void Promise.all([
-      fetch("/api/admin/warehouses", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
-      fetch("/api/admin/payment-accounts", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
-    ]).then(([warehouseData, accountData]) => {
-      if (warehouseData) {
+    void fetch("/api/admin/warehouses", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((warehouseData) => {
+        if (!warehouseData) return;
         const list = (warehouseData as { warehouses: WarehouseView[] }).warehouses;
         setWarehouses(list);
         setReceiveWarehouseId((value) => value || list[0]?.id || "");
-      }
-      if (accountData) {
-        setAccounts((accountData as { accounts: PaymentAccountView[] }).accounts);
-      }
-    });
+      });
   }, []);
 
   const deleteOrder = async () => {
@@ -233,19 +214,39 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         return;
       }
     }
-    const nextStatus =
-      order.status === "draft" || order.status === "ordered" ? "paid" : order.status;
+    const remaining = Math.max(0, order.totalUSD - order.paidUSD);
     setSaving(true);
-    const response = await fetch(`/api/admin/orders/${orderId}/status`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status: nextStatus,
-        ...(paymentDate ? { paidAt: toIsoDate(paymentDate) } : {}),
-        ...(paymentRate.trim() !== "" ? { exchangeRate: Number(paymentRate) } : {}),
-        exchangeRateSource: paymentSource,
-      }),
-    }).catch(() => null);
+    let response: Response | null;
+    if (remaining > 0) {
+      response = await fetch(`/api/admin/orders/${orderId}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountUSD: remaining,
+          paymentMethod: "card",
+          accountName: "",
+          accountId: "",
+          transactionId: "",
+          comment: "",
+          ...(paymentDate ? { paidAt: toIsoDate(paymentDate) } : {}),
+          ...(paymentRate.trim() !== "" ? { exchangeRate: Number(paymentRate) } : {}),
+          exchangeRateSource: paymentSource,
+        }),
+      }).catch(() => null);
+    } else {
+      const nextStatus =
+        order.status === "draft" || order.status === "ordered" ? "paid" : order.status;
+      response = await fetch(`/api/admin/orders/${orderId}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: nextStatus,
+          ...(paymentDate ? { paidAt: toIsoDate(paymentDate) } : {}),
+          ...(paymentRate.trim() !== "" ? { exchangeRate: Number(paymentRate) } : {}),
+          exchangeRateSource: paymentSource,
+        }),
+      }).catch(() => null);
+    }
     setSaving(false);
     if (!response?.ok) {
       const data = (await response?.json().catch(() => null)) as { error?: string } | null;
@@ -254,47 +255,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     }
     setPaymentOpen(false);
     setNotice("Оплата сохранена");
-    await load();
-  };
-
-  const chooseAccount = (id: string) => {
-    setPayAccountId(id);
-    const account = accounts.find((value) => value.id === id);
-    setPayAccountName(account?.name ?? "");
-    setPayAccountRef(account?.accountId ?? "");
-    if (account && PAYMENT_METHODS.includes(account.kind as (typeof PAYMENT_METHODS)[number])) {
-      setPayMethod(account.kind);
-    }
-  };
-
-  const recordPayment = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    setNotice(null);
-    setSaving(true);
-    const response = await fetch(`/api/admin/orders/${orderId}/payments`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amountUSD: Number(payAmount),
-        paymentMethod: payMethod,
-        accountName: payAccountName.trim(),
-        accountId: payAccountRef.trim(),
-        paymentAccountId: payAccountId || null,
-        transactionId: payTransactionId.trim(),
-        comment: payComment.trim(),
-      }),
-    }).catch(() => null);
-    setSaving(false);
-    if (!response?.ok) {
-      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
-      setError(data?.error ?? "Не удалось учесть платёж");
-      return;
-    }
-    setPayAmount("");
-    setPayTransactionId("");
-    setPayComment("");
-    setNotice("Платёж учтён");
     await load();
   };
 
@@ -534,8 +494,8 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         </div>
       </section>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <form onSubmit={(event) => void updateStatus(event)} className={`${CARD_CLASS} grid gap-3`}>
+      <div className="mb-4">
+        <form onSubmit={(event) => void updateStatus(event)} className={`${CARD_CLASS} grid max-w-2xl gap-3`}>
           <h2 className="text-base font-bold text-gray-900">Статус заказа</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <FloatingSelect
@@ -569,75 +529,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
             >
               Обновить статус
-            </Button>
-          </div>
-        </form>
-
-        <form onSubmit={(event) => void recordPayment(event)} className={`${CARD_CLASS} grid gap-3`}>
-          <h2 className="text-base font-bold text-gray-900">Учесть платёж</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FloatingInput
-              id="pay-amount"
-              label="Сумма, USD"
-              value={payAmount}
-              onChange={setPayAmount}
-              inputMode="numeric"
-              required
-            />
-            <FloatingSelect
-              id="pay-method"
-              label="Способ"
-              value={payMethod}
-              onValueChange={setPayMethod}
-              options={PAYMENT_METHODS.map((value) => ({
-                value,
-                label: PAYMENT_METHOD_LABELS[value] ?? value,
-              }))}
-            />
-            <FloatingInput
-              id="pay-transaction"
-              label="Номер транзакции"
-              value={payTransactionId}
-              onChange={setPayTransactionId}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FloatingSelect
-              id="pay-account"
-              label="Платёжный инструмент"
-              value={payAccountId}
-              onValueChange={(value) => chooseAccount(value === "__none__" ? "" : value)}
-              options={[
-                { value: "__none__", label: "— вручную —" },
-                ...accounts.map((account) => ({ value: account.id, label: account.name })),
-              ]}
-            />
-            <FloatingInput
-              id="pay-account-name"
-              label="Название инструмента"
-              value={payAccountName}
-              onChange={setPayAccountName}
-            />
-            <FloatingInput
-              id="pay-account-ref"
-              label="Реквизиты"
-              value={payAccountRef}
-              onChange={setPayAccountRef}
-            />
-          </div>
-          <FloatingInput
-            id="pay-comment"
-            label="Комментарий"
-            value={payComment}
-            onChange={setPayComment}
-          />
-          <div>
-            <Button
-              type="submit"
-              disabled={saving}
-              className={`h-9 px-4 ${RED_PILL_BUTTON_CLASS}`}
-            >
-              Записать платёж
             </Button>
           </div>
         </form>
