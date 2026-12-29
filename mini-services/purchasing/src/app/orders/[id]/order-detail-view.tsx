@@ -77,6 +77,21 @@ function toIsoDate(value: string): string | undefined {
   return value ? new Date(`${value}T00:00:00`).toISOString() : undefined;
 }
 
+function formatOrderAddress(order: PurchaseOrderView): string {
+  const address = order.supplierAddress;
+  if (!address) return "—";
+  let label = (address.label ?? "").trim();
+  const forwarderPrefix = "Форвардер: ";
+  if (label.startsWith(forwarderPrefix)) {
+    const forwarderName = label.slice(forwarderPrefix.length).trim().toLowerCase();
+    const warehouseName = (order.warehouse?.name ?? "").trim().toLowerCase();
+    if (warehouseName && forwarderName && warehouseName === forwarderName) {
+      label = "";
+    }
+  }
+  return `${label ? `${label}: ` : ""}${address.address} (${address.country})`;
+}
+
 function formatOrderAmount(amount: number, currency: string): string {
   const code = currency.trim().toUpperCase();
   if (!code || code === "USD") return formatUSD(amount);
@@ -455,9 +470,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           {infoRow("Поставщик", order.supplier.name)}
           {infoRow(
             "Адрес приёма",
-            order.supplierAddress
-              ? `${order.supplierAddress.label ? `${order.supplierAddress.label}: ` : ""}${order.supplierAddress.address} (${order.supplierAddress.country})`
-              : "—",
+            formatOrderAddress(order),
           )}
           {infoRow("Склад получения", order.warehouse ? order.warehouse.name : "—")}
           {infoRow(

@@ -112,8 +112,8 @@ function addressesForSupplier(
       value: `fw:${address.id}`,
       address: address.address,
       label: `${address.isDefault ? "★ " : ""}${
-        address.label.trim() || `Форвардер: ${forwarder.name}`
-      }: ${address.address}`,
+        address.label.trim() ? `${address.label.trim()}: ` : ""
+      }${address.address}`,
     }));
   }
 
