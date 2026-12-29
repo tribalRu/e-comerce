@@ -354,7 +354,7 @@ export function TimeDialPicker({
       <label
         htmlFor={id}
         className={cn(
-          "pointer-events-none absolute left-3 -translate-y-1/2 bg-background px-1 transition-all duration-150",
+          "pointer-events-none absolute left-3 -translate-y-1/2 bg-card px-1 transition-all duration-150",
           value || open ? "top-0 text-xs text-gray-600" : "top-1/2 text-base text-gray-500",
         )}
       >

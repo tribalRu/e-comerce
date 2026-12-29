@@ -30,7 +30,7 @@ const FLOATING_INPUT_CLASS =
   "h-11 rounded-xl border-gray-400 bg-transparent px-3 pr-9 text-base placeholder:text-transparent focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 md:text-base dark:bg-input/30";
 
 const FLOATING_LABEL_CLASS =
-  "pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600";
+  "pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-card px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600";
 
 export function UsCityInput({
   id,
@@ -390,7 +390,7 @@ export function UsStateSelect({
         <label
           htmlFor={id}
           className={cn(
-            "pointer-events-none absolute left-3 -translate-y-1/2 bg-background px-1 transition-all duration-150",
+            "pointer-events-none absolute left-3 -translate-y-1/2 bg-card px-1 transition-all duration-150",
             normalized ? "top-0 text-xs text-gray-600" : "top-1/2 text-base text-gray-500",
           )}
         >

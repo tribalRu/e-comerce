@@ -59,7 +59,7 @@ export function WeekDayPicker({
   return (
     <div className="group relative">
       {grid}
-      <span className="pointer-events-none absolute left-3 top-0 -translate-y-1/2 bg-background px-1 text-xs text-gray-600">
+      <span className="pointer-events-none absolute left-3 top-0 -translate-y-1/2 bg-card px-1 text-xs text-gray-600">
         {label}
       </span>
     </div>
