@@ -88,21 +88,13 @@ export function AnalyticsView() {
 
   const totalQuantity = filteredItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const { page, card, secondary } = adminStyles(p);
+  const { page, card, secondary, filterInput } = adminStyles(p);
   const activeTab: React.CSSProperties = {
     ...secondary,
+    borderRadius: 999,
     background: "#CC0000",
     borderColor: "#CC0000",
     color: "#fff",
-  };
-  const input: React.CSSProperties = {
-    height: 34,
-    padding: "0 10px",
-    border: `1px solid ${p.inputBorder}`,
-    borderRadius: 8,
-    fontSize: 13,
-    background: p.inputBg,
-    color: p.inputText,
   };
   const counterCircle: React.CSSProperties = {
     display: "inline-flex",
@@ -304,7 +296,7 @@ export function AnalyticsView() {
                 value={sort}
                 onChange={(event) => setSort(event.target.value as SortMode)}
                 aria-label="Сортировка городов"
-                style={input}
+                style={filterInput}
               >
                 <option value="name">По алфавиту</option>
                 <option value="count">По количеству</option>

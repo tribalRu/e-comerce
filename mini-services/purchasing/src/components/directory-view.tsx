@@ -55,6 +55,7 @@ import type { AddressView, ForwarderView, SupplierView } from "@/lib/admin-types
 import { normalizeUsStateValue, usStateLabel } from "@/lib/us-states";
 import { COUNTRIES } from "@/lib/countries";
 import { SUPPLIER_STATUS_CLASSES, SUPPLIER_STATUS_LABELS } from "@/lib/purchase-ui";
+import { FILTER_SEARCH_INPUT_CLASS, FILTER_SELECT_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import {
   Building2,
@@ -142,9 +143,6 @@ const EMPTY_FORM: DirectoryForm = {
 
 const NO_FORWARDER = "__none__";
 const NO_FORWARDER_FILTER = "none";
-
-const FILTER_SELECT_CLASS =
-  "h-9 rounded-full border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-xs outline-none transition-colors focus-visible:border-[#CC0000] focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20 dark:border-white/15 dark:bg-[#18181b] dark:text-gray-200";
 
 function statusChipClass(status: string): string {
   return SUPPLIER_STATUS_CLASSES[status] ?? "bg-gray-100 text-gray-600";
@@ -1000,7 +998,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                   variant="ghost"
                   size="sm"
                   onClick={resetFilters}
-                  className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                  className="h-10 rounded-full px-4 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-gray-100"
                 >
                   <X className="size-3.5" aria-hidden="true" />
                   Сбросить
@@ -1025,7 +1023,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                 value={forwarderQuery}
                 onChange={(event) => setForwarderQuery(event.target.value)}
                 placeholder="Поиск по названию или стране"
-                className="h-10 rounded-xl pl-9 pr-9 text-sm dark:bg-input/30"
+                className={cn(FILTER_SEARCH_INPUT_CLASS, "pr-9")}
               />
               {forwarderQuery ? (
                 <button
@@ -1043,7 +1041,7 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
               variant="outline"
               onClick={toggleAllForwardersExpanded}
               disabled={visibleForwarders.length === 0}
-              className="h-10 rounded-xl border-gray-300 px-4 text-sm font-medium dark:border-white/15 dark:bg-transparent dark:hover:bg-white/10"
+              className="h-10 rounded-full border-gray-300 px-4 text-sm font-medium dark:border-white/15 dark:bg-transparent dark:hover:bg-white/10"
             >
               {allForwardersExpanded ? "Свернуть все" : "Развернуть все"}
             </Button>

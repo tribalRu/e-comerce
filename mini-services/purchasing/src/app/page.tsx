@@ -25,10 +25,8 @@ import {
   ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
 } from "@/lib/purchase-ui";
+import { FILTER_SELECT_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-
-const FILTER_SELECT_CLASS =
-  "h-10 rounded-full border border-gray-300 bg-white px-4 text-sm text-gray-700 shadow-xs outline-none transition-colors focus-visible:border-[#CC0000] focus-visible:ring-[3px] focus-visible:ring-[#CC0000]/20 dark:border-white/15 dark:bg-[#18181b] dark:text-gray-200";
 
 export default function PurchasingAdminPage() {
   const { dark } = useAdminTheme();

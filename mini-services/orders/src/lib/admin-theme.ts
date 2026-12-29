@@ -92,6 +92,8 @@ export interface AdminStyles {
   page: CSSProperties;
   card: CSSProperties;
   input: CSSProperties;
+  filterInput: CSSProperties;
+  filterButton: CSSProperties;
   button: CSSProperties;
   secondary: CSSProperties;
   themeButton: CSSProperties;
@@ -143,6 +145,26 @@ export function adminStyles(p: Palette): AdminStyles {
       fontSize: 15,
       background: p.inputBg,
       color: p.inputText,
+    },
+    // Фильтры — в едином pill-стиле с остальными сервисами админки
+    filterInput: {
+      height: 40,
+      padding: "0 14px",
+      border: `1px solid ${p.inputBorder}`,
+      borderRadius: 999,
+      fontSize: 14,
+      background: p.inputBg,
+      color: p.inputText,
+      boxSizing: "border-box",
+    },
+    filterButton: {
+      ...secondary,
+      height: 40,
+      padding: "0 16px",
+      borderRadius: 999,
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
     },
     button,
     secondary,

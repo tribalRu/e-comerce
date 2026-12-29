@@ -27,7 +27,12 @@ import {
   type PaymentOperationFilter,
   type PaymentPeriodKind,
 } from "@/lib/payment-history";
-import { ERROR_BANNER_CLASS, SELECT_CLASS } from "@/lib/ui";
+import {
+  ERROR_BANNER_CLASS,
+  FILTER_INPUT_CLASS,
+  FILTER_SEARCH_INPUT_CLASS,
+  FILTER_SELECT_CLASS,
+} from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 
@@ -273,7 +278,7 @@ export function PaymentAccountHistoryView({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Поиск по дате, операции, сумме, валюте, поставщику…"
-                  className="h-9 rounded-lg pl-9 text-sm"
+                  className={FILTER_SEARCH_INPUT_CLASS}
                 />
               </div>
 
@@ -283,7 +288,7 @@ export function PaymentAccountHistoryView({
                 onChange={(event) =>
                   setKindFilter(event.target.value as PaymentOperationFilter)
                 }
-                className={cn(SELECT_CLASS, "h-9 w-auto")}
+                className={FILTER_SELECT_CLASS}
               >
                 <option value="all">Все операции</option>
                 <option value="topup">{PAYMENT_OPERATION_LABELS.topup}</option>
@@ -295,7 +300,7 @@ export function PaymentAccountHistoryView({
                 aria-label="Бейдж"
                 value={badgeFilter}
                 onChange={(event) => setBadgeFilter(event.target.value as PaymentBadgeFilter)}
-                className={cn(SELECT_CLASS, "h-9 w-auto")}
+                className={FILTER_SELECT_CLASS}
               >
                 <option value="all">Все бейджи</option>
                 <option value="paypal">PayPal</option>
@@ -305,7 +310,7 @@ export function PaymentAccountHistoryView({
                 aria-label="Период"
                 value={periodKind}
                 onChange={(event) => setPeriodKind(event.target.value as PaymentPeriodKind)}
-                className={cn(SELECT_CLASS, "h-9 w-auto")}
+                className={FILTER_SELECT_CLASS}
               >
                 <option value="all">Все даты</option>
                 <option value="date">Дата</option>
@@ -319,7 +324,7 @@ export function PaymentAccountHistoryView({
                   type="date"
                   value={dateFilter}
                   onChange={(event) => setDateFilter(event.target.value)}
-                  className="h-9 w-[150px] rounded-lg text-sm"
+                  className={cn(FILTER_INPUT_CLASS, "w-[150px]")}
                 />
               ) : null}
 
@@ -329,7 +334,7 @@ export function PaymentAccountHistoryView({
                   type="month"
                   value={monthFilter}
                   onChange={(event) => setMonthFilter(event.target.value)}
-                  className="h-9 w-[160px] rounded-lg text-sm"
+                  className={cn(FILTER_INPUT_CLASS, "w-[160px]")}
                 />
               ) : null}
 
@@ -338,7 +343,7 @@ export function PaymentAccountHistoryView({
                   aria-label="Год операции"
                   value={yearFilter}
                   onChange={(event) => setYearFilter(event.target.value)}
-                  className={cn(SELECT_CLASS, "h-9 w-auto")}
+                  className={FILTER_SELECT_CLASS}
                 >
                   <option value="">Все годы</option>
                   {yearOptions.map((year) => (
@@ -353,7 +358,7 @@ export function PaymentAccountHistoryView({
                 aria-label="Поставщик"
                 value={supplierFilter}
                 onChange={(event) => setSupplierFilter(event.target.value)}
-                className={cn(SELECT_CLASS, "h-9 w-auto")}
+                className={FILTER_SELECT_CLASS}
               >
                 <option value="all">Все поставщики</option>
                 <option value="none">— без поставщика —</option>
@@ -370,7 +375,7 @@ export function PaymentAccountHistoryView({
                   variant="ghost"
                   size="sm"
                   onClick={resetFilters}
-                  className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-gray-100"
+                  className="h-10 rounded-full px-4 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-gray-100"
                 >
                   <X className="size-3.5" aria-hidden="true" />
                   Сбросить

@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { MultiSelectFilter } from "@/components/multi-select-filter";
 import { OrdersSectionTabs } from "@/components/orders-section-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,13 +25,15 @@ import type {
 import {
   CARD_CLASS,
   ERROR_BANNER_CLASS,
-  SELECT_CLASS,
+  FILTER_SEARCH_INPUT_CLASS,
+  FILTER_SELECT_CLASS,
 } from "@/lib/ui";
-import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 
 type SearchField = "all" | "name" | "codes" | "quantity";
 type QuantityFilter = "all" | "2" | "5" | "10";
+
+const NO_CODES_PLATFORM = "__none__";
 
 function codesText(item: CustomerOrderPosition): string {
   return item.codes
@@ -44,7 +47,7 @@ export function CustomerOrdersView() {
 
   const [search, setSearch] = useState("");
   const [searchField, setSearchField] = useState<SearchField>("all");
-  const [platformFilter, setPlatformFilter] = useState("all");
+  const [platformFilter, setPlatformFilter] = useState<string[]>([]);
   const [quantityFilter, setQuantityFilter] = useState<QuantityFilter>("all");
 
   const load = useCallback(() => {
@@ -82,28 +85,27 @@ export function CustomerOrdersView() {
         if (!map.has(code.key)) map.set(code.key, code.label);
       }
     }
-    return [...map.entries()]
-      .map(([key, label]) => ({ key, label }))
+    const options = [...map.entries()]
+      .map(([key, label]) => ({ id: key, label }))
       .sort((a, b) => a.label.localeCompare(b.label, "ru"));
+    if ((items ?? []).some((item) => item.codes.length === 0)) {
+      options.push({ id: NO_CODES_PLATFORM, label: "Без кодов" });
+    }
+    return options;
   }, [items]);
-
-  const hasEmptyCodes = useMemo(
-    () => (items ?? []).some((item) => item.codes.length === 0),
-    [items],
-  );
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const minQuantity = quantityFilter === "all" ? 0 : Number(quantityFilter);
+    const platformKeys = platformFilter.filter((key) => key !== NO_CODES_PLATFORM);
+    const includeEmptyCodes = platformFilter.includes(NO_CODES_PLATFORM);
     return (items ?? []).filter((item) => {
       if (minQuantity > 0 && item.quantity < minQuantity) return false;
-      if (platformFilter === "none" && item.codes.length > 0) return false;
-      if (
-        platformFilter !== "all" &&
-        platformFilter !== "none" &&
-        !item.codes.some((code) => code.key === platformFilter)
-      ) {
-        return false;
+      if (platformFilter.length > 0) {
+        const matchesPlatform =
+          (includeEmptyCodes && item.codes.length === 0) ||
+          item.codes.some((code) => platformKeys.includes(code.key));
+        if (!matchesPlatform) return false;
       }
       if (!query) return true;
       const numericQuery = /^\d+$/.test(query);
@@ -128,13 +130,13 @@ export function CustomerOrdersView() {
   const activeFilters =
     search.trim() !== "" ||
     searchField !== "all" ||
-    platformFilter !== "all" ||
+    platformFilter.length > 0 ||
     quantityFilter !== "all";
 
   const resetFilters = () => {
     setSearch("");
     setSearchField("all");
-    setPlatformFilter("all");
+    setPlatformFilter([]);
     setQuantityFilter("all");
   };
 
@@ -164,7 +166,7 @@ export function CustomerOrdersView() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Живой поиск по позициям…"
-              className="h-9 rounded-lg pl-9 text-sm"
+              className={FILTER_SEARCH_INPUT_CLASS}
             />
           </div>
 
@@ -172,7 +174,7 @@ export function CustomerOrdersView() {
             aria-label="Поле поиска"
             value={searchField}
             onChange={(event) => setSearchField(event.target.value as SearchField)}
-            className={cn(SELECT_CLASS, "h-9 w-auto")}
+            className={FILTER_SELECT_CLASS}
           >
             <option value="all">Все поля</option>
             <option value="name">Английское название</option>
@@ -180,26 +182,20 @@ export function CustomerOrdersView() {
             <option value="quantity">Количество</option>
           </select>
 
-          <select
-            aria-label="Фильтр по площадке"
+          <MultiSelectFilter
+            items={platformOptions}
             value={platformFilter}
-            onChange={(event) => setPlatformFilter(event.target.value)}
-            className={cn(SELECT_CLASS, "h-9 w-auto")}
-          >
-            <option value="all">Все площадки</option>
-            {platformOptions.map((platform) => (
-              <option key={platform.key} value={platform.key}>
-                {platform.label}
-              </option>
-            ))}
-            {hasEmptyCodes ? <option value="none">Без кодов</option> : null}
-          </select>
+            onChange={setPlatformFilter}
+            placeholder="Все площадки"
+            ariaLabel="Фильтр по площадкам"
+            className="max-w-[320px]"
+          />
 
           <select
             aria-label="Фильтр по количеству"
             value={quantityFilter}
             onChange={(event) => setQuantityFilter(event.target.value as QuantityFilter)}
-            className={cn(SELECT_CLASS, "h-9 w-auto")}
+            className={FILTER_SELECT_CLASS}
           >
             <option value="all">Любое количество</option>
             <option value="2">от 2</option>
@@ -213,7 +209,7 @@ export function CustomerOrdersView() {
               variant="ghost"
               size="sm"
               onClick={resetFilters}
-              className="h-9 rounded-full px-3 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-gray-100"
+              className="h-10 rounded-full px-4 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-gray-100"
             >
               <X className="size-3.5" aria-hidden="true" />
               Сбросить
@@ -225,7 +221,7 @@ export function CustomerOrdersView() {
             variant="outline"
             size="sm"
             onClick={load}
-            className="h-9 rounded-full border-gray-300 px-3 dark:border-white/15"
+            className="h-10 rounded-full border-gray-300 px-4 dark:border-white/15"
           >
             Обновить
           </Button>

@@ -144,7 +144,8 @@ export default function OrdersAdminPage() {
     setAdmin(true);
   };
 
-  const { page, card, input, button, secondary, themeButton } = adminStyles(p);
+  const { page, card, input, filterInput, filterButton, button, secondary, themeButton } =
+    adminStyles(p);
 
   if (admin === null) {
     return <main style={page}>Загружаем…</main>;
@@ -265,9 +266,9 @@ export default function OrdersAdminPage() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Номер, имя или телефон"
             aria-label="Поиск заказов"
-            style={{ ...input, width: 240 }}
+            style={{ ...filterInput, width: 240 }}
           />
-          <button type="submit" style={secondary}>
+          <button type="submit" style={filterButton}>
             Найти
           </button>
         </form>
@@ -279,7 +280,7 @@ export default function OrdersAdminPage() {
             if (event.target.value === "cancelled") setHideCancelled(false);
           }}
           aria-label="Фильтр по статусу"
-          style={input}
+          style={filterInput}
         >
           <option value="all">Все статусы</option>
           {STATUS_OPTIONS.map(([value, label]) => (
@@ -292,7 +293,7 @@ export default function OrdersAdminPage() {
           value={deliveryFilter}
           onChange={(event) => setDeliveryFilter(event.target.value)}
           aria-label="Фильтр по доставке"
-          style={input}
+          style={filterInput}
         >
           {DELIVERY_FILTERS.map(([value, label]) => (
             <option key={value} value={value}>
@@ -307,14 +308,11 @@ export default function OrdersAdminPage() {
           aria-label="Скрывать отменённые"
           aria-pressed={hideCancelled}
           style={{
-            ...secondary,
-            width: 38,
+            ...filterButton,
+            width: 40,
             padding: 0,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: hideCancelled ? p.accent : secondary.background,
-            color: hideCancelled ? "#fff" : secondary.color,
+            background: hideCancelled ? p.accent : filterButton.background,
+            color: hideCancelled ? "#fff" : filterButton.color,
             borderColor: hideCancelled ? p.accent : p.inputBorder,
           }}
         >
