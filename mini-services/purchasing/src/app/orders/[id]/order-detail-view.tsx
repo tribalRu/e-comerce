@@ -31,6 +31,7 @@ import {
   paymentAccountOptions,
   paymentAccountSelection,
 } from "@/components/payment-account-options";
+import { OrderStatusProgress } from "@/components/order-status-progress";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import {
   formatDate,
@@ -466,6 +467,8 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           {notice}
         </div>
       ) : null}
+
+      <OrderStatusProgress status={order.status} />
 
       <section className={`${CARD_CLASS} mb-4`}>
         <h2 className="mb-4 text-base font-bold text-gray-900">Сведения о заказе</h2>
