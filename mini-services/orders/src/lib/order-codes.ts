@@ -1,5 +1,4 @@
 // Коды площадок из снапшота OrderItem.sourceCodes (JSON).
-// Используются в карточке заказа и в сводке «Заказы покупателей».
 
 export const SOURCE_CODE_LABELS: Record<string, string> = {
   amazon: "Amazon",

@@ -213,17 +213,6 @@ export default function OrdersAdminPage() {
         extra={
           <>
             <a
-              href="/customer-orders"
-              style={{
-                ...secondary,
-                display: "inline-flex",
-                alignItems: "center",
-                textDecoration: "none",
-              }}
-            >
-              Заказы покупателей
-            </a>
-            <a
               href="/analytics"
               style={{
                 ...secondary,

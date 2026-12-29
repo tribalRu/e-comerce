@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { ADMIN_COOKIE, createAdminSessionToken } from "@/lib/admin-auth";
-import { GET } from "@/app/api/admin/customer-orders/route";
-
-const ORIGIN = "http://127.0.0.1:3002";
-const COOKIE_HEADERS = { cookie: `${ADMIN_COOKIE}=${createAdminSessionToken()}` };
+import { listCustomerOrderPositions } from "@/lib/customer-order-positions";
 
 let sequence = 0;
 
@@ -39,12 +34,6 @@ async function addItem(orderId: string, overrides: Record<string, unknown> = {})
   });
 }
 
-function request(): NextRequest {
-  return new NextRequest(`${ORIGIN}/api/admin/customer-orders`, {
-    headers: COOKIE_HEADERS,
-  });
-}
-
 beforeEach(async () => {
   await db.orderItem.deleteMany();
   await db.order.deleteMany();
@@ -55,14 +44,7 @@ afterEach(async () => {
   await db.order.deleteMany();
 });
 
-describe("админка orders: заказы покупателей", () => {
-  it("без cookie → 401", async () => {
-    const response = await GET(
-      new NextRequest(`${ORIGIN}/api/admin/customer-orders`),
-    );
-    expect(response.status).toBe(401);
-  });
-
+describe("orders: позиции заказов покупателей для закупок", () => {
   it("агрегирует позиции, исключает отменённые без предоплаты, сортирует по алфавиту", async () => {
     const active = await createOrder({ status: "new" });
     await addItem(active.id, {
@@ -127,17 +109,7 @@ describe("админка orders: заказы покупателей", () => {
       sourceCodes: JSON.stringify({ walmart: "W2" }),
     });
 
-    const response = await GET(request());
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      items: {
-        productId: number;
-        name: string;
-        codes: { key: string; label: string; values: string[] }[];
-        quantity: number;
-      }[];
-    };
-    expect(body.items).toEqual([
+    expect(await listCustomerOrderPositions()).toEqual([
       { productId: 1, name: "Alpha", codes: [], quantity: 1 },
       {
         productId: 2,

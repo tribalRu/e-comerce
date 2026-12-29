@@ -1,21 +1,22 @@
-// GET /api/admin/customer-orders — сводка позиций из заказов покупателей.
-//
-// Группировка по товару: английское название (nameOriginal, иначе name),
-// объединённые коды площадок из sourceCodes и суммарное количество.
-// Не учитываются только отменённые заказы без предоплаты (нет ни ожидаемой
-// предоплаты, ни оплаченной суммы). Список отсортирован по алфавиту.
+// Сводка позиций из заказов покупателей с сайта (для сервиса закупок).
+// Исключаются только отменённые заказы без предоплаты (нет ни ожидаемой
+// предоплаты, ни оплаченной суммы). Позиции группируются по товару.
 
-import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { isAdminRequest } from "@/lib/admin-auth";
-import { isAdminAllowed, publicEdgeNotFound } from "@/lib/access-control";
-import {
-  parseOrderSourceCodes,
-  sourceCodeOrder,
-} from "@/lib/order-codes";
+import { parseOrderSourceCodes, sourceCodeOrder } from "@/lib/order-codes";
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+export interface CustomerOrderCode {
+  key: string;
+  label: string;
+  values: string[];
+}
+
+export interface CustomerOrderPosition {
+  productId: number;
+  name: string;
+  codes: CustomerOrderCode[];
+  quantity: number;
+}
 
 interface CodeBucket {
   label: string;
@@ -30,15 +31,7 @@ interface Aggregate {
   codes: Map<string, CodeBucket>;
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
-  if (!isAdminAllowed(request)) return publicEdgeNotFound();
-  if (!isAdminRequest(request)) {
-    return NextResponse.json(
-      { error: "Требуется авторизация администратора" },
-      { status: 401 },
-    );
-  }
-
+export async function listCustomerOrderPositions(): Promise<CustomerOrderPosition[]> {
   const orders = await db.order.findMany({
     where: {
       OR: [
@@ -98,7 +91,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const items = [...positions.values()]
+  return [...positions.values()]
     .map((position) => ({
       productId: position.productId,
       name: position.name || "—",
@@ -122,6 +115,4 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
         a.productId - b.productId,
     );
-
-  return NextResponse.json({ items }, { headers: { "cache-control": "no-store" } });
 }

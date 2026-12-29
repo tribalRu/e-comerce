@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { OrdersSectionTabs } from "@/components/orders-section-tabs";
 import { formatDate, formatUSD, useAdminTheme } from "@/lib/admin-theme";
 import type { PurchaseOrderView, SupplierView } from "@/lib/admin-types";
 import {
@@ -173,6 +174,8 @@ export default function PurchasingAdminPage() {
           </Button>
         }
       />
+
+      <OrdersSectionTabs active="supplier" />
 
       {error ? (
         <div
