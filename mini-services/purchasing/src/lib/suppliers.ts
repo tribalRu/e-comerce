@@ -12,7 +12,14 @@ import type { AddressInput, SupplierInput, SupplierUpdateInput } from "@/lib/val
 
 const supplierInclude = {
   addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
-  defaultForwarder: { select: { id: true, name: true, country: true } },
+  defaultForwarder: {
+    select: {
+      id: true,
+      name: true,
+      country: true,
+      addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }, { id: "asc" }] },
+    },
+  },
   _count: { select: { orders: true } },
 } satisfies Prisma.SupplierInclude;
 

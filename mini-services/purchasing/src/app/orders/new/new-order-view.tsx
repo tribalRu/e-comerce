@@ -80,6 +80,59 @@ function warehousesForSupplier(
   return all.filter((warehouse) => normalizeCountry(warehouse.country) === country);
 }
 
+function addressesForSupplier(
+  supplier: SupplierView | undefined,
+): Array<{ value: string; label: string }> {
+  if (!supplier) return [];
+  const country = normalizeCountry(supplier.country);
+  const sameCountry = (value: string) =>
+    !country || !normalizeCountry(value) || normalizeCountry(value) === country;
+
+  const forwarder = supplier.defaultForwarder;
+  const forwarderAddresses = (forwarder?.addresses ?? []).filter((address) =>
+    sameCountry(address.country),
+  );
+  if (forwarder && forwarderAddresses.length > 0) {
+    return forwarderAddresses.map((address) => ({
+      value: `fw:${address.id}`,
+      label: `${address.isDefault ? "★ " : ""}${
+        address.label.trim() || `Форвардер: ${forwarder.name}`
+      }: ${address.address}`,
+    }));
+  }
+
+  const supplierAddresses = supplier.addresses.filter((address) =>
+    sameCountry(address.country),
+  );
+  const rows = supplierAddresses.length > 0 ? supplierAddresses : supplier.addresses;
+  return rows.map((address) => ({
+    value: `sa:${address.id}`,
+    label: `${address.isDefault ? "★ " : ""}${
+      address.label ? `${address.label}: ` : ""
+    }${address.address}`,
+  }));
+}
+
+function preferredAddressValue(
+  supplier: SupplierView | undefined,
+  options = addressesForSupplier(supplier),
+): string {
+  if (!supplier) return "";
+  const forwarderKey = supplier.defaultForwarderAddressId
+    ? `fw:${supplier.defaultForwarderAddressId}`
+    : "";
+  if (forwarderKey && options.some((option) => option.value === forwarderKey)) {
+    return forwarderKey;
+  }
+  const defaultSupplierAddress =
+    supplier.addresses.find((address) => address.isDefault) ?? supplier.addresses[0];
+  const supplierKey = defaultSupplierAddress ? `sa:${defaultSupplierAddress.id}` : "";
+  if (supplierKey && options.some((option) => option.value === supplierKey)) {
+    return supplierKey;
+  }
+  return options[0]?.value ?? "";
+}
+
 export function NewOrderView() {
   const router = useRouter();
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
@@ -124,10 +177,7 @@ export function NewOrderView() {
           const firstSupplier = supplierData.suppliers[0];
           if (firstSupplier) {
             setSupplierId(firstSupplier.id);
-            const defaultAddress =
-              firstSupplier.addresses.find((address) => address.isDefault) ??
-              firstSupplier.addresses[0];
-            setSupplierAddressId(defaultAddress?.id ?? "");
+            setSupplierAddressId(preferredAddressValue(firstSupplier));
             const mappedCurrency = currencyForCountry(firstSupplier.country);
             if (mappedCurrency) setCurrency(mappedCurrency);
           }
@@ -166,7 +216,7 @@ export function NewOrderView() {
   }, []);
 
   const selectedSupplier = suppliers.find((supplier) => supplier.id === supplierId);
-  const addressOptions = selectedSupplier?.addresses ?? [];
+  const addressOptions = useMemo(() => addressesForSupplier(selectedSupplier), [selectedSupplier]);
   const filteredWarehouses = useMemo(
     () => warehousesForSupplier(warehouses, selectedSupplier),
     [warehouses, selectedSupplier],
@@ -189,9 +239,7 @@ export function NewOrderView() {
   const changeSupplier = (nextId: string) => {
     setSupplierId(nextId);
     const supplier = suppliers.find((value) => value.id === nextId);
-    const defaultAddress =
-      supplier?.addresses.find((address) => address.isDefault) ?? supplier?.addresses[0];
-    setSupplierAddressId(defaultAddress?.id ?? "");
+    setSupplierAddressId(preferredAddressValue(supplier));
     const mappedCurrency = supplier ? currencyForCountry(supplier.country) : "";
     if (mappedCurrency) setCurrency(mappedCurrency);
     const matchingWarehouses = warehousesForSupplier(warehouses, supplier);
@@ -263,13 +311,20 @@ export function NewOrderView() {
     }
 
     setSaving(true);
+    const addressPayload = supplierAddressId.startsWith("fw:")
+      ? { forwarderAddressId: supplierAddressId.slice(3) }
+      : supplierAddressId.startsWith("sa:")
+        ? { supplierAddressId: supplierAddressId.slice(3) }
+        : supplierAddressId
+          ? { supplierAddressId }
+          : {};
     const response = await fetch("/api/admin/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         supplierId,
         warehouseId: warehouseId || undefined,
-        supplierAddressId: supplierAddressId || undefined,
+        ...addressPayload,
         currency: currency.trim().toUpperCase(),
         status,
         ...(exchangeRate !== "" ? { exchangeRate: Number(exchangeRate) } : {}),
@@ -351,12 +406,7 @@ export function NewOrderView() {
                 label="Адрес приёма заказа"
                 value={supplierAddressId}
                 onValueChange={setSupplierAddressId}
-                options={addressOptions.map((address) => ({
-                  value: address.id,
-                  label: `${address.isDefault ? "★ " : ""}${
-                    address.label ? `${address.label}: ` : ""
-                  }${address.address}`,
-                }))}
+                options={addressOptions}
               />
               {addressOptions.length === 0 && supplierId ? (
                 <p className="mt-1.5 text-xs text-gray-400">

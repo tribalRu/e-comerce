@@ -29,7 +29,12 @@ export interface SupplierView {
   comment: string;
   defaultForwarderId: string | null;
   defaultForwarderAddressId: string | null;
-  defaultForwarder: { id: string; name: string; country: string } | null;
+  defaultForwarder: {
+    id: string;
+    name: string;
+    country: string;
+    addresses?: AddressView[];
+  } | null;
   addresses: AddressView[];
   _count: { orders: number };
 }

@@ -208,6 +208,7 @@ const purchaseOrderItemSchema = z.object({
 export const createPurchaseOrderSchema = z.object({
   supplierId: idSchema,
   supplierAddressId: idSchema.optional(),
+  forwarderAddressId: idSchema.optional(),
   warehouseId: idSchema.optional(),
   userId: z.string().trim().max(64).optional(),
   orderNumber: z.string().trim().max(64).optional(),

@@ -595,7 +595,12 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
   };
 
   const selectedForwarder = forwarders.find((value) => value.id === form.defaultForwarderId);
-  const forwarderAddresses = selectedForwarder?.addresses ?? [];
+  const forwarderAddresses = (selectedForwarder?.addresses ?? []).filter((address) => {
+    const country = form.country.trim().toUpperCase();
+    if (!country) return true;
+    const addressCountry = address.country.trim().toUpperCase();
+    return !addressCountry || addressCountry === country;
+  });
   const selectedForwarderAddress = selectedForwarder
     ? (forwarderAddresses.find((address) => address.id === form.defaultForwarderAddressId) ??
       forwarderAddresses.find((address) => address.isDefault) ??
@@ -1331,9 +1336,17 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                         const nextForwarder = forwarders.find(
                           (forwarder) => forwarder.id === nextForwarderId,
                         );
+                        const nextCountry = form.country.trim().toUpperCase();
+                        const matchingAddresses = (nextForwarder?.addresses ?? []).filter(
+                          (address) => {
+                            if (!nextCountry) return true;
+                            const addressCountry = address.country.trim().toUpperCase();
+                            return !addressCountry || addressCountry === nextCountry;
+                          },
+                        );
                         const nextAddress =
-                          nextForwarder?.addresses.find((address) => address.isDefault) ??
-                          nextForwarder?.addresses[0];
+                          matchingAddresses.find((address) => address.isDefault) ??
+                          matchingAddresses[0];
                         setForm((current) => ({
                           ...current,
                           defaultForwarderId: nextForwarderId,

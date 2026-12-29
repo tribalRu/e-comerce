@@ -89,7 +89,7 @@ export async function createPurchaseOrder(
 
   const supplier = await db.supplier.findUnique({
     where: { id: input.supplierId },
-    select: { id: true },
+    select: { id: true, country: true, defaultForwarderId: true },
   });
   if (!supplier) throw notFound("SUPPLIER_NOT_FOUND", "Поставщик не найден");
 
@@ -99,6 +99,48 @@ export async function createPurchaseOrder(
       select: { id: true },
     });
     if (!address) throw badRequest("ADDRESS_NOT_FOUND", "Адрес поставщика не найден");
+  }
+
+  let forwarderAddress:
+    | {
+        id: string;
+        country: string;
+        label: string;
+        address: string;
+        recipient: string;
+        phone: string;
+        forwarder: { id: string; name: string };
+      }
+    | null = null;
+  if (input.forwarderAddressId) {
+    const found = await db.forwarderAddress.findUnique({
+      where: { id: input.forwarderAddressId },
+      select: {
+        id: true,
+        forwarderId: true,
+        country: true,
+        label: true,
+        address: true,
+        recipient: true,
+        phone: true,
+        forwarder: { select: { id: true, name: true } },
+      },
+    });
+    if (
+      !found ||
+      !supplier.defaultForwarderId ||
+      found.forwarderId !== supplier.defaultForwarderId
+    ) {
+      throw badRequest("ADDRESS_NOT_FOUND", "Адрес форвардера не найден");
+    }
+    if (
+      supplier.country.trim() &&
+      found.country.trim() &&
+      supplier.country.trim().toUpperCase() !== found.country.trim().toUpperCase()
+    ) {
+      throw badRequest("ADDRESS_NOT_FOUND", "Адрес форвардера не из страны поставщика");
+    }
+    forwarderAddress = found;
   }
 
   if (input.warehouseId) {
@@ -152,12 +194,44 @@ export async function createPurchaseOrder(
 
   try {
     const order = await db.$transaction(async (tx) => {
+      let supplierAddressId = input.supplierAddressId ?? null;
+      if (forwarderAddress) {
+        const existing = await tx.supplierAddress.findFirst({
+          where: {
+            supplierId: input.supplierId,
+            country: forwarderAddress.country,
+            address: forwarderAddress.address,
+            recipient: forwarderAddress.recipient,
+            phone: forwarderAddress.phone,
+          },
+          select: { id: true },
+        });
+        if (existing) {
+          supplierAddressId = existing.id;
+        } else {
+          const created = await tx.supplierAddress.create({
+            data: {
+              supplierId: input.supplierId,
+              country: forwarderAddress.country,
+              label:
+                forwarderAddress.label.trim() ||
+                `Форвардер: ${forwarderAddress.forwarder.name}`,
+              address: forwarderAddress.address,
+              recipient: forwarderAddress.recipient,
+              phone: forwarderAddress.phone,
+              isDefault: false,
+            },
+            select: { id: true },
+          });
+          supplierAddressId = created.id;
+        }
+      }
       const number = await nextPurchaseOrderNumber(tx);
       return tx.purchaseOrder.create({
         data: {
           number,
           supplierId: input.supplierId,
-          supplierAddressId: input.supplierAddressId ?? null,
+          supplierAddressId,
           warehouseId: input.warehouseId ?? null,
           userId: input.userId ?? null,
           orderNumber: input.orderNumber ?? null,

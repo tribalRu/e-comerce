@@ -160,6 +160,37 @@ describe("создание заказа поставщику", () => {
     expect(order.supplierAddress?.address).toBe("456 Oak Ave");
   });
 
+  it("выбранный адрес форвардера сохраняется снимком в заказе", async () => {
+    const forwarder = await db.forwarder.create({
+      data: {
+        name: "Prostobox",
+        country: "US",
+        addresses: {
+          create: [
+            { country: "US", address: "23 Industrial Blvd", isDefault: true },
+            { country: "US", address: "1074 Yorklyn Rd", isDefault: false },
+          ],
+        },
+      },
+      include: { addresses: true },
+    });
+    await db.supplier.update({
+      where: { id: supplierId },
+      data: { defaultForwarderId: forwarder.id },
+    });
+    const second = forwarder.addresses.find((address) => !address.isDefault);
+    if (!second) throw new Error("second forwarder address expected");
+    const { order } = await createPurchaseOrder(
+      orderInput({ forwarderAddressId: second.id }),
+    );
+    expect(order.supplierAddressId).toBeTruthy();
+    expect(order.supplierAddress).toMatchObject({
+      country: "US",
+      address: "1074 Yorklyn Rd",
+      label: "Форвардер: Prostobox",
+    });
+  });
+
   it("сохраняет ссылки на покупателя и заказ сайта", async () => {
     const { order } = await createPurchaseOrder(
       orderInput({
