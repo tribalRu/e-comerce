@@ -4,7 +4,17 @@
 // и список заказов поставщику с фильтрами по статусу и поставщику.
 
 import { useCallback, useEffect, useState } from "react";
-import { LockKeyhole, Plus } from "lucide-react";
+import { LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +35,7 @@ import {
   ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
 } from "@/lib/purchase-ui";
-import { FILTER_SELECT_CLASS } from "@/lib/ui";
+import { FILTER_SELECT_CLASS, RED_PILL_BUTTON_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
 export default function PurchasingAdminPage() {
@@ -38,6 +48,8 @@ export default function PurchasingAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [supplierFilter, setSupplierFilter] = useState("all");
+  const [deleting, setDeleting] = useState<PurchaseOrderView | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const loadOrders = useCallback(() => {
     setError(null);
@@ -72,6 +84,24 @@ export default function PurchasingAdminPage() {
       .then((data: { suppliers: SupplierView[] }) => setSuppliers(data.suppliers))
       .catch(() => {});
   }, [admin]);
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    setError(null);
+    const response = await fetch(`/api/admin/orders/${deleting.id}`, {
+      method: "DELETE",
+    }).catch(() => null);
+    setDeleteBusy(false);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setError(data?.error ?? "Не удалось удалить заказ");
+      setDeleting(null);
+      return;
+    }
+    setDeleting(null);
+    loadOrders();
+  };
 
   const login = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -252,6 +282,7 @@ export default function PurchasingAdminPage() {
                   <TableHead>Сумма</TableHead>
                   <TableHead>Оплачено</TableHead>
                   <TableHead>Статус</TableHead>
+                  <TableHead className="w-[100px] text-right">Действия</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -312,6 +343,35 @@ export default function PurchasingAdminPage() {
                         {ORDER_STATUS_LABELS[order.status] ?? order.status}
                       </span>
                     </TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="icon"
+                          className="size-9 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
+                        >
+                          <a
+                            href={`/orders/${order.id}/edit`}
+                            aria-label={`Редактировать заказ: ${order.number}`}
+                            title="Редактировать"
+                          >
+                            <Pencil className="size-4" aria-hidden="true" />
+                          </a>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeleting(order)}
+                          aria-label={`Удалить заказ: ${order.number}`}
+                          title="Удалить"
+                          className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -319,6 +379,30 @@ export default function PurchasingAdminPage() {
           </div>
         )}
       </div>
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => (!open ? setDeleting(null) : null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить заказ {deleting?.number}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Заказ и его позиции будут удалены без возможности восстановления. Заказ с
+              платежами, приёмкой или отправками удалить нельзя.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-full">Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteBusy}
+              onClick={() => void confirmDelete()}
+              className={`rounded-full ${RED_PILL_BUTTON_CLASS}`}
+            >
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminShell>
   );
 }

@@ -17,7 +17,7 @@ import {
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import { ProductSearchSelect } from "@/components/product-search-select";
 import { formatUSD } from "@/lib/admin-theme";
-import type { SupplierView, WarehouseView } from "@/lib/admin-types";
+import type { PurchaseOrderView, SupplierView, WarehouseView } from "@/lib/admin-types";
 import { currencyForCountry } from "@/lib/currencies";
 import {
   catalogProductCodeValues,
@@ -36,6 +36,7 @@ import {
 } from "@/lib/ui";
 
 interface ItemForm {
+  itemId?: string;
   productId: string;
   name: string;
   sourceCodes: string;
@@ -86,7 +87,7 @@ function warehousesForSupplier(
 
 function addressesForSupplier(
   supplier: SupplierView | undefined,
-): Array<{ value: string; label: string }> {
+): Array<{ value: string; label: string; address?: string }> {
   if (!supplier) return [];
   const country = normalizeCountry(supplier.country);
   const sameCountry = (value: string) =>
@@ -99,6 +100,7 @@ function addressesForSupplier(
   if (forwarder && forwarderAddresses.length > 0) {
     return forwarderAddresses.map((address) => ({
       value: `fw:${address.id}`,
+      address: address.address,
       label: `${address.isDefault ? "★ " : ""}${
         address.label.trim() || `Форвардер: ${forwarder.name}`
       }: ${address.address}`,
@@ -111,6 +113,7 @@ function addressesForSupplier(
   const rows = supplierAddresses.length > 0 ? supplierAddresses : supplier.addresses;
   return rows.map((address) => ({
     value: `sa:${address.id}`,
+    address: address.address,
     label: `${address.isDefault ? "★ " : ""}${
       address.label ? `${address.label}: ` : ""
     }${address.address}`,
@@ -137,7 +140,7 @@ function preferredAddressValue(
   return options[0]?.value ?? "";
 }
 
-export function NewOrderView() {
+export function NewOrderView({ orderId }: { orderId?: string } = {}) {
   const router = useRouter();
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
@@ -161,8 +164,14 @@ export function NewOrderView() {
   const [exchangeRate, setExchangeRate] = useState("");
   const [exchangeRateSource, setExchangeRateSource] = useState("manual");
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [orderNumber, setOrderNumber] = useState("");
 
   useEffect(() => {
+    const orderRequest = orderId
+      ? fetch(`/api/admin/orders/${orderId}`, { cache: "no-store" }).then((res) =>
+          res.ok ? res.json() : Promise.reject(new Error("order")),
+        )
+      : Promise.resolve(null);
     Promise.all([
       fetch("/api/admin/suppliers", { cache: "no-store" }).then((res) =>
         res.ok ? res.json() : Promise.reject(new Error("suppliers")),
@@ -170,14 +179,57 @@ export function NewOrderView() {
       fetch("/api/admin/warehouses", { cache: "no-store" }).then((res) =>
         res.ok ? res.json() : Promise.reject(new Error("warehouses")),
       ),
+      orderRequest,
     ])
       .then(
-        ([supplierData, warehouseData]: [
+        ([supplierData, warehouseData, orderData]: [
           { suppliers: SupplierView[] },
           { warehouses: WarehouseView[] },
+          { order: PurchaseOrderView } | null,
         ]) => {
           setSuppliers(supplierData.suppliers);
           setWarehouses(warehouseData.warehouses);
+          if (orderData) {
+            const order = orderData.order;
+            const supplier = supplierData.suppliers.find(
+              (item) => item.id === order.supplierId,
+            );
+            const options = addressesForSupplier(supplier);
+            const bySnapshotId = order.supplierAddressId
+              ? options.find((option) => option.value === `sa:${order.supplierAddressId}`)
+              : undefined;
+            const byAddress = order.supplierAddress
+              ? options.find((option) => option.address === order.supplierAddress?.address)
+              : undefined;
+            setOrderNumber(order.number);
+            setSupplierId(order.supplierId);
+            setSupplierAddressId(
+              bySnapshotId?.value ??
+                byAddress?.value ??
+                preferredAddressValue(supplier, options),
+            );
+            setWarehouseId(order.warehouseId ?? "");
+            setCurrency(order.currency);
+            setStatus(order.status);
+            setComment(order.comment);
+            setItems(
+              order.items.map((item) => ({
+                itemId: item.id,
+                productId: String(item.productId),
+                name: item.name,
+                sourceCodes: catalogProductCodeValues(item.sourceCodes),
+                quantity: String(item.quantity),
+                unitUSD: String(item.unitUSD),
+                comment: item.comment,
+              })),
+            );
+            setPaymentDate(order.paidAt ? order.paidAt.slice(0, 10) : "");
+            setExchangeRate(
+              order.exchangeRate !== null ? String(order.exchangeRate) : "",
+            );
+            setExchangeRateSource(order.exchangeRateSource ?? "manual");
+            return;
+          }
           const firstSupplier = supplierData.suppliers[0];
           if (firstSupplier) {
             setSupplierId(firstSupplier.id);
@@ -192,8 +244,12 @@ export function NewOrderView() {
           setWarehouseId(firstWarehouse?.id ?? "");
         },
       )
-      .catch(() => setLoadError("Не удалось загрузить справочники"));
-  }, []);
+      .catch(() =>
+        setLoadError(
+          orderId ? "Не удалось загрузить заказ" : "Не удалось загрузить справочники",
+        ),
+      );
+  }, [orderId]);
 
   useEffect(() => {
     fetch("/api/admin/catalog-products", { cache: "no-store" })
@@ -221,6 +277,16 @@ export function NewOrderView() {
 
   const selectedSupplier = suppliers.find((supplier) => supplier.id === supplierId);
   const addressOptions = useMemo(() => addressesForSupplier(selectedSupplier), [selectedSupplier]);
+  const statusOptions = useMemo<Array<{ value: string; label: string }>>(() => {
+    const options: Array<{ value: string; label: string }> = ORDER_CREATE_STATUSES.map((value) => ({
+      value,
+      label: ORDER_STATUS_LABELS[value] ?? value,
+    }));
+    if (status && !options.some((option) => option.value === status)) {
+      options.push({ value: status, label: ORDER_STATUS_LABELS[status] ?? status });
+    }
+    return options;
+  }, [status]);
   const filteredWarehouses = useMemo(
     () => warehousesForSupplier(warehouses, selectedSupplier),
     [warehouses, selectedSupplier],
@@ -288,6 +354,7 @@ export function NewOrderView() {
     setError(null);
 
     const payloadItems = items.map((item) => ({
+      ...(item.itemId ? { id: item.itemId } : {}),
       productId: Number(item.productId),
       name: item.name.trim(),
       sourceCodes: item.sourceCodes.trim(),
@@ -321,42 +388,53 @@ export function NewOrderView() {
         ? { supplierAddressId: supplierAddressId.slice(3) }
         : supplierAddressId
           ? { supplierAddressId }
-          : {};
-    const response = await fetch("/api/admin/orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        supplierId,
-        warehouseId: warehouseId || undefined,
-        ...addressPayload,
-        currency: currency.trim().toUpperCase(),
-        status,
-        ...(exchangeRate !== "" ? { exchangeRate: Number(exchangeRate) } : {}),
-        ...(exchangeRate !== "" ? { exchangeRateSource } : {}),
-        ...(paymentDate
-          ? { paidAt: new Date(`${paymentDate}T00:00:00`).toISOString() }
-          : {}),
-        comment: comment.trim(),
-        idempotencyKey,
-        items: payloadItems,
-      }),
-    }).catch(() => null);
+          : orderId
+            ? { supplierAddressId: null }
+            : {};
+    const response = await fetch(
+      orderId ? `/api/admin/orders/${orderId}` : "/api/admin/orders",
+      {
+        method: orderId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          supplierId,
+          warehouseId: warehouseId ? warehouseId : orderId ? null : undefined,
+          ...addressPayload,
+          currency: currency.trim().toUpperCase(),
+          status,
+          exchangeRate: exchangeRate !== "" ? Number(exchangeRate) : orderId ? null : undefined,
+          ...(exchangeRate !== "" ? { exchangeRateSource } : {}),
+          ...(paymentDate
+            ? { paidAt: new Date(`${paymentDate}T00:00:00`).toISOString() }
+            : orderId
+              ? { paidAt: null }
+              : {}),
+          comment: comment.trim(),
+          ...(orderId ? {} : { idempotencyKey }),
+          items: payloadItems,
+        }),
+      },
+    ).catch(() => null);
     setSaving(false);
     if (!response?.ok) {
       const data = (await response?.json().catch(() => null)) as { error?: string } | null;
-      setError(data?.error ?? "Не удалось создать заказ");
+      setError(data?.error ?? (orderId ? "Не удалось сохранить заказ" : "Не удалось создать заказ"));
       return;
     }
     const data = (await response.json()) as { order: { id: string } };
-    router.push(`/orders/${data.order.id}`);
+    router.push(`/orders/${orderId ?? data.order.id}`);
   };
 
   return (
     <AdminShell active="orders">
       <AdminPageHeader
-        title="Новый заказ поставщику"
-        description="Закупка у поставщика: позиции и склад получения"
-        back={{ href: "/", label: "К заказам" }}
+        title={orderId ? (orderNumber ? `Заказ ${orderNumber}` : "Редактирование заказа") : "Новый заказ поставщику"}
+        description={
+          orderId
+            ? "Редактирование состава и условий заказа поставщику"
+            : "Закупка у поставщика: позиции и склад получения"
+        }
+        back={{ href: orderId ? `/orders/${orderId}` : "/", label: orderId ? "К заказу" : "К заказам" }}
         actions={
           <div className="flex items-center gap-3">
             <span className="text-base font-bold text-gray-900 dark:text-gray-100">
@@ -449,10 +527,7 @@ export function NewOrderView() {
               label="Статус"
               value={status}
               onValueChange={setStatus}
-              options={ORDER_CREATE_STATUSES.map((value) => ({
-                value,
-                label: ORDER_STATUS_LABELS[value] ?? value,
-              }))}
+              options={statusOptions}
             />
             <div className="lg:col-span-3">
               <FloatingInput
@@ -581,7 +656,13 @@ export function NewOrderView() {
               className={`h-10 px-5 ${RED_PILL_BUTTON_CLASS}`}
             >
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {saving ? "Создаём…" : "Создать заказ"}
+              {saving
+                ? orderId
+                  ? "Сохраняем…"
+                  : "Создаём…"
+                : orderId
+                  ? "Сохранить изменения"
+                  : "Создать заказ"}
             </Button>
           </div>
         </section>

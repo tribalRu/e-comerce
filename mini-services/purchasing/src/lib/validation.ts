@@ -197,6 +197,7 @@ export const transferStockSchema = z
 /* ---------- Заказ поставщику ---------- */
 
 const purchaseOrderItemSchema = z.object({
+  id: idSchema.optional(),
   productId: positiveInt,
   name: z.string().trim().min(1, "Укажите название товара").max(300),
   sourceCodes: z.string().trim().max(1000).optional().default(""),
@@ -235,6 +236,31 @@ export const createPurchaseOrderSchema = z.object({
     .max(100, "Слишком много позиций"),
 });
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
+
+export const updatePurchaseOrderSchema = z.object({
+  supplierId: idSchema.optional(),
+  supplierAddressId: idSchema.nullable().optional(),
+  forwarderAddressId: idSchema.nullable().optional(),
+  warehouseId: idSchema.nullable().optional(),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
+    .transform((value) => value.toUpperCase())
+    .optional(),
+  exchangeRate: z.number().finite().positive().max(1_000_000).nullable().optional(),
+  exchangeRateSource: exchangeRateSourceSchema.optional(),
+  status: purchaseOrderStatusSchema.optional(),
+  paidAt: z.coerce.date().nullable().optional(),
+  expectedAt: z.coerce.date().nullable().optional(),
+  comment: z.string().trim().max(1000).optional(),
+  items: z
+    .array(purchaseOrderItemSchema)
+    .min(1, "Добавьте хотя бы одну позицию")
+    .max(100, "Слишком много позиций")
+    .optional(),
+});
+export type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>;
 
 export const updatePurchaseOrderStatusSchema = z.object({
   status: purchaseOrderStatusSchema,

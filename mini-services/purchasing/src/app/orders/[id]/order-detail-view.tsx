@@ -4,6 +4,17 @@
 // приёмка на склад и отслеживание отправок.
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -49,6 +60,7 @@ import {
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+import { Pencil, Trash2 } from "lucide-react";
 
 interface ReceiveItemForm {
   itemId: string;
@@ -69,7 +81,10 @@ function formatOrderAmount(amount: number, currency: string): string {
 }
 
 export function OrderDetailView({ orderId }: { orderId: string }) {
+  const router = useRouter();
   const [order, setOrder] = useState<PurchaseOrderView | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -165,6 +180,23 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       }
     });
   }, []);
+
+  const deleteOrder = async () => {
+    setDeleteBusy(true);
+    setError(null);
+    const response = await fetch(`/api/admin/orders/${orderId}`, {
+      method: "DELETE",
+    }).catch(() => null);
+    setDeleteBusy(false);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setError(data?.error ?? "Не удалось удалить заказ");
+      setDeleteOpen(false);
+      return;
+    }
+    setDeleteOpen(false);
+    router.push("/");
+  };
 
   const updateStatus = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -376,6 +408,31 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             <span className="text-base font-bold text-gray-900 dark:text-gray-100">
               {formatOrderAmount(order.totalUSD, order.currency)}
             </span>
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
+            >
+              <a
+                href={`/orders/${orderId}/edit`}
+                aria-label={`Редактировать заказ: ${order.number}`}
+                title="Редактировать"
+              >
+                <Pencil className="size-4" aria-hidden="true" />
+              </a>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setDeleteOpen(true)}
+              aria-label={`Удалить заказ: ${order.number}`}
+              title="Удалить"
+              className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </Button>
             <Button
               type="button"
               onClick={() => {
@@ -826,6 +883,27 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           </div>
         )}
       </form>
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить заказ {order.number}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Заказ и его позиции будут удалены без возможности восстановления. Заказ с
+              платежами, приёмкой или отправками удалить нельзя.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-full">Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteBusy}
+              onClick={() => void deleteOrder()}
+              className={`rounded-full ${RED_PILL_BUTTON_CLASS}`}
+            >
+              Удалить
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <PaymentDetailsModal
         open={paymentOpen}
         onOpenChange={(open) => {

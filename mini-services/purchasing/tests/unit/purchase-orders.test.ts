@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
   createPurchaseOrder,
+  deletePurchaseOrder,
   getPurchaseOrder,
   listPurchaseOrders,
   receivePurchaseOrder,
   recordOrderPayment,
+  updatePurchaseOrder,
   updatePurchaseOrderStatus,
 } from "@/lib/purchase-orders";
 import { getOrderShipments, trackOrderShipment } from "@/lib/shipments";
@@ -203,6 +205,84 @@ describe("создание заказа поставщику", () => {
       userId: "user-1",
       orderNumber: "КМ-000123",
       orderItemId: "order-item-9",
+    });
+  });
+
+  it("редактирует позиции, суммы и курс, сохраняя принятое количество", async () => {
+    const { order } = await createPurchaseOrder(orderInput());
+    const itemId = order.items[0].id;
+    await receivePurchaseOrder(order.id, {
+      items: [{ itemId, receivedQuantity: 1 }],
+    });
+
+    const updated = await updatePurchaseOrder(order.id, {
+      comment: "изменено",
+      status: "paid",
+      exchangeRate: 100,
+      exchangeRateSource: "freedom",
+      items: [
+        {
+          id: itemId,
+          productId: 15,
+          name: "Кукла обновлённая",
+          sourceCodes: "JKM52",
+          quantity: 3,
+          unitUSD: 120,
+          comment: "новая позиция",
+        },
+        {
+          productId: 16,
+          name: "New doll",
+          sourceCodes: "B001",
+          quantity: 1,
+          unitUSD: 50,
+          comment: "",
+        },
+      ],
+    });
+    expect(updated.comment).toBe("изменено");
+    expect(updated.status).toBe("paid");
+    expect(updated.exchangeRate).toBe(100);
+    expect(updated.subtotalUSD).toBe(410);
+    expect(updated.totalUSD).toBe(420);
+    expect(updated.items).toHaveLength(2);
+    expect(updated.items.find((item) => item.id === itemId)).toMatchObject({
+      name: "Кукла обновлённая",
+      quantity: 3,
+      receivedQuantity: 1,
+      unitUSD: 120,
+      unitRUB: 12000,
+      totalUSD: 360,
+      totalRUB: 36000,
+    });
+  });
+
+  it("удаляет свежий заказ и запрещает удаление после приёмки или платежа", async () => {
+    const fresh = await createPurchaseOrder(orderInput());
+    await deletePurchaseOrder(fresh.order.id);
+    expect(await db.purchaseOrder.findUnique({ where: { id: fresh.order.id } })).toBeNull();
+
+    const received = await createPurchaseOrder(orderInput({ comment: "принятый" }));
+    await receivePurchaseOrder(received.order.id, {
+      items: [{ itemId: received.order.items[0].id, receivedQuantity: 1 }],
+    });
+    await expect(deletePurchaseOrder(received.order.id)).rejects.toMatchObject({
+      status: 409,
+      code: "ORDER_HAS_RECEIVED_ITEMS",
+    });
+
+    const paid = await createPurchaseOrder(orderInput({ comment: "оплаченный" }));
+    await recordOrderPayment(paid.order.id, {
+      amountUSD: 100,
+      paymentMethod: "card",
+      accountName: "",
+      accountId: "",
+      transactionId: "",
+      comment: "",
+    });
+    await expect(deletePurchaseOrder(paid.order.id)).rejects.toMatchObject({
+      status: 409,
+      code: "ORDER_HAS_PAYMENTS",
     });
   });
 });

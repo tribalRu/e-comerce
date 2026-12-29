@@ -13,6 +13,7 @@ import type {
   CreatePurchaseOrderInput,
   PurchaseOrderStatus,
   RecordPaymentInput,
+  UpdatePurchaseOrderInput,
 } from "@/lib/validation";
 
 export const PURCHASE_ORDER_INCLUDE = {
@@ -44,6 +45,108 @@ function isUniqueViolation(error: unknown): boolean {
     error !== null &&
     (error as { code?: unknown }).code === "P2002"
   );
+}
+
+interface OrderSupplier {
+  id: string;
+  country: string;
+  defaultForwarderId: string | null;
+}
+
+interface OrderForwarderAddress {
+  id: string;
+  country: string;
+  label: string;
+  address: string;
+  recipient: string;
+  phone: string;
+  forwarder: { id: string; name: string };
+}
+
+async function loadOrderSupplier(supplierId: string): Promise<OrderSupplier> {
+  const supplier = await db.supplier.findUnique({
+    where: { id: supplierId },
+    select: { id: true, country: true, defaultForwarderId: true },
+  });
+  if (!supplier) throw notFound("SUPPLIER_NOT_FOUND", "Поставщик не найден");
+  return supplier;
+}
+
+async function validateSupplierAddressForOrder(
+  supplierId: string,
+  supplierAddressId: string,
+): Promise<void> {
+  const address = await db.supplierAddress.findFirst({
+    where: { id: supplierAddressId, supplierId },
+    select: { id: true },
+  });
+  if (!address) throw badRequest("ADDRESS_NOT_FOUND", "Адрес поставщика не найден");
+}
+
+async function loadOrderForwarderAddress(
+  supplier: OrderSupplier,
+  forwarderAddressId: string,
+): Promise<OrderForwarderAddress> {
+  const found = await db.forwarderAddress.findUnique({
+    where: { id: forwarderAddressId },
+    select: {
+      id: true,
+      forwarderId: true,
+      country: true,
+      label: true,
+      address: true,
+      recipient: true,
+      phone: true,
+      forwarder: { select: { id: true, name: true } },
+    },
+  });
+  if (
+    !found ||
+    !supplier.defaultForwarderId ||
+    found.forwarderId !== supplier.defaultForwarderId
+  ) {
+    throw badRequest("ADDRESS_NOT_FOUND", "Адрес форвардера не найден");
+  }
+  if (
+    supplier.country.trim() &&
+    found.country.trim() &&
+    supplier.country.trim().toUpperCase() !== found.country.trim().toUpperCase()
+  ) {
+    throw badRequest("ADDRESS_NOT_FOUND", "Адрес форвардера не из страны поставщика");
+  }
+  return found;
+}
+
+async function snapshotForwarderAddress(
+  tx: Prisma.TransactionClient,
+  supplierId: string,
+  forwarderAddress: OrderForwarderAddress,
+): Promise<string> {
+  const existing = await tx.supplierAddress.findFirst({
+    where: {
+      supplierId,
+      country: forwarderAddress.country,
+      address: forwarderAddress.address,
+      recipient: forwarderAddress.recipient,
+      phone: forwarderAddress.phone,
+    },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+  const created = await tx.supplierAddress.create({
+    data: {
+      supplierId,
+      country: forwarderAddress.country,
+      label:
+        forwarderAddress.label.trim() || `Форвардер: ${forwarderAddress.forwarder.name}`,
+      address: forwarderAddress.address,
+      recipient: forwarderAddress.recipient,
+      phone: forwarderAddress.phone,
+      isDefault: false,
+    },
+    select: { id: true },
+  });
+  return created.id;
 }
 
 export async function listPurchaseOrders(input?: {
@@ -269,6 +372,197 @@ export async function createPurchaseOrder(
     }
     throw error;
   }
+}
+
+export async function updatePurchaseOrder(
+  id: string,
+  input: UpdatePurchaseOrderInput,
+): Promise<PurchaseOrderView> {
+  const existing = await db.purchaseOrder.findUnique({
+    where: { id },
+    include: { items: true },
+  });
+  if (!existing) throw notFound("ORDER_NOT_FOUND", "Заказ поставщику не найден");
+
+  const nextSupplierId = input.supplierId ?? existing.supplierId;
+  const supplier = await loadOrderSupplier(nextSupplierId);
+
+  let forwarderAddress: OrderForwarderAddress | null = null;
+  let nextSupplierAddressId: string | null | undefined;
+  if (input.forwarderAddressId) {
+    forwarderAddress = await loadOrderForwarderAddress(supplier, input.forwarderAddressId);
+  } else if (input.supplierAddressId !== undefined) {
+    if (input.supplierAddressId === null) {
+      nextSupplierAddressId = null;
+    } else {
+      await validateSupplierAddressForOrder(nextSupplierId, input.supplierAddressId);
+      nextSupplierAddressId = input.supplierAddressId;
+    }
+  } else if (input.supplierId && input.supplierId !== existing.supplierId) {
+    nextSupplierAddressId = null;
+  }
+
+  if (input.warehouseId) {
+    const warehouse = await db.warehouse.findUnique({
+      where: { id: input.warehouseId },
+      select: { id: true },
+    });
+    if (!warehouse) throw notFound("WAREHOUSE_NOT_FOUND", "Склад не найден");
+  }
+
+  if (input.items) {
+    const existingById = new Map(existing.items.map((item) => [item.id, item]));
+    const seen = new Set<string>();
+    for (const item of input.items) {
+      if (!item.id) continue;
+      const previous = existingById.get(item.id);
+      if (!previous) throw badRequest("ITEM_NOT_FOUND", "Позиция не найдена в заказе");
+      if (seen.has(item.id)) throw badRequest("ITEM_DUPLICATE", "Позиция указана дважды");
+      seen.add(item.id);
+      if (item.quantity < previous.receivedQuantity) {
+        throw conflict(
+          "ITEM_RECEIVED_QUANTITY",
+          "Нельзя уменьшить количество ниже уже принятого",
+        );
+      }
+    }
+    for (const previous of existing.items) {
+      if (!seen.has(previous.id) && previous.receivedQuantity > 0) {
+        throw conflict(
+          "ORDER_HAS_RECEIVED_ITEMS",
+          "Нельзя удалить принятую позицию из заказа",
+        );
+      }
+    }
+  }
+
+  const nextRate =
+    input.exchangeRate !== undefined ? input.exchangeRate : existing.exchangeRate;
+  const now = new Date();
+
+  return db.$transaction(async (tx) => {
+    let supplierAddressId = nextSupplierAddressId;
+    if (forwarderAddress) {
+      supplierAddressId = await snapshotForwarderAddress(tx, nextSupplierId, forwarderAddress);
+    }
+
+    if (input.items) {
+      const keepIds = new Set(
+        input.items.map((item) => item.id).filter((itemId): itemId is string => Boolean(itemId)),
+      );
+      for (const previous of existing.items) {
+        if (!keepIds.has(previous.id)) {
+          await tx.purchaseOrderItem.delete({ where: { id: previous.id } });
+        }
+      }
+      for (const item of input.items) {
+        const itemTotalUSD = item.unitUSD * item.quantity;
+        if (itemTotalUSD > MAX_AMOUNT) {
+          throw badRequest("TOTAL_TOO_BIG", "Сумма позиции слишком велика");
+        }
+        const itemData = {
+          productId: item.productId,
+          name: item.name,
+          sourceCodes: item.sourceCodes,
+          quantity: item.quantity,
+          unitUSD: item.unitUSD,
+          totalUSD: itemTotalUSD,
+          comment: item.comment,
+        };
+        if (item.id) {
+          await tx.purchaseOrderItem.update({ where: { id: item.id }, data: itemData });
+        } else {
+          await tx.purchaseOrderItem.create({
+            data: { purchaseOrderId: id, ...itemData, receivedQuantity: 0 },
+          });
+        }
+      }
+    }
+
+    const itemsNow = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id } });
+    let subtotalUSD = 0;
+    for (const item of itemsNow) {
+      const itemTotalUSD = item.unitUSD * item.quantity;
+      subtotalUSD += itemTotalUSD;
+      const unitRUB = nextRate === null ? 0 : Math.round(item.unitUSD * nextRate);
+      const totalRUB = nextRate === null ? 0 : Math.round(itemTotalUSD * nextRate);
+      if (unitRUB > MAX_AMOUNT || totalRUB > MAX_AMOUNT || itemTotalUSD > MAX_AMOUNT) {
+        throw badRequest("TOTAL_TOO_BIG", "Сумма позиции слишком велика");
+      }
+      if (
+        item.totalUSD !== itemTotalUSD ||
+        item.unitRUB !== unitRUB ||
+        item.totalRUB !== totalRUB
+      ) {
+        await tx.purchaseOrderItem.update({
+          where: { id: item.id },
+          data: { totalUSD: itemTotalUSD, unitRUB, totalRUB },
+        });
+      }
+    }
+    const totalUSD = subtotalUSD + existing.shippingUSD;
+    if (!Number.isSafeInteger(subtotalUSD) || totalUSD > MAX_AMOUNT) {
+      throw badRequest("TOTAL_TOO_BIG", "Сумма заказа слишком велика");
+    }
+
+    const status = input.status ?? existing.status;
+    const data: Prisma.PurchaseOrderUncheckedUpdateInput = {
+      status,
+      subtotalUSD,
+      totalUSD,
+      ...(input.supplierId !== undefined ? { supplierId: input.supplierId } : {}),
+      ...(supplierAddressId !== undefined ? { supplierAddressId } : {}),
+      ...(input.warehouseId !== undefined ? { warehouseId: input.warehouseId } : {}),
+      ...(input.currency !== undefined ? { currency: input.currency } : {}),
+      ...(input.exchangeRate !== undefined ? { exchangeRate: input.exchangeRate } : {}),
+      ...(input.exchangeRateSource !== undefined
+        ? { exchangeRateSource: input.exchangeRateSource }
+        : {}),
+      ...(input.expectedAt !== undefined ? { expectedAt: input.expectedAt } : {}),
+      ...(input.comment !== undefined ? { comment: input.comment } : {}),
+    };
+    if (input.paidAt !== undefined) data.paidAt = input.paidAt;
+    else if (status === "paid" && existing.paidAt === null) data.paidAt = now;
+    if (status === "received" && existing.receivedAt === null) data.receivedAt = now;
+    if (status !== "draft" && status !== "cancelled" && existing.orderedAt === null) {
+      data.orderedAt = now;
+    }
+
+    return tx.purchaseOrder.update({
+      where: { id },
+      data,
+      include: PURCHASE_ORDER_INCLUDE,
+    });
+  });
+}
+
+export async function deletePurchaseOrder(id: string): Promise<void> {
+  const existing = await db.purchaseOrder.findUnique({
+    where: { id },
+    include: {
+      items: { select: { receivedQuantity: true } },
+      payments: { select: { id: true } },
+      shipments: { select: { id: true } },
+    },
+  });
+  if (!existing) throw notFound("ORDER_NOT_FOUND", "Заказ поставщику не найден");
+  if (existing.items.some((item) => item.receivedQuantity > 0)) {
+    throw conflict(
+      "ORDER_HAS_RECEIVED_ITEMS",
+      "Нельзя удалить заказ с принятыми позициями",
+    );
+  }
+  const stockCount = await db.stockTransaction.count({ where: { purchaseOrderId: id } });
+  if (stockCount > 0) {
+    throw conflict("ORDER_HAS_STOCK", "Нельзя удалить заказ: по нему есть движения остатков");
+  }
+  if (existing.payments.length > 0) {
+    throw conflict("ORDER_HAS_PAYMENTS", "Нельзя удалить заказ: по нему уже есть платежи");
+  }
+  if (existing.shipments.length > 0) {
+    throw conflict("ORDER_HAS_SHIPMENTS", "Нельзя удалить заказ: по нему уже есть отправки");
+  }
+  await db.purchaseOrder.delete({ where: { id } });
 }
 
 export async function updatePurchaseOrderStatus(
