@@ -282,19 +282,45 @@ export default function PurchasingAdminPage() {
                   <TableHead>Сумма</TableHead>
                   <TableHead>Оплачено</TableHead>
                   <TableHead>Статус</TableHead>
-                  <TableHead className="w-[100px] text-right">Действия</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {orders.map((order) => (
                   <TableRow key={order.id} className="border-gray-100">
                     <TableCell>
-                      <a
-                        href={`/orders/${order.id}`}
-                        className="text-sm font-bold text-[#CC0000] underline decoration-gray-300 underline-offset-4 hover:decoration-[#CC0000]"
-                      >
-                        {order.number}
-                      </a>
+                      <div className="flex items-center gap-1 whitespace-nowrap">
+                        <a
+                          href={`/orders/${order.id}`}
+                          className="mr-1 text-sm font-bold text-[#CC0000] underline decoration-gray-300 underline-offset-4 hover:decoration-[#CC0000]"
+                        >
+                          {order.number}
+                        </a>
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
+                        >
+                          <a
+                            href={`/orders/${order.id}/edit`}
+                            aria-label={`Редактировать заказ: ${order.number}`}
+                            title="Редактировать"
+                          >
+                            <Pencil className="size-4" aria-hidden="true" />
+                          </a>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeleting(order)}
+                          aria-label={`Удалить заказ: ${order.number}`}
+                          title="Удалить"
+                          className="size-8 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </TableCell>
                     <TableCell className="text-sm text-gray-700">
                       {formatDate(order.createdAt)}
@@ -338,35 +364,6 @@ export default function PurchasingAdminPage() {
                       >
                         {ORDER_STATUS_LABELS[order.status] ?? order.status}
                       </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          asChild
-                          variant="ghost"
-                          size="icon"
-                          className="size-9 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
-                        >
-                          <a
-                            href={`/orders/${order.id}/edit`}
-                            aria-label={`Редактировать заказ: ${order.number}`}
-                            title="Редактировать"
-                          >
-                            <Pencil className="size-4" aria-hidden="true" />
-                          </a>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setDeleting(order)}
-                          aria-label={`Удалить заказ: ${order.number}`}
-                          title="Удалить"
-                          className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
-                        >
-                          <Trash2 className="size-4" aria-hidden="true" />
-                        </Button>
-                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
