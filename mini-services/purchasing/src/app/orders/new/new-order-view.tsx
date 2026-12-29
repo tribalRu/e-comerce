@@ -19,7 +19,11 @@ import { ProductSearchSelect } from "@/components/product-search-select";
 import { formatUSD } from "@/lib/admin-theme";
 import type { SupplierView, WarehouseView } from "@/lib/admin-types";
 import { currencyForCountry } from "@/lib/currencies";
-import type { CatalogProduct } from "@/lib/catalog-types";
+import {
+  catalogProductCodeValues,
+  catalogProductOrderName,
+  type CatalogProduct,
+} from "@/lib/catalog-types";
 import {
   ORDER_CREATE_STATUSES,
   ORDER_STATUS_LABELS,
@@ -501,8 +505,8 @@ export function NewOrderView() {
                     onPick={(product) =>
                       patchItem(index, {
                         productId: String(product.id),
-                        name: product.name,
-                        sourceCodes: product.sourceCodes,
+                        name: catalogProductOrderName(product),
+                        sourceCodes: catalogProductCodeValues(product.sourceCodes),
                       })
                     }
                     onClear={() => patchItem(index, { productId: "", name: "" })}

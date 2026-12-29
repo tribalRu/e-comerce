@@ -7,7 +7,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Check, ChevronDown, X } from "lucide-react";
-import type { CatalogProduct } from "@/lib/catalog-types";
+import {
+  catalogProductOrderName,
+  type CatalogProduct,
+} from "@/lib/catalog-types";
 import { cn } from "@/lib/utils";
 
 function matchesProduct(product: CatalogProduct, query: string): boolean {
@@ -163,12 +166,9 @@ export function ProductSearchSelect({
                     {selected ? <Check className="size-4 text-[#CC0000]" aria-hidden="true" /> : null}
                   </span>
                   <span className="min-w-0">
-                    <span className="block break-words font-medium">{product.name}</span>
-                    {product.sourceName && product.sourceName !== product.name ? (
-                      <span className="mt-0.5 block break-words text-xs text-gray-500 dark:text-gray-400">
-                        {product.sourceName}
-                      </span>
-                    ) : null}
+                    <span className="block break-words font-medium">
+                      {catalogProductOrderName(product)}
+                    </span>
                   </span>
                 </button>
               );

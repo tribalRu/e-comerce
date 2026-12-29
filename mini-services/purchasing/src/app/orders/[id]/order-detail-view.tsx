@@ -27,6 +27,7 @@ import type {
   PurchaseOrderView,
   WarehouseView,
 } from "@/lib/admin-types";
+import { catalogProductCodeValues } from "@/lib/catalog-types";
 import {
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
@@ -454,7 +455,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               {order.items.map((item) => (
                 <TableRow key={item.id} className="border-gray-100">
                   <TableCell className="max-w-[240px] break-words text-xs text-gray-500">
-                    {item.sourceCodes || "—"}
+                    {catalogProductCodeValues(item.sourceCodes) || "—"}
                   </TableCell>
                   <TableCell className="min-w-[180px]">
                     <p className="text-sm text-gray-900">{item.name}</p>
