@@ -92,16 +92,7 @@ function warehousesForSupplier(
 ): WarehouseView[] {
   const country = normalizeCountry(supplier?.country ?? "");
   if (!country) return all;
-  return all
-    .filter(
-      (warehouse) =>
-        warehouse.kind === "store" || normalizeCountry(warehouse.country) === country,
-    )
-    .sort(
-      (left, right) =>
-        (normalizeCountry(left.country) === country ? 0 : 1) -
-        (normalizeCountry(right.country) === country ? 0 : 1),
-    );
+  return all.filter((warehouse) => normalizeCountry(warehouse.country) === country);
 }
 
 function addressesForSupplier(
