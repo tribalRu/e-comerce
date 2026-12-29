@@ -308,9 +308,12 @@ export default function PurchasingAdminPage() {
                     <TableCell className="min-w-[220px]">
                       <div className="grid gap-1">
                         {order.items.map((item) => (
-                          <p key={item.id} className="text-xs text-gray-700">
+                          <p key={item.id} className="text-sm text-gray-900">
                             {item.quantity}× {item.name}
-                            <span className="text-gray-400"> · {formatUSD(item.unitUSD)}/шт</span>
+                            <span className="text-xs text-gray-400">
+                              {" "}
+                              · {formatUSD(item.unitUSD)}/шт
+                            </span>
                           </p>
                         ))}
                       </div>
@@ -320,16 +323,9 @@ export default function PurchasingAdminPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-gray-700">
                       {order.paidUSD > 0 ? formatUSD(order.paidUSD) : "—"}
-                      {order.paidUSD > 0 ? (
-                        <span
-                          className={cn(
-                            "mt-0.5 block text-xs",
-                            order.paidUSD >= order.totalUSD
-                              ? "text-emerald-700"
-                              : "text-amber-700",
-                          )}
-                        >
-                          {order.paidUSD >= order.totalUSD ? "оплачено" : "частично"}
+                      {order.paidUSD > 0 && order.paidUSD < order.totalUSD ? (
+                        <span className="mt-0.5 block text-xs text-amber-700">
+                          частично
                         </span>
                       ) : null}
                     </TableCell>
