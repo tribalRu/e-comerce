@@ -115,6 +115,20 @@ export async function createPurchaseOrder(
   if (!Number.isSafeInteger(subtotalUSD) || totalUSD > MAX_AMOUNT) {
     throw badRequest("TOTAL_TOO_BIG", "Сумма заказа слишком велика");
   }
+  const status = input.status ?? "draft";
+  const now = new Date();
+  const orderedAt =
+    input.orderedAt ?? (status !== "draft" && status !== "cancelled" ? now : null);
+  const paidAt =
+    input.paidAt ??
+    (status === "paid" ||
+    status === "shipped_to_forwarder" ||
+    status === "at_forwarder" ||
+    status === "shipped_to_store" ||
+    status === "received"
+      ? now
+      : null);
+  const receivedAt = status === "received" ? now : null;
 
   const items = input.items.map((item) => {
     const itemTotalUSD = item.unitUSD * item.quantity;
@@ -148,7 +162,7 @@ export async function createPurchaseOrder(
           userId: input.userId ?? null,
           orderNumber: input.orderNumber ?? null,
           orderItemId: input.orderItemId ?? null,
-          status: "draft",
+          status,
           currency: input.currency,
           subtotalUSD,
           shippingUSD: input.shippingUSD,
@@ -156,8 +170,10 @@ export async function createPurchaseOrder(
           paidUSD: 0,
           exchangeRate: rate,
           exchangeRateSource: input.exchangeRateSource ?? null,
-          orderedAt: input.orderedAt ?? null,
+          orderedAt,
+          paidAt,
           expectedAt: input.expectedAt ?? null,
+          receivedAt,
           comment: input.comment,
           idempotencyKey: input.idempotencyKey ?? null,
           items: { create: items },

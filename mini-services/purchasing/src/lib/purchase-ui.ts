@@ -13,14 +13,22 @@ export const ORDER_STATUSES = [
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   draft: "Черновик",
-  ordered: "Заказан",
-  paid: "Оплачен",
-  shipped_to_forwarder: "Отправлен форвардеру",
+  ordered: "Заказано",
+  paid: "Оплачено",
+  shipped_to_forwarder: "Отправлено",
   at_forwarder: "У форвардера",
   shipped_to_store: "Отправлен в магазин",
-  received: "Получен",
+  received: "Доставлено",
   cancelled: "Отменён",
 };
+
+// Статусы, доступные при создании заказа поставщику.
+export const ORDER_CREATE_STATUSES = [
+  "ordered",
+  "paid",
+  "shipped_to_forwarder",
+  "received",
+] as const;
 
 export const ORDER_STATUS_COLORS: Record<string, string> = {
   draft: "#666666",

@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import {
   formatDate,
   formatDateTime,
@@ -28,7 +29,6 @@ import type {
   WarehouseView,
 } from "@/lib/admin-types";
 import {
-  EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
   ORDER_STATUS_CLASSES,
@@ -63,6 +63,12 @@ function toIsoDate(value: string): string | undefined {
   return value ? new Date(`${value}T00:00:00`).toISOString() : undefined;
 }
 
+function formatOrderAmount(amount: number, currency: string): string {
+  const code = currency.trim().toUpperCase();
+  if (!code || code === "USD") return formatUSD(amount);
+  return `${new Intl.NumberFormat("ru-RU").format(amount)} ${code}`;
+}
+
 export function OrderDetailView({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<PurchaseOrderView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,10 +88,13 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [payAccountName, setPayAccountName] = useState("");
   const [payAccountRef, setPayAccountRef] = useState("");
   const [payTransactionId, setPayTransactionId] = useState("");
-  const [payRate, setPayRate] = useState("");
-  const [payRateSource, setPayRateSource] = useState("manual");
-  const [payDate, setPayDate] = useState("");
   const [payComment, setPayComment] = useState("");
+
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentDate, setPaymentDate] = useState("");
+  const [paymentRate, setPaymentRate] = useState("");
+  const [paymentSource, setPaymentSource] = useState("manual");
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   const [receiveWarehouseId, setReceiveWarehouseId] = useState("");
   const [receiveNote, setReceiveNote] = useState("");
@@ -126,10 +135,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           add: String(Math.max(0, item.quantity - item.receivedQuantity)),
         })),
       );
-      if (loaded.exchangeRate !== null) {
-        setPayRate((value) => value || String(loaded.exchangeRate));
-        if (loaded.exchangeRateSource) setPayRateSource(loaded.exchangeRateSource);
-      }
+      setPaymentDate(loaded.paidAt ? loaded.paidAt.slice(0, 10) : "");
+      setPaymentRate(loaded.exchangeRate !== null ? String(loaded.exchangeRate) : "");
+      setPaymentSource(loaded.exchangeRateSource ?? "manual");
     } catch {
       setError("Не удалось загрузить заказ");
     }
@@ -184,6 +192,40 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     await load();
   };
 
+  const savePaymentDetails = async () => {
+    if (!order) return;
+    setPaymentError(null);
+    if (paymentRate.trim() !== "") {
+      const rate = Number(paymentRate);
+      if (!Number.isFinite(rate) || rate <= 0) {
+        setPaymentError("Укажите корректный курс");
+        return;
+      }
+    }
+    const nextStatus =
+      order.status === "draft" || order.status === "ordered" ? "paid" : order.status;
+    setSaving(true);
+    const response = await fetch(`/api/admin/orders/${orderId}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: nextStatus,
+        ...(paymentDate ? { paidAt: toIsoDate(paymentDate) } : {}),
+        ...(paymentRate.trim() !== "" ? { exchangeRate: Number(paymentRate) } : {}),
+        exchangeRateSource: paymentSource,
+      }),
+    }).catch(() => null);
+    setSaving(false);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setPaymentError(data?.error ?? "Не удалось сохранить оплату");
+      return;
+    }
+    setPaymentOpen(false);
+    setNotice("Оплата сохранена");
+    await load();
+  };
+
   const chooseAccount = (id: string) => {
     setPayAccountId(id);
     const account = accounts.find((value) => value.id === id);
@@ -209,9 +251,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         accountId: payAccountRef.trim(),
         paymentAccountId: payAccountId || null,
         transactionId: payTransactionId.trim(),
-        ...(payRate !== "" ? { exchangeRate: Number(payRate) } : {}),
-        ...(payRate !== "" ? { exchangeRateSource: payRateSource } : {}),
-        ...(payDate ? { paidAt: toIsoDate(payDate) } : {}),
         comment: payComment.trim(),
       }),
     }).catch(() => null);
@@ -224,7 +263,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     setPayAmount("");
     setPayTransactionId("");
     setPayComment("");
-    setPayDate("");
     setNotice("Платёж учтён");
     await load();
   };
@@ -327,14 +365,30 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         description={`Создан ${formatDateTime(order.createdAt)}`}
         back={{ href: "/", label: "К заказам" }}
         actions={
-          <span
-            className={cn(
-              "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold leading-none",
-              ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
-            )}
-          >
-            {ORDER_STATUS_LABELS[order.status] ?? order.status}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold leading-none",
+                ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
+              )}
+            >
+              {ORDER_STATUS_LABELS[order.status] ?? order.status}
+            </span>
+            <span className="text-base font-bold text-gray-900 dark:text-gray-100">
+              {formatOrderAmount(order.totalUSD, order.currency)}
+            </span>
+            <Button
+              type="button"
+              onClick={() => {
+                setPaymentError(null);
+                if (!paymentDate) setPaymentDate(new Date().toISOString().slice(0, 10));
+                setPaymentOpen(true);
+              }}
+              className={`h-10 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
+              Оплатить
+            </Button>
+          </div>
         }
       />
 
@@ -389,22 +443,23 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           <Table>
             <TableHeader>
               <TableRow className="border-gray-100 hover:bg-transparent">
+                <TableHead>Коды площадок</TableHead>
                 <TableHead>Товар</TableHead>
                 <TableHead>Кол-во</TableHead>
                 <TableHead>Получено</TableHead>
                 <TableHead>Цена, USD</TableHead>
                 <TableHead>Итого, USD</TableHead>
                 <TableHead>Итого, ₽</TableHead>
-                <TableHead>Коды площадок</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {order.items.map((item) => (
                 <TableRow key={item.id} className="border-gray-100">
+                  <TableCell className="max-w-[240px] break-words text-xs text-gray-500">
+                    {item.sourceCodes || "—"}
+                  </TableCell>
                   <TableCell className="min-w-[180px]">
-                    <p className="text-sm text-gray-900">
-                      <strong>#{item.productId}</strong> {item.name}
-                    </p>
+                    <p className="text-sm text-gray-900">{item.name}</p>
                     {item.comment ? (
                       <p className="mt-0.5 text-xs text-gray-500">{item.comment}</p>
                     ) : null}
@@ -416,9 +471,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                     {formatUSD(item.totalUSD)}
                   </TableCell>
                   <TableCell className="text-sm">{formatUSD(item.totalRUB)}</TableCell>
-                  <TableCell className="max-w-[240px] break-words text-xs text-gray-500">
-                    {item.sourceCodes || "—"}
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -506,12 +558,11 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               </select>
             </div>
             <div>
-              <Label htmlFor="pay-date">Дата оплаты</Label>
+              <Label htmlFor="pay-transaction">Номер транзакции</Label>
               <Input
-                id="pay-date"
-                type="date"
-                value={payDate}
-                onChange={(event) => setPayDate(event.target.value)}
+                id="pay-transaction"
+                value={payTransactionId}
+                onChange={(event) => setPayTransactionId(event.target.value)}
                 className="mt-1.5"
               />
             </div>
@@ -548,42 +599,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                 id="pay-account-ref"
                 value={payAccountRef}
                 onChange={(event) => setPayAccountRef(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="pay-rate">Курс ₽/USD</Label>
-              <Input
-                id="pay-rate"
-                value={payRate}
-                onChange={(event) => setPayRate(event.target.value)}
-                inputMode="decimal"
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="pay-rate-source">Источник курса</Label>
-              <select
-                id="pay-rate-source"
-                value={payRateSource}
-                onChange={(event) => setPayRateSource(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {EXCHANGE_RATE_SOURCES.map((value) => (
-                  <option key={value} value={value}>
-                    {EXCHANGE_RATE_SOURCE_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="pay-transaction">Номер транзакции</Label>
-              <Input
-                id="pay-transaction"
-                value={payTransactionId}
-                onChange={(event) => setPayTransactionId(event.target.value)}
                 className="mt-1.5"
               />
             </div>
@@ -883,6 +898,23 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           </div>
         )}
       </form>
+      <PaymentDetailsModal
+        open={paymentOpen}
+        onOpenChange={(open) => {
+          setPaymentOpen(open);
+          if (!open) setPaymentError(null);
+        }}
+        currency={order.currency}
+        date={paymentDate}
+        rate={paymentRate}
+        source={paymentSource}
+        onDateChange={setPaymentDate}
+        onRateChange={setPaymentRate}
+        onSourceChange={setPaymentSource}
+        onSubmit={() => void savePaymentDetails()}
+        saving={saving}
+        error={paymentError}
+      />
     </AdminShell>
   );
 }

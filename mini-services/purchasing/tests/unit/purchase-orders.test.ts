@@ -112,6 +112,23 @@ describe("создание заказа поставщику", () => {
     expect(order.items[0].totalRUB).toBe(0);
   });
 
+  it("стартовый статус и дата оплаты из формы нового заказа", async () => {
+    const explicit = new Date("2026-12-20T00:00:00Z");
+    const { order } = await createPurchaseOrder(
+      orderInput({
+        status: "paid",
+        paidAt: explicit,
+        exchangeRate: 95,
+        exchangeRateSource: "manual",
+      }),
+    );
+    expect(order.status).toBe("paid");
+    expect(order.paidAt?.toISOString()).toBe(explicit.toISOString());
+    expect(order.orderedAt).not.toBeNull();
+    expect(order.exchangeRate).toBe(95);
+    expect(order.exchangeRateSource).toBe("manual");
+  });
+
   it("идемпотентность: повтор с тем же ключом возвращает тот же заказ", async () => {
     const body = orderInput({ idempotencyKey: "idem-key-12345" });
     const first = await createPurchaseOrder(body);

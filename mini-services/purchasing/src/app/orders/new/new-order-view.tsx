@@ -1,7 +1,8 @@
 "use client";
 
 // Страница создания заказа поставщику: поставщик с адресом приёма, склад
-// получения, позиции закупки, курс валюты и предпросмотр сумм.
+// получения, статус, позиции закупки из каталога сайта и оплата (дата, курс,
+// источник курса) в модалке из шапки.
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,11 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { PaymentDetailsModal } from "@/components/payment-details-modal";
+import { ProductSearchSelect } from "@/components/product-search-select";
 import { formatUSD } from "@/lib/admin-theme";
 import type { SupplierView, WarehouseView } from "@/lib/admin-types";
+import type { CatalogProduct } from "@/lib/catalog-types";
 import {
-  EXCHANGE_RATE_SOURCES,
-  EXCHANGE_RATE_SOURCE_LABELS,
+  ORDER_CREATE_STATUSES,
+  ORDER_STATUS_LABELS,
 } from "@/lib/purchase-ui";
 import {
   CARD_CLASS,
@@ -42,6 +46,16 @@ const EMPTY_ITEM: ItemForm = {
   comment: "",
 };
 
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatOrderAmount(amount: number, currency: string): string {
+  const code = currency.trim().toUpperCase();
+  if (!code || code === "USD") return formatUSD(amount);
+  return `${new Intl.NumberFormat("ru-RU").format(amount)} ${code}`;
+}
+
 function newIdempotencyKey(): string {
   const random =
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -54,7 +68,9 @@ export function NewOrderView() {
   const router = useRouter();
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
+  const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [productsError, setProductsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -62,16 +78,16 @@ export function NewOrderView() {
   const [supplierId, setSupplierId] = useState("");
   const [supplierAddressId, setSupplierAddressId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
-  const [userId, setUserId] = useState("");
-  const [orderNumber, setOrderNumber] = useState("");
-  const [orderItemId, setOrderItemId] = useState("");
   const [currency, setCurrency] = useState("USD");
-  const [shippingUSD, setShippingUSD] = useState("0");
-  const [exchangeRate, setExchangeRate] = useState("");
-  const [exchangeRateSource, setExchangeRateSource] = useState("manual");
-  const [expectedAt, setExpectedAt] = useState("");
+  const [status, setStatus] = useState<string>("ordered");
   const [comment, setComment] = useState("");
   const [items, setItems] = useState<ItemForm[]>([{ ...EMPTY_ITEM }]);
+
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentDate, setPaymentDate] = useState("");
+  const [exchangeRate, setExchangeRate] = useState("");
+  const [exchangeRateSource, setExchangeRateSource] = useState("manual");
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -104,24 +120,46 @@ export function NewOrderView() {
       .catch(() => setLoadError("Не удалось загрузить справочники"));
   }, []);
 
+  useEffect(() => {
+    fetch("/api/admin/catalog-products", { cache: "no-store" })
+      .then(async (response) => {
+        const data = (await response.json().catch(() => null)) as
+          | { products?: CatalogProduct[]; error?: string }
+          | null;
+        if (!response.ok || !data?.products) {
+          throw new Error(data?.error ?? "Не удалось загрузить позиции сайта");
+        }
+        return data.products;
+      })
+      .then((loaded) => {
+        setProductsError(null);
+        setProducts(loaded);
+      })
+      .catch((loadError: unknown) => {
+        setProductsError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Не удалось загрузить позиции сайта",
+        );
+      });
+  }, []);
+
   const selectedSupplier = suppliers.find((supplier) => supplier.id === supplierId);
   const addressOptions = selectedSupplier?.addresses ?? [];
 
   const totals = useMemo(() => {
-    let subtotal = 0;
+    let total = 0;
     for (const item of items) {
       const quantity = Number(item.quantity);
       const unitUSD = Number(item.unitUSD);
       if (Number.isFinite(quantity) && quantity > 0 && Number.isFinite(unitUSD) && unitUSD >= 0) {
-        subtotal += quantity * unitUSD;
+        total += quantity * unitUSD;
       }
     }
-    const shipping = Number(shippingUSD);
-    const total = subtotal + (Number.isFinite(shipping) && shipping >= 0 ? shipping : 0);
     const rate = Number(exchangeRate);
     const totalRUB = Number.isFinite(rate) && rate > 0 ? Math.round(total * rate) : null;
-    return { subtotal, total, totalRUB };
-  }, [items, shippingUSD, exchangeRate]);
+    return { total, totalRUB };
+  }, [items, exchangeRate]);
 
   const changeSupplier = (nextId: string) => {
     setSupplierId(nextId);
@@ -135,6 +173,29 @@ export function NewOrderView() {
     setItems((current) =>
       current.map((item, i) => (i === index ? { ...item, ...patch } : item)),
     );
+  };
+
+  const openPayment = () => {
+    setPaymentError(null);
+    if (!paymentDate) setPaymentDate(today());
+    setPaymentOpen(true);
+  };
+
+  const savePayment = () => {
+    setPaymentError(null);
+    if (exchangeRate.trim() !== "") {
+      const rate = Number(exchangeRate);
+      if (!Number.isFinite(rate) || rate <= 0) {
+        setPaymentError("Укажите корректный курс");
+        return;
+      }
+    }
+    if (paymentDate.trim() !== "" && Number.isNaN(new Date(`${paymentDate}T00:00:00`).getTime())) {
+      setPaymentError("Укажите корректную дату");
+      return;
+    }
+    setStatus((current) => (current === "ordered" ? "paid" : current));
+    setPaymentOpen(false);
   };
 
   const save = async (event: React.FormEvent) => {
@@ -164,7 +225,7 @@ export function NewOrderView() {
         !Number.isFinite(item.unitUSD),
     );
     if (invalidIndex !== -1) {
-      setError(`Проверьте позицию №${invalidIndex + 1}`);
+      setError(`Проверьте позицию №${invalidIndex + 1}: выберите товар из списка на сайте`);
       return;
     }
 
@@ -176,14 +237,13 @@ export function NewOrderView() {
         supplierId,
         warehouseId: warehouseId || undefined,
         supplierAddressId: supplierAddressId || undefined,
-        userId: userId.trim() || undefined,
-        orderNumber: orderNumber.trim() || undefined,
-        orderItemId: orderItemId.trim() || undefined,
         currency: currency.trim().toUpperCase(),
-        shippingUSD: Number(shippingUSD || 0),
+        status,
         ...(exchangeRate !== "" ? { exchangeRate: Number(exchangeRate) } : {}),
         ...(exchangeRate !== "" ? { exchangeRateSource } : {}),
-        ...(expectedAt ? { expectedAt: new Date(`${expectedAt}T00:00:00`).toISOString() } : {}),
+        ...(paymentDate
+          ? { paidAt: new Date(`${paymentDate}T00:00:00`).toISOString() }
+          : {}),
         comment: comment.trim(),
         idempotencyKey,
         items: payloadItems,
@@ -203,13 +263,32 @@ export function NewOrderView() {
     <AdminShell active="orders">
       <AdminPageHeader
         title="Новый заказ поставщику"
-        description="Закупка у поставщика: позиции, курс валюты и склад получения"
+        description="Закупка у поставщика: позиции и склад получения"
         back={{ href: "/", label: "К заказам" }}
+        actions={
+          <div className="flex items-center gap-3">
+            <span className="text-base font-bold text-gray-900 dark:text-gray-100">
+              {formatOrderAmount(totals.total, currency)}
+            </span>
+            <Button
+              type="button"
+              onClick={openPayment}
+              className={`h-10 px-4 ${RED_PILL_BUTTON_CLASS}`}
+            >
+              Оплатить
+            </Button>
+          </div>
+        }
       />
 
       {loadError ? (
         <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
           {loadError}
+        </div>
+      ) : null}
+      {productsError ? (
+        <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
+          {productsError}
         </div>
       ) : null}
       {error ? (
@@ -277,38 +356,11 @@ export function NewOrderView() {
                 <option value="">— не выбран —</option>
                 {warehouses.map((warehouse) => (
                   <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
+                    {warehouse.name}
+                    {warehouse.country ? ` (${warehouse.country})` : ""}
+                  </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <Label htmlFor="new-order-user">ID покупателя сайта</Label>
-              <Input
-                id="new-order-user"
-                value={userId}
-                onChange={(event) => setUserId(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="new-order-number">Заказ сайта (номер)</Label>
-              <Input
-                id="new-order-number"
-                value={orderNumber}
-                onChange={(event) => setOrderNumber(event.target.value)}
-                placeholder="КМ-000123"
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="new-order-item-id">ID позиции заказа сайта</Label>
-              <Input
-                id="new-order-item-id"
-                value={orderItemId}
-                onChange={(event) => setOrderItemId(event.target.value)}
-                className="mt-1.5"
-              />
             </div>
             <div>
               <Label htmlFor="new-order-currency">Валюта</Label>
@@ -321,49 +373,19 @@ export function NewOrderView() {
               />
             </div>
             <div>
-              <Label htmlFor="new-order-shipping">Доставка, USD</Label>
-              <Input
-                id="new-order-shipping"
-                value={shippingUSD}
-                onChange={(event) => setShippingUSD(event.target.value)}
-                inputMode="numeric"
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="new-order-rate">Курс ₽/USD</Label>
-              <Input
-                id="new-order-rate"
-                value={exchangeRate}
-                onChange={(event) => setExchangeRate(event.target.value)}
-                inputMode="decimal"
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="new-order-rate-source">Источник курса</Label>
+              <Label htmlFor="new-order-status">Статус</Label>
               <select
-                id="new-order-rate-source"
-                value={exchangeRateSource}
-                onChange={(event) => setExchangeRateSource(event.target.value)}
+                id="new-order-status"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
                 className={`mt-1.5 ${SELECT_CLASS}`}
               >
-                {EXCHANGE_RATE_SOURCES.map((value) => (
+                {ORDER_CREATE_STATUSES.map((value) => (
                   <option key={value} value={value}>
-                    {EXCHANGE_RATE_SOURCE_LABELS[value]}
+                    {ORDER_STATUS_LABELS[value] ?? value}
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <Label htmlFor="new-order-expected">Ожидаемая дата</Label>
-              <Input
-                id="new-order-expected"
-                type="date"
-                value={expectedAt}
-                onChange={(event) => setExpectedAt(event.target.value)}
-                className="mt-1.5"
-              />
             </div>
             <div className="lg:col-span-3">
               <Label htmlFor="new-order-comment">Комментарий</Label>
@@ -398,25 +420,34 @@ export function NewOrderView() {
                 key={index}
                 className="grid gap-3 rounded-xl border border-gray-200 p-3 lg:grid-cols-12 dark:border-white/10"
               >
-                <div className="lg:col-span-1">
-                  <Label htmlFor={`item-id-${index}`}>ID товара *</Label>
+                <div className="lg:col-span-2">
+                  <Label htmlFor={`item-codes-${index}`}>Коды площадок</Label>
                   <Input
-                    id={`item-id-${index}`}
-                    value={item.productId}
-                    onChange={(event) => patchItem(index, { productId: event.target.value })}
-                    inputMode="numeric"
+                    id={`item-codes-${index}`}
+                    value={item.sourceCodes}
+                    onChange={(event) => patchItem(index, { sourceCodes: event.target.value })}
+                    placeholder='{"amazon":"B0…"}'
                     className="mt-1.5"
-                    required
                   />
                 </div>
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-4">
                   <Label htmlFor={`item-name-${index}`}>Название *</Label>
-                  <Input
+                  <ProductSearchSelect
                     id={`item-name-${index}`}
-                    value={item.name}
-                    onChange={(event) => patchItem(index, { name: event.target.value })}
-                    className="mt-1.5"
+                    products={products}
+                    productId={item.productId}
+                    name={item.name}
+                    onType={(value) => patchItem(index, { productId: "", name: value })}
+                    onPick={(product) =>
+                      patchItem(index, {
+                        productId: String(product.id),
+                        name: product.name,
+                        sourceCodes: product.sourceCodes,
+                      })
+                    }
+                    onClear={() => patchItem(index, { productId: "", name: "" })}
                     required
+                    className="mt-1.5"
                   />
                 </div>
                 <div className="lg:col-span-1">
@@ -439,16 +470,6 @@ export function NewOrderView() {
                     inputMode="decimal"
                     className="mt-1.5"
                     required
-                  />
-                </div>
-                <div className="lg:col-span-2">
-                  <Label htmlFor={`item-codes-${index}`}>Коды площадок</Label>
-                  <Input
-                    id={`item-codes-${index}`}
-                    value={item.sourceCodes}
-                    onChange={(event) => patchItem(index, { sourceCodes: event.target.value })}
-                    placeholder='{"amazon":"B0…"}'
-                    className="mt-1.5"
                   />
                 </div>
                 <div className="lg:col-span-2">
@@ -481,10 +502,10 @@ export function NewOrderView() {
 
           <div className="flex flex-wrap items-center gap-6 border-t border-gray-100 pt-3 text-sm text-gray-700">
             <span>
-              Позиции: <strong className="text-gray-900">{formatUSD(totals.subtotal)}</strong>
-            </span>
-            <span>
-              Итого: <strong className="text-gray-900">{formatUSD(totals.total)}</strong>
+              Итого:{" "}
+              <strong className="text-gray-900">
+                {formatOrderAmount(totals.total, currency)}
+              </strong>
             </span>
             {totals.totalRUB !== null ? (
               <span className="text-gray-500">
@@ -505,6 +526,23 @@ export function NewOrderView() {
           </div>
         </section>
       </form>
+
+      <PaymentDetailsModal
+        open={paymentOpen}
+        onOpenChange={(open) => {
+          setPaymentOpen(open);
+          if (!open) setPaymentError(null);
+        }}
+        currency={currency}
+        date={paymentDate}
+        rate={exchangeRate}
+        source={exchangeRateSource}
+        onDateChange={setPaymentDate}
+        onRateChange={setExchangeRate}
+        onSourceChange={setExchangeRateSource}
+        onSubmit={savePayment}
+        error={paymentError}
+      />
     </AdminShell>
   );
 }
