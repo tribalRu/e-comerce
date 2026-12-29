@@ -438,6 +438,8 @@ export async function updatePurchaseOrder(
 
   const nextRate =
     input.exchangeRate !== undefined ? input.exchangeRate : existing.exchangeRate;
+  const nextShippingUSD =
+    input.shippingUSD !== undefined ? input.shippingUSD : existing.shippingUSD;
   const now = new Date();
 
   return db.$transaction(async (tx) => {
@@ -500,7 +502,7 @@ export async function updatePurchaseOrder(
         });
       }
     }
-    const totalUSD = subtotalUSD + existing.shippingUSD;
+    const totalUSD = subtotalUSD + nextShippingUSD;
     if (!Number.isSafeInteger(subtotalUSD) || totalUSD > MAX_AMOUNT) {
       throw badRequest("TOTAL_TOO_BIG", "Сумма заказа слишком велика");
     }
@@ -510,6 +512,7 @@ export async function updatePurchaseOrder(
       status,
       subtotalUSD,
       totalUSD,
+      shippingUSD: nextShippingUSD,
       ...(input.supplierId !== undefined ? { supplierId: input.supplierId } : {}),
       ...(supplierAddressId !== undefined ? { supplierAddressId } : {}),
       ...(input.warehouseId !== undefined ? { warehouseId: input.warehouseId } : {}),

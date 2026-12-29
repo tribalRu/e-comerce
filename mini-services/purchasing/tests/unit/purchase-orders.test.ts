@@ -218,6 +218,7 @@ describe("создание заказа поставщику", () => {
     const updated = await updatePurchaseOrder(order.id, {
       comment: "изменено",
       status: "paid",
+      shippingUSD: 25,
       exchangeRate: 100,
       exchangeRateSource: "freedom",
       items: [
@@ -244,7 +245,8 @@ describe("создание заказа поставщику", () => {
     expect(updated.status).toBe("paid");
     expect(updated.exchangeRate).toBe(100);
     expect(updated.subtotalUSD).toBe(410);
-    expect(updated.totalUSD).toBe(420);
+    expect(updated.shippingUSD).toBe(25);
+    expect(updated.totalUSD).toBe(435);
     expect(updated.items).toHaveLength(2);
     expect(updated.items.find((item) => item.id === itemId)).toMatchObject({
       name: "Кукла обновлённая",

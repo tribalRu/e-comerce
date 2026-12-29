@@ -248,6 +248,7 @@ export const updatePurchaseOrderSchema = z.object({
     .regex(/^[A-Za-z]{3}$/, "Валюта — три латинские буквы")
     .transform((value) => value.toUpperCase())
     .optional(),
+  shippingUSD: boundedInt.optional(),
   exchangeRate: z.number().finite().positive().max(1_000_000).nullable().optional(),
   exchangeRateSource: exchangeRateSourceSchema.optional(),
   status: purchaseOrderStatusSchema.optional(),

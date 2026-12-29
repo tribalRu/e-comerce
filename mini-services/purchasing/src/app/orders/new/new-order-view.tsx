@@ -167,6 +167,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
   const [warehouseId, setWarehouseId] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [status, setStatus] = useState<string>("ordered");
+  const [shippingUSD, setShippingUSD] = useState("0");
   const [comment, setComment] = useState("");
   const [items, setItems] = useState<ItemForm[]>([{ ...EMPTY_ITEM }]);
 
@@ -238,6 +239,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
             setWarehouseId(order.warehouseId ?? "");
             setCurrency(order.currency);
             setStatus(order.status);
+            setShippingUSD(String(order.shippingUSD ?? 0));
             setComment(order.comment);
             setItems(
               order.items.map((item) => ({
@@ -330,10 +332,12 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
         total += quantity * unitUSD;
       }
     }
+    const shipping = Number(shippingUSD);
+    if (Number.isFinite(shipping) && shipping > 0) total += shipping;
     const rate = Number(exchangeRate);
     const totalRUB = Number.isFinite(rate) && rate > 0 ? Math.round(total * rate) : null;
     return { total, totalRUB };
-  }, [items, exchangeRate]);
+  }, [items, shippingUSD, exchangeRate]);
 
   const changeSupplier = (nextId: string) => {
     if (!nextId) return;
@@ -482,6 +486,11 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       setError(`Проверьте позицию №${invalidIndex + 1}: выберите товар из списка на сайте`);
       return;
     }
+    const shippingValue = shippingUSD.trim() === "" ? 0 : Number(shippingUSD);
+    if (!Number.isFinite(shippingValue) || shippingValue < 0 || !Number.isInteger(shippingValue)) {
+      setError("Укажите корректную сумму доставки");
+      return;
+    }
 
     setNotice(null);
     setSaving(true);
@@ -504,6 +513,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
           warehouseId: warehouseId ? warehouseId : orderId ? null : undefined,
           ...addressPayload,
           currency: currency.trim().toUpperCase(),
+          shippingUSD: shippingValue,
           status,
           exchangeRate: exchangeRate !== "" ? Number(exchangeRate) : orderId ? null : undefined,
           ...(exchangeRate !== "" ? { exchangeRateSource } : {}),
@@ -616,7 +626,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
       <form onSubmit={(event) => void save(event)} className="grid gap-4">
         <section className={`${CARD_CLASS} grid gap-4`}>
           <h2 className="text-base font-bold text-gray-900">Поставщик и склад</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <FloatingSelect
               id="new-order-supplier"
               label="Поставщик"
@@ -628,22 +638,26 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
               }))}
               required
             />
-            <div className="lg:col-span-2">
-              <FloatingSelect
-                id="new-order-address"
-                label="Адрес приёма заказа"
-                value={supplierAddressId}
-                onValueChange={setSupplierAddressId}
-                options={addressOptions}
-              />
-              {addressOptions.length === 0 && supplierId ? (
-                <p className="mt-1.5 text-xs text-gray-400">
-                  У поставщика не выбран форвардер по умолчанию — адрес можно задать в
-                  карточке поставщика
-                </p>
-              ) : null}
-            </div>
-
+            <FloatingInput
+              id="new-order-shipping"
+              label="Доставка"
+              value={shippingUSD}
+              onChange={setShippingUSD}
+              inputMode="decimal"
+            />
+            <FloatingCurrencyInput
+              id="new-order-currency"
+              label="Валюта"
+              value={currency}
+              onChange={setCurrency}
+            />
+            <FloatingSelect
+              id="new-order-status"
+              label="Статус"
+              value={status}
+              onValueChange={setStatus}
+              options={statusOptions}
+            />
             <div>
               <FloatingSelect
                 id="new-order-warehouse"
@@ -662,20 +676,22 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
                 </p>
               ) : null}
             </div>
-            <FloatingCurrencyInput
-              id="new-order-currency"
-              label="Валюта"
-              value={currency}
-              onChange={setCurrency}
-            />
-            <FloatingSelect
-              id="new-order-status"
-              label="Статус"
-              value={status}
-              onValueChange={setStatus}
-              options={statusOptions}
-            />
             <div className="lg:col-span-3">
+              <FloatingSelect
+                id="new-order-address"
+                label="Адрес приёма заказа"
+                value={supplierAddressId}
+                onValueChange={setSupplierAddressId}
+                options={addressOptions}
+              />
+              {addressOptions.length === 0 && supplierId ? (
+                <p className="mt-1.5 text-xs text-gray-400">
+                  У поставщика не выбран форвардер по умолчанию — адрес можно задать в
+                  карточке поставщика
+                </p>
+              ) : null}
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4">
               <FloatingInput
                 id="new-order-comment"
                 label="Комментарий"
@@ -781,7 +797,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 border-t border-gray-100 pt-3 text-sm text-gray-700">
+          <div className="flex flex-wrap items-center justify-end gap-6 border-t border-gray-100 pt-3 text-sm text-gray-700">
             <span>
               Итого:{" "}
               <strong className="text-gray-900">
