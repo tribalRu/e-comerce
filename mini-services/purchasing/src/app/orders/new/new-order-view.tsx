@@ -307,6 +307,7 @@ export function NewOrderView({ orderId }: { orderId?: string } = {}) {
   }, [items, exchangeRate]);
 
   const changeSupplier = (nextId: string) => {
+    if (!nextId) return;
     setSupplierId(nextId);
     const supplier = suppliers.find((value) => value.id === nextId);
     setSupplierAddressId(preferredAddressValue(supplier));

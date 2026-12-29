@@ -332,7 +332,14 @@ export function FloatingSelect({
     : "";
   return (
     <div className="group relative">
-      <Select value={value || emptyValue} onValueChange={onValueChange}>
+      <Select
+        value={value || emptyValue}
+        onValueChange={(nextValue) => {
+          // Radix при появлении асинхронных опций дергает onChange скрытого
+          // нативного select пустой строкой — это не выбор пользователя.
+          if (nextValue !== "") onValueChange(nextValue);
+        }}
+      >
         <SelectTrigger
           id={id}
           className="h-11 w-full rounded-xl border-gray-400 bg-transparent px-3 text-base shadow-none data-[size=default]:h-11 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 dark:bg-input/30 [&_svg:not([class*='text-'])]:text-gray-500"
