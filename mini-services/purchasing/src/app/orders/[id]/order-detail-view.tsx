@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
+import { PaymentTypeLogo } from "@/components/card-network-logos";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import {
   formatDate,
@@ -39,6 +40,7 @@ import type {
   WarehouseView,
 } from "@/lib/admin-types";
 import { catalogProductCodeValues } from "@/lib/catalog-types";
+import { accountTypeOf } from "@/lib/payment-account-ui";
 import {
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
@@ -843,7 +845,16 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         accountId={paymentAccountId}
         accountOptions={[
           { value: "__none__", label: "— вручную —" },
-          ...accounts.map((account) => ({ value: account.id, label: account.name })),
+          ...accounts.map((account) => ({
+            value: account.id,
+            label: account.name,
+            icon: (
+              <PaymentTypeLogo
+                type={accountTypeOf(account)}
+                className="h-4 w-auto shrink-0"
+              />
+            ),
+          })),
         ]}
         onDateChange={setPaymentDate}
         onRateChange={setPaymentRate}

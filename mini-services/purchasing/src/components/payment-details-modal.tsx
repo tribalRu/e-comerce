@@ -11,7 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
+import {
+  FloatingInput,
+  FloatingSelect,
+  type FloatingSelectOption,
+} from "@/components/floating-fields";
 import {
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
@@ -47,7 +51,7 @@ export function PaymentDetailsModal({
   rate: string;
   source: string;
   accountId?: string;
-  accountOptions?: Array<{ value: string; label: string }>;
+  accountOptions?: FloatingSelectOption[];
   onDateChange: (value: string) => void;
   onRateChange: (value: string) => void;
   onSourceChange: (value: string) => void;

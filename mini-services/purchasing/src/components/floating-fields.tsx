@@ -3,7 +3,7 @@
 // Единые поля форм сервиса закупок: подпись плавает на рамке поля,
 // страна — с живыми подсказками по ISO-коду, русскому и английскому названию.
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -309,6 +309,12 @@ export function FloatingCurrencyInput({
   );
 }
 
+export interface FloatingSelectOption {
+  value: string;
+  label: string;
+  icon?: ReactNode;
+}
+
 export function FloatingSelect({
   id,
   label,
@@ -322,7 +328,7 @@ export function FloatingSelect({
   label: string;
   value: string;
   onValueChange: (value: string) => void;
-  options: Array<{ value: string; label: string }>;
+  options: FloatingSelectOption[];
   required?: boolean;
   emptyValue?: string;
 }) {
@@ -344,12 +350,24 @@ export function FloatingSelect({
           id={id}
           className="h-11 w-full rounded-xl border-gray-400 bg-transparent px-3 text-base shadow-none data-[size=default]:h-11 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 dark:bg-input/30 [&_svg:not([class*='text-'])]:text-gray-500"
         >
-          <SelectValue placeholder=" ">{hasValue ? selectedLabel : " "}</SelectValue>
+          <SelectValue placeholder=" ">
+            {hasValue && selectedOption ? (
+              <span className="flex min-w-0 items-center gap-2">
+                {selectedOption.icon}
+                <span className="truncate">{selectedLabel}</span>
+              </span>
+            ) : (
+              " "
+            )}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" className="rounded-xl">
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
-              {option.label}
+              <span className="flex min-w-0 items-center gap-2">
+                {option.icon}
+                <span>{option.label}</span>
+              </span>
             </SelectItem>
           ))}
         </SelectContent>
