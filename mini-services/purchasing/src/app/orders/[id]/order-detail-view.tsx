@@ -5,8 +5,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -17,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import {
   formatDate,
@@ -46,7 +45,6 @@ import {
   ERROR_BANNER_CLASS,
   OUTLINE_PILL_BUTTON_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -482,41 +480,30 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         <form onSubmit={(event) => void updateStatus(event)} className={`${CARD_CLASS} grid gap-3`}>
           <h2 className="text-base font-bold text-gray-900">Статус заказа</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="order-status">Статус</Label>
-              <select
-                id="order-status"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {ORDER_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {ORDER_STATUS_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="order-expected">Ожидаемая дата</Label>
-              <Input
-                id="order-expected"
-                type="date"
-                value={statusExpectedAt}
-                onChange={(event) => setStatusExpectedAt(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="order-status-comment">Комментарий</Label>
-            <Input
-              id="order-status-comment"
-              value={statusComment}
-              onChange={(event) => setStatusComment(event.target.value)}
-              className="mt-1.5"
+            <FloatingSelect
+              id="order-status"
+              label="Статус"
+              value={status}
+              onValueChange={setStatus}
+              options={ORDER_STATUSES.map((value) => ({
+                value,
+                label: ORDER_STATUS_LABELS[value] ?? value,
+              }))}
+            />
+            <FloatingInput
+              id="order-expected"
+              label="Ожидаемая дата"
+              type="date"
+              value={statusExpectedAt}
+              onChange={setStatusExpectedAt}
             />
           </div>
+          <FloatingInput
+            id="order-status-comment"
+            label="Комментарий"
+            value={statusComment}
+            onChange={setStatusComment}
+          />
           <div>
             <Button
               type="submit"
@@ -531,87 +518,61 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         <form onSubmit={(event) => void recordPayment(event)} className={`${CARD_CLASS} grid gap-3`}>
           <h2 className="text-base font-bold text-gray-900">Учесть платёж</h2>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="pay-amount">Сумма, USD</Label>
-              <Input
-                id="pay-amount"
-                value={payAmount}
-                onChange={(event) => setPayAmount(event.target.value)}
-                inputMode="numeric"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="pay-method">Способ</Label>
-              <select
-                id="pay-method"
-                value={payMethod}
-                onChange={(event) => setPayMethod(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {PAYMENT_METHODS.map((value) => (
-                  <option key={value} value={value}>
-                    {PAYMENT_METHOD_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="pay-transaction">Номер транзакции</Label>
-              <Input
-                id="pay-transaction"
-                value={payTransactionId}
-                onChange={(event) => setPayTransactionId(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="pay-account">Платёжный инструмент</Label>
-              <select
-                id="pay-account"
-                value={payAccountId}
-                onChange={(event) => chooseAccount(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                <option value="">— вручную —</option>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="pay-account-name">Название инструмента</Label>
-              <Input
-                id="pay-account-name"
-                value={payAccountName}
-                onChange={(event) => setPayAccountName(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="pay-account-ref">Реквизиты</Label>
-              <Input
-                id="pay-account-ref"
-                value={payAccountRef}
-                onChange={(event) => setPayAccountRef(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="pay-comment">Комментарий</Label>
-            <Input
-              id="pay-comment"
-              value={payComment}
-              onChange={(event) => setPayComment(event.target.value)}
-              className="mt-1.5"
+            <FloatingInput
+              id="pay-amount"
+              label="Сумма, USD"
+              value={payAmount}
+              onChange={setPayAmount}
+              inputMode="numeric"
+              required
+            />
+            <FloatingSelect
+              id="pay-method"
+              label="Способ"
+              value={payMethod}
+              onValueChange={setPayMethod}
+              options={PAYMENT_METHODS.map((value) => ({
+                value,
+                label: PAYMENT_METHOD_LABELS[value] ?? value,
+              }))}
+            />
+            <FloatingInput
+              id="pay-transaction"
+              label="Номер транзакции"
+              value={payTransactionId}
+              onChange={setPayTransactionId}
             />
           </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <FloatingSelect
+              id="pay-account"
+              label="Платёжный инструмент"
+              value={payAccountId}
+              onValueChange={(value) => chooseAccount(value === "__none__" ? "" : value)}
+              options={[
+                { value: "__none__", label: "— вручную —" },
+                ...accounts.map((account) => ({ value: account.id, label: account.name })),
+              ]}
+            />
+            <FloatingInput
+              id="pay-account-name"
+              label="Название инструмента"
+              value={payAccountName}
+              onChange={setPayAccountName}
+            />
+            <FloatingInput
+              id="pay-account-ref"
+              label="Реквизиты"
+              value={payAccountRef}
+              onChange={setPayAccountRef}
+            />
+          </div>
+          <FloatingInput
+            id="pay-comment"
+            label="Комментарий"
+            value={payComment}
+            onChange={setPayComment}
+          />
           <div>
             <Button
               type="submit"
@@ -689,30 +650,22 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         <form onSubmit={(event) => void receive(event)} className={`${CARD_CLASS} mb-4 grid gap-3`}>
           <h2 className="text-base font-bold text-gray-900">Приёмка на склад</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="receive-warehouse">Склад</Label>
-              <select
-                id="receive-warehouse"
-                value={receiveWarehouseId}
-                onChange={(event) => setReceiveWarehouseId(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="receive-note">Комментарий к приёмке</Label>
-              <Input
-                id="receive-note"
-                value={receiveNote}
-                onChange={(event) => setReceiveNote(event.target.value)}
-                className="mt-1.5"
-              />
-            </div>
+            <FloatingSelect
+              id="receive-warehouse"
+              label="Склад"
+              value={receiveWarehouseId}
+              onValueChange={setReceiveWarehouseId}
+              options={warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              }))}
+            />
+            <FloatingInput
+              id="receive-note"
+              label="Комментарий к приёмке"
+              value={receiveNote}
+              onChange={setReceiveNote}
+            />
           </div>
           <div className="grid gap-2">
             {receiveItems.map((item, index) => (
@@ -728,21 +681,18 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   </span>
                 </p>
                 <div className="w-40">
-                  <Label htmlFor={`receive-qty-${item.itemId}`} className="text-xs">
-                    Получено сейчас
-                  </Label>
-                  <Input
+                  <FloatingInput
                     id={`receive-qty-${item.itemId}`}
+                    label="Получено сейчас"
                     value={item.add}
-                    onChange={(event) =>
+                    onChange={(next) =>
                       setReceiveItems((current) =>
                         current.map((value, i) =>
-                          i === index ? { ...value, add: event.target.value } : value,
+                          i === index ? { ...value, add: next } : value,
                         ),
                       )
                     }
                     inputMode="numeric"
-                    className="mt-1"
                   />
                 </div>
               </div>
@@ -763,81 +713,58 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       <form onSubmit={(event) => void saveTracking(event)} className={`${CARD_CLASS} grid gap-3`}>
         <h2 className="text-base font-bold text-gray-900">Отслеживание отправки</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div>
-            <Label htmlFor="track-type">Ветка</Label>
-            <select
-              id="track-type"
-              value={trackType}
-              onChange={(event) => setTrackType(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              {SHIPMENT_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {SHIPMENT_TYPE_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="track-number">Трек-номер</Label>
-            <Input
-              id="track-number"
-              value={trackNumber}
-              onChange={(event) => setTrackNumber(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="track-carrier">Перевозчик</Label>
-            <Input
-              id="track-carrier"
-              value={trackCarrier}
-              onChange={(event) => setTrackCarrier(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="track-status">Статус</Label>
-            <select
-              id="track-status"
-              value={trackStatus}
-              onChange={(event) => setTrackStatus(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              {SHIPMENT_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {SHIPMENT_STATUS_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="track-sent">Дата отправки</Label>
-            <Input
-              id="track-sent"
-              type="date"
-              value={trackSentAt}
-              onChange={(event) => setTrackSentAt(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="track-expected">Ожидаемая дата</Label>
-            <Input
-              id="track-expected"
-              type="date"
-              value={trackExpectedAt}
-              onChange={(event) => setTrackExpectedAt(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
+          <FloatingSelect
+            id="track-type"
+            label="Ветка"
+            value={trackType}
+            onValueChange={setTrackType}
+            options={SHIPMENT_TYPES.map((value) => ({
+              value,
+              label: SHIPMENT_TYPE_LABELS[value] ?? value,
+            }))}
+          />
+          <FloatingInput
+            id="track-number"
+            label="Трек-номер"
+            value={trackNumber}
+            onChange={setTrackNumber}
+          />
+          <FloatingInput
+            id="track-carrier"
+            label="Перевозчик"
+            value={trackCarrier}
+            onChange={setTrackCarrier}
+          />
+          <FloatingSelect
+            id="track-status"
+            label="Статус"
+            value={trackStatus}
+            onValueChange={setTrackStatus}
+            options={SHIPMENT_STATUSES.map((value) => ({
+              value,
+              label: SHIPMENT_STATUS_LABELS[value] ?? value,
+            }))}
+          />
+          <FloatingInput
+            id="track-sent"
+            label="Дата отправки"
+            type="date"
+            value={trackSentAt}
+            onChange={setTrackSentAt}
+          />
+          <FloatingInput
+            id="track-expected"
+            label="Ожидаемая дата"
+            type="date"
+            value={trackExpectedAt}
+            onChange={setTrackExpectedAt}
+          />
           <div className="lg:col-span-3">
-            <Label htmlFor="track-notes">Комментарий</Label>
-            <Input
+            <FloatingInput
               id="track-notes"
+              label="Комментарий"
               value={trackNotes}
-              onChange={(event) => setTrackNotes(event.target.value)}
-              className="mt-1.5"
+              onChange={setTrackNotes}
             />
           </div>
         </div>

@@ -8,9 +8,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import { ProductSearchSelect } from "@/components/product-search-select";
 import { formatUSD } from "@/lib/admin-theme";
@@ -25,7 +24,6 @@ import {
   ERROR_BANNER_CLASS,
   OUTLINE_PILL_BUTTON_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
 } from "@/lib/ui";
 
 interface ItemForm {
@@ -301,42 +299,30 @@ export function NewOrderView() {
         <section className={`${CARD_CLASS} grid gap-4`}>
           <h2 className="text-base font-bold text-gray-900">Поставщик и склад</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <Label htmlFor="new-order-supplier">Поставщик *</Label>
-              <select
-                id="new-order-supplier"
-                value={supplierId}
-                onChange={(event) => changeSupplier(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-                required
-              >
-                <option value="" disabled>
-                  Выберите поставщика
-                </option>
-                {suppliers.map((supplier) => (
-                  <option key={supplier.id} value={supplier.id}>
-                    {supplier.name} ({supplier.country || "—"})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FloatingSelect
+              id="new-order-supplier"
+              label="Поставщик"
+              value={supplierId}
+              onValueChange={changeSupplier}
+              options={suppliers.map((supplier) => ({
+                value: supplier.id,
+                label: `${supplier.name} (${supplier.country || "—"})`,
+              }))}
+              required
+            />
             <div className="lg:col-span-2">
-              <Label htmlFor="new-order-address">Адрес приёма заказа</Label>
-              <select
+              <FloatingSelect
                 id="new-order-address"
+                label="Адрес приёма заказа"
                 value={supplierAddressId}
-                onChange={(event) => setSupplierAddressId(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                <option value="">— не выбран —</option>
-                {addressOptions.map((address) => (
-                  <option key={address.id} value={address.id}>
-                    {address.isDefault ? "★ " : ""}
-                    {address.label ? `${address.label}: ` : ""}
-                    {address.address}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setSupplierAddressId}
+                options={addressOptions.map((address) => ({
+                  value: address.id,
+                  label: `${address.isDefault ? "★ " : ""}${
+                    address.label ? `${address.label}: ` : ""
+                  }${address.address}`,
+                }))}
+              />
               {addressOptions.length === 0 && supplierId ? (
                 <p className="mt-1.5 text-xs text-gray-400">
                   У поставщика не выбран форвардер по умолчанию — адрес можно задать в
@@ -345,55 +331,39 @@ export function NewOrderView() {
               ) : null}
             </div>
 
-            <div>
-              <Label htmlFor="new-order-warehouse">Склад получения</Label>
-              <select
-                id="new-order-warehouse"
-                value={warehouseId}
-                onChange={(event) => setWarehouseId(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                <option value="">— не выбран —</option>
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.name}
-                    {warehouse.country ? ` (${warehouse.country})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="new-order-currency">Валюта</Label>
-              <Input
-                id="new-order-currency"
-                value={currency}
-                onChange={(event) => setCurrency(event.target.value)}
-                maxLength={3}
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <Label htmlFor="new-order-status">Статус</Label>
-              <select
-                id="new-order-status"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {ORDER_CREATE_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {ORDER_STATUS_LABELS[value] ?? value}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FloatingSelect
+              id="new-order-warehouse"
+              label="Склад получения"
+              value={warehouseId}
+              onValueChange={setWarehouseId}
+              options={warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              }))}
+            />
+            <FloatingInput
+              id="new-order-currency"
+              label="Валюта"
+              value={currency}
+              onChange={setCurrency}
+              maxLength={3}
+            />
+            <FloatingSelect
+              id="new-order-status"
+              label="Статус"
+              value={status}
+              onValueChange={setStatus}
+              options={ORDER_CREATE_STATUSES.map((value) => ({
+                value,
+                label: ORDER_STATUS_LABELS[value] ?? value,
+              }))}
+            />
             <div className="lg:col-span-3">
-              <Label htmlFor="new-order-comment">Комментарий</Label>
-              <Input
+              <FloatingInput
                 id="new-order-comment"
+                label="Комментарий"
                 value={comment}
-                onChange={(event) => setComment(event.target.value)}
-                className="mt-1.5"
+                onChange={setComment}
               />
             </div>
           </div>
@@ -421,19 +391,17 @@ export function NewOrderView() {
                 className="grid gap-3 rounded-xl border border-gray-200 p-3 lg:grid-cols-12 dark:border-white/10"
               >
                 <div className="lg:col-span-2">
-                  <Label htmlFor={`item-codes-${index}`}>Коды площадок</Label>
-                  <Input
+                  <FloatingInput
                     id={`item-codes-${index}`}
+                    label="Коды площадок"
                     value={item.sourceCodes}
-                    onChange={(event) => patchItem(index, { sourceCodes: event.target.value })}
-                    placeholder='{"amazon":"B0…"}'
-                    className="mt-1.5"
+                    onChange={(value) => patchItem(index, { sourceCodes: value })}
                   />
                 </div>
                 <div className="lg:col-span-4">
-                  <Label htmlFor={`item-name-${index}`}>Название *</Label>
                   <ProductSearchSelect
                     id={`item-name-${index}`}
+                    label="Название"
                     products={products}
                     productId={item.productId}
                     name={item.name}
@@ -447,38 +415,34 @@ export function NewOrderView() {
                     }
                     onClear={() => patchItem(index, { productId: "", name: "" })}
                     required
-                    className="mt-1.5"
                   />
                 </div>
                 <div className="lg:col-span-1">
-                  <Label htmlFor={`item-qty-${index}`}>Кол-во</Label>
-                  <Input
+                  <FloatingInput
                     id={`item-qty-${index}`}
+                    label="Кол-во"
                     value={item.quantity}
-                    onChange={(event) => patchItem(index, { quantity: event.target.value })}
+                    onChange={(value) => patchItem(index, { quantity: value })}
                     inputMode="numeric"
-                    className="mt-1.5"
                     required
                   />
                 </div>
                 <div className="lg:col-span-2">
-                  <Label htmlFor={`item-price-${index}`}>Цена, USD</Label>
-                  <Input
+                  <FloatingInput
                     id={`item-price-${index}`}
+                    label="Цена, USD"
                     value={item.unitUSD}
-                    onChange={(event) => patchItem(index, { unitUSD: event.target.value })}
+                    onChange={(value) => patchItem(index, { unitUSD: value })}
                     inputMode="decimal"
-                    className="mt-1.5"
                     required
                   />
                 </div>
                 <div className="lg:col-span-2">
-                  <Label htmlFor={`item-comment-${index}`}>Комментарий</Label>
-                  <Input
+                  <FloatingInput
                     id={`item-comment-${index}`}
+                    label="Комментарий"
                     value={item.comment}
-                    onChange={(event) => patchItem(index, { comment: event.target.value })}
-                    className="mt-1.5"
+                    onChange={(value) => patchItem(index, { comment: value })}
                   />
                 </div>
                 <div className="flex items-end lg:col-span-1">

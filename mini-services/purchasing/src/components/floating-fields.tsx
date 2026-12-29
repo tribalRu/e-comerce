@@ -25,6 +25,9 @@ export function FloatingInput({
   placeholder = " ",
   readOnly = false,
   autoFocus = false,
+  type = "text",
+  inputMode,
+  maxLength,
   className,
 }: {
   id: string;
@@ -35,12 +38,19 @@ export function FloatingInput({
   placeholder?: string;
   readOnly?: boolean;
   autoFocus?: boolean;
+  type?: React.HTMLInputTypeAttribute;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  maxLength?: number;
   className?: string;
 }) {
+  const alwaysFloat = type === "date" || type === "month" || type === "time";
   return (
     <div className="group relative">
       <Input
         id={id}
+        type={type}
+        inputMode={inputMode}
+        maxLength={maxLength}
         value={value}
         onChange={(event) => onChange?.(event.target.value)}
         placeholder={placeholder}
@@ -55,7 +65,12 @@ export function FloatingInput({
       />
       <label
         htmlFor={id}
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+        className={cn(
+          "pointer-events-none absolute left-3 -translate-y-1/2 bg-background px-1 text-gray-500 transition-all duration-150 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600",
+          alwaysFloat
+            ? "top-0 text-xs text-gray-600"
+            : "top-1/2 text-base group-focus-within:top-0 group-has-[input:not(:placeholder-shown)]:top-0",
+        )}
       >
         {label}
         {required ? " *" : ""}

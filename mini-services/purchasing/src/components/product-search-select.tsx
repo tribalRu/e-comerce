@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
-import { Check, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import type { CatalogProduct } from "@/lib/catalog-types";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,7 @@ function matchesProduct(product: CatalogProduct, query: string): boolean {
 
 export function ProductSearchSelect({
   id,
+  label,
   products,
   productId,
   name,
@@ -33,6 +34,7 @@ export function ProductSearchSelect({
   className,
 }: {
   id: string;
+  label: string;
   products: CatalogProduct[];
   productId: string;
   name: string;
@@ -74,7 +76,7 @@ export function ProductSearchSelect({
   };
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="group relative">
       <Input
         id={id}
         value={typing ? query : name}
@@ -93,14 +95,24 @@ export function ProductSearchSelect({
             setQuery("");
           }
         }}
-        placeholder="Начните вводить название товара"
+        placeholder=" "
         autoComplete="off"
         role="combobox"
         aria-expanded={open}
         aria-controls={`${id}-listbox`}
         required={required}
-        className={cn(className, productId ? "pr-9" : undefined)}
+        className={cn(
+          "h-11 rounded-xl border-gray-400 bg-transparent px-3 pr-9 text-base placeholder:text-transparent focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 md:text-base dark:bg-input/30",
+          className,
+        )}
       />
+      <label
+        htmlFor={id}
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-background px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+      >
+        {label}
+        {required ? " *" : ""}
+      </label>
       {productId ? (
         <button
           type="button"
@@ -111,11 +123,16 @@ export function ProductSearchSelect({
             setTyping(false);
             setQuery("");
           }}
-          className="absolute right-2 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/10 dark:hover:text-gray-200"
+          className="absolute right-2 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/10 dark:hover:text-gray-200"
         >
-          <X className="size-3.5" aria-hidden="true" />
+          <X className="size-4" aria-hidden="true" />
         </button>
-      ) : null}
+      ) : (
+        <ChevronDown
+          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-gray-500"
+          aria-hidden="true"
+        />
+      )}
 
       {open ? (
         <div

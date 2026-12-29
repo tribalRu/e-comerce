@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import { PaymentTypeLogo } from "@/components/card-network-logos";
 import { PaymentInstrumentCardVisual } from "@/components/payment-instrument-card";
 import type { PaymentAccountView } from "@/lib/admin-types";
@@ -39,7 +40,6 @@ import {
 import {
   ERROR_BANNER_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -835,49 +835,41 @@ export function PaymentsView() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="account-name">Название</Label>
-                <Input
-                  id="account-name"
-                  value={accountName}
-                  onChange={(event) => setAccountName(event.target.value)}
-                  placeholder="Карта Тинькофф …1234"
-                  className="mt-1.5 h-11 rounded-xl"
-                  required
-                />
-              </div>
-              <div>
-                <Label htmlFor="account-ref">Реквизиты (без секретов)</Label>
-                <Input
-                  id="account-ref"
-                  value={accountId}
-                  onChange={(event) => setAccountId(event.target.value)}
-                  placeholder="**** 1234 / e-mail / 0x…"
-                  className="mt-1.5 h-11 rounded-xl"
-                />
-              </div>
+              <FloatingInput
+                id="account-name"
+                label="Название"
+                value={accountName}
+                onChange={setAccountName}
+                required
+              />
+              <FloatingInput
+                id="account-ref"
+                label="Реквизиты (без секретов)"
+                value={accountId}
+                onChange={setAccountId}
+              />
             </div>
 
               {accountType === "paypal" ? (
                 <div>
-                  <Label htmlFor="account-linked-card">Связанная карта</Label>
-                  <select
+                  <FloatingSelect
                     id="account-linked-card"
+                    label="Связанная карта"
                     value={linkedAccountId}
-                    onChange={(event) => setLinkedAccountId(event.target.value)}
-                    className={`mt-1.5 ${SELECT_CLASS}`}
-                  >
-                    <option value="">Без связанной карты</option>
-                    {linkedCardOptions.map((card) => {
-                      const cardNumber = maskRequisites(card.accountId);
-                      return (
-                        <option key={card.id} value={card.id}>
-                          {card.name}
-                          {cardNumber ? ` — ${cardNumber}` : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
+                    onValueChange={(value) =>
+                      setLinkedAccountId(value === "__none__" ? "" : value)
+                    }
+                    options={[
+                      { value: "__none__", label: "Без связанной карты" },
+                      ...linkedCardOptions.map((card) => {
+                        const cardNumber = maskRequisites(card.accountId);
+                        return {
+                          value: card.id,
+                          label: `${card.name}${cardNumber ? ` — ${cardNumber}` : ""}`,
+                        };
+                      }),
+                    ]}
+                  />
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     Номер и баланс карты показываются на PayPal; оплаты PayPal попадут в
                     историю карты с бейджем PayPal.
@@ -922,16 +914,12 @@ export function PaymentsView() {
               )}
             </div>
 
-            <div>
-              <Label htmlFor="account-comment">Комментарий</Label>
-              <Input
-                id="account-comment"
-                value={accountComment}
-                onChange={(event) => setAccountComment(event.target.value)}
-                placeholder="Необязательно"
-                className="mt-1.5 h-11 rounded-xl"
-              />
-            </div>
+            <FloatingInput
+              id="account-comment"
+              label="Комментарий"
+              value={accountComment}
+              onChange={setAccountComment}
+            />
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
@@ -990,47 +978,31 @@ export function PaymentsView() {
               </div>
             ) : null}
 
-            <div>
-              <Label htmlFor="operation-date">Дата</Label>
-              <Input
-                id="operation-date"
-                type="date"
-                value={operationDate}
-                onChange={(event) => setOperationDate(event.target.value)}
-                className="mt-1.5 h-10 rounded-xl"
-                required
-              />
-            </div>
+            <FloatingInput
+              id="operation-date"
+              label="Дата"
+              type="date"
+              value={operationDate}
+              onChange={setOperationDate}
+              required
+            />
 
-            <div>
-              <Label htmlFor="operation-currency">Валюта</Label>
-              <select
-                id="operation-currency"
-                value={operationCurrency}
-                onChange={(event) => changeOperationCurrency(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-              >
-                {operationCurrencies.map((code) => (
-                  <option key={code} value={code}>
-                    {code}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FloatingSelect
+              id="operation-currency"
+              label="Валюта"
+              value={operationCurrency}
+              onValueChange={changeOperationCurrency}
+              options={operationCurrencies.map((code) => ({ value: code, label: code }))}
+            />
 
-            <div>
-              <Label htmlFor="operation-amount">
-                {operationMode === "topup" ? "Сумма пополнения" : "Сумма корректировки"}
-              </Label>
-              <Input
-                id="operation-amount"
-                value={operationAmount}
-                onChange={(event) => setOperationAmount(event.target.value)}
-                inputMode="decimal"
-                className="mt-1.5 h-10 rounded-xl"
-                required
-              />
-            </div>
+            <FloatingInput
+              id="operation-amount"
+              label={operationMode === "topup" ? "Сумма пополнения" : "Сумма корректировки"}
+              value={operationAmount}
+              onChange={setOperationAmount}
+              inputMode="decimal"
+              required
+            />
 
             {operationMode === "adjustment" ? (
               <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -1039,17 +1011,14 @@ export function PaymentsView() {
             ) : null}
 
             {operationMode === "topup" && operationCurrency !== "RUB" ? (
-              <div>
-                <Label htmlFor="operation-rate">Курс, ₽ за 1 {operationCurrency}</Label>
-                <Input
-                  id="operation-rate"
-                  value={operationRate}
-                  onChange={(event) => setOperationRate(event.target.value)}
-                  inputMode="decimal"
-                  className="mt-1.5 h-10 rounded-xl"
-                  required
-                />
-              </div>
+              <FloatingInput
+                id="operation-rate"
+                label={`Курс, ₽ за 1 ${operationCurrency}`}
+                value={operationRate}
+                onChange={setOperationRate}
+                inputMode="decimal"
+                required
+              />
             ) : null}
 
             {operationIsRubTopup ? (

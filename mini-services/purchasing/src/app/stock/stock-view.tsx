@@ -5,8 +5,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -17,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import { formatDateTime } from "@/lib/admin-theme";
 import type {
   StockTransactionView,
@@ -28,7 +27,6 @@ import {
   CARD_CLASS,
   ERROR_BANNER_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -185,69 +183,47 @@ export function StockViewPage() {
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="stock-product">ID товара сайта *</Label>
-              <Input
-                id="stock-product"
-                value={productId}
-                onChange={(event) => setProductId(event.target.value)}
-                inputMode="numeric"
-                placeholder="15"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="stock-warehouse">Склад *</Label>
-              <select
-                id="stock-warehouse"
-                value={warehouseId}
-                onChange={(event) => setWarehouseId(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-                required
-              >
-                <option value="" disabled>
-                  Выберите склад
-                </option>
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="stock-quantity">Количество *</Label>
-              <Input
-                id="stock-quantity"
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                inputMode="numeric"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="stock-reserved">Резерв</Label>
-              <Input
-                id="stock-reserved"
-                value={reserved}
-                onChange={(event) => setReserved(event.target.value)}
-                inputMode="numeric"
-                placeholder="0"
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="stock-note">Причина правки</Label>
-            <Input
-              id="stock-note"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              className="mt-1.5"
+            <FloatingInput
+              id="stock-product"
+              label="ID товара сайта"
+              value={productId}
+              onChange={setProductId}
+              inputMode="numeric"
+              required
+            />
+            <FloatingSelect
+              id="stock-warehouse"
+              label="Склад"
+              value={warehouseId}
+              onValueChange={setWarehouseId}
+              options={warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              }))}
+              required
+            />
+            <FloatingInput
+              id="stock-quantity"
+              label="Количество"
+              value={quantity}
+              onChange={setQuantity}
+              inputMode="numeric"
+              required
+            />
+            <FloatingInput
+              id="stock-reserved"
+              label="Резерв"
+              value={reserved}
+              onChange={setReserved}
+              inputMode="numeric"
             />
           </div>
+          <FloatingInput
+            id="stock-note"
+            label="Причина правки"
+            value={note}
+            onChange={setNote}
+          />
           <div>
             <Button
               type="submit"
@@ -270,70 +246,51 @@ export function StockViewPage() {
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="transfer-product">ID товара сайта *</Label>
-              <Input
-                id="transfer-product"
-                value={transferProductId}
-                onChange={(event) => setTransferProductId(event.target.value)}
-                inputMode="numeric"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="transfer-qty">Количество *</Label>
-              <Input
-                id="transfer-qty"
-                value={transferQuantity}
-                onChange={(event) => setTransferQuantity(event.target.value)}
-                inputMode="numeric"
-                className="mt-1.5"
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="transfer-from">Со склада *</Label>
-              <select
-                id="transfer-from"
-                value={fromWarehouseId}
-                onChange={(event) => setFromWarehouseId(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-                required
-              >
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="transfer-to">На склад *</Label>
-              <select
-                id="transfer-to"
-                value={toWarehouseId}
-                onChange={(event) => setToWarehouseId(event.target.value)}
-                className={`mt-1.5 ${SELECT_CLASS}`}
-                required
-              >
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="transfer-note">Комментарий</Label>
-            <Input
-              id="transfer-note"
-              value={transferNote}
-              onChange={(event) => setTransferNote(event.target.value)}
-              className="mt-1.5"
+            <FloatingInput
+              id="transfer-product"
+              label="ID товара сайта"
+              value={transferProductId}
+              onChange={setTransferProductId}
+              inputMode="numeric"
+              required
+            />
+            <FloatingInput
+              id="transfer-qty"
+              label="Количество"
+              value={transferQuantity}
+              onChange={setTransferQuantity}
+              inputMode="numeric"
+              required
+            />
+            <FloatingSelect
+              id="transfer-from"
+              label="Со склада"
+              value={fromWarehouseId}
+              onValueChange={setFromWarehouseId}
+              options={warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              }))}
+              required
+            />
+            <FloatingSelect
+              id="transfer-to"
+              label="На склад"
+              value={toWarehouseId}
+              onValueChange={setToWarehouseId}
+              options={warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              }))}
+              required
             />
           </div>
+          <FloatingInput
+            id="transfer-note"
+            label="Комментарий"
+            value={transferNote}
+            onChange={setTransferNote}
+          />
           <div>
             <Button
               type="submit"

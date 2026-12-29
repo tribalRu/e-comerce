@@ -5,8 +5,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -17,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
+import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import { formatDate } from "@/lib/admin-theme";
 import type {
   ForwarderView,
@@ -36,7 +35,6 @@ import {
   CARD_CLASS,
   ERROR_BANNER_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -202,172 +200,129 @@ export function ShipmentsView() {
       <form onSubmit={(event) => void save(event)} className={`${CARD_CLASS} mb-4 grid gap-3`}>
         <h2 className="text-base font-bold text-gray-900">Новая отправка</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <Label htmlFor="shipment-type">Ветка</Label>
-            <select
-              id="shipment-type"
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              {SHIPMENT_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {SHIPMENT_TYPE_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </div>
+          <FloatingSelect
+            id="shipment-type"
+            label="Ветка"
+            value={type}
+            onValueChange={setType}
+            options={SHIPMENT_TYPES.map((value) => ({
+              value,
+              label: SHIPMENT_TYPE_LABELS[value] ?? value,
+            }))}
+          />
           <div className="lg:col-span-2">
-            <Label htmlFor="shipment-order">Заказ поставщику</Label>
-            <select
+            <FloatingSelect
               id="shipment-order"
+              label="Заказ поставщику"
               value={purchaseOrderId}
-              onChange={(event) => setPurchaseOrderId(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              <option value="">— не привязан —</option>
-              {orders.map((order) => (
-                <option key={order.id} value={order.id}>
-                  {order.number} · {order.supplier.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="shipment-status">Статус</Label>
-            <select
-              id="shipment-status"
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              {SHIPMENT_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {SHIPMENT_STATUS_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="shipment-supplier">Поставщик</Label>
-            <select
-              id="shipment-supplier"
-              value={supplierId}
-              onChange={(event) => setSupplierId(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              <option value="">—</option>
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="shipment-forwarder">Форвардер</Label>
-            <select
-              id="shipment-forwarder"
-              value={forwarderId}
-              onChange={(event) => setForwarderId(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              <option value="">—</option>
-              {forwarders.map((forwarder) => (
-                <option key={forwarder.id} value={forwarder.id}>
-                  {forwarder.name}
-                  {forwarder.country ? ` (${forwarder.country})` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="shipment-from">Склад-отправитель</Label>
-            <select
-              id="shipment-from"
-              value={fromWarehouseId}
-              onChange={(event) => setFromWarehouseId(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              <option value="">—</option>
-              {warehouses.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="shipment-to">Склад-получатель</Label>
-            <select
-              id="shipment-to"
-              value={toWarehouseId}
-              onChange={(event) => setToWarehouseId(event.target.value)}
-              className={`mt-1.5 ${SELECT_CLASS}`}
-            >
-              <option value="">—</option>
-              {warehouses.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}{warehouse.country ? ` (${warehouse.country})` : ""}
-                    </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="shipment-track">Трек-номер</Label>
-            <Input
-              id="shipment-track"
-              value={trackNumber}
-              onChange={(event) => setTrackNumber(event.target.value)}
-              className="mt-1.5"
+              onValueChange={(value) => setPurchaseOrderId(value === "__none__" ? "" : value)}
+              options={[
+                { value: "__none__", label: "— не привязан —" },
+                ...orders.map((order) => ({
+                  value: order.id,
+                  label: `${order.number} · ${order.supplier.name}`,
+                })),
+              ]}
             />
           </div>
-          <div>
-            <Label htmlFor="shipment-carrier">Перевозчик</Label>
-            <Input
-              id="shipment-carrier"
-              value={carrier}
-              onChange={(event) => setCarrier(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="shipment-sent">Дата отправки</Label>
-            <Input
-              id="shipment-sent"
-              type="date"
-              value={sentAt}
-              onChange={(event) => setSentAt(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="shipment-expected">Ожидаемая дата</Label>
-            <Input
-              id="shipment-expected"
-              type="date"
-              value={expectedAt}
-              onChange={(event) => setExpectedAt(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="shipment-received">Дата получения</Label>
-            <Input
-              id="shipment-received"
-              type="date"
-              value={receivedAt}
-              onChange={(event) => setReceivedAt(event.target.value)}
-              className="mt-1.5"
-            />
-          </div>
+          <FloatingSelect
+            id="shipment-status"
+            label="Статус"
+            value={status}
+            onValueChange={setStatus}
+            options={SHIPMENT_STATUSES.map((value) => ({
+              value,
+              label: SHIPMENT_STATUS_LABELS[value] ?? value,
+            }))}
+          />
+          <FloatingSelect
+            id="shipment-supplier"
+            label="Поставщик"
+            value={supplierId}
+            onValueChange={(value) => setSupplierId(value === "__none__" ? "" : value)}
+            options={[
+              { value: "__none__", label: "—" },
+              ...suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name })),
+            ]}
+          />
+          <FloatingSelect
+            id="shipment-forwarder"
+            label="Форвардер"
+            value={forwarderId}
+            onValueChange={(value) => setForwarderId(value === "__none__" ? "" : value)}
+            options={[
+              { value: "__none__", label: "—" },
+              ...forwarders.map((forwarder) => ({
+                value: forwarder.id,
+                label: `${forwarder.name}${forwarder.country ? ` (${forwarder.country})` : ""}`,
+              })),
+            ]}
+          />
+          <FloatingSelect
+            id="shipment-from"
+            label="Склад-отправитель"
+            value={fromWarehouseId}
+            onValueChange={(value) => setFromWarehouseId(value === "__none__" ? "" : value)}
+            options={[
+              { value: "__none__", label: "—" },
+              ...warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              })),
+            ]}
+          />
+          <FloatingSelect
+            id="shipment-to"
+            label="Склад-получатель"
+            value={toWarehouseId}
+            onValueChange={(value) => setToWarehouseId(value === "__none__" ? "" : value)}
+            options={[
+              { value: "__none__", label: "—" },
+              ...warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+              })),
+            ]}
+          />
+          <FloatingInput
+            id="shipment-track"
+            label="Трек-номер"
+            value={trackNumber}
+            onChange={setTrackNumber}
+          />
+          <FloatingInput
+            id="shipment-carrier"
+            label="Перевозчик"
+            value={carrier}
+            onChange={setCarrier}
+          />
+          <FloatingInput
+            id="shipment-sent"
+            label="Дата отправки"
+            type="date"
+            value={sentAt}
+            onChange={setSentAt}
+          />
+          <FloatingInput
+            id="shipment-expected"
+            label="Ожидаемая дата"
+            type="date"
+            value={expectedAt}
+            onChange={setExpectedAt}
+          />
+          <FloatingInput
+            id="shipment-received"
+            label="Дата получения"
+            type="date"
+            value={receivedAt}
+            onChange={setReceivedAt}
+          />
           <div className="sm:col-span-2 lg:col-span-3">
-            <Label htmlFor="shipment-notes">Комментарий</Label>
-            <Input
+            <FloatingInput
               id="shipment-notes"
+              label="Комментарий"
               value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              className="mt-1.5"
+              onChange={setNotes}
             />
           </div>
         </div>

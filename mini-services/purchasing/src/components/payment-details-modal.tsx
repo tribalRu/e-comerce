@@ -11,8 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import {
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
@@ -21,7 +20,6 @@ import {
   ERROR_BANNER_CLASS,
   OUTLINE_PILL_BUTTON_CLASS,
   RED_PILL_BUTTON_CLASS,
-  SELECT_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -71,42 +69,30 @@ export function PaymentDetailsModal({
               {error}
             </div>
           ) : null}
-          <div>
-            <Label htmlFor="order-payment-date">Дата</Label>
-            <Input
-              id="order-payment-date"
-              type="date"
-              value={date}
-              onChange={(event) => onDateChange(event.target.value)}
-              className="mt-1.5 h-10 rounded-xl"
-            />
-          </div>
-          <div>
-            <Label htmlFor="order-payment-rate">Курс ₽/{code}</Label>
-            <Input
-              id="order-payment-rate"
-              value={rate}
-              onChange={(event) => onRateChange(event.target.value)}
-              inputMode="decimal"
-              placeholder="Например, 92,5"
-              className="mt-1.5 h-10 rounded-xl"
-            />
-          </div>
-          <div>
-            <Label htmlFor="order-payment-source">Источник курса</Label>
-            <select
-              id="order-payment-source"
-              value={source}
-              onChange={(event) => onSourceChange(event.target.value)}
-              className={cn(SELECT_CLASS, "mt-1.5 h-10 rounded-xl")}
-            >
-              {EXCHANGE_RATE_SOURCES.map((value) => (
-                <option key={value} value={value}>
-                  {EXCHANGE_RATE_SOURCE_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </div>
+          <FloatingInput
+            id="order-payment-date"
+            label="Дата"
+            type="date"
+            value={date}
+            onChange={onDateChange}
+          />
+          <FloatingInput
+            id="order-payment-rate"
+            label={`Курс ₽/${code}`}
+            value={rate}
+            onChange={onRateChange}
+            inputMode="decimal"
+          />
+          <FloatingSelect
+            id="order-payment-source"
+            label="Источник курса"
+            value={source}
+            onValueChange={onSourceChange}
+            options={EXCHANGE_RATE_SOURCES.map((value) => ({
+              value,
+              label: EXCHANGE_RATE_SOURCE_LABELS[value],
+            }))}
+          />
           <DialogFooter className="gap-2 pt-2">
             <Button
               type="button"
