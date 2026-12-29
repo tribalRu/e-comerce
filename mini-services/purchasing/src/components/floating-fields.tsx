@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { searchCountries, type CountryOption } from "@/lib/countries";
+import { searchCurrencies, CURRENCIES, type CurrencyOption } from "@/lib/currencies";
 import { cn } from "@/lib/utils";
 import { ChevronDown } from "lucide-react";
 
@@ -181,6 +182,124 @@ export function FloatingCountryInput({
                   {country.code}
                 </span>
                 <span className="truncate">{country.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+export function FloatingCurrencyInput({
+  id,
+  label,
+  value,
+  onChange,
+  required = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const normalizedCode = value.trim().toUpperCase();
+  const suggestionQuery = CURRENCIES.some((currency) => currency.code === normalizedCode)
+    ? ""
+    : value;
+  const suggestions = useMemo<CurrencyOption[]>(
+    () => (focused ? searchCurrencies(suggestionQuery) : []),
+    [focused, suggestionQuery],
+  );
+  const showList = focused && suggestions.length > 0;
+  const safeActiveIndex = Math.min(activeIndex, Math.max(0, suggestions.length - 1));
+
+  const selectCurrency = (currency: CurrencyOption) => {
+    onChange(currency.code);
+    setFocused(false);
+    setActiveIndex(0);
+  };
+
+  return (
+    <div className="relative">
+      <div className="group relative">
+        <Input
+          id={id}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setFocused(true);
+            setActiveIndex(0);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setFocused(true);
+              setActiveIndex((index) =>
+                Math.min(Math.max(0, suggestions.length - 1), index + 1),
+              );
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((index) => Math.max(0, index - 1));
+            } else if (event.key === "Enter" && showList) {
+              event.preventDefault();
+              const currency = suggestions[safeActiveIndex];
+              if (currency) selectCurrency(currency);
+            } else if (event.key === "Escape") {
+              setFocused(false);
+            } else if (event.key === "Tab") {
+              setFocused(false);
+            }
+          }}
+          placeholder=" "
+          required={required}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showList}
+          aria-autocomplete="list"
+          className="h-11 rounded-xl border-gray-400 bg-transparent px-3 pr-9 text-base uppercase placeholder:text-transparent focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 md:text-base dark:bg-input/30"
+        />
+        <label
+          htmlFor={id}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 px-1 text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:bg-card group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:bg-card group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+        >
+          {label}
+          {required ? " *" : ""}
+        </label>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+      </div>
+      {showList ? (
+        <ul
+          role="listbox"
+          aria-label="Подсказки валют"
+          className="absolute inset-x-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-[#18181b]"
+        >
+          {suggestions.map((currency, index) => (
+            <li key={currency.code}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === safeActiveIndex}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => selectCurrency(currency)}
+                className={cn(
+                  "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-white/10",
+                  index === safeActiveIndex && "bg-gray-50 dark:bg-white/10",
+                )}
+              >
+                <span className="w-12 shrink-0 font-mono text-xs font-semibold text-[#CC0000]">
+                  {currency.code}
+                </span>
+                <span className="truncate">{currency.name}</span>
+                <span className="ml-auto shrink-0 text-xs text-gray-500">
+                  {currency.symbol}
+                </span>
               </button>
             </li>
           ))}

@@ -9,11 +9,16 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
-import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
+import {
+  FloatingCurrencyInput,
+  FloatingInput,
+  FloatingSelect,
+} from "@/components/floating-fields";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import { ProductSearchSelect } from "@/components/product-search-select";
 import { formatUSD } from "@/lib/admin-theme";
 import type { SupplierView, WarehouseView } from "@/lib/admin-types";
+import { currencyForCountry } from "@/lib/currencies";
 import type { CatalogProduct } from "@/lib/catalog-types";
 import {
   ORDER_CREATE_STATUSES,
@@ -110,6 +115,8 @@ export function NewOrderView() {
               firstSupplier.addresses.find((address) => address.isDefault) ??
               firstSupplier.addresses[0];
             setSupplierAddressId(defaultAddress?.id ?? "");
+            const mappedCurrency = currencyForCountry(firstSupplier.country);
+            if (mappedCurrency) setCurrency(mappedCurrency);
           }
           const firstWarehouse = warehouseData.warehouses[0];
           if (firstWarehouse) setWarehouseId(firstWarehouse.id);
@@ -165,6 +172,8 @@ export function NewOrderView() {
     const defaultAddress =
       supplier?.addresses.find((address) => address.isDefault) ?? supplier?.addresses[0];
     setSupplierAddressId(defaultAddress?.id ?? "");
+    const mappedCurrency = supplier ? currencyForCountry(supplier.country) : "";
+    if (mappedCurrency) setCurrency(mappedCurrency);
   };
 
   const patchItem = (index: number, patch: Partial<ItemForm>) => {
@@ -341,12 +350,11 @@ export function NewOrderView() {
                 label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
               }))}
             />
-            <FloatingInput
+            <FloatingCurrencyInput
               id="new-order-currency"
               label="Валюта"
               value={currency}
               onChange={setCurrency}
-              maxLength={3}
             />
             <FloatingSelect
               id="new-order-status"
