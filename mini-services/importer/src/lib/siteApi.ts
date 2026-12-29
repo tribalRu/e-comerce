@@ -38,7 +38,7 @@ export interface DraftInput {
   originalCurrency?: string;
   /** Сырые характеристики источника (значения EN); структуру приводит сайт */
   specs?: Record<string, unknown>;
-  /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC */
+  /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel */
   sourceCodes?: Record<string, unknown>;
   /** EN-оригиналы для учёта: линейка и персонаж из источника */
   lineOriginal?: string;
@@ -66,7 +66,7 @@ export interface ScrapeDataInput {
   translatedAt?: string;
   /** RU-характеристики (после перевода) или EN-сырьё — структуру приводит сайт */
   specs?: Record<string, unknown>;
-  /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC */
+  /** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel */
   sourceCodes?: Record<string, unknown>;
 }
 

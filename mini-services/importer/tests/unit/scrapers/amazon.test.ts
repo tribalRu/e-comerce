@@ -391,7 +391,7 @@ describe("AmazonScraperAdapter", () => {
       },
       URL_PRODUCT,
     );
-    expect(item.sourceCodes).toEqual({ mattel: "JKG65", upc: "194735349357" });
+    expect(item.sourceCodes).toEqual({ mattel: "JKG65" });
   });
 
   it("без Manufacturer Mattel код mattel не выдумывается", () => {

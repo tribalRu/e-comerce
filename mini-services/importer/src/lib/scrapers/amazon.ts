@@ -152,18 +152,16 @@ export function parseAmazonProduct(data: unknown, url: string): NormalizedItem {
   const specs = extractSpecsFromPairs(infoPairs);
   if (Object.keys(specs).length > 0) item.specs = specs;
 
-  // Коды площадок для учёта: артикул Mattel (номер модели) и UPC.
+  // Коды площадок для учёта: артикул Mattel (номер модели).
   // Артикул берём только когда производитель действительно Mattel.
   const manufacturer = pickPairValue(infoPairs, "Manufacturer") ?? "";
   const modelNumber =
     pickPairValue(infoPairs, "Model Number") ??
     pickPairValue(infoPairs, "Manufacturer Part Number");
-  const upc = pickPairValue(infoPairs, "UPC");
   const sourceCodes: Record<string, string> = {};
   if (/mattel/i.test(manufacturer) && modelNumber?.trim()) {
     sourceCodes.mattel = modelNumber.trim().toUpperCase();
   }
-  if (upc && /^\d{8,14}$/.test(upc.trim())) sourceCodes.upc = upc.trim();
   if (Object.keys(sourceCodes).length > 0) item.sourceCodes = sourceCodes;
 
   // price — текущая цена источника, rawPrice — запасной вариант.

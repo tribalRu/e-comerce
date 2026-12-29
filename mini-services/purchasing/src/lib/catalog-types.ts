@@ -29,11 +29,17 @@ export function catalogProductCodeValues(raw: string): string {
           if (text && !values.includes(text)) values.push(text);
         }
       };
-      Object.values(parsed as Record<string, unknown>).forEach(collect);
+      Object.entries(parsed as Record<string, unknown>).forEach(([key, entry]) => {
+        if (key.toLowerCase() !== "upc") collect(entry);
+      });
       return values.join(", ");
     }
   } catch {
     /* не JSON — оставляем как введено */
   }
-  return value;
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry && !/^\d{12,14}$/.test(entry))
+    .join(", ");
 }

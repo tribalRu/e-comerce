@@ -61,7 +61,7 @@ const draftSchema = z
     // Сырые характеристики источника (значения EN) — объект; сайт валидирует
     // и пересчитывает метрические единицы так же, как в админском PUT
     specs: z.unknown().optional(),
-    // Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC
+    // Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel
     sourceCodes: z.unknown().optional(),
     // EN-оригиналы для учёта (закупка/склад): витрина их не показывает
     lineOriginal: z.string().trim().min(1).max(80).optional(),

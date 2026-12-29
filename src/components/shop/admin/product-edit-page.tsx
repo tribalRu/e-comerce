@@ -268,7 +268,6 @@ interface SourceCodesForm {
   target: string;
   walmart: string;
   mattel: string;
-  upc: string;
   sku: string;
 }
 
@@ -277,7 +276,6 @@ const EMPTY_SOURCE_CODES_FORM: SourceCodesForm = {
   target: "",
   walmart: "",
   mattel: "",
-  upc: "",
   sku: "",
 };
 
@@ -1119,7 +1117,6 @@ function ProductEditPageContent({
       target: form.sourceCodes.target.trim(),
       walmart: form.sourceCodes.walmart.trim(),
       mattel: form.sourceCodes.mattel.trim(),
-      upc: form.sourceCodes.upc.trim(),
       sku: form.sourceCodes.sku.trim(),
     };
 
@@ -3171,15 +3168,6 @@ function ProductEditPageContent({
                   onChange={(value) => setCode("mattel", value)}
                   placeholder="HKT36"
                   maxLength={32}
-                />
-                <SpecField
-                  id="pe-code-upc"
-                  label="UPC / EAN"
-                  value={form.sourceCodes.upc}
-                  onChange={(value) => setCode("upc", value)}
-                  placeholder="887961757413"
-                  numeric
-                  maxLength={14}
                 />
               </div>
                 <SpecField

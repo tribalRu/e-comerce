@@ -44,10 +44,7 @@ describe("normalizedItemSchema — обогащение (этап 9)", () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.specs).toMatchObject({ character: "Barbie", releaseYear: 2024 });
-      expect(parsed.data.sourceCodes).toEqual({
-        amazon: "B0ABCD1234",
-        upc: "0887961701234",
-      });
+      expect(parsed.data.sourceCodes).toEqual({ amazon: "B0ABCD1234" });
     }
   });
 
@@ -63,13 +60,16 @@ describe("normalizedItemSchema — обогащение (этап 9)", () => {
     }
   });
 
-  it("невалидный UPC (не 8–14 символов) отклоняется", () => {
+  it("UPC игнорируется и не попадает в sourceCodes", () => {
     const parsed = normalizedItemSchema.safeParse({
       ...baseItem,
-      sourceCodes: { upc: "123" },
+      sourceCodes: { amazon: "B0ABCD1234", upc: "0887961701234" },
     });
 
-    expect(parsed.success).toBe(false);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.sourceCodes).toEqual({ amazon: "B0ABCD1234" });
+    }
   });
 
   it("specs не-объект (строка) отклоняется", () => {

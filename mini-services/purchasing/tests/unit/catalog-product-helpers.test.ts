@@ -19,7 +19,8 @@ describe("позиция каталога для заказа", () => {
     expect(catalogProductCodeValues('{"mattel":"JKM52"}')).toBe("JKM52");
     expect(
       catalogProductCodeValues('{"amazon":"B001","upc":["111","222"],"target":""}'),
-    ).toBe("B001, 111, 222");
+    ).toBe("B001");
+    expect(catalogProductCodeValues("B001, 194735344062, JKM52")).toBe("B001, JKM52");
     expect(catalogProductCodeValues("B001, B001")).toBe("B001, B001");
     expect(catalogProductCodeValues("JKM52")).toBe("JKM52");
     expect(catalogProductCodeValues("")).toBe("");

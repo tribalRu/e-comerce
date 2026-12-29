@@ -23,14 +23,13 @@ export const normalizedImageSchema = z.object({
  */
 export const scrapedSpecsSchema = z.record(z.string(), z.unknown());
 
-/** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel/UPC — как в источнике. */
+/** Коды площадок: ASIN/TCIN/DPCI/walmartId/артикул Mattel — как в источнике. */
 export const scrapedSourceCodesSchema = z
   .object({
     amazon: z.string().trim().min(1).max(32).optional(),
     target: z.string().trim().min(1).max(32).optional(),
     walmart: z.string().trim().min(1).max(32).optional(),
     mattel: z.string().trim().min(1).max(32).optional(),
-    upc: z.string().trim().min(8).max(14).optional(),
     // SKU производителя (Defa Lucy и др.)
     sku: z.string().trim().min(1).max(32).optional(),
   })

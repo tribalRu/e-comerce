@@ -184,7 +184,7 @@ describe("drafts — POST /api/internal/catalog/drafts", () => {
     expect(specs.dimensions).toMatchObject({ heightIn: 11.5, heightCm: 29.2 });
 
     const codes = JSON.parse(product?.sourceCodes ?? "{}") as Record<string, unknown>;
-    expect(codes).toEqual({ amazon: "B0ABCD1234", upc: "0887961701234" });
+    expect(codes).toEqual({ amazon: "B0ABCD1234" });
 
     const terms = JSON.parse(product?.searchTerms ?? "[]") as string[];
     expect(terms).toContain("barbie dreamhouse 2024 playset");

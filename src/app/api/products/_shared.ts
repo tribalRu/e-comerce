@@ -99,7 +99,7 @@ export type ProductInputData = {
   /** Характеристики карточки — готовая JSON-строка для Prisma
    *  (метрические поля пересчитаны из имперских на сервере) */
   specs?: string;
-  /** Коды площадок (Amazon/Target/Walmart/Mattel/UPC) — JSON-строка для Prisma */
+  /** Коды площадок (Amazon/Target/Walmart/Mattel) — JSON-строка для Prisma */
   sourceCodes?: string;
 };
 
@@ -723,7 +723,7 @@ export function parseSpecsInput(value: unknown): SpecsJsonResult {
 
 type SourceCodesJsonResult = SpecsJsonResult;
 
-// Валидация кодов площадок: непустые строки с ограничением длины; UPC — цифры.
+// Валидация кодов площадок: непустые строки с ограничением длины.
 // Экспортируется для внутреннего API импорта (drafts/scrape-data)
 export function parseSourceCodesInput(value: unknown): SourceCodesJsonResult {
   if (value === null) {
@@ -752,18 +752,6 @@ export function parseSourceCodesInput(value: unknown): SourceCodesJsonResult {
       };
     }
     if (trimmed) codes[key] = trimmed;
-  }
-
-  const upc = raw.upc;
-  if (upc !== undefined && upc !== null) {
-    if (typeof upc !== "string") {
-      return { ok: false, error: "Код UPC должен быть строкой" };
-    }
-    const trimmed = upc.trim();
-    if (trimmed && !/^\d{8,14}$/.test(trimmed)) {
-      return { ok: false, error: "Код UPC/EAN — от 8 до 14 цифр" };
-    }
-    if (trimmed) codes.upc = trimmed;
   }
 
   if (Object.keys(codes).length === 0) {

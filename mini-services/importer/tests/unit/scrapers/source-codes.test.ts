@@ -77,14 +77,14 @@ describe("extractSourceCodes", () => {
 describe("mergeSourceCodes", () => {
   it("адаптер приоритетнее URL-кодов", () => {
     expect(
-      mergeSourceCodes({ amazon: "B0URLCODE12" }, { amazon: "B0PAGECODE", upc: "0887961701234" }),
-    ).toEqual({ amazon: "B0PAGECODE", upc: "0887961701234" });
+      mergeSourceCodes({ amazon: "B0URLCODE12" }, { amazon: "B0PAGECODE", sku: "DL023A" }),
+    ).toEqual({ amazon: "B0PAGECODE", sku: "DL023A" });
   });
 
   it("URL-коды добавляются для площадок, где адаптер молчит", () => {
-    expect(mergeSourceCodes({ amazon: "B0URLCODE12" }, { upc: "0887961701234" })).toEqual({
+    expect(mergeSourceCodes({ amazon: "B0URLCODE12" }, { walmart: "87654321" })).toEqual({
       amazon: "B0URLCODE12",
-      upc: "0887961701234",
+      walmart: "87654321",
     });
   });
 

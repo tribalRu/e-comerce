@@ -36,7 +36,7 @@ describe("matchesProductSearch", () => {
   it("находит по коду производителя и площадок без учёта регистра", () => {
     expect(matchesProductSearch(base, "jjx97")).toBe(true);
     expect(matchesProductSearch(base, "DL023A")).toBe(true);
-    expect(matchesProductSearch(base, "194735")).toBe(true);
+    expect(matchesProductSearch(base, "194735")).toBe(false);
   });
 
   it("требует совпадения всех слов и не находит постороннее", () => {

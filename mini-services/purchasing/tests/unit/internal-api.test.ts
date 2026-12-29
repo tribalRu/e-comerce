@@ -155,7 +155,7 @@ describe("полный цикл закупки через внутренний A
           userId: "user-7",
           orderNumber: "КМ-000777",
           items: [
-            { productId: 15, name: "Кукла", quantity: 2, unitUSD: 100, sourceCodes: '{"upc":"012345678901"}' },
+            { productId: 15, name: "Кукла", quantity: 2, unitUSD: 100, sourceCodes: '{"amazon":"B001"}' },
           ],
         }),
       ),

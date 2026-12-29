@@ -82,9 +82,10 @@ function parseSourceCodes(value: string): string[] {
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       return [];
     }
-    return Object.values(parsed).filter(
-      (code): code is string => typeof code === "string" && code.trim() !== "",
-    );
+    return Object.entries(parsed as Record<string, unknown>)
+      .filter(([key]) => key.toLowerCase() !== "upc")
+      .map(([, code]) => code)
+      .filter((code): code is string => typeof code === "string" && code.trim() !== "");
   } catch {
     return [];
   }
