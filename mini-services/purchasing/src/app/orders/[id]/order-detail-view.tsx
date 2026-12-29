@@ -35,6 +35,7 @@ import { PaymentDetailsModal } from "@/components/payment-details-modal";
 import {
   formatDate,
   formatDateTime,
+  formatRUB,
   formatUSD,
 } from "@/lib/admin-theme";
 import type {
@@ -48,7 +49,6 @@ import {
   ORDER_STATUSES,
   ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
-  PAYMENT_METHOD_LABELS,
   SHIPMENT_STATUSES,
   SHIPMENT_STATUS_CLASSES,
   SHIPMENT_STATUS_LABELS,
@@ -91,6 +91,9 @@ function formatOrderAddress(order: PurchaseOrderView): string {
   }
   return `${label ? `${label}: ` : ""}${address.address} (${address.country})`;
 }
+
+const TABLE_BADGE_CLASS =
+  "inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium leading-none text-gray-700 dark:bg-white/10 dark:text-gray-200";
 
 function formatOrderAmount(amount: number, currency: string): string {
   const code = currency.trim().toUpperCase();
@@ -587,7 +590,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               <TableHeader>
                 <TableRow className="border-gray-100 hover:bg-transparent">
                   <TableHead>Дата</TableHead>
-                  <TableHead>Способ</TableHead>
                   <TableHead>Инструмент</TableHead>
                   <TableHead>USD</TableHead>
                   <TableHead>₽</TableHead>
@@ -603,30 +605,29 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                       {formatDate(payment.paidAt)}
                     </TableCell>
                     <TableCell className="text-sm">
-                      {PAYMENT_METHOD_LABELS[payment.paymentMethod] ?? payment.paymentMethod}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {payment.accountName || "—"}
-                      {payment.accountId ? (
-                        <span className="mt-0.5 block text-xs text-gray-400">
-                          {payment.accountId}
-                        </span>
-                      ) : null}
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span>{payment.accountName || "—"}</span>
+                        {payment.accountId ? (
+                          <span className={TABLE_BADGE_CLASS}>{payment.accountId}</span>
+                        ) : null}
+                      </span>
                     </TableCell>
                     <TableCell className="text-sm font-semibold">
                       {formatUSD(payment.amountUSD)}
                     </TableCell>
                     <TableCell className="text-sm font-semibold">
-                      {formatUSD(payment.amountRUB)}
+                      {formatRUB(payment.amountRUB)}
                     </TableCell>
                     <TableCell className="text-sm">
-                      {payment.exchangeRate ?? "—"}
-                      {payment.exchangeRateSource ? (
-                        <span className="mt-0.5 block text-xs text-gray-400">
-                          {EXCHANGE_RATE_SOURCE_LABELS[payment.exchangeRateSource] ??
-                            payment.exchangeRateSource}
-                        </span>
-                      ) : null}
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span>{payment.exchangeRate ?? "—"}</span>
+                        {payment.exchangeRateSource ? (
+                          <span className={TABLE_BADGE_CLASS}>
+                            {EXCHANGE_RATE_SOURCE_LABELS[payment.exchangeRateSource] ??
+                              payment.exchangeRateSource}
+                          </span>
+                        ) : null}
+                      </span>
                     </TableCell>
                     <TableCell className="text-sm">{payment.transactionId || "—"}</TableCell>
                     <TableCell className="text-sm">{payment.comment || "—"}</TableCell>
