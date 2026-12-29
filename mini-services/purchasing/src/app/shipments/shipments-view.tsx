@@ -252,10 +252,22 @@ export function ShipmentsView() {
             onValueChange={(value) => setForwarderId(value === "__none__" ? "" : value)}
             options={[
               { value: "__none__", label: "—" },
-              ...forwarders.map((forwarder) => ({
-                value: forwarder.id,
-                label: `${forwarder.name}${forwarder.country ? ` (${forwarder.country})` : ""}`,
-              })),
+              ...forwarders
+                .filter((forwarder) => {
+                  const supplier = suppliers.find((item) => item.id === supplierId);
+                  const country = supplier?.country.trim().toUpperCase();
+                  if (!country) return true;
+                  const forwarderCountry = forwarder.country.trim().toUpperCase();
+                  return (
+                    forwarder.id === forwarderId ||
+                    !forwarderCountry ||
+                    forwarderCountry === country
+                  );
+                })
+                .map((forwarder) => ({
+                  value: forwarder.id,
+                  label: `${forwarder.name}${forwarder.country ? ` (${forwarder.country})` : ""}`,
+                })),
             ]}
           />
           <FloatingSelect

@@ -67,6 +67,19 @@ function newIdempotencyKey(): string {
   return `purchase-${Date.now()}-${random}`;
 }
 
+function normalizeCountry(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+function warehousesForSupplier(
+  all: WarehouseView[],
+  supplier: SupplierView | undefined,
+): WarehouseView[] {
+  const country = normalizeCountry(supplier?.country ?? "");
+  if (!country) return all;
+  return all.filter((warehouse) => normalizeCountry(warehouse.country) === country);
+}
+
 export function NewOrderView() {
   const router = useRouter();
   const [suppliers, setSuppliers] = useState<SupplierView[]>([]);
@@ -118,8 +131,11 @@ export function NewOrderView() {
             const mappedCurrency = currencyForCountry(firstSupplier.country);
             if (mappedCurrency) setCurrency(mappedCurrency);
           }
-          const firstWarehouse = warehouseData.warehouses[0];
-          if (firstWarehouse) setWarehouseId(firstWarehouse.id);
+          const firstWarehouse = warehousesForSupplier(
+            warehouseData.warehouses,
+            firstSupplier,
+          )[0];
+          setWarehouseId(firstWarehouse?.id ?? "");
         },
       )
       .catch(() => setLoadError("Не удалось загрузить справочники"));
@@ -151,6 +167,10 @@ export function NewOrderView() {
 
   const selectedSupplier = suppliers.find((supplier) => supplier.id === supplierId);
   const addressOptions = selectedSupplier?.addresses ?? [];
+  const filteredWarehouses = useMemo(
+    () => warehousesForSupplier(warehouses, selectedSupplier),
+    [warehouses, selectedSupplier],
+  );
 
   const totals = useMemo(() => {
     let total = 0;
@@ -174,6 +194,12 @@ export function NewOrderView() {
     setSupplierAddressId(defaultAddress?.id ?? "");
     const mappedCurrency = supplier ? currencyForCountry(supplier.country) : "";
     if (mappedCurrency) setCurrency(mappedCurrency);
+    const matchingWarehouses = warehousesForSupplier(warehouses, supplier);
+    setWarehouseId((current) =>
+      matchingWarehouses.some((warehouse) => warehouse.id === current)
+        ? current
+        : (matchingWarehouses[0]?.id ?? ""),
+    );
   };
 
   const patchItem = (index: number, patch: Partial<ItemForm>) => {
@@ -340,16 +366,24 @@ export function NewOrderView() {
               ) : null}
             </div>
 
-            <FloatingSelect
-              id="new-order-warehouse"
-              label="Склад получения"
-              value={warehouseId}
-              onValueChange={setWarehouseId}
-              options={warehouses.map((warehouse) => ({
-                value: warehouse.id,
-                label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
-              }))}
-            />
+            <div>
+              <FloatingSelect
+                id="new-order-warehouse"
+                label="Склад получения"
+                value={warehouseId}
+                onValueChange={setWarehouseId}
+                options={filteredWarehouses.map((warehouse) => ({
+                  value: warehouse.id,
+                  label: `${warehouse.name}${warehouse.country ? ` (${warehouse.country})` : ""}`,
+                }))}
+              />
+              {filteredWarehouses.length === 0 && selectedSupplier?.country ? (
+                <p className="mt-1.5 text-xs text-gray-400">
+                  В стране поставщика ({selectedSupplier.country}) нет складов — добавьте склад в
+                  разделе «Склады»
+                </p>
+              ) : null}
+            </div>
             <FloatingCurrencyInput
               id="new-order-currency"
               label="Валюта"

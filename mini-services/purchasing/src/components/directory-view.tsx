@@ -1342,10 +1342,23 @@ export function DirectoryView({ kind }: { kind: "suppliers" | "forwarders" }) {
                       }}
                       options={[
                         { value: NO_FORWARDER, label: "— не выбран —" },
-                        ...forwarders.map((forwarder) => ({
-                          value: forwarder.id,
-                          label: forwarder.country ? `${forwarder.name} (${forwarder.country})` : forwarder.name,
-                        })),
+                        ...forwarders
+                          .filter((forwarder) => {
+                            const country = form.country.trim().toUpperCase();
+                            if (!country) return true;
+                            const forwarderCountry = forwarder.country.trim().toUpperCase();
+                            return (
+                              forwarder.id === form.defaultForwarderId ||
+                              !forwarderCountry ||
+                              forwarderCountry === country
+                            );
+                          })
+                          .map((forwarder) => ({
+                            value: forwarder.id,
+                            label: forwarder.country
+                              ? `${forwarder.name} (${forwarder.country})`
+                              : forwarder.name,
+                          })),
                       ]}
                     />
                   </div>
