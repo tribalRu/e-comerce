@@ -66,10 +66,10 @@ export function FloatingInput({
       <label
         htmlFor={id}
         className={cn(
-          "pointer-events-none absolute left-3 -translate-y-1/2 bg-card px-1 text-gray-500 transition-all duration-150 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600",
+          "pointer-events-none absolute left-3 -translate-y-1/2 px-1 text-gray-500 transition-all duration-150",
           alwaysFloat
-            ? "top-0 text-xs text-gray-600"
-            : "top-1/2 text-base group-focus-within:top-0 group-has-[input:not(:placeholder-shown)]:top-0",
+            ? "top-0 bg-card text-xs text-gray-600"
+            : "top-1/2 text-base group-focus-within:top-0 group-focus-within:bg-card group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:bg-card group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600",
         )}
       >
         {label}
@@ -150,7 +150,7 @@ export function FloatingCountryInput({
         />
         <label
           htmlFor={id}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 bg-card px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 px-1 text-base text-gray-500 transition-all duration-150 group-focus-within:top-0 group-focus-within:bg-card group-focus-within:text-xs group-focus-within:text-gray-600 group-has-[input:not(:placeholder-shown)]:top-0 group-has-[input:not(:placeholder-shown)]:bg-card group-has-[input:not(:placeholder-shown)]:text-xs group-has-[input:not(:placeholder-shown)]:text-gray-600"
         >
           {label}
           {required ? " *" : ""}
@@ -208,6 +208,9 @@ export function FloatingSelect({
   emptyValue?: string;
 }) {
   const hasValue = value !== "" && value !== emptyValue;
+  const selectedLabel = hasValue
+    ? (options.find((option) => option.value === value)?.label ?? "")
+    : "";
   return (
     <div className="group relative">
       <Select value={value || emptyValue} onValueChange={onValueChange}>
@@ -215,7 +218,7 @@ export function FloatingSelect({
           id={id}
           className="h-11 w-full rounded-xl border-gray-400 bg-transparent px-3 text-base shadow-none data-[size=default]:h-11 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/20 dark:bg-input/30 [&_svg:not([class*='text-'])]:text-gray-500"
         >
-          <SelectValue placeholder=" " />
+          <SelectValue placeholder=" ">{hasValue ? selectedLabel : " "}</SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" className="rounded-xl">
           {options.map((option) => (
@@ -229,8 +232,10 @@ export function FloatingSelect({
       <label
         htmlFor={id}
         className={cn(
-          "pointer-events-none absolute left-3 -translate-y-1/2 bg-card px-1 transition-all duration-150 group-focus-within:top-0 group-focus-within:text-xs group-focus-within:text-gray-600",
-          hasValue ? "top-0 text-xs text-gray-600" : "top-1/2 text-base text-gray-500",
+          "pointer-events-none absolute left-3 -translate-y-1/2 px-1 transition-all duration-150",
+          hasValue
+            ? "top-0 bg-card text-xs text-gray-600"
+            : "top-1/2 text-base text-gray-500 group-focus-within:top-0 group-focus-within:bg-card group-focus-within:text-xs group-focus-within:text-gray-600",
         )}
       >
         {label}
