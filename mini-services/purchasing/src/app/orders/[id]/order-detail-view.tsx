@@ -34,6 +34,7 @@ import {
   formatUSD,
 } from "@/lib/admin-theme";
 import type {
+  PaymentAccountView,
   PurchaseOrderView,
   WarehouseView,
 } from "@/lib/admin-types";
@@ -88,6 +89,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [saving, setSaving] = useState(false);
 
   const [warehouses, setWarehouses] = useState<WarehouseView[]>([]);
+  const [accounts, setAccounts] = useState<PaymentAccountView[]>([]);
 
   const [status, setStatus] = useState("draft");
   const [statusExpectedAt, setStatusExpectedAt] = useState("");
@@ -97,6 +99,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [paymentDate, setPaymentDate] = useState("");
   const [paymentRate, setPaymentRate] = useState("");
   const [paymentSource, setPaymentSource] = useState("manual");
+  const [paymentAccountId, setPaymentAccountId] = useState("");
+  const [paymentAccountName, setPaymentAccountName] = useState("");
+  const [paymentAccountRef, setPaymentAccountRef] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("card");
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
@@ -152,15 +157,23 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   }, [load]);
 
   useEffect(() => {
-    void fetch("/api/admin/warehouses", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .catch(() => null)
-      .then((warehouseData) => {
-        if (!warehouseData) return;
+    void Promise.all([
+      fetch("/api/admin/warehouses", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch("/api/admin/payment-accounts", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ]).then(([warehouseData, accountData]) => {
+      if (warehouseData) {
         const list = (warehouseData as { warehouses: WarehouseView[] }).warehouses;
         setWarehouses(list);
         setReceiveWarehouseId((value) => value || list[0]?.id || "");
-      });
+      }
+      if (accountData) {
+        setAccounts((accountData as { accounts: PaymentAccountView[] }).accounts);
+      }
+    });
   }, []);
 
   const deleteOrder = async () => {
@@ -205,6 +218,26 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     await load();
   };
 
+  const choosePaymentAccount = (id: string) => {
+    if (!id || id === "__none__") {
+      setPaymentAccountId("");
+      setPaymentAccountName("");
+      setPaymentAccountRef("");
+      setPaymentMethod("card");
+      return;
+    }
+    setPaymentAccountId(id);
+    const account = accounts.find((value) => value.id === id);
+    setPaymentAccountName(account?.name ?? "");
+    setPaymentAccountRef(account?.accountId ?? "");
+    if (
+      account &&
+      (account.kind === "card" || account.kind === "paypal" || account.kind === "crypto")
+    ) {
+      setPaymentMethod(account.kind);
+    }
+  };
+
   const savePaymentDetails = async () => {
     if (!order) return;
     setPaymentError(null);
@@ -225,8 +258,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         body: JSON.stringify({
           amountUSD: remaining,
           paymentMethod,
-          accountName: "",
-          accountId: "",
+          accountName: paymentAccountName,
+          accountId: paymentAccountRef,
+          paymentAccountId: paymentAccountId || null,
           transactionId: "",
           comment: "",
           ...(paymentDate ? { paidAt: toIsoDate(paymentDate) } : {}),
@@ -806,11 +840,15 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         date={paymentDate}
         rate={paymentRate}
         source={paymentSource}
-        method={paymentMethod}
+        accountId={paymentAccountId}
+        accountOptions={[
+          { value: "__none__", label: "— вручную —" },
+          ...accounts.map((account) => ({ value: account.id, label: account.name })),
+        ]}
         onDateChange={setPaymentDate}
         onRateChange={setPaymentRate}
         onSourceChange={setPaymentSource}
-        onMethodChange={setPaymentMethod}
+        onAccountChange={choosePaymentAccount}
         onSubmit={() => void savePaymentDetails()}
         saving={saving}
         error={paymentError}

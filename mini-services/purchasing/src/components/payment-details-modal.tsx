@@ -15,8 +15,6 @@ import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
 import {
   EXCHANGE_RATE_SOURCES,
   EXCHANGE_RATE_SOURCE_LABELS,
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
 } from "@/lib/purchase-ui";
 import {
   ERROR_BANNER_CLASS,
@@ -32,11 +30,12 @@ export function PaymentDetailsModal({
   date,
   rate,
   source,
-  method,
+  accountId,
+  accountOptions,
   onDateChange,
   onRateChange,
   onSourceChange,
-  onMethodChange,
+  onAccountChange,
   onSubmit,
   saving = false,
   error = null,
@@ -47,11 +46,12 @@ export function PaymentDetailsModal({
   date: string;
   rate: string;
   source: string;
-  method?: string;
+  accountId?: string;
+  accountOptions?: Array<{ value: string; label: string }>;
   onDateChange: (value: string) => void;
   onRateChange: (value: string) => void;
   onSourceChange: (value: string) => void;
-  onMethodChange?: (value: string) => void;
+  onAccountChange?: (value: string) => void;
   onSubmit: () => void;
   saving?: boolean;
   error?: string | null;
@@ -99,16 +99,13 @@ export function PaymentDetailsModal({
               label: EXCHANGE_RATE_SOURCE_LABELS[value],
             }))}
           />
-          {method !== undefined && onMethodChange ? (
+          {accountOptions && onAccountChange ? (
             <FloatingSelect
-              id="order-payment-method"
-              label="Способ"
-              value={method}
-              onValueChange={onMethodChange}
-              options={PAYMENT_METHODS.map((value) => ({
-                value,
-                label: PAYMENT_METHOD_LABELS[value] ?? value,
-              }))}
+              id="order-payment-account"
+              label="Платёжный инструмент"
+              value={accountId ?? ""}
+              onValueChange={onAccountChange}
+              options={accountOptions}
             />
           ) : null}
           <DialogFooter className="gap-2 pt-2">

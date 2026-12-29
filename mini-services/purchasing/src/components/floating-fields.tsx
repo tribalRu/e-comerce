@@ -326,14 +326,14 @@ export function FloatingSelect({
   required?: boolean;
   emptyValue?: string;
 }) {
-  const hasValue = value !== "" && value !== emptyValue;
-  const selectedLabel = hasValue
-    ? (options.find((option) => option.value === value)?.label ?? "")
-    : "";
+  const effectiveValue = value || emptyValue;
+  const selectedOption = options.find((option) => option.value === effectiveValue);
+  const hasValue = selectedOption !== undefined;
+  const selectedLabel = selectedOption?.label ?? "";
   return (
     <div className="group relative">
       <Select
-        value={value || emptyValue}
+        value={effectiveValue}
         onValueChange={(nextValue) => {
           // Radix при появлении асинхронных опций дергает onChange скрытого
           // нативного select пустой строкой — это не выбор пользователя.
