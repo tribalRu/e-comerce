@@ -33,6 +33,7 @@ const historyPaymentInclude = {
     select: {
       id: true,
       number: true,
+      currency: true,
       supplier: { select: { id: true, name: true } },
     },
   },
@@ -148,9 +149,30 @@ export async function listPaymentAccounts(): Promise<PaymentAccountView[]> {
   });
 }
 
+function paymentBalanceCurrency(
+  currencies: string[],
+  accountCurrency: string,
+  accountKind: string | undefined,
+  paymentCurrency: string,
+): string {
+  const order = paymentCurrency.trim().toUpperCase() || "USD";
+  if (currencies.includes(order)) return order;
+  if (
+    order === "USD" &&
+    currencies.includes("USDT") &&
+    (accountKind === "crypto" || accountCurrency === "USDT")
+  ) {
+    return "USDT";
+  }
+  if (currencies.includes(accountCurrency)) return accountCurrency;
+  if (currencies.length === 1) return currencies[0];
+  return order;
+}
+
 export function calculatePaymentAccountBalances(
-  account: { currency: string; currencies: string },
+  account: { currency: string; currencies: string; kind?: string },
   transactions: Array<{ currency: string; amount: number }>,
+  payments: Array<{ amount: number; currency?: string | null }> = [],
 ): PaymentAccountBalance[] {
   const currencies = [
     ...new Set(
@@ -162,11 +184,26 @@ export function calculatePaymentAccountBalances(
         .filter(Boolean),
     ),
   ];
+  const accountCurrency = (account.currency || "").trim().toUpperCase();
   return currencies.map((currency) => {
-    const sum = transactions
+    const transactionSum = transactions
       .filter((transaction) => transaction.currency === currency)
       .reduce((total, transaction) => total + transaction.amount, 0);
-    return { currency, amount: Math.round(sum * 100) / 100 };
+    const paymentSum = payments
+      .filter(
+        (payment) =>
+          paymentBalanceCurrency(
+            currencies,
+            accountCurrency,
+            account.kind,
+            payment.currency ?? "",
+          ) === currency,
+      )
+      .reduce((total, payment) => total + payment.amount, 0);
+    return {
+      currency,
+      amount: Math.round((transactionSum - paymentSum) * 100) / 100,
+    };
   });
 }
 
@@ -177,10 +214,43 @@ export async function listPaymentAccountsWithTransactions(): Promise<
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: adminAccountsInclude,
   });
-  return accounts.map((account) => ({
-    ...account,
-    balances: calculatePaymentAccountBalances(account, account.transactions),
-  }));
+  const [linkedPaypals, payments] = await Promise.all([
+    db.paymentAccount.findMany({
+      where: { kind: "paypal", linkedAccountId: { not: null } },
+      select: { id: true, linkedAccountId: true },
+    }),
+    db.payment.findMany({
+      where: { paymentAccountId: { not: null } },
+      select: {
+        paymentAccountId: true,
+        amountUSD: true,
+        purchaseOrder: { select: { currency: true } },
+      },
+    }),
+  ]);
+  return accounts.map((account) => {
+    const payerIds = new Set<string>([account.id]);
+    for (const linked of linkedPaypals) {
+      if (linked.linkedAccountId === account.id) payerIds.add(linked.id);
+    }
+    const accountPayments = payments
+      .filter(
+        (payment) =>
+          payment.paymentAccountId !== null && payerIds.has(payment.paymentAccountId),
+      )
+      .map((payment) => ({
+        amount: payment.amountUSD,
+        currency: payment.purchaseOrder?.currency ?? "USD",
+      }));
+    return {
+      ...account,
+      balances: calculatePaymentAccountBalances(
+        account,
+        account.transactions,
+        accountPayments,
+      ),
+    };
+  });
 }
 
 export async function reorderPaymentAccounts(
@@ -228,7 +298,14 @@ export async function getPaymentAccountHistory(
   return {
     ...account,
     payments,
-    balances: calculatePaymentAccountBalances(account, account.transactions),
+    balances: calculatePaymentAccountBalances(
+      account,
+      account.transactions,
+      payments.map((payment) => ({
+        amount: payment.amountUSD,
+        currency: payment.purchaseOrder?.currency ?? "USD",
+      })),
+    ),
   };
 }
 

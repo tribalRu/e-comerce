@@ -891,6 +891,23 @@ describe("платёжные инструменты", () => {
       { currency: "USD", amount: 10.01 },
       { currency: "EUR", amount: 0 },
     ]);
+    expect(
+      calculatePaymentAccountBalances(
+        { currency: "USD", currencies: "USD,EUR" },
+        [{ currency: "USD", amount: 100 }],
+        [{ amount: 30, currency: "USD" }],
+      ),
+    ).toEqual([
+      { currency: "USD", amount: 70 },
+      { currency: "EUR", amount: 0 },
+    ]);
+    expect(
+      calculatePaymentAccountBalances(
+        { currency: "USDT", currencies: "USDT", kind: "crypto" },
+        [{ currency: "USDT", amount: 50 }],
+        [{ amount: 20, currency: "USD" }],
+      ),
+    ).toEqual([{ currency: "USDT", amount: 30 }]);
 
     await deletePaymentAccount(card.id);
     expect(await db.paymentAccountTransaction.count()).toBe(0);
@@ -970,7 +987,7 @@ describe("платёжные инструменты", () => {
       },
     });
     expect(history.balances).toEqual([
-      { currency: "USD", amount: 300 },
+      { currency: "USD", amount: 150 },
       { currency: "RUB", amount: 0 },
     ]);
 
@@ -1098,6 +1115,14 @@ describe("платёжные инструменты", () => {
       paymentAccount: { id: paypal.id, name: paypal.name, kind: "paypal" },
       purchaseOrder: { supplier: { id: supplier.id, name: "Linked Supplier" } },
     });
+    expect(cardHistory.balances).toEqual([
+      { currency: "USD", amount: 60 },
+      { currency: "RUB", amount: 0 },
+    ]);
+    const listedCard = (await listPaymentAccountsWithTransactions()).find(
+      (item) => item.id === card.id,
+    );
+    expect(listedCard?.balances?.[0]).toMatchObject({ currency: "USD", amount: 60 });
 
     // Если связанная карта перестаёт быть картой, ссылка сбрасывается
     await updatePaymentAccount(card.id, { kind: "crypto", currencies: ["USDT"] });

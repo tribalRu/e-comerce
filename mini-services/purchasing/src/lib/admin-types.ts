@@ -165,6 +165,7 @@ export interface PaymentView {
   purchaseOrder?: {
     id: string;
     number: string;
+    currency?: string | null;
     supplier?: { id: string; name: string } | null;
   } | null;
 }

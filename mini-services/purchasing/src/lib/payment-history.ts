@@ -80,7 +80,7 @@ export function buildPaymentAccountOperations(
     kind: "payment",
     occurredAt: payment.paidAt,
     amount: -payment.amountUSD,
-    currency: "USD",
+    currency: payment.purchaseOrder?.currency ?? "USD",
     rate: payment.exchangeRate,
     isSubsequent: false,
     supplierId: payment.purchaseOrder?.supplier?.id ?? null,
