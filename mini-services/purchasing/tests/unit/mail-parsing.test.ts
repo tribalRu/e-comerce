@@ -154,4 +154,75 @@ describe("разбор писем магазинов о доставке", () =>
     expect(parsed?.orderNumber).toBe("2000154-67118782");
     expect(parsed?.trackingNumber).toBe("877368406566");
   });
+
+  it("разбирает пересланные письма Gmail с заголовками оригинала", () => {
+    const arrived = parseRetailerMail({
+      from: '"Maksim Beletskii" <pandorafortribal@gmail.com>',
+      subject: "Fwd: Arrived: Your KPop Demon Hunters HUN...",
+      text: [
+        "---------- Forwarded message ---------",
+        "От: Walmart.com <help@walmart.com>",
+        "Date: пт, 18 сент. 2026 г. в 16:02",
+        "Subject: Arrived: Your KPop Demon Hunters HUN...",
+        "To: <pandora.for.tribal@gmail.com>",
+        "",
+        "Your package has arrived!",
+        "Order #2000154-67118782 Your package arrived, Maksim!",
+        "Your delivery was completed at 5:57pm on Fri, Sep 18.",
+      ].join("\n"),
+      date: new Date("2026-12-30T19:56:22.000Z"),
+    });
+    expect(arrived).toMatchObject({
+      retailer: "walmart",
+      status: "delivered",
+      orderNumber: "2000154-67118782",
+    });
+    expect(arrived?.occurredAt.toISOString()).toBe("2026-09-18T16:02:00.000Z");
+
+    const shipped = parseRetailerMail({
+      from: '"Maksim Beletskiy" <pandorafortribal@gmail.com>',
+      subject: "Shipped: KPop Demon Hunters HUN... and 1 other item",
+      text: [
+        "-------- Перенаправленное сообщение --------",
+        "Тема: \tShipped: KPop Demon Hunters HUN... and 1 other item",
+        "Дата: \tFri, 18 Sep 2026 01:50:08 +0000 (UTC)",
+        "От: \tWalmart.com <help@walmart.com>",
+        "",
+        "Your package shipped, Maksim! Order number: 2000154-67118782",
+        "Fedex tracking number 877368406566",
+      ].join("\n"),
+      date: new Date("2026-12-30T19:51:04.000Z"),
+    });
+    expect(shipped).toMatchObject({
+      retailer: "walmart",
+      status: "shipped",
+      trackingNumber: "877368406566",
+      carrier: "FedEx",
+    });
+    expect(shipped?.occurredAt.toISOString()).toBe("2026-09-18T01:50:08.000Z");
+  });
+
+  it("определяет Target в пересылке без блока заголовков по содержимому", () => {
+    const parsed = parseRetailerMail({
+      from: '"Maksim Beletskiy" <pandorafortribal@gmail.com>',
+      subject:
+        "Get ready for something special! An item from order #102004026005634 is about to ship.",
+      text: [
+        "Your tracking number is included in this email.",
+        "Logo <https://click.oe.target.com/?qs=AAA>",
+        "Order #102004026005634 <https://click.oe.target.com/?qs=BBB>",
+        "Maksym, we're getting ready to ship part of your order",
+        "Your shipping label has been created.",
+        "Tracking # C12243958305609",
+      ].join("\n"),
+      date: new Date("2026-12-30T19:54:17.000Z"),
+    });
+    expect(parsed).toMatchObject({
+      retailer: "target",
+      status: "shipped",
+      orderNumber: "102004026005634",
+      trackingNumber: "C12243958305609",
+      carrier: "OnTrac",
+    });
+  });
 });

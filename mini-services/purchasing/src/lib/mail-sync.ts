@@ -9,7 +9,6 @@ import { db } from "@/lib/db";
 import { parseRetailerMail, type ParsedRetailerMail } from "@/lib/mail-parsing";
 import { computeDeliveryDays } from "@/lib/shipments";
 
-const SENDER_DOMAINS = ["amazon.com", "walmart.com", "target.com"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGES_PER_SYNC = 500;
 
@@ -230,11 +229,12 @@ async function runSync(config: MailConfig): Promise<MailSyncResult> {
     const lock = await client.getMailboxLock(config.mailbox);
     try {
       const uids = new Set<number>();
-      for (const domain of SENDER_DOMAINS) {
-        const found = await client.search({ since, from: domain }, { uid: true });
-        if (Array.isArray(found)) {
-          for (const uid of found) uids.add(uid);
-        }
+      // Ящик выделенный: читаем все письма за период и отбираем по
+      // содержимому/пересланному отправителю — ручной форвард Gmail
+      // приходит от адреса пересылающего, а не от магазина.
+      const found = await client.search({ since }, { uid: true });
+      if (Array.isArray(found)) {
+        for (const uid of found) uids.add(uid);
       }
       const sorted = [...uids].sort((a, b) => a - b).slice(-MAX_MESSAGES_PER_SYNC);
 

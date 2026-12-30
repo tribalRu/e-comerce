@@ -87,6 +87,78 @@ export function detectRetailer(from: string): RetailerId | null {
   return null;
 }
 
+/** Значение заголовка из блока пересланного письма («От:», «Тема:» и т.п.). */
+function forwardedHeader(body: string, labels: readonly string[]): string {
+  for (const label of labels) {
+    const match = body.match(new RegExp(`^\\s*(?:${label})\\s*:\\s*(.+)$`, "im"));
+    if (match) {
+      const value = stripInvisible(decodeHtmlEntities(match[1]));
+      if (value) return value;
+    }
+  }
+  return "";
+}
+
+const RU_MONTHS: Record<string, number> = {
+  янв: 0,
+  фев: 1,
+  мар: 2,
+  апр: 3,
+  май: 4,
+  мая: 4,
+  июн: 5,
+  июл: 6,
+  авг: 7,
+  сен: 8,
+  сент: 8,
+  окт: 9,
+  ноя: 10,
+  дек: 11,
+};
+
+function parseHeaderDate(value: string): Date | null {
+  if (!value) return null;
+  const cleaned = value.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const direct = new Date(cleaned);
+  if (!Number.isNaN(direct.getTime())) return direct;
+  const withoutAt = new Date(cleaned.replace(/\s+at\s+/i, " "));
+  if (!Number.isNaN(withoutAt.getTime())) return withoutAt;
+  // Русская локализованная дата Gmail: «пт, 18 сент. 2026 г. в 16:02»
+  const russian = cleaned.match(
+    /(\d{1,2})\s+([а-яё]+)\.?\s+(\d{4})(?:\s*(?:г\.?)?\s*в\s+(\d{1,2}):(\d{2}))?/i,
+  );
+  if (russian) {
+    const monthKey = russian[2].toLowerCase().slice(0, 4);
+    const month = RU_MONTHS[monthKey] ?? RU_MONTHS[monthKey.slice(0, 3)];
+    if (month !== undefined) {
+      return new Date(
+        Date.UTC(
+          Number(russian[3]),
+          month,
+          Number(russian[1]),
+          Number(russian[4] ?? "12"),
+          Number(russian[5] ?? "0"),
+        ),
+      );
+    }
+  }
+  return null;
+}
+
+/** Определение магазина по содержимому (пересылка без блока заголовков). */
+function detectRetailerFromContent(combined: string): RetailerId | null {
+  if (/click\.oe\d*\.target\.com|orders@oe\d*\.target\.com|\btarget\.com\b/i.test(combined)) {
+    return "target";
+  }
+  if (/\bw-mt\.co\b|\bwalmart\.com\b/i.test(combined)) return "walmart";
+  if (/\bamazon\.com\b/i.test(combined)) return "amazon";
+  return null;
+}
+
+function stripSubjectPrefixes(value: string): string {
+  return value.replace(/^(?:\s*(?:fwd?|re)\s*:\s*)+/i, "").trim();
+}
+
 export function retailerDisplayName(retailer: RetailerId): string {
   switch (retailer) {
     case "amazon":
@@ -198,14 +270,25 @@ function detectStatus(
  * (маркетинг, подтверждения заказа и т.п.) или без заказа/трека.
  */
 export function parseRetailerMail(input: RetailerMailInput): ParsedRetailerMail | null {
-  const retailer = detectRetailer(input.from);
-  if (!retailer) return null;
-
-  const subject = stripInvisible(decodeHtmlEntities(input.subject ?? ""));
-  const text = stripInvisible(decodeHtmlEntities(input.text ?? ""));
+  const rawText = input.text ?? "";
   const htmlText = input.html ? htmlToText(input.html) : "";
+  // У пересланного вручную письма заголовки оригинала лежат в блоке
+  // «-------- Перенаправленное сообщение --------» (От/Тема/Дата).
+  const headerSource = `${rawText}\n${htmlText}`;
+  const forwardedFrom = forwardedHeader(headerSource, ["От", "From"]);
+  const forwardedSubject = forwardedHeader(headerSource, ["Тема", "Subject"]);
+  const subject = stripSubjectPrefixes(
+    stripInvisible(decodeHtmlEntities(forwardedSubject || input.subject || "")),
+  );
+  const text = stripInvisible(decodeHtmlEntities(rawText));
   const body = `${text}\n${htmlText}`;
   const combined = `${subject}\n${body}`;
+
+  const retailer =
+    detectRetailer(input.from) ??
+    detectRetailer(forwardedFrom) ??
+    detectRetailerFromContent(combined);
+  if (!retailer) return null;
 
   const status = detectStatus(retailer, subject, body);
   if (!status) return null;
@@ -215,8 +298,10 @@ export function parseRetailerMail(input: RetailerMailInput): ParsedRetailerMail 
   if (!orderNumber && !trackingNumber) return null;
 
   const carrier = extractCarrier(combined, trackingNumber);
+  const forwardedDate = parseHeaderDate(forwardedHeader(headerSource, ["Дата", "Date"]));
   const date =
-    input.date && !Number.isNaN(input.date.getTime()) ? input.date : new Date();
+    forwardedDate ??
+    (input.date && !Number.isNaN(input.date.getTime()) ? input.date : new Date());
 
   return {
     retailer,
