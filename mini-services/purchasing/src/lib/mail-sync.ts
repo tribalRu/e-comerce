@@ -56,11 +56,24 @@ interface MatchedOrder {
   warehouseId: string | null;
 }
 
+function normalizeSupplierName(value: string): string {
+  return value.toLowerCase().replace(/(.)\1+/g, "$1");
+}
+
 async function findOrderForMail(parsed: ParsedRetailerMail): Promise<MatchedOrder | null> {
+  const select = {
+    id: true,
+    status: true,
+    shippedAt: true,
+    receivedAt: true,
+    warehouseId: true,
+  } as const;
+
   if (parsed.orderNumber) {
     const suppliers = await db.supplier.findMany({ select: { id: true, name: true } });
+    const normalizedRetailer = normalizeSupplierName(parsed.retailer);
     const supplierIds = suppliers
-      .filter((supplier) => supplier.name.toLowerCase().includes(parsed.retailer))
+      .filter((supplier) => normalizeSupplierName(supplier.name).includes(normalizedRetailer))
       .map((supplier) => supplier.id);
     if (supplierIds.length > 0) {
       const order = await db.purchaseOrder.findFirst({
@@ -70,10 +83,20 @@ async function findOrderForMail(parsed: ParsedRetailerMail): Promise<MatchedOrde
           status: { not: "cancelled" },
         },
         orderBy: { createdAt: "desc" },
-        select: { id: true, status: true, shippedAt: true, receivedAt: true, warehouseId: true },
+        select,
       });
       if (order) return order;
     }
+    // Опечатки в названии поставщика («Wallmart»): ищем по одному номеру заказа.
+    const byNumber = await db.purchaseOrder.findFirst({
+      where: {
+        supplierOrderNumber: parsed.orderNumber,
+        status: { not: "cancelled" },
+      },
+      orderBy: { createdAt: "desc" },
+      select,
+    });
+    if (byNumber) return byNumber;
   }
   if (parsed.trackingNumber) {
     const shipment = await db.shipment.findFirst({
@@ -84,7 +107,7 @@ async function findOrderForMail(parsed: ParsedRetailerMail): Promise<MatchedOrde
     if (shipment?.purchaseOrderId) {
       return db.purchaseOrder.findUnique({
         where: { id: shipment.purchaseOrderId },
-        select: { id: true, status: true, shippedAt: true, receivedAt: true, warehouseId: true },
+        select,
       });
     }
   }
