@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { detectCarrier, normalizeTrackNumber } from "@/lib/carrier-detection";
+import {
+  carrierTrackingUrl,
+  detectCarrier,
+  normalizeTrackNumber,
+} from "@/lib/carrier-detection";
 
 describe("определение транспортной компании по трек-номеру", () => {
   it("нормализует пробелы, дефисы и регистр", () => {
@@ -62,5 +66,19 @@ describe("определение транспортной компании по 
     expect(detectCarrier("")).toBeNull();
     expect(detectCarrier("12345")).toBeNull();
     expect(detectCarrier("ABC")).toBeNull();
+  });
+
+  it("строит ссылки на официальный трекинг перевозчиков", () => {
+    expect(carrierTrackingUrl("UPS", "1Z999AA10123456784")).toBe(
+      "https://www.ups.com/track?tracknum=1Z999AA10123456784",
+    );
+    expect(carrierTrackingUrl("USPS", "9400111899223197428490")).toBe(
+      "https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490",
+    );
+    expect(carrierTrackingUrl("Evri", "H99AAA9999999999")).toContain(
+      "evri.com/track/parcel/H99AAA9999999999",
+    );
+    expect(carrierTrackingUrl("Target Local Delivery", "TLMD947500002415406")).toBeNull();
+    expect(carrierTrackingUrl("UPS", "")).toBeNull();
   });
 });

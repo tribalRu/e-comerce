@@ -472,6 +472,38 @@ describe("отслеживание отправок", () => {
       trackOrderShipment(order.id, { shipmentId: "missing-shipment", status: "delivered" }),
     ).rejects.toMatchObject({ status: 404, code: "SHIPMENT_NOT_FOUND" });
   });
+
+  it("выдача трек-номера переводит заказ в «Отправлен» и ставит дату отправки", async () => {
+    const { order } = await createPurchaseOrder(orderInput({ status: "paid" }));
+    const shipment = await trackOrderShipment(order.id, {
+      type: "supplier",
+      trackNumber: "1Z999AA10123456784",
+      carrier: "UPS",
+    });
+    expect(shipment.sentAt).not.toBeNull();
+    expect(shipment.status).toBe("in_transit");
+    expect((await getPurchaseOrder(order.id)).status).toBe("shipped_to_forwarder");
+  });
+
+  it("приёмка закрывает отправку: доставлено с датой получения", async () => {
+    const { order } = await createPurchaseOrder(orderInput({ status: "paid" }));
+    await trackOrderShipment(order.id, { type: "supplier", trackNumber: "TRK-2" });
+    const receivedAt = new Date("2026-12-10T00:00:00Z");
+    const received = await receivePurchaseOrder(order.id, { receivedAt });
+    expect(received.status).toBe("received");
+    const [shipment] = await getOrderShipments(order.id);
+    expect(shipment.status).toBe("delivered");
+    expect(shipment.receivedAt?.toISOString()).toBe("2026-12-10T00:00:00.000Z");
+  });
+
+  it("смена статуса на «получено» закрывает отправку", async () => {
+    const { order } = await createPurchaseOrder(orderInput({ status: "paid" }));
+    await trackOrderShipment(order.id, { type: "supplier", trackNumber: "TRK-3" });
+    await updatePurchaseOrderStatus(order.id, { status: "received" });
+    const [shipment] = await getOrderShipments(order.id);
+    expect(shipment.status).toBe("delivered");
+    expect(shipment.receivedAt).not.toBeNull();
+  });
 });
 
 describe("список заказов", () => {

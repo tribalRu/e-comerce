@@ -4,7 +4,7 @@ import { formatDate, formatUSD } from "@/lib/admin-theme";
 
 const STATUS_STEPS = ["Оформлен", "Оплачен", "Отправлен", "Доставлено"] as const;
 
-function statusStepIndex(status: string): number {
+export function orderProgressStepIndex(status: string): number {
   switch (status) {
     case "ordered":
       return 0;
@@ -30,17 +30,21 @@ function formatAmount(amount: number, currency: string): string {
 export function OrderStatusProgress({
   status,
   orderedAt,
+  sentAt,
+  receivedAt,
   paidUSD = 0,
   totalUSD = 0,
   currency = "USD",
 }: {
   status: string;
   orderedAt?: string | null;
+  sentAt?: string | null;
+  receivedAt?: string | null;
   paidUSD?: number;
   totalUSD?: number;
   currency?: string;
 }) {
-  const currentIndex = status === "cancelled" ? -1 : statusStepIndex(status);
+  const currentIndex = status === "cancelled" ? -1 : orderProgressStepIndex(status);
   return (
     <section className={cn(CARD_CLASS, "mb-4 px-6 py-5")}>
       <div className="flex items-start">
@@ -52,7 +56,11 @@ export function OrderStatusProgress({
               ? formatDate(orderedAt)
               : index === 1 && paidUSD > 0
                 ? `внесено ${formatAmount(paidUSD, currency)} из ${formatAmount(totalUSD, currency)}`
-                : null;
+                : index === 2 && sentAt
+                  ? formatDate(sentAt)
+                  : index === 3 && receivedAt
+                    ? formatDate(receivedAt)
+                    : null;
           return (
             <div
               key={label}

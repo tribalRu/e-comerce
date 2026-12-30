@@ -77,3 +77,29 @@ export function detectCarrier(trackNumber: string): string | null {
   }
   return null;
 }
+
+// Ссылки на официальные страницы отслеживания перевозчиков (без API и квот).
+const TRACKING_URL_BUILDERS: Record<string, (number: string) => string> = {
+  UPS: (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`,
+  FedEx: (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`,
+  USPS: (n) =>
+    `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`,
+  DHL: (n) =>
+    `https://www.dhl.com/global-en/home/tracking.html?tracking-id=${encodeURIComponent(n)}&submit=1`,
+  "Amazon Logistics": (n) =>
+    `https://track.amazon.com/tracking/${encodeURIComponent(n)}`,
+  OnTrac: (n) =>
+    `https://www.ontrac.com/tracking/?tracking_number=${encodeURIComponent(n)}`,
+  Evri: (n) =>
+    `https://www.evri.com/track/parcel/${encodeURIComponent(n)}/details`,
+  "Royal Mail": (n) =>
+    `https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(n)}`,
+  Veho: (n) => `https://track.shipveho.com/#/trackingid/${encodeURIComponent(n)}`,
+};
+
+export function carrierTrackingUrl(carrier: string, trackNumber: string): string | null {
+  const builder = TRACKING_URL_BUILDERS[carrier];
+  const trimmed = trackNumber.trim();
+  if (!builder || trimmed === "") return null;
+  return builder(trimmed);
+}

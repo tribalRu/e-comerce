@@ -40,6 +40,8 @@ import {
 } from "@/components/payment-account-options";
 import { OrderStatusProgress } from "@/components/order-status-progress";
 import { PaymentDetailsModal } from "@/components/payment-details-modal";
+import { CarrierButtonIcon } from "@/components/carrier-badge";
+import { DeliveryModal } from "@/components/delivery-modal";
 import {
   formatDate,
   formatDateTime,
@@ -163,6 +165,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [summaryTrackCarrierManual, setSummaryTrackCarrierManual] = useState(false);
   const [trackDialogError, setTrackDialogError] = useState<string | null>(null);
   const [trackDialogSaving, setTrackDialogSaving] = useState(false);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [trackSentAt, setTrackSentAt] = useState("");
   const [trackExpectedAt, setTrackExpectedAt] = useState("");
   const [trackNotes, setTrackNotes] = useState("");
@@ -514,6 +517,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         "не задан");
   const paymentsTotalUSD = order.payments.reduce((sum, payment) => sum + payment.amountUSD, 0);
   const summaryShipment = orderTrackShipment(order);
+  const deliveryCarrier =
+    (summaryShipment?.carrier ?? "").trim() ||
+    (summaryShipment ? detectCarrier(summaryShipment.trackNumber) ?? "" : "");
 
   const infoRow = (label: string, value: React.ReactNode) => (
     <div key={label}>
@@ -593,6 +599,8 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       <OrderStatusProgress
         status={order.status}
         orderedAt={order.orderedAt}
+        sentAt={summaryShipment?.sentAt ?? null}
+        receivedAt={order.receivedAt ?? summaryShipment?.receivedAt ?? null}
         paidUSD={order.paidUSD}
         totalUSD={order.totalUSD}
         currency={order.currency}
@@ -615,6 +623,20 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           <div>
             <div className="flex items-center gap-1">
               <dt className="text-xs text-gray-500">Трек-номер</dt>
+              <button
+                type="button"
+                onClick={() => setDeliveryOpen(true)}
+                aria-label={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
+                title={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
+                className={cn(
+                  "inline-flex h-5 items-center justify-center overflow-hidden transition-colors",
+                  deliveryCarrier
+                    ? "rounded-md hover:opacity-80"
+                    : "w-5 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100",
+                )}
+              >
+                <CarrierButtonIcon carrier={deliveryCarrier} />
+              </button>
               <button
                 type="button"
                 onClick={openTrackDialog}
@@ -1182,6 +1204,12 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           </form>
         </DialogContent>
       </Dialog>
+      <DeliveryModal
+        open={deliveryOpen}
+        onOpenChange={setDeliveryOpen}
+        order={order}
+        shipment={summaryShipment}
+      />
     </AdminShell>
   );
 }

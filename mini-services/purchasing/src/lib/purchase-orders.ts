@@ -8,6 +8,7 @@ import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { nextPurchaseOrderNumber } from "@/lib/purchase-number";
+import { computeDeliveryDays } from "@/lib/shipments";
 import { applyStockDelta } from "@/lib/stock";
 import type {
   CreatePurchaseOrderInput,
@@ -606,11 +607,40 @@ export async function updatePurchaseOrderStatus(
   if (input.exchangeRateSource !== undefined) data.exchangeRateSource = input.exchangeRateSource;
   if (input.comment !== undefined) data.comment = input.comment;
 
-  return db.purchaseOrder.update({
-    where: { id },
-    data,
-    include: PURCHASE_ORDER_INCLUDE,
+  return db.$transaction(async (tx) => {
+    if (input.status === "received") {
+      const receivedAt = input.receivedAt ?? new Date();
+      await markOrderShipmentsDelivered(tx, id, receivedAt);
+    }
+    return tx.purchaseOrder.update({
+      where: { id },
+      data,
+      include: PURCHASE_ORDER_INCLUDE,
+    });
   });
+}
+
+/** Приёмка заказа закрывает его отправки: статус «доставлено» и дата получения. */
+async function markOrderShipmentsDelivered(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  receivedAt: Date,
+): Promise<void> {
+  const shipments = await tx.shipment.findMany({
+    where: { purchaseOrderId: orderId },
+    select: { id: true, sentAt: true, deliveryDays: true },
+  });
+  for (const shipment of shipments) {
+    await tx.shipment.update({
+      where: { id: shipment.id },
+      data: {
+        status: "delivered",
+        receivedAt,
+        deliveryDays:
+          computeDeliveryDays(shipment.sentAt, receivedAt) ?? shipment.deliveryDays,
+      },
+    });
+  }
 }
 
 export async function recordOrderPayment(
@@ -758,11 +788,14 @@ export async function receivePurchaseOrder(
       return received >= item.quantity;
     });
 
+    const receivedAt = input.receivedAt ?? new Date();
+    if (allReceived) {
+      await markOrderShipmentsDelivered(tx, orderId, receivedAt);
+    }
+
     return tx.purchaseOrder.update({
       where: { id: orderId },
-      data: allReceived
-        ? { status: "received", receivedAt: input.receivedAt ?? new Date() }
-        : {},
+      data: allReceived ? { status: "received", receivedAt } : {},
       include: PURCHASE_ORDER_INCLUDE,
     });
   });

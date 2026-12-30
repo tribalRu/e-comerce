@@ -153,11 +153,20 @@ async function applyShipmentUpdate(
   let sentAt = input.sentAt === undefined ? existing.sentAt : input.sentAt;
   const expectedAt = input.expectedAt === undefined ? existing.expectedAt : input.expectedAt;
   let receivedAt = input.receivedAt === undefined ? existing.receivedAt : input.receivedAt;
-  const status = input.status ?? existing.status;
+  const trackNumber = input.trackNumber ?? existing.trackNumber;
+  const status =
+    input.status ??
+    (trackNumber.trim() !== "" && existing.status === "pending"
+      ? "in_transit"
+      : existing.status);
 
   const now = new Date();
   if (input.status === "in_transit" && !sentAt && input.sentAt !== null) sentAt = now;
   if (input.status === "delivered" && !receivedAt && input.receivedAt !== null) receivedAt = now;
+  // Выдача трек-номера фиксирует дату отправки, если её ещё не задали.
+  if (input.sentAt === undefined && trackNumber.trim() !== "" && sentAt === null) {
+    sentAt = now;
+  }
 
   const deliveryDays =
     input.deliveryDays ??
@@ -172,7 +181,7 @@ async function applyShipmentUpdate(
     ...(input.type !== undefined ? { type: input.type } : {}),
     ...(input.trackNumber !== undefined ? { trackNumber: input.trackNumber } : {}),
     ...(input.carrier !== undefined ? { carrier: input.carrier } : {}),
-    ...(input.status !== undefined ? { status } : {}),
+    status,
     ...(input.notes !== undefined ? { notes: input.notes } : {}),
     ...(input.purchaseOrderId !== undefined ? { purchaseOrderId: input.purchaseOrderId } : {}),
     ...(input.supplierId !== undefined ? { supplierId: input.supplierId } : {}),
@@ -220,6 +229,7 @@ export async function getOrderShipments(orderId: string): Promise<ShipmentView[]
 /**
  * Обновить отслеживание заказа: по shipmentId, по последней отправке нужного
  * типа или создать новую отправку supplier/forwarder, привязанную к заказу.
+ * Выдача трек-номера переводит заказ на этап «Отправлен».
  */
 export async function trackOrderShipment(
   orderId: string,
@@ -228,39 +238,54 @@ export async function trackOrderShipment(
   return db.$transaction(async (tx) => {
     const order = await tx.purchaseOrder.findUnique({
       where: { id: orderId },
-      select: { id: true, warehouseId: true },
+      select: { id: true, warehouseId: true, status: true },
     });
     if (!order) throw notFound("ORDER_NOT_FOUND", "Заказ поставщику не найден");
 
     const { shipmentId, ...update } = input;
+    let shipment: ShipmentView;
 
     if (shipmentId) {
       const existing = await tx.shipment.findFirst({
         where: { id: shipmentId, purchaseOrderId: orderId },
       });
       if (!existing) throw notFound("SHIPMENT_NOT_FOUND", "Отправка не найдена");
-      return applyShipmentUpdate(tx, existing, update);
+      shipment = await applyShipmentUpdate(tx, existing, update);
+    } else {
+      const existing = await tx.shipment.findFirst({
+        where: {
+          purchaseOrderId: orderId,
+          ...(update.type ? { type: update.type } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (existing) {
+        shipment = await applyShipmentUpdate(tx, existing, update);
+      } else {
+        const created = await tx.shipment.create({
+          data: {
+            type: update.type ?? "supplier",
+            purchaseOrderId: orderId,
+            toWarehouseId:
+              update.toWarehouseId === undefined
+                ? order.warehouseId ?? null
+                : update.toWarehouseId,
+          },
+        });
+        shipment = await applyShipmentUpdate(tx, created, update);
+      }
     }
 
-    const existing = await tx.shipment.findFirst({
-      where: {
-        purchaseOrderId: orderId,
-        ...(update.type ? { type: update.type } : {}),
-      },
-      orderBy: { createdAt: "desc" },
-    });
-    if (existing) return applyShipmentUpdate(tx, existing, update);
+    if (
+      shipment.trackNumber.trim() !== "" &&
+      (order.status === "draft" || order.status === "ordered" || order.status === "paid")
+    ) {
+      await tx.purchaseOrder.update({
+        where: { id: orderId },
+        data: { status: "shipped_to_forwarder" },
+      });
+    }
 
-    const created = await tx.shipment.create({
-      data: {
-        type: update.type ?? "supplier",
-        purchaseOrderId: orderId,
-        toWarehouseId:
-          update.toWarehouseId === undefined
-            ? order.warehouseId ?? null
-            : update.toWarehouseId,
-      },
-    });
-    return applyShipmentUpdate(tx, created, update);
+    return shipment;
   });
 }
