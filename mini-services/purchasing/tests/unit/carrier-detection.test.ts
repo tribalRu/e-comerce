@@ -16,6 +16,7 @@ describe("определение транспортной компании по 
     expect(detectCarrier("9400111899223197428490")).toBe("USPS");
     expect(detectCarrier("9400 1118 9922 3197 4284 90")).toBe("USPS");
     expect(detectCarrier("EC123456789US")).toBe("USPS");
+    expect(detectCarrier("420100119400111899223197428490123")).toBe("USPS");
   });
 
   it("распознаёт FedEx и DHL", () => {
@@ -25,11 +26,27 @@ describe("определение транспортной компании по 
     expect(detectCarrier("1234567890")).toBe("DHL");
     expect(detectCarrier("EC123456789DE")).toBe("DHL");
     expect(detectCarrier("JD014600006198324780")).toBe("DHL");
+    expect(detectCarrier("00340012345678901234")).toBe("DHL");
   });
 
-  it("распознаёт Amazon Logistics и OnTrac", () => {
+  it("распознаёт собственную доставку Amazon и Walmart", () => {
     expect(detectCarrier("TBA123456789012")).toBe("Amazon Logistics");
+    expect(detectCarrier("TBC123456789012")).toBe("Amazon Logistics");
+    expect(detectCarrier("TBM123456789012")).toBe("Amazon Logistics");
+    expect(detectCarrier("WTRN123456789012345")).toBe("Walmart WFS");
+  });
+
+  it("распознаёт OnTrac / LaserShip", () => {
     expect(detectCarrier("C12345678901234")).toBe("OnTrac");
+    expect(detectCarrier("D12345678901234")).toBe("OnTrac");
+    expect(detectCarrier("1LS1234567890123")).toBe("OnTrac");
+  });
+
+  it("распознаёт Evri и Royal Mail", () => {
+    expect(detectCarrier("H99AAA9999999999")).toBe("Evri");
+    expect(detectCarrier("1234567890123456")).toBe("Evri");
+    expect(detectCarrier("EVRI1234567890")).toBe("Evri");
+    expect(detectCarrier("AB123456789GB")).toBe("Royal Mail");
   });
 
   it("не угадывает для неоднозначных или пустых номеров", () => {
