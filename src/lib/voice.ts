@@ -64,8 +64,14 @@ export function detectVoiceSupport(environment: VoiceEnvironment): VoiceUnavaila
 }
 
 export interface SilenceDetectorOptions {
-  /** RMS (0..1) выше порога считается речью. */
+  /** Начальный порог громкости речи (RMS 0..1) — обычная комната. */
   rmsThreshold?: number;
+  /** Во сколько раз речь должна быть громче шумового фона. */
+  noiseRatio?: number;
+  /** Нижняя граница адаптивного порога (очень тихая комната). */
+  minThreshold?: number;
+  /** Верхняя граница адаптивного порога (очень шумная комната). */
+  maxThreshold?: number;
   /** Сколько речи должно накопиться, чтобы тишина считалась концом фразы. */
   speechMs?: number;
   /** Пауза после речи, после которой запись останавливается. */
@@ -85,28 +91,43 @@ export interface SilenceDetector {
 /**
  * Конечный автомат авто-остановки записи: подаём RMS сигнала и метку времени
  * (мс), получаем «продолжать» или «остановить». Короткий шум (клик) не
- * принимается за речь и сбрасывается.
+ * принимается за речь и сбрасывается. Порог речи подстраивается под шумовой
+ * фон (медленное среднее по тихим отсчётам): в шумной комнате пауза после
+ * фразы всё равно определяется, а в тихой ловится и тихая речь.
  */
 export function createSilenceDetector(options: SilenceDetectorOptions = {}): SilenceDetector {
-  const rmsThreshold = options.rmsThreshold ?? 0.02;
-  const speechMs = options.speechMs ?? 300;
-  const silenceMs = options.silenceMs ?? 1200;
-  const noSpeechMs = options.noSpeechMs ?? 4000;
-  const maxMs = options.maxMs ?? 12000;
+  const rmsThreshold = options.rmsThreshold ?? 0.03;
+  const noiseRatio = options.noiseRatio ?? 3;
+  const minThreshold = options.minThreshold ?? 0.012;
+  const maxThreshold = options.maxThreshold ?? 0.08;
+  const speechMs = options.speechMs ?? 250;
+  const silenceMs = options.silenceMs ?? 1000;
+  const noSpeechMs = options.noSpeechMs ?? 3000;
+  const maxMs = options.maxMs ?? 10_000;
 
   let startedAt: number | null = null;
   let previousAt: number | null = null;
   let loudMs = 0;
   let lastLoudAt: number | null = null;
+  // Шумовой фон: стартует так, чтобы начальный порог был rmsThreshold,
+  // и обновляется только на тихих отсчётах — речь не задирает порог.
+  let noiseFloor = rmsThreshold / noiseRatio;
+
+  const isSpeechLevel = (rms: number): boolean => {
+    const threshold = Math.min(maxThreshold, Math.max(minThreshold, noiseFloor * noiseRatio));
+    return rms >= threshold;
+  };
 
   return {
     feed(rms, nowMs) {
       if (startedAt === null) startedAt = nowMs;
       if (nowMs - startedAt >= maxMs) return "stop";
 
-      if (rms >= rmsThreshold) {
+      if (isSpeechLevel(rms)) {
         if (previousAt !== null) loudMs += Math.max(0, nowMs - previousAt);
         lastLoudAt = nowMs;
+      } else {
+        noiseFloor = noiseFloor * 0.88 + rms * 0.12;
       }
       previousAt = nowMs;
 

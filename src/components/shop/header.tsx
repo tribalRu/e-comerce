@@ -249,6 +249,13 @@ export function Header({
               placeholder="Что найти для вашей куклы?"
               className="h-10 rounded-full border-transparent bg-[#F7F7F7] pl-5 pr-[76px] text-[15px] placeholder:text-gray-500 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/25 sm:h-11"
             />
+            {/* Пока идёт запись — видно, что слушаем и что «стоп» жать не нужно */}
+            {voice.state === "recording" && (
+              <span className="pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 items-center gap-2 rounded-full bg-white px-3 py-1 text-[13px] font-semibold text-[#CC0000] shadow-sm sm:left-4">
+                <span className="size-2 animate-pulse rounded-full bg-[#CC0000]" aria-hidden="true" />
+                Говорите…
+              </span>
+            )}
             <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
               {/* Кнопка видна всегда, когда опция включена в админке: если браузер
                   не даёт микрофон (HTTP вместо HTTPS и т.п.), клик объяснит причину тостом */}
@@ -257,6 +264,13 @@ export function Header({
                   type="button"
                   onClick={voice.toggle}
                   disabled={voice.state === "processing"}
+                  title={
+                    voice.state === "recording"
+                      ? "Остановить запись"
+                      : voice.state === "processing"
+                        ? "Распознаю речь"
+                        : "Голосовой поиск — скажите фразу, запись остановится сама"
+                  }
                   aria-label={
                     voice.state === "recording"
                       ? "Остановить голосовой ввод"

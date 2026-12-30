@@ -178,12 +178,29 @@ export function useVoiceSearch({
     discardRef.current = false;
     chunksRef.current = [];
 
+    // AudioContext создаём синхронно, ещё внутри обработчика клика: на iOS Safari
+    // контекст, созданный после await getUserMedia, остаётся suspended — анализатор
+    // возвращает тишину и авто-остановка по паузе не срабатывает.
+    let audioContext: AudioContext | null = null;
+    try {
+      audioContext = new AudioContext();
+      if (audioContext.state === "suspended") {
+        void audioContext.resume().catch(() => {});
+      }
+    } catch {
+      audioContext = null;
+    }
+    const closeAudioContext = () => {
+      if (audioContext) void audioContext.close().catch(() => {});
+    };
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });
     } catch {
+      closeAudioContext();
       setVoiceState("idle");
       onErrorRef.current("mic-denied");
       return;
@@ -192,6 +209,7 @@ export function useVoiceSearch({
     // Пока ждали разрешение на микрофон, пользователь мог отменить запись
     if (discardRef.current || readVoiceState(stateRef) !== "recording") {
       stream.getTracks().forEach((track) => track.stop());
+      closeAudioContext();
       return;
     }
 
@@ -204,6 +222,7 @@ export function useVoiceSearch({
       });
     } catch {
       stream.getTracks().forEach((track) => track.stop());
+      closeAudioContext();
       setVoiceState("idle");
       onErrorRef.current("unavailable");
       return;
@@ -235,31 +254,34 @@ export function useVoiceSearch({
 
     recorder.start();
 
-    // VAD по громкости: авто-стоп после паузы или 12 с. Если AudioContext
-    // недоступен, запись просто остановит пользователь кнопкой/Escape.
-    try {
-      const audioContext = new AudioContext();
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 1024;
-      audioContext.createMediaStreamSource(stream).connect(analyser);
-      const samples = new Uint8Array(analyser.fftSize);
-      const detector = createSilenceDetector();
-      audioContextRef.current = audioContext;
+    // Авто-остановка по тишине: пауза после фразы (или молчание в начале) сама
+    // закрывает запись и запускает распознавание — кнопку «стоп» жать не нужно.
+    // Если анализатор недоступен, запись остановит пользователь кнопкой/Escape.
+    if (audioContext) {
+      try {
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        audioContext.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        const detector = createSilenceDetector();
+        audioContextRef.current = audioContext;
 
-      pollRef.current = setInterval(() => {
-        if (recorderRef.current !== recorder || recorder.state !== "recording") return;
-        analyser.getByteTimeDomainData(samples);
-        let sum = 0;
-        for (const sample of samples) {
-          const value = (sample - 128) / 128;
-          sum += value * value;
-        }
-        const rms = Math.sqrt(sum / samples.length);
-        const verdict: SilenceVerdict = detector.feed(rms, performance.now());
-        if (verdict === "stop") stopRecording(false);
-      }, VAD_POLL_MS);
-    } catch {
-      // Без анализа громкости запись остановит пользователь
+        pollRef.current = setInterval(() => {
+          if (recorderRef.current !== recorder || recorder.state !== "recording") return;
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (const sample of samples) {
+            const value = (sample - 128) / 128;
+            sum += value * value;
+          }
+          const rms = Math.sqrt(sum / samples.length);
+          const verdict: SilenceVerdict = detector.feed(rms, performance.now());
+          if (verdict === "stop") stopRecording(false);
+        }, VAD_POLL_MS);
+      } catch {
+        // Без анализа громкости запись остановит пользователь
+        closeAudioContext();
+      }
     }
   }, [releaseResources, sendAudio, setVoiceState, stopRecording]);
 
