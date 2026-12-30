@@ -1,4 +1,7 @@
 faster-whisper==1.2.1
+# av 16+ убрал аргумент metadata_errors из av.open(), который использует
+# faster-whisper 1.2.1 при декодировании аудио — нужна ветка 15.x.
+av==15.1.0
 fastapi==0.170.7
 uvicorn==0.58.0
 python-multipart==0.0.37
