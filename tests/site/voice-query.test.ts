@@ -3,6 +3,7 @@ import {
   VOICE_MAX_QUERY_LENGTH,
   cleanVoiceQuery,
   createSilenceDetector,
+  detectVoiceSupport,
   pickVoiceMimeType,
 } from "@/lib/voice";
 
@@ -43,6 +44,35 @@ describe("pickVoiceMimeType", () => {
 
   it("пусто, если браузер не умеет записывать аудио", () => {
     expect(pickVoiceMimeType(() => false)).toBe("");
+  });
+});
+
+describe("detectVoiceSupport", () => {
+  const supportedEnv = {
+    isSecureContext: true,
+    hasGetUserMedia: true,
+    hasMediaRecorder: true,
+    isTypeSupported: (mime: string) => mime === "audio/webm;codecs=opus",
+  };
+
+  it("null, когда окружение поддерживает запись", () => {
+    expect(detectVoiceSupport(supportedEnv)).toBeNull();
+  });
+
+  it("insecure на HTTP-странице (браузер не даст микрофон)", () => {
+    expect(
+      detectVoiceSupport({
+        ...supportedEnv,
+        isSecureContext: false,
+        hasGetUserMedia: false,
+      }),
+    ).toBe("insecure");
+  });
+
+  it("unsupported без getUserMedia, MediaRecorder или подходящего формата", () => {
+    expect(detectVoiceSupport({ ...supportedEnv, hasGetUserMedia: false })).toBe("unsupported");
+    expect(detectVoiceSupport({ ...supportedEnv, hasMediaRecorder: false })).toBe("unsupported");
+    expect(detectVoiceSupport({ ...supportedEnv, isTypeSupported: () => false })).toBe("unsupported");
   });
 });
 

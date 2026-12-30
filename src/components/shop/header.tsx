@@ -87,6 +87,14 @@ const VOICE_ERROR_MESSAGES: Record<VoiceSearchError, { title: string; descriptio
     title: "Не получилось распознать",
     description: "Проверьте соединение и попробуйте ещё раз",
   },
+  insecure: {
+    title: "Голосовой поиск работает по HTTPS",
+    description: "Откройте сайт по защищённому адресу (https://…) — браузер не даёт микрофон на HTTP-странице",
+  },
+  unsupported: {
+    title: "Браузер не поддерживает голосовой ввод",
+    description: "Откройте сайт в Chrome, Edge, Safari или Firefox",
+  },
 };
 
 export function Header({
@@ -242,7 +250,9 @@ export function Header({
               className="h-10 rounded-full border-transparent bg-[#F7F7F7] pl-5 pr-[76px] text-[15px] placeholder:text-gray-500 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/25 sm:h-11"
             />
             <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
-              {features.voiceSearch && voice.supported && (
+              {/* Кнопка видна всегда, когда опция включена в админке: если браузер
+                  не даёт микрофон (HTTP вместо HTTPS и т.п.), клик объяснит причину тостом */}
+              {features.voiceSearch && (
                 <button
                   type="button"
                   onClick={voice.toggle}

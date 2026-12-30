@@ -39,6 +39,30 @@ export function pickVoiceMimeType(isSupported: (mimeType: string) => boolean): s
   return "";
 }
 
+/** Почему голосовой ввод не может работать в этом окружении. */
+export type VoiceUnavailableReason = "insecure" | "unsupported";
+
+export interface VoiceEnvironment {
+  /** Страница открыта в защищённом контексте (HTTPS или localhost). */
+  isSecureContext: boolean;
+  /** Есть ли navigator.mediaDevices.getUserMedia. */
+  hasGetUserMedia: boolean;
+  /** Есть ли MediaRecorder. */
+  hasMediaRecorder: boolean;
+  isTypeSupported: (mimeType: string) => boolean;
+}
+
+/**
+ * Проверка возможностей браузера: null — можно записывать; "insecure" —
+ * страница открыта не по HTTPS (браузер не даст микрофон); "unsupported" —
+ * браузер не умеет записывать звук в подходящем формате.
+ */
+export function detectVoiceSupport(environment: VoiceEnvironment): VoiceUnavailableReason | null {
+  if (!environment.isSecureContext) return "insecure";
+  if (!environment.hasGetUserMedia || !environment.hasMediaRecorder) return "unsupported";
+  return pickVoiceMimeType(environment.isTypeSupported) === "" ? "unsupported" : null;
+}
+
 export interface SilenceDetectorOptions {
   /** RMS (0..1) выше порога считается речью. */
   rmsThreshold?: number;

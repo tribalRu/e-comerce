@@ -5,13 +5,16 @@
 // аудио в POST /api/voice/transcribe. Текст возвращается через onResult.
 //
 // Запись идёт только в защищённом контексте (HTTPS или localhost) — иначе
-// браузер не даёт доступ к микрофону, и supported=false.
+// браузер не даёт доступ к микрофону: supported=false, а toggle сообщает
+// причину через onError ("insecure" / "unsupported").
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   createSilenceDetector,
+  detectVoiceSupport,
   pickVoiceMimeType,
   type SilenceVerdict,
+  type VoiceUnavailableReason,
 } from "@/lib/voice";
 
 export type VoiceSearchState = "idle" | "recording" | "processing";
@@ -21,7 +24,8 @@ export type VoiceSearchError =
   | "empty"
   | "rate-limited"
   | "unavailable"
-  | "network";
+  | "network"
+  | VoiceUnavailableReason;
 
 export interface UseVoiceSearchOptions {
   onResult: (text: string) => void;
@@ -32,6 +36,8 @@ export interface UseVoiceSearchResult {
   state: VoiceSearchState;
   /** Браузер умеет записывать звук и страница открыта в защищённом контексте. */
   supported: boolean;
+  /** Почему запись недоступна (null — можно записывать). */
+  unavailableReason: VoiceUnavailableReason | null;
   /** Начать запись или остановить её (повторное нажатие отправляет аудио). */
   toggle: () => void;
   /** Отменить запись/распознавание без результата. */
@@ -47,12 +53,20 @@ function readVoiceState(ref: { current: VoiceSearchState }): VoiceSearchState {
 
 const subscribeNoop = () => () => {};
 
-function isVoiceSupported(): boolean {
-  if (typeof window === "undefined") return false;
-  if (!window.isSecureContext) return false;
-  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return false;
-  if (typeof MediaRecorder === "undefined") return false;
-  return pickVoiceMimeType((mimeType) => MediaRecorder.isTypeSupported(mimeType)) !== "";
+function currentVoiceUnavailableReason(): VoiceUnavailableReason | null {
+  if (typeof window === "undefined") return "unsupported";
+  const isSecureContext = window.isSecureContext === true;
+  if (!isSecureContext) return "insecure";
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+    return "unsupported";
+  }
+  if (typeof MediaRecorder === "undefined") return "unsupported";
+  return detectVoiceSupport({
+    isSecureContext,
+    hasGetUserMedia: true,
+    hasMediaRecorder: true,
+    isTypeSupported: (mimeType) => MediaRecorder.isTypeSupported(mimeType),
+  });
 }
 
 export function useVoiceSearch({
@@ -60,9 +74,14 @@ export function useVoiceSearch({
   onError,
 }: UseVoiceSearchOptions): UseVoiceSearchResult {
   const [state, setState] = useState<VoiceSearchState>("idle");
-  // Поддержка определяется на клиенте (на сервере — false, чтобы не было
-  // расхождения гидрации); на изменения не подписываемся — окружение статично.
-  const supported = useSyncExternalStore(subscribeNoop, isVoiceSupported, () => false);
+  // Поддержка определяется на клиенте (на сервере — null, «можно»); на изменения
+  // не подписываемся — окружение статично.
+  const unavailableReason = useSyncExternalStore(
+    subscribeNoop,
+    currentVoiceUnavailableReason,
+    () => null,
+  );
+  const supported = unavailableReason === null;
 
   const stateRef = useRef<VoiceSearchState>("idle");
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -154,7 +173,7 @@ export function useVoiceSearch({
   );
 
   const startRecording = useCallback(async () => {
-    if (stateRef.current !== "idle" || !isVoiceSupported()) return;
+    if (stateRef.current !== "idle" || currentVoiceUnavailableReason() !== null) return;
     setVoiceState("recording");
     discardRef.current = false;
     chunksRef.current = [];
@@ -257,6 +276,12 @@ export function useVoiceSearch({
 
   const toggle = useCallback(() => {
     if (stateRef.current === "idle") {
+      // Без HTTPS (или в браузере без MediaRecorder) не молчим, а объясняем причину
+      const reason = currentVoiceUnavailableReason();
+      if (reason) {
+        onErrorRef.current(reason);
+        return;
+      }
       void startRecording();
     } else if (stateRef.current === "recording") {
       stopRecording(false);
@@ -303,5 +328,5 @@ export function useVoiceSearch({
     };
   }, []);
 
-  return { state, supported, toggle, cancel };
+  return { state, supported, unavailableReason, toggle, cancel };
 }
