@@ -81,12 +81,14 @@ export function DeliveryModal({
   const trackingUrl = carrier ? carrierTrackingUrl(carrier, trackNumber) : null;
   const expectedAt = shipment?.expectedAt ?? null;
 
-  // Только события, доступные по этому трек-номеру (не события заказа).
+  // События этого трека + события заказа без трека (письма «отправлено/
+  // доставлено» без номера); события других трек-номеров не показываем.
   const trackEvents = sortByDate(
     normalizedTrack
-      ? (order.deliveryEvents ?? []).filter(
-          (event) => normalizeTrackNumber(event.trackingNumber) === normalizedTrack,
-        )
+      ? (order.deliveryEvents ?? []).filter((event) => {
+          const eventTrack = normalizeTrackNumber(event.trackingNumber);
+          return eventTrack === "" || eventTrack === normalizedTrack;
+        })
       : [],
   );
   const deliveryEventsList = [...trackEvents].reverse();

@@ -173,27 +173,7 @@ async function applyParsedMail(
         where: { purchaseOrderId: order.id, trackNumber: parsed.trackingNumber },
         orderBy: { createdAt: "desc" },
       });
-      if (existingShipment) {
-        const shipmentData: Prisma.ShipmentUncheckedUpdateInput = {};
-        if (!existingShipment.carrier.trim() && parsed.carrier) {
-          shipmentData.carrier = parsed.carrier;
-        }
-        if (!existingShipment.sentAt) {
-          shipmentData.sentAt = order.shippedAt ?? parsed.occurredAt;
-        }
-        if (parsed.status === "delivered") {
-          shipmentData.status = "delivered";
-          const receivedAt = existingShipment.receivedAt ?? parsed.occurredAt;
-          shipmentData.receivedAt = receivedAt;
-          const sentAt =
-            existingShipment.sentAt ?? order.shippedAt ?? null;
-          const days = computeDeliveryDays(sentAt, receivedAt);
-          if (days !== null) shipmentData.deliveryDays = days;
-        } else if (existingShipment.status === "pending") {
-          shipmentData.status = "in_transit";
-        }
-        await tx.shipment.update({ where: { id: existingShipment.id }, data: shipmentData });
-      } else {
+      if (!existingShipment) {
         await tx.shipment.create({
           data: {
             type: "supplier",
@@ -201,11 +181,56 @@ async function applyParsedMail(
             toWarehouseId: order.warehouseId ?? null,
             trackNumber: parsed.trackingNumber,
             carrier: parsed.carrier,
-            status: parsed.status === "delivered" ? "delivered" : "in_transit",
-            sentAt: order.shippedAt ?? parsed.occurredAt,
-            ...(parsed.status === "delivered" ? { receivedAt: parsed.occurredAt } : {}),
           },
         });
+      } else if (!existingShipment.carrier.trim() && parsed.carrier) {
+        await tx.shipment.update({
+          where: { id: existingShipment.id },
+          data: { carrier: parsed.carrier },
+        });
+      }
+    }
+
+    // Согласуем отправки заказа с накопленными событиями: события по этому
+    // треку и события заказа без трека задают статус/даты, независимо от
+    // порядка прихода писем.
+    const events = await tx.orderDeliveryEvent.findMany({
+      where: { purchaseOrderId: order.id },
+      orderBy: { occurredAt: "asc" },
+    });
+    const shipments = await tx.shipment.findMany({
+      where: { purchaseOrderId: order.id },
+    });
+    for (const shipment of shipments) {
+      const shipmentTrack = shipment.trackNumber.trim().toUpperCase();
+      const relevant = events.filter((event) => {
+        const eventTrack = event.trackingNumber.trim().toUpperCase();
+        return eventTrack === "" || (shipmentTrack !== "" && eventTrack === shipmentTrack);
+      });
+      if (relevant.length === 0) continue;
+      const shippedEvent = relevant.find((event) => event.status !== "delivered") ?? null;
+      const deliveredEvent =
+        [...relevant].reverse().find((event) => event.status === "delivered") ?? null;
+      const data: Prisma.ShipmentUncheckedUpdateInput = {};
+      if (!shipment.carrier.trim()) {
+        const carrierEvent = relevant.find((event) => event.carrier);
+        if (carrierEvent) data.carrier = carrierEvent.carrier;
+      }
+      if (!shipment.sentAt) {
+        data.sentAt = shippedEvent?.occurredAt ?? relevant[0].occurredAt;
+      }
+      if (deliveredEvent) {
+        data.status = "delivered";
+        const receivedAt = shipment.receivedAt ?? deliveredEvent.occurredAt;
+        data.receivedAt = receivedAt;
+        const sentAt = shipment.sentAt ?? shippedEvent?.occurredAt ?? null;
+        const days = computeDeliveryDays(sentAt, receivedAt);
+        if (days !== null) data.deliveryDays = days;
+      } else if (shipment.status === "pending") {
+        data.status = "in_transit";
+      }
+      if (Object.keys(data).length > 0) {
+        await tx.shipment.update({ where: { id: shipment.id }, data });
       }
     }
   });
