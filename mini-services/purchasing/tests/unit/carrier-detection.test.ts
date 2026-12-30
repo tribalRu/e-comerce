@@ -10,6 +10,8 @@ describe("определение транспортной компании по 
   it("распознаёт UPS", () => {
     expect(detectCarrier("1Z999AA10123456784")).toBe("UPS");
     expect(detectCarrier("1z 999 aa1 0123 4567 84")).toBe("UPS");
+    expect(detectCarrier("1Z2E24F1YW83447117")).toBe("UPS");
+    expect(detectCarrier("1ZY8F7540300494637")).toBe("UPS");
   });
 
   it("распознаёт USPS", () => {
@@ -23,6 +25,7 @@ describe("определение транспортной компании по 
     expect(detectCarrier("123456789012")).toBe("FedEx");
     expect(detectCarrier("123456789012345")).toBe("FedEx");
     expect(detectCarrier("770123456789012")).toBe("FedEx");
+    expect(detectCarrier("540937758243")).toBe("FedEx");
     expect(detectCarrier("12345678901234567890")).toBe("FedEx");
     expect(detectCarrier("1234567890")).toBe("DHL");
     expect(detectCarrier("EC123456789DE")).toBe("DHL");
@@ -35,12 +38,15 @@ describe("определение транспортной компании по 
     expect(detectCarrier("TBC123456789012")).toBe("Amazon Logistics");
     expect(detectCarrier("TBM123456789012")).toBe("Amazon Logistics");
     expect(detectCarrier("WTRN123456789012345")).toBe("Walmart WFS");
+    expect(detectCarrier("TLMD947500002415406")).toBe("Target Local Delivery");
   });
 
   it("распознаёт OnTrac / LaserShip и Veho", () => {
     expect(detectCarrier("C12345678901234")).toBe("OnTrac");
     expect(detectCarrier("D12345678901234")).toBe("OnTrac");
     expect(detectCarrier("1LS1234567890123")).toBe("OnTrac");
+    expect(detectCarrier("C12243947389044")).toBe("OnTrac");
+    expect(detectCarrier("C12243949515259")).toBe("OnTrac");
     expect(detectCarrier("VH482917360514")).toBe("Veho");
     expect(detectCarrier("VEHOATL482917360")).toBe("Veho");
   });

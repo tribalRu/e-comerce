@@ -29,6 +29,8 @@ const CARRIER_RULES: CarrierRule[] = [
   { carrier: "Amazon Logistics", pattern: /^TB[ACM]\d{10,}$/ },
   // Собственная доставка Walmart (WFS Multichannel, WTRN — номер до передачи курьеру)
   { carrier: "Walmart WFS", pattern: /^WTRN\d{10,}$/ },
+  // Собственная доставка Target (Target Last Mile Delivery / Shipt): TLMD + цифры
+  { carrier: "Target Local Delivery", pattern: /^TLMD\d{10,}$/ },
   // OnTrac (включая бывший LaserShip): C/D + 14 цифр, 1LS + цифры
   { carrier: "OnTrac", pattern: /^[CD]\d{14}$/ },
   { carrier: "OnTrac", pattern: /^1LS[0-9A-Z]{10,}$/ },
