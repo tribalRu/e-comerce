@@ -358,11 +358,13 @@ export function AdminShell({
 
 export function AdminPageHeader({
   title,
+  titleActions,
   description,
   back,
   actions,
 }: {
   title: string;
+  titleActions?: ReactNode;
   description?: string;
   back?: { href: string; label: string };
   actions?: ReactNode;
@@ -379,7 +381,12 @@ export function AdminPageHeader({
             {back.label}
           </a>
         ) : null}
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>
+          {titleActions ? (
+            <div className="flex items-center gap-1">{titleActions}</div>
+          ) : null}
+        </div>
         {description ? <p className="mt-1 text-sm text-gray-500">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

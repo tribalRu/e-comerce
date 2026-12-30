@@ -402,26 +402,13 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     <AdminShell active="orders">
       <AdminPageHeader
         title={`Заказ ${order.number}`}
-        description={`Создан ${formatDateTime(order.createdAt)}`}
-        back={{ href: "/", label: "К заказам" }}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold leading-none",
-                ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
-              )}
-            >
-              {ORDER_STATUS_LABELS[order.status] ?? order.status}
-            </span>
-            <span className="text-base font-bold text-gray-900 dark:text-gray-100">
-              {formatOrderAmount(order.totalUSD, order.currency)}
-            </span>
+        titleActions={
+          <>
             <Button
               asChild
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
+              className="size-8 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
             >
               <a
                 href={`/orders/${orderId}/edit`}
@@ -438,10 +425,27 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               onClick={() => setDeleteOpen(true)}
               aria-label={`Удалить заказ: ${order.number}`}
               title="Удалить"
-              className="size-9 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+              className="size-8 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
             >
               <Trash2 className="size-4" aria-hidden="true" />
             </Button>
+          </>
+        }
+        description={`Создан ${formatDateTime(order.createdAt)}`}
+        back={{ href: "/", label: "К заказам" }}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold leading-none",
+                ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
+              )}
+            >
+              {ORDER_STATUS_LABELS[order.status] ?? order.status}
+            </span>
+            <span className="text-base font-bold text-gray-900 dark:text-gray-100">
+              {formatOrderAmount(order.totalUSD, order.currency)}
+            </span>
             <Button
               type="button"
               onClick={() => {
