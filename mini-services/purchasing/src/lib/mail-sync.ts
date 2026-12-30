@@ -264,6 +264,16 @@ async function runSync(config: MailConfig): Promise<MailSyncResult> {
     const retryFrom = new Date(latest.processedAt.getTime() - 2 * DAY_MS);
     if (retryFrom > since) since = retryFrom;
   }
+  // Не нашедшие заказ письма перепроверяем, пока они в окне поиска.
+  const unmatched = await db.mailMessage.findMany({
+    where: { outcome: "unmatched" },
+    select: { receivedAt: true, processedAt: true },
+  });
+  for (const item of unmatched) {
+    const baseDate = item.receivedAt ?? item.processedAt;
+    const retryFrom = new Date(baseDate.getTime() - DAY_MS);
+    if (retryFrom < since) since = retryFrom;
+  }
 
   const client = new ImapFlow({
     host: config.host,
@@ -299,9 +309,11 @@ async function runSync(config: MailConfig): Promise<MailSyncResult> {
         const messageId = normalizedMessageId(mail, message.source);
         const already = await db.mailMessage.findUnique({
           where: { messageId },
-          select: { id: true },
+          select: { id: true, outcome: true },
         });
-        if (already) continue;
+        // Успешно обработанные/проигнорированные письма не трогаем;
+        // unmatched перепроверяем — вдруг у заказа уже появился номер.
+        if (already && already.outcome !== "unmatched") continue;
 
         const base = {
           messageId,
@@ -318,30 +330,45 @@ async function runSync(config: MailConfig): Promise<MailSyncResult> {
         });
         if (!parsed) {
           result.ignored += 1;
-          await db.mailMessage.create({ data: { ...base, outcome: "ignored" } });
+          if (already) {
+            await db.mailMessage.update({
+              where: { id: already.id },
+              data: { outcome: "ignored", note: "", processedAt: new Date() },
+            });
+          } else {
+            await db.mailMessage.create({ data: { ...base, outcome: "ignored" } });
+          }
           continue;
         }
         try {
           const applied = await applyParsedMail(parsed, messageId);
           if (applied.outcome === "applied") result.applied += 1;
           else result.unmatched += 1;
-          await db.mailMessage.create({
-            data: {
-              ...base,
-              outcome: applied.outcome,
-              note: applied.note,
-              purchaseOrderId: applied.orderId ?? null,
-            },
-          });
+          const mailData = {
+            ...base,
+            outcome: applied.outcome,
+            note: applied.note,
+            purchaseOrderId: applied.orderId ?? null,
+          };
+          if (already) {
+            await db.mailMessage.update({
+              where: { id: already.id },
+              data: { ...mailData, processedAt: new Date() },
+            });
+          } else {
+            await db.mailMessage.create({ data: mailData });
+          }
         } catch (error) {
           result.ignored += 1;
-          await db.mailMessage.create({
-            data: {
-              ...base,
-              outcome: "ignored",
-              note: error instanceof Error ? error.message : "Не удалось обработать письмо",
-            },
-          });
+          const note = error instanceof Error ? error.message : "Не удалось обработать письмо";
+          if (already) {
+            await db.mailMessage.update({
+              where: { id: already.id },
+              data: { outcome: "ignored", note, processedAt: new Date() },
+            });
+          } else {
+            await db.mailMessage.create({ data: { ...base, outcome: "ignored", note } });
+          }
         }
       }
     } finally {
