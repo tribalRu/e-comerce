@@ -22,6 +22,7 @@ describe("определение транспортной компании по 
   it("распознаёт FedEx и DHL", () => {
     expect(detectCarrier("123456789012")).toBe("FedEx");
     expect(detectCarrier("123456789012345")).toBe("FedEx");
+    expect(detectCarrier("770123456789012")).toBe("FedEx");
     expect(detectCarrier("12345678901234567890")).toBe("FedEx");
     expect(detectCarrier("1234567890")).toBe("DHL");
     expect(detectCarrier("EC123456789DE")).toBe("DHL");
@@ -36,10 +37,12 @@ describe("определение транспортной компании по 
     expect(detectCarrier("WTRN123456789012345")).toBe("Walmart WFS");
   });
 
-  it("распознаёт OnTrac / LaserShip", () => {
+  it("распознаёт OnTrac / LaserShip и Veho", () => {
     expect(detectCarrier("C12345678901234")).toBe("OnTrac");
     expect(detectCarrier("D12345678901234")).toBe("OnTrac");
     expect(detectCarrier("1LS1234567890123")).toBe("OnTrac");
+    expect(detectCarrier("VH482917360514")).toBe("Veho");
+    expect(detectCarrier("VEHOATL482917360")).toBe("Veho");
   });
 
   it("распознаёт Evri и Royal Mail", () => {

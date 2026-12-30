@@ -32,6 +32,10 @@ const CARRIER_RULES: CarrierRule[] = [
   // OnTrac (включая бывший LaserShip): C/D + 14 цифр, 1LS + цифры
   { carrier: "OnTrac", pattern: /^[CD]\d{14}$/ },
   { carrier: "OnTrac", pattern: /^1LS[0-9A-Z]{10,}$/ },
+  // Veho (last-mile доставка Target и др.): VH + 12 символов, либо
+  // штрихкод VEHO + 3 буквы + 9 цифр
+  { carrier: "Veho", pattern: /^VH[0-9A-Z]{12}$/ },
+  { carrier: "Veho", pattern: /^VEHO[A-Z]{3}\d{9}$/ },
   // USPS: полный штрихкод с ZIP (420 + 5 цифр ZIP + IMpb 92–95…)
   { carrier: "USPS", pattern: /^420\d{5}(?:92|93|94|95)\d{16,}$/ },
   // USPS IMpb: 20–22 цифры, префиксы 92/93/94/95
