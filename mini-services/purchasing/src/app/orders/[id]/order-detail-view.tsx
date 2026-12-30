@@ -599,7 +599,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       <OrderStatusProgress
         status={order.status}
         orderedAt={order.orderedAt}
-        sentAt={summaryShipment?.sentAt ?? null}
+        sentAt={order.shippedAt ?? summaryShipment?.sentAt ?? null}
         receivedAt={order.receivedAt ?? summaryShipment?.receivedAt ?? null}
         paidUSD={order.paidUSD}
         totalUSD={order.totalUSD}
@@ -1209,6 +1209,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         onOpenChange={setDeliveryOpen}
         order={order}
         shipment={summaryShipment}
+        onRefresh={load}
       />
     </AdminShell>
   );

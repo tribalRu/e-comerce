@@ -194,6 +194,18 @@ export interface ShipmentView {
   createdAt: string;
 }
 
+export interface DeliveryEventView {
+  id: string;
+  purchaseOrderId: string;
+  source: string;
+  status: string;
+  description: string;
+  trackingNumber: string;
+  carrier: string;
+  occurredAt: string;
+  createdAt: string;
+}
+
 export interface PurchaseOrderView {
   id: string;
   number: string;
@@ -214,6 +226,7 @@ export interface PurchaseOrderView {
   exchangeRateSource: string | null;
   orderedAt: string | null;
   paidAt: string | null;
+  shippedAt: string | null;
   expectedAt: string | null;
   receivedAt: string | null;
   comment: string;
@@ -224,5 +237,6 @@ export interface PurchaseOrderView {
   warehouse: { id: string; name: string; kind: string } | null;
   items: PurchaseOrderItemView[];
   payments: PaymentView[];
+  deliveryEvents: DeliveryEventView[];
   shipments: ShipmentView[];
 }

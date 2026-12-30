@@ -1,8 +1,9 @@
 "use client";
 
-// Модалка отслеживания доставки: прогресс по общей шкале заказа
-// (Оформлен → Оплачен → Отправлен → Доставлено) и события с датами.
+// Модалка отслеживания доставки: прогресс по общей шкале заказа,
+// события доставки из писем магазинов и обновление почты.
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,36 +14,67 @@ import {
 } from "@/components/ui/dialog";
 import { CarrierBadge } from "@/components/carrier-badge";
 import { orderProgressStepIndex } from "@/components/order-status-progress";
-import { formatDate } from "@/lib/admin-theme";
+import { formatDate, formatDateTime } from "@/lib/admin-theme";
 import type { PurchaseOrderView, ShipmentView } from "@/lib/admin-types";
 import { carrierTrackingUrl, detectCarrier } from "@/lib/carrier-detection";
 import { SHIPMENT_STATUS_CLASSES, SHIPMENT_STATUS_LABELS } from "@/lib/purchase-ui";
-import { OUTLINE_PILL_BUTTON_CLASS } from "@/lib/ui";
+import { ERROR_BANNER_CLASS, OUTLINE_PILL_BUTTON_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
 
 const STEPS = ["Оформлен", "Оплачен", "Отправлен", "Доставлено"] as const;
+
+const EVENT_STATUS_LABELS: Record<string, string> = {
+  shipped: "Отправлено",
+  out_for_delivery: "В пути — доставляется",
+  in_transit: "В пути",
+  delivered: "Доставлено",
+  exception: "Задержка",
+  returned: "Возврат",
+};
+
+const EVENT_DOT_CLASSES: Record<string, string> = {
+  shipped: "bg-sky-500",
+  out_for_delivery: "bg-amber-500",
+  in_transit: "bg-sky-500",
+  delivered: "bg-emerald-600 dark:bg-[#4ADE80]",
+  exception: "bg-amber-600",
+  returned: "bg-[#CC0000]",
+};
+
+interface MailSyncResponse {
+  configured?: boolean;
+  applied?: number;
+  error?: string;
+}
 
 export function DeliveryModal({
   open,
   onOpenChange,
   order,
   shipment,
+  onRefresh,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   order: PurchaseOrderView;
   shipment: ShipmentView | null;
+  onRefresh: () => Promise<void>;
 }) {
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const autoSyncKey = useRef<string | null>(null);
+
   const trackNumber = shipment?.trackNumber.trim() ?? "";
   const carrier =
     (shipment?.carrier ?? "").trim() || (detectCarrier(trackNumber) ?? "");
   const trackingUrl = carrier ? carrierTrackingUrl(carrier, trackNumber) : null;
   const orderedAt = order.orderedAt;
   const paidAt = order.paidAt;
-  const sentAt = shipment?.sentAt ?? null;
+  const sentAt = order.shippedAt ?? shipment?.sentAt ?? null;
   const receivedAt = order.receivedAt ?? shipment?.receivedAt ?? null;
   const expectedAt = shipment?.expectedAt ?? null;
+  const events = order.deliveryEvents ?? [];
 
   const currentIndex = order.status === "cancelled" ? -1 : orderProgressStepIndex(order.status);
   const steps = [
@@ -51,24 +83,55 @@ export function DeliveryModal({
     { label: STEPS[2], date: sentAt },
     { label: STEPS[3], date: receivedAt },
   ];
-  const events = [
-    { label: "Заказ оформлен", date: orderedAt },
-    { label: "Заказ оплачен", date: paidAt },
-    {
-      label: trackNumber ? "Отправлен — трек-номер выдан" : "Отправлен",
-      date: sentAt,
+
+  const runMailSync = useCallback(
+    async (force: boolean) => {
+      setSyncing(true);
+      setSyncError(null);
+      const response = await fetch(
+        `/api/admin/mail/sync${force ? "?force=1" : ""}`,
+        { method: "POST" },
+      ).catch(() => null);
+      setSyncing(false);
+      if (!response?.ok) {
+        const data = (await response?.json().catch(() => null)) as MailSyncResponse | null;
+        setSyncError(data?.error ?? "Не удалось проверить почту");
+        return;
+      }
+      const data = (await response.json().catch(() => null)) as MailSyncResponse | null;
+      if (data?.error) setSyncError(data.error);
+      if ((data?.applied ?? 0) > 0) {
+        await onRefresh();
+      }
     },
-    { label: "Доставлено", date: receivedAt },
-  ];
+    [onRefresh],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      autoSyncKey.current = null;
+      setSyncError(null);
+      return;
+    }
+    if (autoSyncKey.current === order.id) return;
+    autoSyncKey.current = order.id;
+    void runMailSync(false);
+  }, [open, order.id, runMailSync]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Доставка</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-4">
+          {syncError ? (
+            <div role="alert" className={ERROR_BANNER_CLASS}>
+              {syncError}
+            </div>
+          ) : null}
+
           <div className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {carrier ? <CarrierBadge carrier={carrier} /> : null}
@@ -179,40 +242,73 @@ export function DeliveryModal({
 
           <div className="border-t border-gray-100 dark:border-white/10" />
 
-          <ul className="grid gap-2.5">
-            {events.map((event) => {
-              const done = Boolean(event.date);
-              return (
-                <li key={event.label} className="flex items-start gap-3">
-                  <span
-                    className={cn(
-                      "mt-1.5 size-2 shrink-0 rounded-full",
-                      done
-                        ? "bg-emerald-600 dark:bg-[#4ADE80]"
-                        : "bg-gray-300 dark:bg-[#34343A]",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 text-sm",
-                      done
-                        ? "font-medium text-gray-900 dark:text-gray-100"
-                        : "text-gray-500 dark:text-gray-400",
-                    )}
-                  >
-                    {event.label}
-                  </span>
-                  <span className="shrink-0 text-sm tabular-nums text-gray-600 dark:text-gray-300">
-                    {event.date ? formatDate(event.date) : "—"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="grid gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                События доставки
+              </h3>
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                из писем магазинов
+              </span>
+            </div>
+            {events.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {syncing
+                  ? "Проверяем почту…"
+                  : "Событий пока нет. Нажмите «Обновить», чтобы проверить почту."}
+              </p>
+            ) : (
+              <ul className="grid max-h-72 gap-3 overflow-y-auto pr-1">
+                {events.map((event) => (
+                  <li key={event.id} className="flex items-start gap-3">
+                    <span
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        EVENT_DOT_CLASSES[event.status] ?? "bg-gray-400",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                        {EVENT_STATUS_LABELS[event.status] ?? event.status}
+                      </p>
+                      {event.description ? (
+                        <p className="mt-0.5 break-words text-xs text-gray-500 dark:text-gray-400">
+                          {event.description}
+                        </p>
+                      ) : null}
+                      {event.trackingNumber ? (
+                        <p className="mt-0.5 break-all font-mono text-xs text-gray-500 dark:text-gray-400">
+                          {event.trackingNumber}
+                          {event.carrier ? ` · ${event.carrier}` : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-xs tabular-nums text-gray-600 dark:text-gray-300">
+                      {formatDateTime(event.occurredAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
         <DialogFooter className="gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={syncing}
+            onClick={() => void runMailSync(true)}
+            className={cn("h-10 px-4", OUTLINE_PILL_BUTTON_CLASS)}
+          >
+            {syncing ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="size-4" aria-hidden="true" />
+            )}
+            Обновить
+          </Button>
           <Button
             type="button"
             variant="outline"

@@ -238,7 +238,7 @@ export async function trackOrderShipment(
   return db.$transaction(async (tx) => {
     const order = await tx.purchaseOrder.findUnique({
       where: { id: orderId },
-      select: { id: true, warehouseId: true, status: true },
+      select: { id: true, warehouseId: true, status: true, shippedAt: true },
     });
     if (!order) throw notFound("ORDER_NOT_FOUND", "Заказ поставщику не найден");
 
@@ -282,7 +282,10 @@ export async function trackOrderShipment(
     ) {
       await tx.purchaseOrder.update({
         where: { id: orderId },
-        data: { status: "shipped_to_forwarder" },
+        data: {
+          status: "shipped_to_forwarder",
+          shippedAt: order.shippedAt ?? shipment.sentAt ?? new Date(),
+        },
       });
     }
 

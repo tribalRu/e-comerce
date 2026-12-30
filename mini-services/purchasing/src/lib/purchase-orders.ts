@@ -23,6 +23,7 @@ export const PURCHASE_ORDER_INCLUDE = {
   warehouse: { select: { id: true, name: true, kind: true } },
   items: true,
   payments: { orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }] },
+  deliveryEvents: { orderBy: { occurredAt: "desc" } },
   shipments: {
     orderBy: { createdAt: "asc" },
     include: {
@@ -39,6 +40,12 @@ export type PurchaseOrderView = Prisma.PurchaseOrderGetPayload<{
 }>;
 
 const MAX_AMOUNT = 2_000_000_000;
+
+const SHIPPED_STATUSES: ReadonlySet<string> = new Set([
+  "shipped_to_forwarder",
+  "at_forwarder",
+  "shipped_to_store",
+]);
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -275,6 +282,8 @@ export async function createPurchaseOrder(
       ? now
       : null);
   const receivedAt = status === "received" ? now : null;
+  const shippedAt =
+    SHIPPED_STATUSES.has(status) || status === "received" ? now : null;
 
   const items = input.items.map((item) => {
     const itemTotalUSD = item.unitUSD * item.quantity;
@@ -351,6 +360,7 @@ export async function createPurchaseOrder(
           exchangeRateSource: input.exchangeRateSource ?? null,
           orderedAt,
           paidAt,
+          shippedAt,
           expectedAt: input.expectedAt ?? null,
           receivedAt,
           comment: input.comment,
@@ -531,6 +541,7 @@ export async function updatePurchaseOrder(
     };
     if (input.paidAt !== undefined) data.paidAt = input.paidAt;
     else if (status === "paid" && existing.paidAt === null) data.paidAt = now;
+    if (SHIPPED_STATUSES.has(status) && existing.shippedAt === null) data.shippedAt = now;
     if (status === "received" && existing.receivedAt === null) data.receivedAt = now;
     if (status !== "draft" && status !== "cancelled" && existing.orderedAt === null) {
       data.orderedAt = now;
@@ -597,6 +608,10 @@ export async function updatePurchaseOrderStatus(
 
   if (input.paidAt !== undefined) data.paidAt = input.paidAt;
   else if (input.status === "paid" && existing.paidAt === null) data.paidAt = now;
+
+  if (SHIPPED_STATUSES.has(input.status) && existing.shippedAt === null) {
+    data.shippedAt = now;
+  }
 
   if (input.expectedAt !== undefined) data.expectedAt = input.expectedAt;
 

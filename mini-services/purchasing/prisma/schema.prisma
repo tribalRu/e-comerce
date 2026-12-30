@@ -213,6 +213,7 @@ model PurchaseOrder {
   // Даты (ручные, из таблицы учёта закупок)
   orderedAt   DateTime? // дата предзаказа
   paidAt      DateTime? // дата оплаты
+  shippedAt   DateTime? // дата отправки (выдача трека / письмо «отправлено»)
   expectedAt  DateTime? // ожидаемая дата получения
   receivedAt  DateTime? // факт получения на склад
   comment     String   @default("")
@@ -221,6 +222,7 @@ model PurchaseOrder {
   items       PurchaseOrderItem[]
   payments    Payment[]
   shipments   Shipment[] @relation("OrderShipments")
+  deliveryEvents OrderDeliveryEvent[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -401,4 +403,44 @@ model ExchangeRate {
   createdAt DateTime @default(now())
 
   @@index([source, date])
+}
+
+// Событие доставки заказа от внешнего источника (письма магазинов,
+// будущие адаптеры перевозчиков). Связывается с общей шкалой заказа:
+// shipped → «Отправлен», delivered → «Доставлено» с датой.
+model OrderDeliveryEvent {
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  // email | carrier | manual
+  source          String        @default("email")
+  // shipped | out_for_delivery | in_transit | delivered | exception | returned
+  status          String
+  // Текст уведомления (тема письма / формулировка перевозчика)
+  description     String        @default("")
+  trackingNumber  String        @default("")
+  carrier         String        @default("")
+  occurredAt      DateTime
+  // Ключ дедупликации (Message-ID письма + статус + трек)
+  dedupeKey       String        @unique
+  createdAt       DateTime      @default(now())
+
+  @@index([purchaseOrderId, occurredAt])
+}
+
+// Журнал обработанных писем (дедупликация по Message-ID и настройка
+// повторного опроса почты от последнего обработанного письма).
+model MailMessage {
+  id              String   @id @default(cuid())
+  messageId       String   @unique
+  fromAddress     String   @default("")
+  subject         String   @default("")
+  receivedAt      DateTime?
+  processedAt     DateTime @default(now())
+  // applied | unmatched | ignored
+  outcome         String   @default("")
+  note            String   @default("")
+  purchaseOrderId String?
+
+  @@index([receivedAt])
 }

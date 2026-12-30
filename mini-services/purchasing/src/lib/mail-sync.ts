@@ -1,0 +1,360 @@
+// Синхронизация почты Gmail (IMAP): читаем письма Amazon/Walmart/Target,
+// разбираем события доставки и привязываем их к заказам поставщику.
+
+import { createHash } from "node:crypto";
+import { ImapFlow } from "imapflow";
+import { simpleParser, type ParsedMail } from "mailparser";
+import type { Prisma } from "@/generated/prisma";
+import { db } from "@/lib/db";
+import { parseRetailerMail, type ParsedRetailerMail } from "@/lib/mail-parsing";
+import { computeDeliveryDays } from "@/lib/shipments";
+
+const SENDER_DOMAINS = ["amazon.com", "walmart.com", "target.com"];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_MESSAGES_PER_SYNC = 500;
+
+export interface MailSyncResult {
+  configured: boolean;
+  fetched: number;
+  applied: number;
+  unmatched: number;
+  ignored: number;
+  skipped?: boolean;
+  error?: string;
+}
+
+interface MailConfig {
+  user: string;
+  password: string;
+  host: string;
+  port: number;
+  mailbox: string;
+}
+
+function mailConfig(): MailConfig | null {
+  const user = (process.env.GMAIL_USER ?? "").trim();
+  const password = (process.env.GMAIL_APP_PASSWORD ?? "").replace(/\s+/g, "");
+  if (!user || !password) return null;
+  const portNumber = Number(process.env.GMAIL_IMAP_PORT ?? "993");
+  return {
+    user,
+    password,
+    host: (process.env.GMAIL_IMAP_HOST ?? "imap.gmail.com").trim() || "imap.gmail.com",
+    port: Number.isFinite(portNumber) && portNumber > 0 ? portNumber : 993,
+    mailbox: (process.env.GMAIL_MAILBOX ?? "INBOX").trim() || "INBOX",
+  };
+}
+
+export function isMailConfigured(): boolean {
+  return mailConfig() !== null;
+}
+
+interface MatchedOrder {
+  id: string;
+  status: string;
+  shippedAt: Date | null;
+  receivedAt: Date | null;
+  warehouseId: string | null;
+}
+
+async function findOrderForMail(parsed: ParsedRetailerMail): Promise<MatchedOrder | null> {
+  if (parsed.orderNumber) {
+    const suppliers = await db.supplier.findMany({ select: { id: true, name: true } });
+    const supplierIds = suppliers
+      .filter((supplier) => supplier.name.toLowerCase().includes(parsed.retailer))
+      .map((supplier) => supplier.id);
+    if (supplierIds.length > 0) {
+      const order = await db.purchaseOrder.findFirst({
+        where: {
+          supplierOrderNumber: parsed.orderNumber,
+          supplierId: { in: supplierIds },
+          status: { not: "cancelled" },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true, shippedAt: true, receivedAt: true, warehouseId: true },
+      });
+      if (order) return order;
+    }
+  }
+  if (parsed.trackingNumber) {
+    const shipment = await db.shipment.findFirst({
+      where: { trackNumber: parsed.trackingNumber },
+      orderBy: { createdAt: "desc" },
+      select: { purchaseOrderId: true },
+    });
+    if (shipment?.purchaseOrderId) {
+      return db.purchaseOrder.findUnique({
+        where: { id: shipment.purchaseOrderId },
+        select: { id: true, status: true, shippedAt: true, receivedAt: true, warehouseId: true },
+      });
+    }
+  }
+  return null;
+}
+
+async function applyParsedMail(
+  parsed: ParsedRetailerMail,
+  messageId: string,
+): Promise<{ outcome: "applied" | "unmatched"; orderId?: string; note: string }> {
+  const order = await findOrderForMail(parsed);
+  if (!order) {
+    return {
+      outcome: "unmatched",
+      note: `order=${parsed.orderNumber} track=${parsed.trackingNumber}`,
+    };
+  }
+
+  const dedupeKey = `${messageId}:${parsed.status}:${parsed.trackingNumber}`;
+
+  await db.$transaction(async (tx) => {
+    const existingEvent = await tx.orderDeliveryEvent.findUnique({
+      where: { dedupeKey },
+      select: { id: true },
+    });
+    if (!existingEvent) {
+      await tx.orderDeliveryEvent.create({
+        data: {
+          purchaseOrderId: order.id,
+          source: "email",
+          status: parsed.status,
+          description: parsed.description,
+          trackingNumber: parsed.trackingNumber,
+          carrier: parsed.carrier,
+          occurredAt: parsed.occurredAt,
+          dedupeKey,
+        },
+      });
+    }
+
+    const orderData: Prisma.PurchaseOrderUncheckedUpdateInput = {};
+    if (parsed.status === "delivered") {
+      if (order.status !== "received" && order.status !== "cancelled") {
+        orderData.status = "received";
+      }
+      if (!order.receivedAt) orderData.receivedAt = parsed.occurredAt;
+    } else {
+      if (
+        order.status === "draft" ||
+        order.status === "ordered" ||
+        order.status === "paid"
+      ) {
+        orderData.status = "shipped_to_forwarder";
+      }
+      if (!order.shippedAt) orderData.shippedAt = parsed.occurredAt;
+    }
+    if (Object.keys(orderData).length > 0) {
+      await tx.purchaseOrder.update({ where: { id: order.id }, data: orderData });
+    }
+
+    if (parsed.trackingNumber) {
+      const existingShipment = await tx.shipment.findFirst({
+        where: { purchaseOrderId: order.id, trackNumber: parsed.trackingNumber },
+        orderBy: { createdAt: "desc" },
+      });
+      if (existingShipment) {
+        const shipmentData: Prisma.ShipmentUncheckedUpdateInput = {};
+        if (!existingShipment.carrier.trim() && parsed.carrier) {
+          shipmentData.carrier = parsed.carrier;
+        }
+        if (!existingShipment.sentAt) {
+          shipmentData.sentAt = order.shippedAt ?? parsed.occurredAt;
+        }
+        if (parsed.status === "delivered") {
+          shipmentData.status = "delivered";
+          const receivedAt = existingShipment.receivedAt ?? parsed.occurredAt;
+          shipmentData.receivedAt = receivedAt;
+          const sentAt =
+            existingShipment.sentAt ?? order.shippedAt ?? null;
+          const days = computeDeliveryDays(sentAt, receivedAt);
+          if (days !== null) shipmentData.deliveryDays = days;
+        } else if (existingShipment.status === "pending") {
+          shipmentData.status = "in_transit";
+        }
+        await tx.shipment.update({ where: { id: existingShipment.id }, data: shipmentData });
+      } else {
+        await tx.shipment.create({
+          data: {
+            type: "supplier",
+            purchaseOrderId: order.id,
+            toWarehouseId: order.warehouseId ?? null,
+            trackNumber: parsed.trackingNumber,
+            carrier: parsed.carrier,
+            status: parsed.status === "delivered" ? "delivered" : "in_transit",
+            sentAt: order.shippedAt ?? parsed.occurredAt,
+            ...(parsed.status === "delivered" ? { receivedAt: parsed.occurredAt } : {}),
+          },
+        });
+      }
+    }
+  });
+
+  return { outcome: "applied", orderId: order.id, note: "" };
+}
+
+function normalizedMessageId(mail: ParsedMail, source: Buffer | string): string {
+  const fromHeader = mail.messageId?.trim();
+  if (fromHeader) return fromHeader;
+  return `sha256:${createHash("sha256").update(source).digest("hex")}`;
+}
+
+async function runSync(config: MailConfig): Promise<MailSyncResult> {
+  const result: MailSyncResult = {
+    configured: true,
+    fetched: 0,
+    applied: 0,
+    unmatched: 0,
+    ignored: 0,
+  };
+
+  const daysRaw = Number(process.env.MAIL_SYNC_DAYS ?? "30");
+  const days = Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : 30;
+  let since = new Date(Date.now() - days * DAY_MS);
+  const latest = await db.mailMessage.findFirst({
+    orderBy: { processedAt: "desc" },
+    select: { processedAt: true },
+  });
+  if (latest) {
+    const retryFrom = new Date(latest.processedAt.getTime() - 2 * DAY_MS);
+    if (retryFrom > since) since = retryFrom;
+  }
+
+  const client = new ImapFlow({
+    host: config.host,
+    port: config.port,
+    secure: true,
+    auth: { user: config.user, pass: config.password },
+    logger: false,
+  });
+  await client.connect();
+  try {
+    const lock = await client.getMailboxLock(config.mailbox);
+    try {
+      const uids = new Set<number>();
+      for (const domain of SENDER_DOMAINS) {
+        const found = await client.search({ since, from: domain }, { uid: true });
+        if (Array.isArray(found)) {
+          for (const uid of found) uids.add(uid);
+        }
+      }
+      const sorted = [...uids].sort((a, b) => a - b).slice(-MAX_MESSAGES_PER_SYNC);
+
+      for (const uid of sorted) {
+        const message = await client.fetchOne(
+          String(uid),
+          { uid: true, source: true },
+          { uid: true },
+        );
+        if (!message || !message.source) continue;
+        result.fetched += 1;
+
+        const mail = await simpleParser(message.source);
+        const messageId = normalizedMessageId(mail, message.source);
+        const already = await db.mailMessage.findUnique({
+          where: { messageId },
+          select: { id: true },
+        });
+        if (already) continue;
+
+        const base = {
+          messageId,
+          fromAddress: mail.from?.value?.[0]?.address ?? mail.from?.text ?? "",
+          subject: mail.subject ?? "",
+          receivedAt: mail.date ?? null,
+        };
+        const parsed = parseRetailerMail({
+          from: mail.from?.text ?? "",
+          subject: mail.subject ?? "",
+          text: mail.text ?? "",
+          html: typeof mail.html === "string" ? mail.html : "",
+          date: mail.date ?? null,
+        });
+        if (!parsed) {
+          result.ignored += 1;
+          await db.mailMessage.create({ data: { ...base, outcome: "ignored" } });
+          continue;
+        }
+        try {
+          const applied = await applyParsedMail(parsed, messageId);
+          if (applied.outcome === "applied") result.applied += 1;
+          else result.unmatched += 1;
+          await db.mailMessage.create({
+            data: {
+              ...base,
+              outcome: applied.outcome,
+              note: applied.note,
+              purchaseOrderId: applied.orderId ?? null,
+            },
+          });
+        } catch (error) {
+          result.ignored += 1;
+          await db.mailMessage.create({
+            data: {
+              ...base,
+              outcome: "ignored",
+              note: error instanceof Error ? error.message : "Не удалось обработать письмо",
+            },
+          });
+        }
+      }
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout().catch(() => {});
+  }
+
+  return result;
+}
+
+let lastSyncAt = 0;
+let activeSync: Promise<MailSyncResult> | null = null;
+
+function friendlySyncError(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (/authentication failed|invalid credentials|LOGIN/i.test(message)) {
+    return "Не удалось войти в почту — проверьте GMAIL_USER и GMAIL_APP_PASSWORD.";
+  }
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|timeout/i.test(message)) {
+    return "Не удалось подключиться к IMAP-серверу почты.";
+  }
+  return "Не удалось проверить почту: " + (message || "неизвестная ошибка");
+}
+
+export async function syncMailInbox(
+  options: { force?: boolean } = {},
+): Promise<MailSyncResult> {
+  const config = mailConfig();
+  if (!config) {
+    return { configured: false, fetched: 0, applied: 0, unmatched: 0, ignored: 0 };
+  }
+  const intervalRaw = Number(process.env.MAIL_SYNC_INTERVAL_MS ?? "60000");
+  const interval = Number.isFinite(intervalRaw) && intervalRaw >= 0 ? intervalRaw : 60000;
+  if (!options.force && Date.now() - lastSyncAt < interval) {
+    return {
+      configured: true,
+      fetched: 0,
+      applied: 0,
+      unmatched: 0,
+      ignored: 0,
+      skipped: true,
+    };
+  }
+  if (activeSync) return activeSync;
+  activeSync = runSync(config)
+    .catch((error) => {
+      console.error("syncMailInbox", error);
+      return {
+        configured: true,
+        fetched: 0,
+        applied: 0,
+        unmatched: 0,
+        ignored: 0,
+        error: friendlySyncError(error),
+      };
+    })
+    .finally(() => {
+      activeSync = null;
+      lastSyncAt = Date.now();
+    });
+  return activeSync;
+}

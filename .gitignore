@@ -133,3 +133,6 @@ services/voice-to-text/asr_worker/target/
 # Входящие выгрузки Ozon (сторожевой импорт) и JSON-перенос точек
 data/ozon-points/
 ozon-points.json
+
+# Примеры писем (личные данные, локальные образцы для парсеров)
+/download/Samples/
