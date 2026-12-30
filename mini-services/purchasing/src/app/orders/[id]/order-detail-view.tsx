@@ -63,7 +63,7 @@ import {
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 
 interface ReceiveItemForm {
   itemId: string;
@@ -106,6 +106,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<PurchaseOrderView | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [paymentsOpen, setPaymentsOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -334,6 +335,30 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     await load();
   };
 
+  const receiveAll = async () => {
+    if (!order) return;
+    setError(null);
+    setNotice(null);
+    setSaving(true);
+    const warehouseId = order.warehouseId ?? receiveWarehouseId;
+    const response = await fetch(`/api/admin/orders/${orderId}/receive`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(warehouseId ? { warehouseId } : {}),
+        note: "Приёмка всего заказа",
+      }),
+    }).catch(() => null);
+    setSaving(false);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setError(data?.error ?? "Не удалось отметить получение");
+      return;
+    }
+    setNotice("Заказ отмечен полученным");
+    await load();
+  };
+
   const saveTracking = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -389,11 +414,47 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const remaining = Math.max(0, order.totalUSD - order.paidUSD);
   const canReceive =
     order.status !== "cancelled" && order.items.some((item) => item.receivedQuantity < item.quantity);
+  const anyReceived = order.items.some((item) => item.receivedQuantity > 0);
+  const allReceived =
+    order.items.length > 0 &&
+    order.items.every((item) => item.receivedQuantity >= item.quantity);
+  const rate = order.exchangeRate ?? 0;
+  const shippingRUB = rate ? Math.round(order.shippingUSD * rate) : 0;
+  const totalRUB = rate
+    ? Math.round(order.totalUSD * rate)
+    : order.items.reduce((sum, item) => sum + item.totalRUB, 0);
+  const paidRUB = rate
+    ? Math.round(order.paidUSD * rate)
+    : order.payments.reduce((sum, payment) => sum + payment.amountRUB, 0);
+  const remainingRUB = rate
+    ? Math.round(remaining * rate)
+    : Math.max(0, totalRUB - paidRUB);
+  const rateSourceLabel = !order.exchangeRate
+    ? "не задан"
+    : order.exchangeRateSource === "manual"
+      ? "задан вручную"
+      : (EXCHANGE_RATE_SOURCE_LABELS[order.exchangeRateSource ?? ""] ??
+        order.exchangeRateSource ??
+        "не задан");
+  const paymentsTotalUSD = order.payments.reduce((sum, payment) => sum + payment.amountUSD, 0);
 
   const infoRow = (label: string, value: React.ReactNode) => (
     <div key={label}>
       <dt className="text-xs text-gray-500">{label}</dt>
       <dd className="mt-0.5 text-sm text-gray-900">{value}</dd>
+    </div>
+  );
+
+  const metric = (
+    label: string,
+    value: React.ReactNode,
+    sub: React.ReactNode,
+    valueClass = "text-gray-900 dark:text-gray-100",
+  ) => (
+    <div className="grid content-start gap-1">
+      <dt className="text-xs text-gray-500">{label}</dt>
+      <dd className={cn("text-lg font-bold leading-tight", valueClass)}>{value}</dd>
+      <dd className="text-xs text-gray-500">{sub}</dd>
     </div>
   );
 
@@ -494,45 +555,196 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         ) : null}
       </section>
 
-      <section className={`${CARD_CLASS} mb-4`}>
-        <h2 className="mb-4 text-base font-bold text-gray-900">Позиции закупки</h2>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-gray-100 hover:bg-transparent">
-                <TableHead>Коды площадок</TableHead>
-                <TableHead>Товар</TableHead>
-                <TableHead>Кол-во</TableHead>
-                <TableHead>Получено</TableHead>
-                <TableHead>Цена, USD</TableHead>
-                <TableHead>Итого, USD</TableHead>
-                <TableHead>Итого, ₽</TableHead>
+      <section className={`${CARD_CLASS} mb-4 px-5 py-2`}>
+        <Table>
+          <TableHeader>
+            <TableRow className="border-gray-100 hover:bg-transparent dark:border-white/10">
+              <TableHead className="h-11 text-xs font-medium text-gray-500">Товар</TableHead>
+              <TableHead className="h-11 w-[80px] text-center text-xs font-medium text-gray-500">
+                Кол-во
+              </TableHead>
+              <TableHead className="h-11 w-[120px] text-right text-xs font-medium text-gray-500">
+                Цена
+              </TableHead>
+              <TableHead className="h-11 w-[140px] text-right text-xs font-medium text-gray-500">
+                Сумма
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {order.items.map((item) => (
+              <TableRow key={item.id} className="border-gray-100 dark:border-white/10">
+                <TableCell className="py-4">
+                  <p className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
+                    {item.name}
+                  </p>
+                  {catalogProductCodeValues(item.sourceCodes) ? (
+                    <p className="mt-1 text-xs text-gray-500">
+                      {catalogProductCodeValues(item.sourceCodes)}
+                    </p>
+                  ) : null}
+                  {item.comment ? (
+                    <p className="mt-1 text-xs text-gray-400">{item.comment}</p>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-center text-sm text-gray-700 dark:text-gray-200">
+                  {item.quantity}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right text-sm font-medium text-gray-900 dark:text-gray-100">
+                  {formatOrderAmount(item.unitUSD, order.currency)}
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-right">
+                  <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                    {formatOrderAmount(item.totalUSD, order.currency)}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">{formatRUB(item.totalRUB)}</p>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {order.items.map((item) => (
-                <TableRow key={item.id} className="border-gray-100">
-                  <TableCell className="max-w-[240px] break-words text-xs text-gray-500">
-                    {catalogProductCodeValues(item.sourceCodes) || "—"}
-                  </TableCell>
-                  <TableCell className="min-w-[180px]">
-                    <p className="text-sm text-gray-900">{item.name}</p>
-                    {item.comment ? (
-                      <p className="mt-0.5 text-xs text-gray-500">{item.comment}</p>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-sm">{item.quantity}</TableCell>
-                  <TableCell className="text-sm">{item.receivedQuantity}</TableCell>
-                  <TableCell className="text-sm">{formatUSD(item.unitUSD)}</TableCell>
-                  <TableCell className="text-sm font-semibold">
-                    {formatUSD(item.totalUSD)}
-                  </TableCell>
-                  <TableCell className="text-sm">{formatUSD(item.totalRUB)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+            ))}
+          </TableBody>
+        </Table>
+      </section>
+
+      <section className={`${CARD_CLASS} mb-4 px-5 py-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-6">
+            {metric(
+              "Доставка",
+              formatOrderAmount(order.shippingUSD, order.currency),
+              formatRUB(shippingRUB),
+            )}
+            {metric(
+              "Всего",
+              formatOrderAmount(order.totalUSD, order.currency),
+              formatRUB(totalRUB),
+            )}
+            {metric(
+              "Оплачено",
+              formatOrderAmount(order.paidUSD, order.currency),
+              formatRUB(paidRUB),
+              order.paidUSD > 0
+                ? "text-emerald-600 dark:text-[#4ADE80]"
+                : "text-gray-900 dark:text-gray-100",
+            )}
+            {metric(
+              "Остаток",
+              formatOrderAmount(remaining, order.currency),
+              formatRUB(remainingRUB),
+              remaining > 0
+                ? "text-amber-600 dark:text-[#F5B657]"
+                : "text-gray-900 dark:text-gray-100",
+            )}
+            {metric(
+              `Курс ${order.currency}`,
+              order.exchangeRate ? `${order.exchangeRate} ₽` : "—",
+              rateSourceLabel,
+            )}
+            {metric(
+              "Получение",
+              allReceived ? "Получен" : anyReceived ? "Частично получен" : "Не получен",
+              allReceived ? formatDate(order.receivedAt) : "весь заказ",
+            )}
+          </dl>
+          <div className="flex flex-wrap items-center gap-2">
+            {canReceive ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => void receiveAll()}
+                className="h-10 rounded-xl border-gray-300 px-4 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-white/15 dark:bg-transparent dark:text-gray-100 dark:hover:bg-white/10"
+              >
+                Отметить получение
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              onClick={() => {
+                setPaymentError(null);
+                if (!paymentDate) setPaymentDate(new Date().toISOString().slice(0, 10));
+                setPaymentOpen(true);
+              }}
+              className="h-10 rounded-xl bg-[#CC0000] px-4 text-sm text-white hover:bg-[#A80000]"
+            >
+              Оплатить{remaining > 0 ? ` ${formatOrderAmount(remaining, order.currency)}` : ""}
+            </Button>
+          </div>
         </div>
+
+        <div className="my-4 border-t border-gray-100 dark:border-white/10" />
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            aria-label="Показать или скрыть оплаты"
+            aria-expanded={paymentsOpen}
+            onClick={() => setPaymentsOpen((value) => !value)}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-gray-300 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-white/15 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+          >
+            <ChevronDown
+              className={cn("size-4 transition-transform", paymentsOpen && "rotate-180")}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaymentsOpen((value) => !value)}
+            className="text-base font-bold text-gray-900 dark:text-gray-100"
+          >
+            Оплаты: {order.payments.length}
+            {order.payments.length > 0
+              ? ` на ${formatOrderAmount(paymentsTotalUSD, order.currency)}`
+              : ""}
+          </button>
+        </div>
+
+        {paymentsOpen ? (
+          order.payments.length === 0 ? (
+            <p className="mt-3 text-sm text-gray-500">Платежей пока нет.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-gray-100 hover:bg-transparent dark:border-white/10">
+                    <TableHead className="h-10 text-xs font-medium text-gray-500">
+                      Дата оплаты
+                    </TableHead>
+                    <TableHead className="h-10 text-xs font-medium text-gray-500">
+                      Инструмент
+                    </TableHead>
+                    <TableHead className="h-10 w-[120px] text-right text-xs font-medium text-gray-500">
+                      Сумма, USD
+                    </TableHead>
+                    <TableHead className="h-10 w-[120px] text-right text-xs font-medium text-gray-500">
+                      Сумма, ₽
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {order.payments.map((payment) => (
+                    <TableRow key={payment.id} className="border-gray-100 dark:border-white/10">
+                      <TableCell className="text-sm">{formatDate(payment.paidAt)}</TableCell>
+                      <TableCell className="text-sm">
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          <span>{payment.accountName || "—"}</span>
+                          {payment.accountId ? (
+                            <span className={TABLE_BADGE_CLASS}>{payment.accountId}</span>
+                          ) : null}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right text-sm font-semibold">
+                        {formatUSD(payment.amountUSD)}
+                      </TableCell>
+                      <TableCell className="text-right text-sm font-semibold">
+                        {formatRUB(payment.amountRUB)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )
+        ) : null}
       </section>
 
       <div className="mb-4">
@@ -574,78 +786,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           </div>
         </form>
       </div>
-
-      <section className={`${CARD_CLASS} mb-4`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-gray-900">Платежи</h2>
-          <Button
-            type="button"
-            onClick={() => {
-              setPaymentError(null);
-              if (!paymentDate) setPaymentDate(new Date().toISOString().slice(0, 10));
-              setPaymentOpen(true);
-            }}
-            className="h-10 rounded-xl bg-[#CC0000] px-4 text-sm text-white hover:bg-[#A80000]"
-          >
-            Оплатить{remaining > 0 ? ` ${formatOrderAmount(remaining, order.currency)}` : ""}
-          </Button>
-        </div>
-        {order.payments.length === 0 ? (
-          <p className="text-sm text-gray-500">Платежей пока нет.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-gray-100 hover:bg-transparent">
-                  <TableHead>Дата</TableHead>
-                  <TableHead>Инструмент</TableHead>
-                  <TableHead>USD</TableHead>
-                  <TableHead>₽</TableHead>
-                  <TableHead>Курс</TableHead>
-                  <TableHead>Транзакция</TableHead>
-                  <TableHead>Комментарий</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {order.payments.map((payment) => (
-                  <TableRow key={payment.id} className="border-gray-100">
-                    <TableCell className="whitespace-nowrap text-sm">
-                      {formatDate(payment.paidAt)}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <span>{payment.accountName || "—"}</span>
-                        {payment.accountId ? (
-                          <span className={TABLE_BADGE_CLASS}>{payment.accountId}</span>
-                        ) : null}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm font-semibold">
-                      {formatUSD(payment.amountUSD)}
-                    </TableCell>
-                    <TableCell className="text-sm font-semibold">
-                      {formatRUB(payment.amountRUB)}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <span>{payment.exchangeRate ?? "—"}</span>
-                        {payment.exchangeRateSource ? (
-                          <span className={TABLE_BADGE_CLASS}>
-                            {EXCHANGE_RATE_SOURCE_LABELS[payment.exchangeRateSource] ??
-                              payment.exchangeRateSource}
-                          </span>
-                        ) : null}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm">{payment.transactionId || "—"}</TableCell>
-                    <TableCell className="text-sm">{payment.comment || "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </section>
 
       {canReceive ? (
         <form onSubmit={(event) => void receive(event)} className={`${CARD_CLASS} mb-4 grid gap-3`}>
