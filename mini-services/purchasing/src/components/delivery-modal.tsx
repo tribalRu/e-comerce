@@ -1,7 +1,7 @@
 "use client";
 
-// Модалка отслеживания доставки: прогресс по общей шкале заказа,
-// события доставки из писем магазинов и обновление почты.
+// Модалка отслеживания трека: прогресс и события только по конкретному
+// трек-номеру (события заказа без трека сюда не попадают).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,16 +13,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CarrierBadge } from "@/components/carrier-badge";
-import { orderProgressStepIndex } from "@/components/order-status-progress";
 import { formatDate, formatDateTime } from "@/lib/admin-theme";
-import type { PurchaseOrderView, ShipmentView } from "@/lib/admin-types";
-import { carrierTrackingUrl, detectCarrier } from "@/lib/carrier-detection";
+import type { DeliveryEventView, PurchaseOrderView, ShipmentView } from "@/lib/admin-types";
+import {
+  carrierTrackingUrl,
+  detectCarrier,
+  normalizeTrackNumber,
+} from "@/lib/carrier-detection";
 import { SHIPMENT_STATUS_CLASSES, SHIPMENT_STATUS_LABELS } from "@/lib/purchase-ui";
 import { ERROR_BANNER_CLASS, OUTLINE_PILL_BUTTON_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
-
-const STEPS = ["Оформлен", "Оплачен", "Отправлен", "Доставлено"] as const;
 
 const EVENT_STATUS_LABELS: Record<string, string> = {
   shipped: "Отправлено",
@@ -42,10 +43,18 @@ const EVENT_DOT_CLASSES: Record<string, string> = {
   returned: "bg-[#CC0000]",
 };
 
+const TRACK_STEPS = ["Отправлен", "В пути", "Доставлено"] as const;
+
 interface MailSyncResponse {
   configured?: boolean;
   applied?: number;
   error?: string;
+}
+
+function sortByDate(events: DeliveryEventView[]): DeliveryEventView[] {
+  return [...events].sort(
+    (a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime(),
+  );
 }
 
 export function DeliveryModal({
@@ -66,22 +75,35 @@ export function DeliveryModal({
   const autoSyncKey = useRef<string | null>(null);
 
   const trackNumber = shipment?.trackNumber.trim() ?? "";
+  const normalizedTrack = normalizeTrackNumber(trackNumber);
   const carrier =
     (shipment?.carrier ?? "").trim() || (detectCarrier(trackNumber) ?? "");
   const trackingUrl = carrier ? carrierTrackingUrl(carrier, trackNumber) : null;
-  const orderedAt = order.orderedAt;
-  const paidAt = order.paidAt;
-  const sentAt = order.shippedAt ?? shipment?.sentAt ?? null;
-  const receivedAt = order.receivedAt ?? shipment?.receivedAt ?? null;
   const expectedAt = shipment?.expectedAt ?? null;
-  const events = order.deliveryEvents ?? [];
 
-  const currentIndex = order.status === "cancelled" ? -1 : orderProgressStepIndex(order.status);
-  const steps = [
-    { label: STEPS[0], date: orderedAt },
-    { label: STEPS[1], date: paidAt },
-    { label: STEPS[2], date: sentAt },
-    { label: STEPS[3], date: receivedAt },
+  // Только события, доступные по этому трек-номеру (не события заказа).
+  const trackEvents = sortByDate(
+    normalizedTrack
+      ? (order.deliveryEvents ?? []).filter(
+          (event) => normalizeTrackNumber(event.trackingNumber) === normalizedTrack,
+        )
+      : [],
+  );
+  const deliveryEventsList = [...trackEvents].reverse();
+
+  const firstEvent = trackEvents[0] ?? null;
+  const transitEvent =
+    trackEvents.find(
+      (event) => event.status === "in_transit" || event.status === "out_for_delivery",
+    ) ?? null;
+  const deliveredEvent =
+    [...trackEvents].reverse().find((event) => event.status === "delivered") ?? null;
+
+  const currentIndex = deliveredEvent ? 2 : transitEvent ? 1 : firstEvent ? 0 : -1;
+  const stepDates = [
+    firstEvent?.occurredAt ?? null,
+    transitEvent?.occurredAt ?? null,
+    deliveredEvent?.occurredAt ?? null,
   ];
 
   const runMailSync = useCallback(
@@ -174,70 +196,66 @@ export function DeliveryModal({
             ) : null}
           </div>
 
-          <div className="flex items-start">
-            {steps.map((step, index) => {
-              const passed = currentIndex >= 0 && index < currentIndex;
-              const current = index === currentIndex;
-              return (
-                <div
-                  key={step.label}
-                  className="relative flex min-w-0 flex-1 flex-col items-center gap-1"
-                >
-                  {index > 0 ? (
+          {trackNumber ? (
+            <div className="flex items-start">
+              {TRACK_STEPS.map((label, index) => {
+                const passed = currentIndex >= 0 && index < currentIndex;
+                const current = index === currentIndex;
+                return (
+                  <div
+                    key={label}
+                    className="relative flex min-w-0 flex-1 flex-col items-center gap-1"
+                  >
+                    {index > 0 ? (
+                      <span
+                        className={cn(
+                          "absolute right-1/2 top-[5px] h-0.5 w-full",
+                          index <= currentIndex
+                            ? "bg-emerald-600 dark:bg-[#4ADE80]"
+                            : "bg-gray-300 dark:bg-[#34343A]",
+                        )}
+                      />
+                    ) : null}
                     <span
                       className={cn(
-                        "absolute right-1/2 top-[5px] h-0.5 w-full",
-                        index <= currentIndex
-                          ? "bg-emerald-600 dark:bg-[#4ADE80]"
-                          : "bg-gray-300 dark:bg-[#34343A]",
+                        "relative z-[1] box-border size-3 rounded-full border-2",
+                        passed &&
+                          "border-emerald-600 bg-emerald-600 dark:border-[#4ADE80] dark:bg-[#4ADE80]",
+                        current &&
+                          "border-amber-600 bg-amber-600 ring-4 ring-amber-600/25 dark:border-[#F5B657] dark:bg-[#F5B657] dark:ring-[#3A2A10]",
+                        !passed &&
+                          !current &&
+                          "border-gray-300 bg-card dark:border-[#34343A]",
                       )}
                     />
-                  ) : null}
-                  <span
-                    className={cn(
-                      "relative z-[1] box-border size-3 rounded-full border-2",
-                      passed &&
-                        "border-emerald-600 bg-emerald-600 dark:border-[#4ADE80] dark:bg-[#4ADE80]",
-                      current &&
-                        "border-amber-600 bg-amber-600 ring-4 ring-amber-600/25 dark:border-[#F5B657] dark:bg-[#F5B657] dark:ring-[#3A2A10]",
-                      !passed &&
-                        !current &&
-                        "border-gray-300 bg-card dark:border-[#34343A]",
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "break-words text-center text-xs",
-                      current
-                        ? "font-bold text-amber-600 dark:text-[#F5B657]"
-                        : passed
-                          ? "text-gray-900 dark:text-gray-100"
-                          : "text-gray-400 dark:text-[#A1A1AA]",
-                    )}
-                  >
-                    {step.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "text-center text-xs",
-                      current
-                        ? "font-medium text-amber-600 dark:text-[#F5B657]"
-                        : passed
-                          ? "text-gray-500 dark:text-gray-300"
-                          : "text-gray-400 dark:text-gray-500",
-                    )}
-                  >
-                    {step.date ? formatDate(step.date) : "—"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {order.status === "cancelled" ? (
-            <p className="text-sm text-[#A80000]">
-              Заказ отменён — шаги не применяются.
-            </p>
+                    <span
+                      className={cn(
+                        "break-words text-center text-xs",
+                        current
+                          ? "font-bold text-amber-600 dark:text-[#F5B657]"
+                          : passed
+                            ? "text-gray-900 dark:text-gray-100"
+                            : "text-gray-400 dark:text-[#A1A1AA]",
+                      )}
+                    >
+                      {label}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-center text-xs",
+                        current
+                          ? "font-medium text-amber-600 dark:text-[#F5B657]"
+                          : passed
+                            ? "text-gray-500 dark:text-gray-300"
+                            : "text-gray-400 dark:text-gray-500",
+                      )}
+                    >
+                      {stepDates[index] ? formatDate(stepDates[index]) : "—"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           ) : null}
 
           <div className="border-t border-gray-100 dark:border-white/10" />
@@ -245,21 +263,25 @@ export function DeliveryModal({
           <div className="grid gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                События доставки
+                События по треку
               </h3>
               <span className="text-xs text-gray-500 dark:text-gray-400">
                 из писем магазинов
               </span>
             </div>
-            {events.length === 0 ? (
+            {!trackNumber ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Сначала укажите трек-номер.
+              </p>
+            ) : deliveryEventsList.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 {syncing
                   ? "Проверяем почту…"
-                  : "Событий пока нет. Нажмите «Обновить», чтобы проверить почту."}
+                  : "Событий по этому треку пока нет. Нажмите «Обновить», чтобы проверить почту."}
               </p>
             ) : (
               <ul className="grid max-h-72 gap-3 overflow-y-auto pr-1">
-                {events.map((event) => (
+                {deliveryEventsList.map((event) => (
                   <li key={event.id} className="flex items-start gap-3">
                     <span
                       className={cn(
@@ -275,12 +297,6 @@ export function DeliveryModal({
                       {event.description ? (
                         <p className="mt-0.5 break-words text-xs text-gray-500 dark:text-gray-400">
                           {event.description}
-                        </p>
-                      ) : null}
-                      {event.trackingNumber ? (
-                        <p className="mt-0.5 break-all font-mono text-xs text-gray-500 dark:text-gray-400">
-                          {event.trackingNumber}
-                          {event.carrier ? ` · ${event.carrier}` : ""}
                         </p>
                       ) : null}
                     </div>
