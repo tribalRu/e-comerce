@@ -16,6 +16,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -42,9 +49,11 @@ import {
 import type {
   PaymentAccountView,
   PurchaseOrderView,
+  ShipmentView,
   WarehouseView,
 } from "@/lib/admin-types";
 import { catalogProductCodeValues } from "@/lib/catalog-types";
+import { detectCarrier } from "@/lib/carrier-detection";
 import {
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
@@ -63,7 +72,7 @@ import {
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, Pencil, Plus } from "lucide-react";
 
 interface ReceiveItemForm {
   itemId: string;
@@ -101,6 +110,16 @@ function formatOrderAmount(amount: number, currency: string): string {
   return `${new Intl.NumberFormat("ru-RU").format(amount)} ${code}`;
 }
 
+function orderTrackShipment(order: PurchaseOrderView): ShipmentView | null {
+  for (let index = order.shipments.length - 1; index >= 0; index -= 1) {
+    const shipment = order.shipments[index];
+    if (shipment.trackNumber.trim() !== "" || shipment.carrier.trim() !== "") {
+      return shipment;
+    }
+  }
+  return null;
+}
+
 export function OrderDetailView({ orderId }: { orderId: string }) {
   const router = useRouter();
   const [order, setOrder] = useState<PurchaseOrderView | null>(null);
@@ -135,7 +154,15 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const [trackType, setTrackType] = useState("supplier");
   const [trackNumber, setTrackNumber] = useState("");
   const [trackCarrier, setTrackCarrier] = useState("");
+  const [trackCarrierManual, setTrackCarrierManual] = useState(false);
   const [trackStatus, setTrackStatus] = useState("pending");
+
+  const [trackDialogOpen, setTrackDialogOpen] = useState(false);
+  const [summaryTrackNumber, setSummaryTrackNumber] = useState("");
+  const [summaryTrackCarrier, setSummaryTrackCarrier] = useState("");
+  const [summaryTrackCarrierManual, setSummaryTrackCarrierManual] = useState(false);
+  const [trackDialogError, setTrackDialogError] = useState<string | null>(null);
+  const [trackDialogSaving, setTrackDialogSaving] = useState(false);
   const [trackSentAt, setTrackSentAt] = useState("");
   const [trackExpectedAt, setTrackExpectedAt] = useState("");
   const [trackNotes, setTrackNotes] = useState("");
@@ -385,8 +412,57 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     }
     setTrackNumber("");
     setTrackCarrier("");
+    setTrackCarrierManual(false);
     setTrackNotes("");
     setNotice("Отслеживание обновлено");
+    await load();
+  };
+
+  const openTrackDialog = () => {
+    if (!order) return;
+    const current = orderTrackShipment(order);
+    const carrier = current?.carrier ?? "";
+    setSummaryTrackNumber(current?.trackNumber ?? "");
+    setSummaryTrackCarrier(carrier);
+    setSummaryTrackCarrierManual(carrier.trim() !== "");
+    setTrackDialogError(null);
+    setTrackDialogOpen(true);
+  };
+
+  const changeSummaryTrackNumber = (value: string) => {
+    setSummaryTrackNumber(value);
+    if (!summaryTrackCarrierManual) {
+      setSummaryTrackCarrier(detectCarrier(value) ?? "");
+    }
+  };
+
+  const changeSummaryTrackCarrier = (value: string) => {
+    setSummaryTrackCarrier(value);
+    setSummaryTrackCarrierManual(value.trim() !== "");
+  };
+
+  const saveSummaryTrack = async () => {
+    if (!order) return;
+    const current = orderTrackShipment(order);
+    setTrackDialogError(null);
+    setTrackDialogSaving(true);
+    const response = await fetch(`/api/admin/orders/${orderId}/track`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(current ? { shipmentId: current.id } : { type: "supplier" }),
+        trackNumber: summaryTrackNumber.trim(),
+        carrier: summaryTrackCarrier.trim(),
+      }),
+    }).catch(() => null);
+    setTrackDialogSaving(false);
+    if (!response?.ok) {
+      const data = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setTrackDialogError(data?.error ?? "Не удалось сохранить трек-номер");
+      return;
+    }
+    setTrackDialogOpen(false);
+    setNotice("Трек-номер обновлён");
     await load();
   };
 
@@ -437,6 +513,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         order.exchangeRateSource ??
         "не задан");
   const paymentsTotalUSD = order.payments.reduce((sum, payment) => sum + payment.amountUSD, 0);
+  const summaryShipment = orderTrackShipment(order);
 
   const infoRow = (label: string, value: React.ReactNode) => (
     <div key={label}>
@@ -522,7 +599,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       />
 
       <section className={`${CARD_CLASS} mb-4 px-5 py-4`}>
-        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <div>
             <dt className="text-xs text-gray-500">Поставщик</dt>
             <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
@@ -534,6 +611,40 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
               {order.supplierOrderNumber || "—"}
             </dd>
+          </div>
+          <div>
+            <div className="flex items-center gap-1">
+              <dt className="text-xs text-gray-500">Трек-номер</dt>
+              <button
+                type="button"
+                onClick={openTrackDialog}
+                aria-label={
+                  summaryShipment ? "Редактировать трек-номер" : "Добавить трек-номер"
+                }
+                title={summaryShipment ? "Редактировать" : "Добавить"}
+                className="inline-flex size-5 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100"
+              >
+                {summaryShipment ? (
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Plus className="size-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {summaryShipment ? (
+              <>
+                <dd className="mt-1 break-all text-sm font-medium text-gray-900 dark:text-gray-100">
+                  {summaryShipment.trackNumber || "—"}
+                </dd>
+                {summaryShipment.carrier ? (
+                  <dd className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {summaryShipment.carrier}
+                  </dd>
+                ) : null}
+              </>
+            ) : (
+              <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">—</dd>
+            )}
           </div>
           <div>
             <dt className="text-xs text-gray-500">Склад получения</dt>
@@ -868,13 +979,21 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             id="track-number"
             label="Трек-номер"
             value={trackNumber}
-            onChange={setTrackNumber}
+            onChange={(value) => {
+              setTrackNumber(value);
+              if (!trackCarrierManual) {
+                setTrackCarrier(detectCarrier(value) ?? "");
+              }
+            }}
           />
           <FloatingInput
             id="track-carrier"
             label="Перевозчик"
             value={trackCarrier}
-            onChange={setTrackCarrier}
+            onChange={(value) => {
+              setTrackCarrier(value);
+              setTrackCarrierManual(value.trim() !== "");
+            }}
           />
           <FloatingSelect
             id="track-status"
@@ -1007,6 +1126,62 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         saving={saving}
         error={paymentError}
       />
+      <Dialog
+        open={trackDialogOpen}
+        onOpenChange={(open) => {
+          setTrackDialogOpen(open);
+          if (!open) setTrackDialogError(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Трек-номер</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveSummaryTrack();
+            }}
+            className="grid gap-4"
+          >
+            {trackDialogError ? (
+              <div role="alert" className={ERROR_BANNER_CLASS}>
+                {trackDialogError}
+              </div>
+            ) : null}
+            <FloatingInput
+              id="order-track-number"
+              label="Трек-номер"
+              value={summaryTrackNumber}
+              onChange={changeSummaryTrackNumber}
+              autoFocus
+            />
+            <FloatingInput
+              id="order-track-carrier"
+              label="Транспортная компания"
+              value={summaryTrackCarrier}
+              onChange={changeSummaryTrackCarrier}
+            />
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setTrackDialogOpen(false)}
+                className={cn("h-10 px-4", OUTLINE_PILL_BUTTON_CLASS)}
+              >
+                Отмена
+              </Button>
+              <Button
+                type="submit"
+                disabled={trackDialogSaving}
+                className={cn("h-10 px-5", RED_PILL_BUTTON_CLASS)}
+              >
+                Сохранить
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AdminShell>
   );
 }

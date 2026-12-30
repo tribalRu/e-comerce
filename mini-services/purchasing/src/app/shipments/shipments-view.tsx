@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { AdminPageHeader, AdminShell } from "@/components/admin-shell";
 import { FloatingInput, FloatingSelect } from "@/components/floating-fields";
+import { detectCarrier } from "@/lib/carrier-detection";
 import { formatDate } from "@/lib/admin-theme";
 import type {
   ForwarderView,
@@ -58,6 +59,7 @@ export function ShipmentsView() {
   const [toWarehouseId, setToWarehouseId] = useState("");
   const [trackNumber, setTrackNumber] = useState("");
   const [carrier, setCarrier] = useState("");
+  const [carrierManual, setCarrierManual] = useState(false);
   const [status, setStatus] = useState("pending");
   const [sentAt, setSentAt] = useState("");
   const [expectedAt, setExpectedAt] = useState("");
@@ -144,6 +146,7 @@ export function ShipmentsView() {
     setNotice("Отправка создана");
     setTrackNumber("");
     setCarrier("");
+    setCarrierManual(false);
     setNotes("");
     setSentAt("");
     setExpectedAt("");
@@ -300,13 +303,21 @@ export function ShipmentsView() {
             id="shipment-track"
             label="Трек-номер"
             value={trackNumber}
-            onChange={setTrackNumber}
+            onChange={(value) => {
+              setTrackNumber(value);
+              if (!carrierManual) {
+                setCarrier(detectCarrier(value) ?? "");
+              }
+            }}
           />
           <FloatingInput
             id="shipment-carrier"
             label="Перевозчик"
             value={carrier}
-            onChange={setCarrier}
+            onChange={(value) => {
+              setCarrier(value);
+              setCarrierManual(value.trim() !== "");
+            }}
           />
           <FloatingInput
             id="shipment-sent"
