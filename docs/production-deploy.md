@@ -269,7 +269,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 
 Если с сервера HuggingFace недоступен — скопируйте каталог `models/` с
 машины разработчика (venv и `target/` не копируются). Модель `en-ru-uk`:
-~37 МБ на диске, ~150 МБ RAM, на этом сервере (Xeon E5-2640 v2, без AVX2)
+~37 МБ на диске, ~130 МБ RAM, на этом сервере (Xeon E5-2640 v2, без AVX2)
 6–20 с живой речи распознаются за 0.2–1.1 с при 4 потоках и `beam=4` —
 в 10–20 раз быстрее faster-whisper. tinyasr распознаёт строго один язык за
 раз: `VOICE_LANGUAGE` (ru), модель понимает ещё en и uk; чтобы добавить
@@ -552,7 +552,7 @@ EnvironmentFile=/etc/catalog/voice.env
 ExecStart=/opt/catalog/services/voice-to-text/.venv/bin/python -m uvicorn voice_service:app --host 127.0.0.1 --port 3004 --workers 1 --no-access-log
 Restart=always
 RestartSec=5
-MemoryMax=1000M
+MemoryMax=512M
 CPUQuota=400%
 
 [Install]
@@ -564,8 +564,8 @@ systemctl daemon-reload
 systemctl enable --now catalog-voice
 ```
 
-`MemoryMax=1000M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
-процессор сайта (пик памяти — ~200 МБ на процессор Python + Rust-воркер,
+`MemoryMax=512M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
+процессор сайта (пик памяти — ~130 МБ на процессор Python + Rust-воркер,
 пик CPU — все 4 ядра на ~0.2–1 с на фразу). При старте сервис поднимает
 воркер и ждёт готовности (~1 с). Если воркер упал, HTTP-слой перезапускает
 его на следующем запросе.
