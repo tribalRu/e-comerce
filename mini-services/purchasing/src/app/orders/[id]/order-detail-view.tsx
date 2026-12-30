@@ -398,6 +398,13 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     </div>
   );
 
+  const compactRow = (label: string, value: React.ReactNode) => (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-xs text-gray-500">{label}</dt>
+      <dd className="text-sm text-gray-900">{value}</dd>
+    </div>
+  );
+
   return (
     <AdminShell active="orders">
       <AdminPageHeader
@@ -476,37 +483,55 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
 
       <section className={`${CARD_CLASS} mb-4`}>
         <h2 className="mb-4 text-base font-bold text-gray-900">Сведения о заказе</h2>
-        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {infoRow("Поставщик", order.supplier.name)}
-          {infoRow(
-            "Адрес приёма",
-            formatOrderAddress(order),
-          )}
-          {infoRow("Склад получения", order.warehouse ? order.warehouse.name : "—")}
-          {infoRow(
-            "Валюта и курс",
-            `${order.currency}${order.exchangeRate ? ` · ${order.exchangeRate} ₽` : ""}${
-              order.exchangeRateSource
-                ? ` (${EXCHANGE_RATE_SOURCE_LABELS[order.exchangeRateSource] ?? order.exchangeRateSource})`
-                : ""
-            }`,
-          )}
-          {infoRow(
-            "Суммы",
-            `позиции ${formatUSD(order.subtotalUSD)} · доставка ${formatUSD(order.shippingUSD)} · итого ${formatUSD(order.totalUSD)} · оплачено ${formatUSD(order.paidUSD)} · остаток ${formatUSD(remaining)}`,
-          )}
-          {infoRow(
-            "Даты",
-            `предзаказ ${formatDate(order.orderedAt)} · оплата ${formatDate(order.paidAt)} · ожидается ${formatDate(order.expectedAt)} · получен ${formatDate(order.receivedAt)}`,
-          )}
-          {order.orderNumber ? infoRow("Заказ сайта", order.orderNumber) : null}
-          {order.supplierOrderNumber
-            ? infoRow("Номер заказа у поставщика", order.supplierOrderNumber)
-            : null}
-          {order.userId ? infoRow("Покупатель", order.userId) : null}
-          {order.orderItemId ? infoRow("Позиция заказа сайта", order.orderItemId) : null}
-          {order.comment ? infoRow("Комментарий", order.comment) : null}
+        <dl className="grid gap-6 lg:grid-cols-[1.1fr_0.8fr_1.4fr]">
+          <div className="grid content-start gap-4">
+            {infoRow("Поставщик", order.supplier.name)}
+            {infoRow("Склад получения", order.warehouse ? order.warehouse.name : "—")}
+            {infoRow("Адрес приёма", formatOrderAddress(order))}
+            {order.supplierOrderNumber
+              ? infoRow("Номер заказа у поставщика", order.supplierOrderNumber)
+              : null}
+            {order.orderNumber ? infoRow("Заказ сайта", order.orderNumber) : null}
+            {order.userId ? infoRow("Покупатель", order.userId) : null}
+            {order.orderItemId ? infoRow("Позиция заказа сайта", order.orderItemId) : null}
+            {infoRow(
+              "Валюта и курс",
+              `${order.currency}${order.exchangeRate ? ` · ${order.exchangeRate} ₽` : ""}${
+                order.exchangeRateSource
+                  ? ` (${EXCHANGE_RATE_SOURCE_LABELS[order.exchangeRateSource] ?? order.exchangeRateSource})`
+                  : ""
+              }`,
+            )}
+          </div>
+          <div className="grid content-start gap-2">
+            <dt className="text-xs font-medium text-gray-500">Даты</dt>
+            <div className="grid gap-2">
+              {compactRow("Оформлен", formatDate(order.orderedAt))}
+              {compactRow("Оплачен", formatDate(order.paidAt))}
+              {compactRow("Получен", formatDate(order.receivedAt))}
+            </div>
+          </div>
+          <div className="grid content-start gap-2">
+            <dt className="text-xs font-medium text-gray-500">Суммы</dt>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+              <div className="grid content-start gap-3">
+                {infoRow(
+                  "Итого (сумма всех позиций)",
+                  formatOrderAmount(order.subtotalUSD, order.currency),
+                )}
+                {infoRow("Доставка", formatOrderAmount(order.shippingUSD, order.currency))}
+                {infoRow("Всего", formatOrderAmount(order.totalUSD, order.currency))}
+              </div>
+              <div className="grid content-start gap-3">
+                {infoRow("Оплачено", formatOrderAmount(order.paidUSD, order.currency))}
+                {infoRow("Остаток", formatOrderAmount(remaining, order.currency))}
+              </div>
+            </div>
+          </div>
         </dl>
+        {order.comment ? (
+          <div className="mt-4">{infoRow("Комментарий", order.comment)}</div>
+        ) : null}
       </section>
 
       <section className={`${CARD_CLASS} mb-4`}>
