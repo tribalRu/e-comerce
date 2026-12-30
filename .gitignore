@@ -125,8 +125,10 @@ services/**/.env
 services/youloveit-scraper/youloveit_pics/
 services/youloveit-scraper/youloveit_data.json
 
-# Скачанные модели голосового поиска (download_model.py, ~0.5 ГБ)
+# Скачанные модели голосового поиска (download_models.py, ~37 МБ на модель)
 services/voice-to-text/models/
+# Сборка Rust-воркера распознавания
+services/voice-to-text/asr_worker/target/
 
 # Входящие выгрузки Ozon (сторожевой импорт) и JSON-перенос точек
 data/ozon-points/

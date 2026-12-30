@@ -1,26 +1,38 @@
 # voice-to-text
 
 Python-сайдкар сайта для голосового поиска: локальное распознавание речи
-через `faster-whisper` (CPU, int8). Модель `small` мультиязычная — русский
-основной, остальные языки работают без отдельных моделей (язык определяется
-автоматически, `VOICE_LANGUAGE` фиксирует его принудительно).
+через **tinyasr** (Rust, INT4 Zipformer) — модель `en-ru-uk` весит ~37 МБ,
+занимает ~150 МБ RAM и распознаёт короткую фразу за доли секунды даже на
+CPU без AVX2 (на нашем сервере: 6–20 с живой речи → 0.2–1.1 с).
 
-Служит только `127.0.0.1:3004` (порт наружу не открывается): сайт вызывает его
-из `POST /api/voice/transcribe` (`src/app/api/voice/transcribe/route.ts`).
+Внутри два процесса:
+
+- `voice_service.py` — FastAPI на `127.0.0.1:3004`: принимает multipart-аудио
+  (webm/opus из браузера, wav, ogg…), декодирует через PyAV (ffmpeg внутри)
+  в PCM 16 кГц mono, держит очередь (один запрос за раз) и отдаёт текст;
+- `asr_worker` (Rust, `asr_worker/`) — постоянный процесс с моделью в памяти,
+  общается с Python через stdin/stdout (протокол в `asr_worker/src/main.rs`).
+  Упал — `voice_service.py` перезапустит его на следующем запросе.
+
+Исходники tinyasr — в `vendor/tinyasr/` (Apache-2.0, github.com/dkaraush/tinyasr,
+зафиксированная копия; внешних crates-зависимостей нет, сборка офлайн).
 Аудио не сохраняется на диск и не логируется — в лог пишутся размер, язык,
 длительность и время обработки.
 
 ## Установка
 
-### Windows (разработка)
+Нужен Python 3.11+ и Rust **≥ 1.89** (tinyasr использует AVX-512-интринсики;
+в Debian 13 `apt install rustc` даёт 1.85 — не хватает, нужен rustup).
 
-Нужен Python 3.11+ (FastAPI 0.170 требует >= 3.11).
+### Windows (разработка)
 
 ```powershell
 cd services/voice-to-text
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe download_model.py --model small
+.\.venv\Scripts\python.exe download_models.py
+cd asr_worker
+cargo build --release
 ```
 
 Для тестов: `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`.
@@ -28,16 +40,18 @@ python -m venv .venv
 ### Debian 13 (сервер)
 
 ```bash
-apt install python3-venv
 cd /opt/catalog/services/voice-to-text
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python download_model.py --model small
+.venv/bin/python download_models.py          # models/en-ru-uk.tzf (~37 МБ) + silero_vad.onnx
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+export PATH="$HOME/.cargo/bin:$PATH"
+(cd asr_worker && cargo build --release)     # бинарник asr_worker/target/release/asr_worker
 ```
 
-Модель (~0.5 ГБ) скачивается из HuggingFace один раз. Если с сервера
-HuggingFace недоступен — скопируйте каталог `models/` с машины разработчика
-(venv не копируется, он различается между Windows и Linux).
+Модели скачиваются с закреплённой ревизии HuggingFace
+`TelegramMessenger/TinyASR` (`download_models.py`). Если с сервера
+HuggingFace недоступен — скопируйте каталог `models/` с машины разработчика.
 
 ## Запуск
 
@@ -46,11 +60,17 @@ HuggingFace недоступен — скопируйте каталог `models
 ```
 
 или `.venv/bin/python voice_service.py` (берёт `VOICE_HOST`/`VOICE_PORT` из env).
+При старте сервис поднимает воркер и ждёт его готовности (~0.5–1 с загрузка
+модели).
 
-При старте сервис загружает модель в память и прогревает её короткой тишиной
-(2–4 с). С `VOICE_LOCAL_FILES_ONLY=1` (по умолчанию) в сеть за моделью не
-ходит: если файлов нет — падает с `ModelLoadError`. Для разработки можно
-поставить `VOICE_LOCAL_FILES_ONLY=0` — модель скачается при первом старте.
+## Языки
+
+tinyasr распознаёт **строго один язык за раз**, выбранный заранее.
+`VOICE_LANGUAGE` (по умолчанию `ru`) — язык запросов; модель `en-ru-uk`
+поддерживает `ru`, `en`, `uk`. Неподдерживаемый язык → `400 invalid_language`
+со списком доступных. Чтобы добавить языки — скачайте ещё модель tinyasr
+(например `pl-cs-sk.tzf`) и перечислите её в `VOICE_MODELS` через запятую:
+языки всех загруженных моделей объединяются (`VOICE_MODELS=models/en-ru-uk.tzf,models/pl-cs-sk.tzf`).
 
 ## Переменные окружения
 
@@ -58,15 +78,15 @@ HuggingFace недоступен — скопируйте каталог `models
 |---|---|---|
 | `VOICE_HOST` | `127.0.0.1` | адрес прослушивания (наружу не выставлять) |
 | `VOICE_PORT` | `3004` | порт |
-| `VOICE_MODEL` | `small` | имя модели faster-whisper или путь к каталогу; `base` — легче и хуже на русском, `medium` — 2.5–3.5 ГБ RAM |
-| `VOICE_MODEL_DIR` | `models` | каталог загруженных моделей (относительно скрипта) |
+| `VOICE_MODELS` | `models/en-ru-uk.tzf` | файлы моделей `.tzf` через запятую |
+| `VOICE_VAD` | `models/silero_vad.onnx` | Silero VAD |
+| `VOICE_LANGUAGE` | `ru` | язык по умолчанию (должен быть у загруженной модели) |
+| `VOICE_BEAM` | `4` | ширина бима (1 — жадный, быстрее; 4 — точнее) |
 | `VOICE_CPU_THREADS` | `2` | потоков CPU на распознавание |
-| `VOICE_BEAM_SIZE` | `1` | жадный декодинг: быстрее и достаточно для коротких фраз |
-| `VOICE_LANGUAGE` | пусто (авто) | код языка, например `ru`, — фиксирует язык |
-| `VOICE_INITIAL_PROMPT` | список брендов каталога | доменный промпт: подсказывает бренды («Барби», «Монстер Хай»…) |
+| `VOICE_CONTEXT_PHRASES` | список брендов каталога | хотворды через `;` (пусто — выключить биасинг) |
 | `VOICE_MAX_AUDIO_BYTES` | `1048576` | предел размера аудио (1 МБ) |
 | `VOICE_QUEUE_TIMEOUT_SECONDS` | `10` | сколько ждать очереди при занятом сервисе (дальше 429) |
-| `VOICE_LOCAL_FILES_ONLY` | `1` | не скачивать модель из сети при старте |
+| `VOICE_WORKER_BIN` | `asr_worker/target/release/asr_worker` | путь к Rust-воркеру |
 | `VOICE_LOG_LEVEL` | `INFO` | уровень логирования |
 
 ## HTTP-контракт
@@ -74,27 +94,29 @@ HuggingFace недоступен — скопируйте каталог `models
 `GET /health`
 
 ```json
-{ "status": "ok", "model": "small", "ready": true }
+{ "status": "ok", "model": "tinyasr:en-ru-uk", "ready": true, "languages": ["en", "ru", "uk"] }
 ```
 
 `POST /transcribe` — `multipart/form-data`: `audio` (файл), `language` (опционально, `^[a-z]{2,3}$`)
 
 ```json
-{ "text": "кукла барби", "language": "ru", "duration_ms": 3200, "elapsed_ms": 780 }
+{ "text": "кукла барби", "language": "ru", "duration_ms": 1200, "elapsed_ms": 180 }
 ```
 
 | Статус | `error.code` | Причина |
 |---|---|---|
 | 400 | `invalid_audio` | пустой файл, не декодируется |
-| 400 | `invalid_language` | язык не `^[a-z]{2,3}$` |
+| 400 | `invalid_language` | язык не `^[a-z]{2,3}$` или не поддерживается моделью |
 | 400 | `invalid_request` | нет поля `audio` / не multipart |
-| 413 | `audio_too_large` | больше `VOICE_MAX_AUDIO_BYTES` |
+| 413 | `audio_too_large` | больше `VOICE_MAX_AUDIO_BYTES` или длиннее 60 с |
 | 429 | `busy` | сервис занят дольше `VOICE_QUEUE_TIMEOUT_SECONDS` |
-| 503 | `model_not_ready` | модель ещё не загружена |
+| 503 | `model_not_ready` | воркер ещё не готов / упал |
 
 Запросы сериализуются замком: один воркер, один запрос за раз.
 
 ## Тесты
+
+Python (HTTP-контракт, ASR-бэкенд подменён фейком):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
@@ -104,6 +126,5 @@ HuggingFace недоступен — скопируйте каталог `models
 .venv/bin/python -m pytest
 ```
 
-Тесты не скачивают модель: `WhisperModel` подменяется фейком, проверяется
-HTTP-контракт (флаги `language`/`beam_size`/`vad_filter`/`initial_prompt`,
-лимиты, замок, ошибка загрузки модели).
+Rust-воркер проверяется сборкой (`cargo build --release`) и на живых
+записях — пример вызова: `asr_worker --vad models/silero_vad.onnx --model models/en-ru-uk.tzf --threads 4 --beam 4`.

@@ -19,7 +19,7 @@ nginx → проверка → откат.
 | Фото в `public/images`, добавленные **после** старта сервера (импорт, загрузка в CMS) | `PUBLIC_DIR` сайта = `/var/lib/catalog/public`, `LOCAL_UPLOAD_DIR` importer'а = `/var/lib/catalog/public/images/uploads` — один каталог на оба сервиса |
 | Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
 | YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
-| Голосовой поиск (Whisper-сайдкар `voice-to-text`) | venv + модель `small` (~0.5 ГБ) в `services/voice-to-text`, новый юнит `catalog-voice` (§6.1), `VOICE_SERVICE_URL` в `site.env` (опционально), пересборка сайта (в `Permissions-Policy` открыт микрофон `microphone=(self)`) |
+| Голосовой поиск (сайдкар `voice-to-text`, tinyasr + Rust-воркер) | venv + модели tinyasr (~37 МБ) в `services/voice-to-text`, Rust ≥ 1.89 (rustup) и `cargo build --release` в `asr_worker/`, новый юнит `catalog-voice` (§6.1), `VOICE_SERVICE_URL` в `site.env` (опционально), пересборка сайта (в `Permissions-Policy` открыт микрофон `microphone=(self)`) |
 | Telegram-поля у `User` и бот `catalog-telegram-bot` | `prisma migrate deploy` для БД сайта; `TELEGRAM_*` в `/etc/catalog/site.env`; новый systemd-юнит (§6.1) |
 | Чат поддержки сайта и Telegram-зеркало (`SupportConversation`, `SupportMessage`, `SiteSettings.supportChatEnabled`/`supportSchedule`) | `prisma migrate deploy` для БД сайта при остановленных сайте и боте; `TELEGRAM_SUPPORT_CHAT_ID` в `site.env`; `PUBLIC_SITE_URL` (https) — для кнопки «Открыть в поддержке»; чат по умолчанию выключен, включить во вкладке «Поддержка» (§6.1, §8) |
 | Сервис заказов `orders` (своя БД, админка на 3002) | новый юнит `catalog-orders` (§6.1), `/etc/catalog/orders.env` (§3.3), перенос заказов `scripts/move-orders.ts` (§4.1), `ORDERS_URL` в `site.env` |
@@ -37,7 +37,9 @@ nginx → проверка → откат.
   блокирующих команд, эмуляторы не подходят.
 - **nginx на сервере не нужен**: обратный прокси — OPNsense (в той же LAN),
   он же снимает TLS (Let's Encrypt) и закрывает origin от внешнего мира.
-- **python3-venv** — для сайдкара YouLoveIt.
+- **python3-venv** — для сайдкаров YouLoveIt и voice-to-text; **Rust ≥ 1.89**
+  (rustup; в Debian 13 `apt install rustc` даёт 1.85 — не хватает) — сборка
+  Rust-воркера распознавания речи.
 - Файрвол: наружу у сервера открыт только SSH из LAN. Порт **3000** (сайт)
   слушает все интерфейсы (`HOSTNAME=0.0.0.0`): из LAN доступен по IP сервера
   (`192.168.1.119`, через него проксирует OPNsense), внутренние вызовы
@@ -247,27 +249,34 @@ venv создаётся на сервере: бинарники и shebang от�
 
 ### 3.5 Python-сайдкар голосового поиска (voice-to-text)
 
-Локальное распознавание речи (faster-whisper `small`, CPU int8) для кнопки
-микрофона в строке поиска. Слушает только `127.0.0.1:3004`, наружу не
-открывается. Нужен Python 3.11+ (Debian 13 — 3.13; если под 3.13 нет wheel
-`ctranslate2`/`onnxruntime`/`av`, создайте venv через `python3.12`).
+Локальное распознавание речи (tinyasr — Rust, INT4 Zipformer) для кнопки
+микрофона в строке поиска. FastAPI на `127.0.0.1:3004` (наружу не
+открывается): декодирует аудио через PyAV (ffmpeg внутри) и передаёт PCM
+16 кГц в постоянный Rust-воркер `asr_worker` (модель в памяти). Исходники
+tinyasr вендорены в `services/voice-to-text/vendor/tinyasr` (Apache-2.0,
+внешних crates-зависимостей нет — сборка офлайн).
 
 ```bash
 cd /opt/catalog/services/voice-to-text
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python download_model.py --model small   # ~0.5 ГБ с HuggingFace, один раз
+.venv/bin/python download_models.py                 # en-ru-uk.tzf (~37 МБ) + silero_vad.onnx (~2 МБ)
+# Rust ≥ 1.89: в Debian 13 apt даёт 1.85 (нет AVX-512-интринсиков tinyasr)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+export PATH="$HOME/.cargo/bin:$PATH"
+(cd asr_worker && cargo build --release)            # asr_worker/target/release/asr_worker
 ```
 
 Если с сервера HuggingFace недоступен — скопируйте каталог `models/` с
-машины разработчика (venv не копируется). Модель `small` даёт ~1.1–1.3 ГБ
-постоянной RAM и на этом сервере (Xeon E5-2640 v2, без AVX2) ~5 с на короткую
-фразу при 4 потоках и фиксированном языке; `base` легче (~0.15 ГБ) и вдвое
-быстрее (~3 с), но заметно хуже на русском. Автоопределение языка (пустой
-`VOICE_LANGUAGE`) добавляет второй проход энкодера — ещё ~5 с, поэтому на
-русскоязычной витрине язык фиксирован (`ru`); для мультиязычности очистите
-`VOICE_LANGUAGE`. `av` закреплён на 15.x: в 16+ убран аргумент `metadata_errors`,
-который использует faster-whisper 1.2.1 при декодировании аудио.
+машины разработчика (venv и `target/` не копируются). Модель `en-ru-uk`:
+~37 МБ на диске, ~150 МБ RAM, на этом сервере (Xeon E5-2640 v2, без AVX2)
+6–20 с живой речи распознаются за 0.2–1.1 с при 4 потоках и `beam=4` —
+в 10–20 раз быстрее faster-whisper. tinyasr распознаёт строго один язык за
+раз: `VOICE_LANGUAGE` (ru), модель понимает ещё en и uk; чтобы добавить
+языки, скачайте ещё модель (`download_models.py --models en-ru-uk,pl-cs-sk`)
+и перечислите файлы в `VOICE_MODELS` через запятую. Хотворды брендов каталога
+(`VOICE_CONTEXT_PHRASES`, по умолчанию — список в коде) улучшают распознавание
+названий.
 
 `/etc/catalog/voice.env` (права `600`, владелец `catalog`):
 
@@ -277,12 +286,13 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/voice.env
 
 | Переменная | Обязательна | Значение / комментарий |
 |---|---|---|
-| `VOICE_MODEL` | нет | `small` — модель faster-whisper (имя или путь к каталогу) |
-| `VOICE_MODEL_DIR` | нет | `models` — каталог загруженных моделей (относительно сервиса) |
-| `VOICE_CPU_THREADS` | нет | `4` — потоков CPU на распознавание (на этом сервере все 4 ядра дают ~5 с против ~9 с на двух) |
+| `VOICE_MODELS` | нет | `models/en-ru-uk.tzf` — файлы моделей через запятую |
+| `VOICE_VAD` | нет | `models/silero_vad.onnx` — Silero VAD |
+| `VOICE_CPU_THREADS` | нет | `4` — потоков CPU на распознавание |
 | `VOICE_PORT` | нет | `3004` — сайдкар слушает только `127.0.0.1` |
-| `VOICE_LANGUAGE` | нет | `ru` — фиксирует русский (быстрее и точнее на коротких фразах); пусто — автоопределение языка, любой из ~99 языков Whisper, но +второй проход энкодера |
-| `VOICE_INITIAL_PROMPT` | нет | список брендов каталога для подсказки модели по умолчанию |
+| `VOICE_LANGUAGE` | нет | `ru` — язык по умолчанию (en/ru/uk у модели en-ru-uk) |
+| `VOICE_BEAM` | нет | `4` — ширина бима (1 — жадный, быстрее; 4 — точнее) |
+| `VOICE_CONTEXT_PHRASES` | нет | хотворды через `;`; по умолчанию — бренды и термины каталога из кода |
 | `VOICE_MAX_AUDIO_BYTES` | нет | `1048576` — предел размера аудио (1 МБ) |
 | `VOICE_QUEUE_TIMEOUT_SECONDS` | нет | `10` — ожидание очереди при занятом сервисе |
 
@@ -527,11 +537,11 @@ systemctl enable --now catalog-orders
 Порт 3002 наружу не публикуется: админка заказов открывается из LAN
 (`http://<ip-сервера>:3002`), вход — по паролю админки.
 
-`/etc/systemd/system/catalog-voice.service` — сайдкар голосового поиска (Whisper, `127.0.0.1:3004`):
+`/etc/systemd/system/catalog-voice.service` — сайдкар голосового поиска (tinyasr, `127.0.0.1:3004`):
 
 ```ini
 [Unit]
-Description=KuklaMarket voice-to-text (Whisper)
+Description=KuklaMarket voice-to-text (tinyasr)
 After=network.target
 
 [Service]
@@ -542,7 +552,7 @@ EnvironmentFile=/etc/catalog/voice.env
 ExecStart=/opt/catalog/services/voice-to-text/.venv/bin/python -m uvicorn voice_service:app --host 127.0.0.1 --port 3004 --workers 1 --no-access-log
 Restart=always
 RestartSec=5
-MemoryMax=2500M
+MemoryMax=1000M
 CPUQuota=400%
 
 [Install]
@@ -554,9 +564,11 @@ systemctl daemon-reload
 systemctl enable --now catalog-voice
 ```
 
-`MemoryMax=2500M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
-процессор сайта (пик памяти под нагрузкой — ~1.7 ГБ, пик CPU — все 4 ядра на
-~5 с на фразу). При старте сервис загружает модель и прогревает её (5–8 с).
+`MemoryMax=1000M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
+процессор сайта (пик памяти — ~200 МБ на процессор Python + Rust-воркер,
+пик CPU — все 4 ядра на ~0.2–1 с на фразу). При старте сервис поднимает
+воркер и ждёт готовности (~1 с). Если воркер упал, HTTP-слой перезапускает
+его на следующем запросе.
 Порт 3004 наружу не публикуется: сайт ходит в сайдкар с `127.0.0.1`, а
 публичный маршрут `/api/voice/transcribe` ограничен лимитом 6 запросов/мин на
 IP и размером аудио 1 МБ. Порядок выката: сначала `catalog-voice`, затем
