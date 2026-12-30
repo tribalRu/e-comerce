@@ -542,7 +542,7 @@ EnvironmentFile=/etc/catalog/voice.env
 ExecStart=/opt/catalog/services/voice-to-text/.venv/bin/python -m uvicorn voice_service:app --host 127.0.0.1 --port 3004 --workers 1 --no-access-log
 Restart=always
 RestartSec=5
-MemoryMax=2000M
+MemoryMax=2500M
 CPUQuota=400%
 
 [Install]
@@ -554,10 +554,9 @@ systemctl daemon-reload
 systemctl enable --now catalog-voice
 ```
 
-`MemoryMax=2000M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
-процессор сайта (пик памяти при загрузке и прогреве модели `small` — ~1.3 ГБ,
-пик CPU — все 4 ядра на ~5 с на фразу). При старте сервис загружает модель и
-прогревает её (5–8 с).
+`MemoryMax=2500M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
+процессор сайта (пик памяти под нагрузкой — ~1.7 ГБ, пик CPU — все 4 ядра на
+~5 с на фразу). При старте сервис загружает модель и прогревает её (5–8 с).
 Порт 3004 наружу не публикуется: сайт ходит в сайдкар с `127.0.0.1`, а
 публичный маршрут `/api/voice/transcribe` ограничен лимитом 6 запросов/мин на
 IP и размером аудио 1 МБ. Порядок выката: сначала `catalog-voice`, затем

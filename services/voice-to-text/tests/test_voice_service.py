@@ -101,7 +101,6 @@ def test_transcribe_joins_segments_and_returns_metadata():
         "beam_size": 1,
         "vad_filter": True,
         "initial_prompt": "Кукла Барби",
-        "without_timestamps": True,
     }
 
 

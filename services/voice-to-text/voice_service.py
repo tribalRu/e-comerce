@@ -142,8 +142,6 @@ def _transcribe_options(config: VoiceConfig, language: Optional[str]) -> dict:
         "beam_size": config.beam_size,
         "vad_filter": True,
         "initial_prompt": config.initial_prompt or None,
-        # Поиску не нужны таймкоды — меньше токенов декодера и чуть быстрее.
-        "without_timestamps": True,
     }
 
 
