@@ -1,5 +1,6 @@
 import { CARD_CLASS } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+import { formatDate, formatUSD } from "@/lib/admin-theme";
 
 const STATUS_STEPS = ["Оформлен", "Оплачен", "Отправлен", "Доставлено"] as const;
 
@@ -20,7 +21,25 @@ function statusStepIndex(status: string): number {
   }
 }
 
-export function OrderStatusProgress({ status }: { status: string }) {
+function formatAmount(amount: number, currency: string): string {
+  const code = currency.trim().toUpperCase();
+  if (!code || code === "USD") return formatUSD(amount);
+  return `${new Intl.NumberFormat("ru-RU").format(amount)} ${code}`;
+}
+
+export function OrderStatusProgress({
+  status,
+  orderedAt,
+  paidUSD = 0,
+  totalUSD = 0,
+  currency = "USD",
+}: {
+  status: string;
+  orderedAt?: string | null;
+  paidUSD?: number;
+  totalUSD?: number;
+  currency?: string;
+}) {
   const currentIndex = status === "cancelled" ? -1 : statusStepIndex(status);
   return (
     <section className={cn(CARD_CLASS, "mb-4 px-6 py-5")}>
@@ -28,10 +47,16 @@ export function OrderStatusProgress({ status }: { status: string }) {
         {STATUS_STEPS.map((label, index) => {
           const passed = currentIndex >= 0 && index < currentIndex;
           const current = index === currentIndex;
+          const sublabel =
+            index === 0 && orderedAt
+              ? formatDate(orderedAt)
+              : index === 1 && paidUSD > 0
+                ? `внесено ${formatAmount(paidUSD, currency)} из ${formatAmount(totalUSD, currency)}`
+                : null;
           return (
             <div
               key={label}
-              className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5"
+              className="relative flex min-w-0 flex-1 flex-col items-center gap-1"
             >
               {index > 0 ? (
                 <span
@@ -67,6 +92,20 @@ export function OrderStatusProgress({ status }: { status: string }) {
               >
                 {label}
               </span>
+              {sublabel ? (
+                <span
+                  className={cn(
+                    "text-center text-xs",
+                    current
+                      ? "font-medium text-amber-600 dark:text-[#F5B657]"
+                      : passed
+                        ? "text-gray-500 dark:text-gray-300"
+                        : "text-gray-400 dark:text-gray-500",
+                  )}
+                >
+                  {sublabel}
+                </span>
+              ) : null}
             </div>
           );
         })}

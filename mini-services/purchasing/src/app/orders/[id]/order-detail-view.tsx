@@ -48,7 +48,6 @@ import { catalogProductCodeValues } from "@/lib/catalog-types";
 import {
   EXCHANGE_RATE_SOURCE_LABELS,
   ORDER_STATUSES,
-  ORDER_STATUS_CLASSES,
   ORDER_STATUS_LABELS,
   SHIPMENT_STATUSES,
   SHIPMENT_STATUS_CLASSES,
@@ -64,7 +63,7 @@ import {
   SUCCESS_BANNER_CLASS,
 } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import { Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 interface ReceiveItemForm {
   itemId: string;
@@ -398,75 +397,49 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
     </div>
   );
 
-  const compactRow = (label: string, value: React.ReactNode) => (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-xs text-gray-500">{label}</dt>
-      <dd className="text-sm text-gray-900">{value}</dd>
-    </div>
-  );
-
   return (
     <AdminShell active="orders">
-      <AdminPageHeader
-        title={`Заказ ${order.number}`}
-        titleActions={
-          <>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              className="size-8 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-gray-100"
+      <div className="mb-5 flex flex-wrap items-start gap-4">
+        <a
+          href="/"
+          aria-label="К заказам"
+          title="К заказам"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-gray-300 text-gray-700 transition-colors hover:bg-gray-100 dark:border-white/15 dark:text-gray-200 dark:hover:bg-white/10"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+        </a>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+            Заказ {order.number}
+          </h1>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            {order.supplier.name}, создан {formatDateTime(order.createdAt).replace(", ", " в ")}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            asChild
+            variant="outline"
+            className="h-10 rounded-xl border-gray-300 px-5 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-white/15 dark:bg-transparent dark:text-gray-100 dark:hover:bg-white/10"
+          >
+            <a
+              href={`/orders/${orderId}/edit`}
+              aria-label={`Изменить заказ: ${order.number}`}
             >
-              <a
-                href={`/orders/${orderId}/edit`}
-                aria-label={`Редактировать заказ: ${order.number}`}
-                title="Редактировать"
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-              </a>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setDeleteOpen(true)}
-              aria-label={`Удалить заказ: ${order.number}`}
-              title="Удалить"
-              className="size-8 rounded-full text-[#CC0000] hover:bg-[#FCE8E8] hover:text-[#A80000] dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </Button>
-          </>
-        }
-        description={`Создан ${formatDateTime(order.createdAt)}`}
-        back={{ href: "/", label: "К заказам" }}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold leading-none",
-                ORDER_STATUS_CLASSES[order.status] ?? "bg-gray-100 text-gray-600",
-              )}
-            >
-              {ORDER_STATUS_LABELS[order.status] ?? order.status}
-            </span>
-            <span className="text-base font-bold text-gray-900 dark:text-gray-100">
-              {formatOrderAmount(order.totalUSD, order.currency)}
-            </span>
-            <Button
-              type="button"
-              onClick={() => {
-                setPaymentError(null);
-                if (!paymentDate) setPaymentDate(new Date().toISOString().slice(0, 10));
-                setPaymentOpen(true);
-              }}
-              className={`h-10 px-4 ${RED_PILL_BUTTON_CLASS}`}
-            >
-              Оплатить
-            </Button>
-          </div>
-        }
-      />
+              Изменить
+            </a>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setDeleteOpen(true)}
+            aria-label={`Удалить заказ: ${order.number}`}
+            className="h-10 rounded-xl border-[#CC0000]/40 px-5 text-sm font-medium text-[#CC0000] hover:bg-[#CC0000]/10 hover:text-[#A80000] dark:border-[#CC0000]/50 dark:bg-transparent dark:text-[#ff6b6b] dark:hover:bg-[#CC0000]/15"
+          >
+            Удалить
+          </Button>
+        </div>
+      </div>
 
       {error ? (
         <div role="alert" className={`mb-4 ${ERROR_BANNER_CLASS}`}>
@@ -479,58 +452,45 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         </div>
       ) : null}
 
-      <OrderStatusProgress status={order.status} />
+      <OrderStatusProgress
+        status={order.status}
+        orderedAt={order.orderedAt}
+        paidUSD={order.paidUSD}
+        totalUSD={order.totalUSD}
+        currency={order.currency}
+      />
 
-      <section className={`${CARD_CLASS} mb-4`}>
-        <h2 className="mb-4 text-base font-bold text-gray-900">Сведения о заказе</h2>
-        <dl className="grid gap-6 lg:grid-cols-[1.1fr_0.8fr_1.4fr]">
-          <div className="grid content-start gap-4">
-            {infoRow("Поставщик", order.supplier.name)}
-            {infoRow("Склад получения", order.warehouse ? order.warehouse.name : "—")}
-            {infoRow("Адрес приёма", formatOrderAddress(order))}
-            {order.supplierOrderNumber
-              ? infoRow("Номер заказа у поставщика", order.supplierOrderNumber)
-              : null}
-            {order.orderNumber ? infoRow("Заказ сайта", order.orderNumber) : null}
-            {order.userId ? infoRow("Покупатель", order.userId) : null}
-            {order.orderItemId ? infoRow("Позиция заказа сайта", order.orderItemId) : null}
-            {infoRow(
-              "Валюта и курс",
-              `${order.currency}${order.exchangeRate ? ` · ${order.exchangeRate} ₽` : ""}${
-                order.exchangeRateSource
-                  ? ` (${EXCHANGE_RATE_SOURCE_LABELS[order.exchangeRateSource] ?? order.exchangeRateSource})`
-                  : ""
-              }`,
-            )}
+      <section className={`${CARD_CLASS} mb-4 px-5 py-4`}>
+        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <dt className="text-xs text-gray-500">Поставщик</dt>
+            <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+              {order.supplier.name}
+            </dd>
           </div>
-          <div className="grid content-start gap-2">
-            <dt className="text-xs font-medium text-gray-500">Даты</dt>
-            <div className="grid gap-2">
-              {compactRow("Оформлен", formatDate(order.orderedAt))}
-              {compactRow("Оплачен", formatDate(order.paidAt))}
-              {compactRow("Получен", formatDate(order.receivedAt))}
-            </div>
+          <div>
+            <dt className="text-xs text-gray-500">Номер заказа у поставщика</dt>
+            <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+              {order.supplierOrderNumber || "—"}
+            </dd>
           </div>
-          <div className="grid content-start gap-2">
-            <dt className="text-xs font-medium text-gray-500">Суммы</dt>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-              <div className="grid content-start gap-3">
-                {infoRow(
-                  "Итого (сумма всех позиций)",
-                  formatOrderAmount(order.subtotalUSD, order.currency),
-                )}
-                {infoRow("Доставка", formatOrderAmount(order.shippingUSD, order.currency))}
-                {infoRow("Всего", formatOrderAmount(order.totalUSD, order.currency))}
-              </div>
-              <div className="grid content-start gap-3">
-                {infoRow("Оплачено", formatOrderAmount(order.paidUSD, order.currency))}
-                {infoRow("Остаток", formatOrderAmount(remaining, order.currency))}
-              </div>
-            </div>
+          <div>
+            <dt className="text-xs text-gray-500">Склад получения</dt>
+            <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+              {order.warehouse ? order.warehouse.name : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-gray-500">Адрес приёма</dt>
+            <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+              {formatOrderAddress(order)}
+            </dd>
           </div>
         </dl>
         {order.comment ? (
-          <div className="mt-4">{infoRow("Комментарий", order.comment)}</div>
+          <div className="mt-4 border-t border-gray-100 pt-3 dark:border-white/10">
+            {infoRow("Комментарий", order.comment)}
+          </div>
         ) : null}
       </section>
 
@@ -616,7 +576,20 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
       </div>
 
       <section className={`${CARD_CLASS} mb-4`}>
-        <h2 className="mb-4 text-base font-bold text-gray-900">Платежи</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-gray-900">Платежи</h2>
+          <Button
+            type="button"
+            onClick={() => {
+              setPaymentError(null);
+              if (!paymentDate) setPaymentDate(new Date().toISOString().slice(0, 10));
+              setPaymentOpen(true);
+            }}
+            className="h-10 rounded-xl bg-[#CC0000] px-4 text-sm text-white hover:bg-[#A80000]"
+          >
+            Оплатить{remaining > 0 ? ` ${formatOrderAmount(remaining, order.currency)}` : ""}
+          </Button>
+        </div>
         {order.payments.length === 0 ? (
           <p className="text-sm text-gray-500">Платежей пока нет.</p>
         ) : (
