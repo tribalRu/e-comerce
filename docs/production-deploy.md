@@ -19,6 +19,7 @@ nginx → проверка → откат.
 | Фото в `public/images`, добавленные **после** старта сервера (импорт, загрузка в CMS) | `PUBLIC_DIR` сайта = `/var/lib/catalog/public`, `LOCAL_UPLOAD_DIR` importer'а = `/var/lib/catalog/public/images/uploads` — один каталог на оба сервиса |
 | Перевод EN→RU (мягкая стадия) | `TRANSLATE_*` — опционально: без провайдера стадия пропускается, импорт работает |
 | YouLoveIt (Python-сайдкар) | venv на сервере: `services/youloveit-scraper/.venv` |
+| Голосовой поиск (Whisper-сайдкар `voice-to-text`) | venv + модель `small` (~0.5 ГБ) в `services/voice-to-text`, новый юнит `catalog-voice` (§6.1), `VOICE_SERVICE_URL` в `site.env` (опционально), пересборка сайта (в `Permissions-Policy` открыт микрофон `microphone=(self)`) |
 | Telegram-поля у `User` и бот `catalog-telegram-bot` | `prisma migrate deploy` для БД сайта; `TELEGRAM_*` в `/etc/catalog/site.env`; новый systemd-юнит (§6.1) |
 | Чат поддержки сайта и Telegram-зеркало (`SupportConversation`, `SupportMessage`, `SiteSettings.supportChatEnabled`/`supportSchedule`) | `prisma migrate deploy` для БД сайта при остановленных сайте и боте; `TELEGRAM_SUPPORT_CHAT_ID` в `site.env`; `PUBLIC_SITE_URL` (https) — для кнопки «Открыть в поддержке»; чат по умолчанию выключен, включить во вкладке «Поддержка» (§6.1, §8) |
 | Сервис заказов `orders` (своя БД, админка на 3002) | новый юнит `catalog-orders` (§6.1), `/etc/catalog/orders.env` (§3.3), перенос заказов `scripts/move-orders.ts` (§4.1), `ORDERS_URL` в `site.env` |
@@ -177,6 +178,8 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/importer.env
 | `TELEGRAM_SUPPORT_CHAT_ID` | нет | id закрытой группы-форума для зеркала чата поддержки. Бот — администратор группы с правом управления темами; пусто — зеркало выключено, переписка остаётся в админке |
 | `PUBLIC_SITE_URL` | нет | публичный адрес сайта (https), например `https://zetashop.top`: ссылки и картинки в письмах, а также кнопка «Открыть в поддержке» в Telegram (для localhost/невалидного адреса кнопка не добавляется) |
 | `YANDEX_SUGGEST_API_KEY` | нет | ключ «Геосаджеста» Яндекс Карт — подсказки города/улицы в форме адреса ЛК. Не задан — поля работают как обычный ввод |
+| `VOICE_SERVICE_URL` | нет | `http://127.0.0.1:3004` — сайдкар распознавания речи (`services/voice-to-text`). Не задан — берётся этот же адрес |
+| `VOICE_TIMEOUT_MS` | нет | `15000` — таймаут запроса к сайдкару распознавания (максимум 60000) |
 | `NEXT_PUBLIC_ORDERS_ADMIN_URL` | нет | базовый адрес админки orders для ссылок «Управление заказами» и «Сроки доставки» (по умолчанию `http(s)://<хост сайта>:3002`, тот же `km_admin`) |
 | `NEXT_PUBLIC_PURCHASING_ADMIN_URL` | нет | базовый адрес админки purchasing для ссылки «Управление закупками» (по умолчанию `http(s)://<хост сайта>:3003`, тот же `km_admin`) |
 
@@ -241,6 +244,43 @@ python3 -m venv .venv
 venv создаётся на сервере: бинарники и shebang отличаются от Windows. Если
 используется нестандартный путь — задайте `YOULOVEIT_PYTHON` в
 `/etc/catalog/importer.env`.
+
+### 3.5 Python-сайдкар голосового поиска (voice-to-text)
+
+Локальное распознавание речи (faster-whisper `small`, CPU int8) для кнопки
+микрофона в строке поиска. Слушает только `127.0.0.1:3004`, наружу не
+открывается. Нужен Python 3.11+ (Debian 13 — 3.13; если под 3.13 нет wheel
+`ctranslate2`/`onnxruntime`/`av`, создайте venv через `python3.12`).
+
+```bash
+cd /opt/catalog/services/voice-to-text
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python download_model.py --model small   # ~0.5 ГБ с HuggingFace, один раз
+```
+
+Если с сервера HuggingFace недоступен — скопируйте каталог `models/` с
+машины разработчика (venv не копируется). Модель `small` даёт ~0.5–0.9 ГБ
+постоянной RAM и 1–2 с CPU на фразу 3–5 с; `base` легче (~0.15 ГБ), но
+заметно хуже на русском. Распознавание мультиязычное: язык определяется
+автоматически, `VOICE_LANGUAGE=ru` фиксирует его принудительно.
+
+`/etc/catalog/voice.env` (права `600`, владелец `catalog`):
+
+```bash
+install -m 600 -o catalog -g catalog /dev/null /etc/catalog/voice.env
+```
+
+| Переменная | Обязательна | Значение / комментарий |
+|---|---|---|
+| `VOICE_MODEL` | нет | `small` — модель faster-whisper (имя или путь к каталогу) |
+| `VOICE_MODEL_DIR` | нет | `models` — каталог загруженных моделей (относительно сервиса) |
+| `VOICE_CPU_THREADS` | нет | `2` — потоков CPU на распознавание |
+| `VOICE_PORT` | нет | `3004` — сайдкар слушает только `127.0.0.1` |
+| `VOICE_LANGUAGE` | нет | пусто — автоопределение языка; `ru` — только русский |
+| `VOICE_INITIAL_PROMPT` | нет | список брендов каталога для подсказки модели по умолчанию |
+| `VOICE_MAX_AUDIO_BYTES` | нет | `1048576` — предел размера аудио (1 МБ) |
+| `VOICE_QUEUE_TIMEOUT_SECONDS` | нет | `10` — ожидание очереди при занятом сервисе |
 
 ---
 
@@ -483,6 +523,40 @@ systemctl enable --now catalog-orders
 Порт 3002 наружу не публикуется: админка заказов открывается из LAN
 (`http://<ip-сервера>:3002`), вход — по паролю админки.
 
+`/etc/systemd/system/catalog-voice.service` — сайдкар голосового поиска (Whisper, `127.0.0.1:3004`):
+
+```ini
+[Unit]
+Description=KuklaMarket voice-to-text (Whisper)
+After=network.target
+
+[Service]
+Type=simple
+User=catalog
+WorkingDirectory=/opt/catalog/services/voice-to-text
+EnvironmentFile=/etc/catalog/voice.env
+ExecStart=/opt/catalog/services/voice-to-text/.venv/bin/python -m uvicorn voice_service:app --host 127.0.0.1 --port 3004 --workers 1 --no-access-log
+Restart=always
+RestartSec=5
+MemoryMax=1500M
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload
+systemctl enable --now catalog-voice
+```
+
+`MemoryMax=1500M` и `CPUQuota=200%` не дают распознаванию «съесть» память и
+процессор сайта. При старте сервис загружает модель и прогревает её (2–4 с).
+Порт 3004 наружу не публикуется: сайт ходит в сайдкар с `127.0.0.1`, а
+публичный маршрут `/api/voice/transcribe` ограничен лимитом 6 запросов/мин на
+IP и размером аудио 1 МБ. Порядок выката: сначала `catalog-voice`, затем
+пересборка и рестарт `catalog-site`.
+
 ### 6.2 Тонкости standalone и хранилища
 
 - `bun run start` (сайт) запускает `.next/standalone/server.js` из корня
@@ -589,6 +663,18 @@ server {
    каталог `local` недоступен на запись.
 
 3. **Сайт отвечает:** `curl -I http://192.168.1.119:3000/` → 200.
+
+   **Голосовой поиск (если включён):**
+
+   ```bash
+   systemctl is-active catalog-voice
+   curl -s http://127.0.0.1:3004/health
+   # {"status":"ok","model":"small","ready":true}
+   ```
+
+   На `https://zetashop.top` в шапке видна кнопка микрофона (на LAN по
+   `http://192.168…` она скрыта — браузер не даёт микрофон без HTTPS);
+   фраза «кукла барби» заполняет строку поиска и запускает поиск.
 
 4. **Внутренний API не торчит наружу:** `curl -i https://zetashop.top/api/internal/catalog/products` → 404.
 

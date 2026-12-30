@@ -4,22 +4,26 @@
 // тонкая красная полоса сверху → белый бар: логотип, ссылки
 // «Категории ▾ / Каталог / Акции», серая пилюля поиска с
 // микрофоном и лупой, кнопка ИИ «Спроси у Zeta», аккаунт, корзина.
-// ИИ-функции, голосовой поиск, самовывоз и аккаунт — заглушки «В разработке».
+// ИИ-функции, самовывоз и аккаунт — заглушки «В разработке»; голосовой поиск
+// пишет короткую фразу и распознаёт её через /api/voice/transcribe.
 
 import {
   Check,
   ChevronDown,
   CircleUserRound,
+  Loader2,
   LogOut,
   Mic,
   Search,
   ShoppingCart,
   Sparkles,
+  Square,
 } from "lucide-react";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { AuthDialog } from "./auth-dialog";
 import { authClient } from "@/lib/auth-client";
+import { useVoiceSearch, type VoiceSearchError } from "@/hooks/use-voice-search";
 import {
   Sheet,
   SheetContent,
@@ -61,6 +65,30 @@ interface HeaderProps {
   onGoAccount: () => void;
 }
 
+// Тексты ошибок голосового поиска (коды из useVoiceSearch)
+const VOICE_ERROR_MESSAGES: Record<VoiceSearchError, { title: string; description: string }> = {
+  "mic-denied": {
+    title: "Микрофон недоступен",
+    description: "Разрешите доступ к микрофону в настройках браузера",
+  },
+  empty: {
+    title: "Не удалось расслышать",
+    description: "Попробуйте сказать ещё раз",
+  },
+  "rate-limited": {
+    title: "Слишком много запросов",
+    description: "Подождите минуту и попробуйте снова",
+  },
+  unavailable: {
+    title: "Голосовой поиск временно недоступен",
+    description: "Попробуйте чуть позже",
+  },
+  network: {
+    title: "Не получилось распознать",
+    description: "Проверьте соединение и попробуйте ещё раз",
+  },
+};
+
 export function Header({
   features,
   categories,
@@ -89,13 +117,25 @@ export function Header({
   const visibleBrands = brands.filter((brand) => !brand.hidden);
   const hasStrip = visibleBrands.length > 0;
 
-  // Заглушка для функций в разработке (ИИ, голосовой поиск, самовывоз, аккаунт)
+  // Заглушка для функций в разработке (ИИ, самовывоз, аккаунт)
   const comingSoon = (feature: string) => {
     toast({
       title: "В разработке",
       description: `${feature} появится совсем скоро — оставайтесь с нами!`,
     });
   };
+
+  // Голосовой поиск: запись фразы → распознавание → сразу поиск по тексту
+  const voice = useVoiceSearch({
+    onResult: (text) => {
+      onSearchInputChange(text);
+      onSubmitSearch(text);
+    },
+    onError: (code) => {
+      const message = VOICE_ERROR_MESSAGES[code];
+      toast({ title: message.title, description: message.description });
+    },
+  });
 
   // Выход из аккаунта: закрываем меню и возвращаемся на витрину
   const signOut = async () => {
@@ -202,16 +242,43 @@ export function Header({
               className="h-10 rounded-full border-transparent bg-[#F7F7F7] pl-5 pr-[76px] text-[15px] placeholder:text-gray-500 focus-visible:border-[#CC0000] focus-visible:ring-[#CC0000]/25 sm:h-11"
             />
             <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
-              {features.voiceSearch && (
+              {features.voiceSearch && voice.supported && (
                 <button
                   type="button"
-                  onClick={() => comingSoon("Голосовой поиск")}
-                  aria-label="Голосовой поиск"
-                  className="flex size-8 items-center justify-center rounded-full text-gray-600 transition-colors hover:bg-[#EBEBEB] hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30"
+                  onClick={voice.toggle}
+                  disabled={voice.state === "processing"}
+                  aria-label={
+                    voice.state === "recording"
+                      ? "Остановить голосовой ввод"
+                      : voice.state === "processing"
+                        ? "Распознаю речь"
+                        : "Голосовой поиск"
+                  }
+                  aria-pressed={voice.state === "recording"}
+                  className={cn(
+                    "flex size-8 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CC0000]/30",
+                    voice.state === "recording"
+                      ? "bg-[#CC0000] text-white hover:bg-[#B00000]"
+                      : "text-gray-600 hover:bg-[#EBEBEB] hover:text-gray-900",
+                    voice.state === "processing" && "cursor-wait opacity-70",
+                  )}
                 >
-                  <Mic className="size-[18px]" aria-hidden="true" />
+                  {voice.state === "processing" ? (
+                    <Loader2 className="size-[18px] animate-spin" aria-hidden="true" />
+                  ) : voice.state === "recording" ? (
+                    <Square className="size-[14px] fill-current" aria-hidden="true" />
+                  ) : (
+                    <Mic className="size-[18px]" aria-hidden="true" />
+                  )}
                 </button>
               )}
+              <span className="sr-only" role="status" aria-live="polite">
+                {voice.state === "recording"
+                  ? "Слушаю…"
+                  : voice.state === "processing"
+                    ? "Распознаю…"
+                    : ""}
+              </span>
               <button
                 type="submit"
                 aria-label="Искать"

@@ -1,0 +1,307 @@
+"use client";
+
+// Голосовой ввод в поиске: запись короткой фразы через MediaRecorder
+// (opus, ~32 кбит/с), авто-остановка по тишине (VAD по громкости) и отправка
+// аудио в POST /api/voice/transcribe. Текст возвращается через onResult.
+//
+// Запись идёт только в защищённом контексте (HTTPS или localhost) — иначе
+// браузер не даёт доступ к микрофону, и supported=false.
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  createSilenceDetector,
+  pickVoiceMimeType,
+  type SilenceVerdict,
+} from "@/lib/voice";
+
+export type VoiceSearchState = "idle" | "recording" | "processing";
+
+export type VoiceSearchError =
+  | "mic-denied"
+  | "empty"
+  | "rate-limited"
+  | "unavailable"
+  | "network";
+
+export interface UseVoiceSearchOptions {
+  onResult: (text: string) => void;
+  onError: (error: VoiceSearchError) => void;
+}
+
+export interface UseVoiceSearchResult {
+  state: VoiceSearchState;
+  /** Браузер умеет записывать звук и страница открыта в защищённом контексте. */
+  supported: boolean;
+  /** Начать запись или остановить её (повторное нажатие отправляет аудио). */
+  toggle: () => void;
+  /** Отменить запись/распознавание без результата. */
+  cancel: () => void;
+}
+
+const RECORDING_BITS_PER_SECOND = 32_000;
+const VAD_POLL_MS = 100;
+
+function readVoiceState(ref: { current: VoiceSearchState }): VoiceSearchState {
+  return ref.current;
+}
+
+const subscribeNoop = () => () => {};
+
+function isVoiceSupported(): boolean {
+  if (typeof window === "undefined") return false;
+  if (!window.isSecureContext) return false;
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return false;
+  if (typeof MediaRecorder === "undefined") return false;
+  return pickVoiceMimeType((mimeType) => MediaRecorder.isTypeSupported(mimeType)) !== "";
+}
+
+export function useVoiceSearch({
+  onResult,
+  onError,
+}: UseVoiceSearchOptions): UseVoiceSearchResult {
+  const [state, setState] = useState<VoiceSearchState>("idle");
+  // Поддержка определяется на клиенте (на сервере — false, чтобы не было
+  // расхождения гидрации); на изменения не подписываемся — окружение статично.
+  const supported = useSyncExternalStore(subscribeNoop, isVoiceSupported, () => false);
+
+  const stateRef = useRef<VoiceSearchState>("idle");
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const discardRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const onResultRef = useRef(onResult);
+  const onErrorRef = useRef(onError);
+
+  useEffect(() => {
+    onResultRef.current = onResult;
+    onErrorRef.current = onError;
+  }, [onResult, onError]);
+
+  const setVoiceState = useCallback((next: VoiceSearchState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
+  const releaseResources = useCallback(() => {
+    if (pollRef.current !== null) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    recorderRef.current = null;
+  }, []);
+
+  const sendAudio = useCallback(
+    async (blob: Blob, mimeType: string) => {
+      const requestId = requestIdRef.current + 1;
+      requestIdRef.current = requestId;
+      setVoiceState("processing");
+
+      const extension = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
+      const form = new FormData();
+      form.append("audio", blob, `voice.${extension}`);
+
+      try {
+        const response = await fetch("/api/voice/transcribe", { method: "POST", body: form });
+        if (requestIdRef.current !== requestId) return;
+        if (response.ok) {
+          const data = (await response.json().catch(() => null)) as { text?: unknown } | null;
+          const text = typeof data?.text === "string" ? data.text.trim() : "";
+          setVoiceState("idle");
+          if (text) onResultRef.current(text);
+          else onErrorRef.current("empty");
+          return;
+        }
+        setVoiceState("idle");
+        if (response.status === 422) onErrorRef.current("empty");
+        else if (response.status === 429) onErrorRef.current("rate-limited");
+        else if (response.status === 404 || response.status >= 500) onErrorRef.current("unavailable");
+        else onErrorRef.current("network");
+      } catch {
+        if (requestIdRef.current !== requestId) return;
+        setVoiceState("idle");
+        onErrorRef.current("network");
+      }
+    },
+    [setVoiceState],
+  );
+
+  const stopRecording = useCallback(
+    (discard: boolean) => {
+      discardRef.current = discard;
+      if (discard) setVoiceState("idle");
+      const recorder = recorderRef.current;
+      if (!recorder || recorder.state === "inactive") {
+        if (!discard) {
+          releaseResources();
+          setVoiceState("idle");
+        }
+        return;
+      }
+      recorder.stop();
+    },
+    [releaseResources, setVoiceState],
+  );
+
+  const startRecording = useCallback(async () => {
+    if (stateRef.current !== "idle" || !isVoiceSupported()) return;
+    setVoiceState("recording");
+    discardRef.current = false;
+    chunksRef.current = [];
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch {
+      setVoiceState("idle");
+      onErrorRef.current("mic-denied");
+      return;
+    }
+
+    // Пока ждали разрешение на микрофон, пользователь мог отменить запись
+    if (discardRef.current || readVoiceState(stateRef) !== "recording") {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+
+    const mimeType = pickVoiceMimeType((mime) => MediaRecorder.isTypeSupported(mime));
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType,
+        audioBitsPerSecond: RECORDING_BITS_PER_SECOND,
+      });
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      setVoiceState("idle");
+      onErrorRef.current("unavailable");
+      return;
+    }
+
+    streamRef.current = stream;
+    recorderRef.current = recorder;
+
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
+    };
+    recorder.onerror = () => {
+      discardRef.current = true;
+      releaseResources();
+      if (stateRef.current !== "processing") setVoiceState("idle");
+      onErrorRef.current("network");
+    };
+    recorder.onstop = () => {
+      const blob = new Blob(chunksRef.current, { type: mimeType });
+      const discard = discardRef.current;
+      chunksRef.current = [];
+      releaseResources();
+      if (discard || blob.size === 0) {
+        setVoiceState("idle");
+        return;
+      }
+      void sendAudio(blob, mimeType);
+    };
+
+    recorder.start();
+
+    // VAD по громкости: авто-стоп после паузы или 12 с. Если AudioContext
+    // недоступен, запись просто остановит пользователь кнопкой/Escape.
+    try {
+      const audioContext = new AudioContext();
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 1024;
+      audioContext.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      const detector = createSilenceDetector();
+      audioContextRef.current = audioContext;
+
+      pollRef.current = setInterval(() => {
+        if (recorderRef.current !== recorder || recorder.state !== "recording") return;
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) {
+          const value = (sample - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        const verdict: SilenceVerdict = detector.feed(rms, performance.now());
+        if (verdict === "stop") stopRecording(false);
+      }, VAD_POLL_MS);
+    } catch {
+      // Без анализа громкости запись остановит пользователь
+    }
+  }, [releaseResources, sendAudio, setVoiceState, stopRecording]);
+
+  const cancel = useCallback(() => {
+    if (stateRef.current === "recording") {
+      stopRecording(true);
+      return;
+    }
+    if (stateRef.current === "processing") {
+      requestIdRef.current += 1;
+      setVoiceState("idle");
+    }
+  }, [setVoiceState, stopRecording]);
+
+  const toggle = useCallback(() => {
+    if (stateRef.current === "idle") {
+      void startRecording();
+    } else if (stateRef.current === "recording") {
+      stopRecording(false);
+    }
+  }, [startRecording, stopRecording]);
+
+  // Escape отменяет запись
+  useEffect(() => {
+    if (state !== "recording") return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [state, cancel]);
+
+  // Уборка при размонтировании: остановить запись, микрофон и анализатор
+  useEffect(() => {
+    return () => {
+      discardRef.current = true;
+      requestIdRef.current += 1;
+      if (pollRef.current !== null) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.onstop = null;
+        recorder.ondataavailable = null;
+        try {
+          recorder.stop();
+        } catch {
+          // Рекордер уже остановлен браузером
+        }
+      }
+      if (audioContextRef.current) {
+        void audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  return { state, supported, toggle, cancel };
+}
