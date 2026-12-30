@@ -39,8 +39,9 @@ logger = logging.getLogger("voice_service")
 # Доменный промпт: подсказывает модели бренды и термины каталога — короткие
 # поисковые фразы вроде «барби» иначе распознаются с опечатками.
 DEFAULT_INITIAL_PROMPT = (
-    "Кукла Барби, Монстер Хай, LOL Surprise, Bratz, кукла, кукольная одежда, "
-    "аксессуары, набор, домик, коляска, кухня, коллекционная кукла."
+    "Кукла Барби, Monster High, Монстер Хай, Defa Lucy, Дефа Люси, Bratz, Братц, "
+    "Integrity Toys, Mirror Mi, Atomic Lab, Hot Wheels, Masters of the Universe, "
+    "кукла, кукольная одежда, аксессуары, набор, домик, коляска, коллекционная кукла."
 )
 
 LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}$")
