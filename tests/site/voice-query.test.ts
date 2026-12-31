@@ -144,6 +144,21 @@ describe("createSilenceDetector", () => {
     expect(detector.feed(0.004, 2600)).toBe("stop");
   });
 
+  it("отслеживает накопленную длительность речи (порог минимума)", () => {
+    const detector = createSilenceDetector();
+    expect(detector.speechMs()).toBe(0);
+    detector.feed(0.1, 0);
+    detector.feed(0.1, 100);
+    detector.feed(0.1, 200);
+    expect(detector.speechMs()).toBe(200);
+    // короткий шум сбрасывается — накопленная длительность тоже
+    const noisy = createSilenceDetector();
+    noisy.feed(0.1, 0);
+    noisy.feed(0.1, 100);
+    noisy.feed(0, 1300);
+    expect(noisy.speechMs()).toBe(0);
+  });
+
   it("в шумной комнате фон не считается речью, а пауза после фразы останавливает запись", () => {
     const detector = createSilenceDetector();
     // фон 0.02 ниже начального порога 0.03: порог поднимается за шумом

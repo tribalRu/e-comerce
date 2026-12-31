@@ -19,7 +19,7 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { AuthDialog } from "./auth-dialog";
 import { authClient } from "@/lib/auth-client";
@@ -57,6 +57,8 @@ interface HeaderProps {
   searchInput: string;
   onSearchInputChange: (value: string) => void;
   onSubmitSearch: (query: string, source?: "manual" | "voice") => void;
+  /** Ссылка для запуска голосовой записи извне (кнопка «Повторить» в пустом каталоге) */
+  voiceRetryRef?: { current: (() => void) | null };
   onGoDeals: () => void;
   /** Переход на страницу каталога (?catalog=1) */
   onGoCatalog: () => void;
@@ -109,6 +111,7 @@ export function Header({
   searchInput,
   onSearchInputChange,
   onSubmitSearch,
+  voiceRetryRef,
   onGoDeals,
   onGoCatalog,
   onGoHome,
@@ -144,6 +147,15 @@ export function Header({
       toast({ title: message.title, description: message.description });
     },
   });
+
+  // Кнопка «Повторить голосом» в пустом каталоге запускает запись через эту ссылку
+  useEffect(() => {
+    if (!voiceRetryRef) return;
+    voiceRetryRef.current = voice.start;
+    return () => {
+      voiceRetryRef.current = null;
+    };
+  }, [voiceRetryRef, voice.start]);
 
   // Выход из аккаунта: закрываем меню и возвращаемся на витрину
   const signOut = async () => {

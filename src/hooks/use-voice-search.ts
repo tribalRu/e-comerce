@@ -13,6 +13,7 @@ import {
   createSilenceDetector,
   detectVoiceSupport,
   pickVoiceMimeType,
+  VOICE_MIN_SPEECH_MS,
   type SilenceVerdict,
   type VoiceUnavailableReason,
 } from "@/lib/voice";
@@ -40,6 +41,8 @@ export interface UseVoiceSearchResult {
   unavailableReason: VoiceUnavailableReason | null;
   /** Начать запись или остановить её (повторное нажатие отправляет аудио). */
   toggle: () => void;
+  /** Начать запись, если сейчас idle (для кнопки «Повторить»). */
+  start: () => void;
   /** Отменить запись/распознавание без результата. */
   cancel: () => void;
 }
@@ -91,6 +94,10 @@ export function useVoiceSearch({
   const chunksRef = useRef<Blob[]>([]);
   const discardRef = useRef(false);
   const requestIdRef = useRef(0);
+  // Сколько речи намерено VAD-детектором за текущую запись; speechMeterRef —
+  // работает ли замер (без AudioContext не отсекаем по длительности).
+  const speechMsRef = useRef(0);
+  const speechMeterRef = useRef(false);
   const onResultRef = useRef(onResult);
   const onErrorRef = useRef(onError);
 
@@ -177,6 +184,8 @@ export function useVoiceSearch({
     setVoiceState("recording");
     discardRef.current = false;
     chunksRef.current = [];
+    speechMsRef.current = 0;
+    speechMeterRef.current = false;
 
     // AudioContext создаём синхронно, ещё внутри обработчика клика: на iOS Safari
     // контекст, созданный после await getUserMedia, остаётся suspended — анализатор
@@ -255,6 +264,12 @@ export function useVoiceSearch({
         setVoiceState("idle");
         return;
       }
+      // Слишком короткая «речь» — это шум/клик: не гоняем аудио на сервер
+      if (speechMeterRef.current && speechMsRef.current < VOICE_MIN_SPEECH_MS) {
+        setVoiceState("idle");
+        onErrorRef.current("empty");
+        return;
+      }
       void sendAudio(blob, mimeType);
     };
 
@@ -271,17 +286,19 @@ export function useVoiceSearch({
         const samples = new Uint8Array(analyser.fftSize);
         const detector = createSilenceDetector();
         audioContextRef.current = audioContext;
+        speechMeterRef.current = true;
 
         pollRef.current = setInterval(() => {
           if (recorderRef.current !== recorder || recorder.state !== "recording") return;
           analyser.getByteTimeDomainData(samples);
           let sum = 0;
-          for (const sample of samples) {
-            const value = (sample - 128) / 128;
+          for (let i = 0; i < samples.length; i += 1) {
+            const value = (samples[i] - 128) / 128;
             sum += value * value;
           }
           const rms = Math.sqrt(sum / samples.length);
           const verdict: SilenceVerdict = detector.feed(rms, performance.now());
+          speechMsRef.current = detector.speechMs();
           if (verdict === "stop") stopRecording(false);
         }, VAD_POLL_MS);
       } catch {
@@ -302,19 +319,24 @@ export function useVoiceSearch({
     }
   }, [setVoiceState, stopRecording]);
 
+  const start = useCallback(() => {
+    if (stateRef.current !== "idle") return;
+    // Без HTTPS (или в браузере без MediaRecorder) не молчим, а объясняем причину
+    const reason = currentVoiceUnavailableReason();
+    if (reason) {
+      onErrorRef.current(reason);
+      return;
+    }
+    void startRecording();
+  }, [startRecording]);
+
   const toggle = useCallback(() => {
     if (stateRef.current === "idle") {
-      // Без HTTPS (или в браузере без MediaRecorder) не молчим, а объясняем причину
-      const reason = currentVoiceUnavailableReason();
-      if (reason) {
-        onErrorRef.current(reason);
-        return;
-      }
-      void startRecording();
+      start();
     } else if (stateRef.current === "recording") {
       stopRecording(false);
     }
-  }, [startRecording, stopRecording]);
+  }, [start, stopRecording]);
 
   // Escape отменяет запись
   useEffect(() => {
@@ -356,5 +378,5 @@ export function useVoiceSearch({
     };
   }, []);
 
-  return { state, supported, unavailableReason, toggle, cancel };
+  return { state, supported, unavailableReason, toggle, start, cancel };
 }

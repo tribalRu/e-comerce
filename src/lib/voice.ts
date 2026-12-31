@@ -8,6 +8,9 @@ export const VOICE_MAX_AUDIO_BYTES = 1024 * 1024;
 /** Длина поискового запроса — как в buildFtsQuery (src/lib/search.ts). */
 export const VOICE_MAX_QUERY_LENGTH = 200;
 
+/** Короче этого речь — скорее шум/клик, чем запрос: аудио на сервер не отправляем. */
+export const VOICE_MIN_SPEECH_MS = 350;
+
 const EDGE_PUNCTUATION = /^[\s.,!?;:…«»"„“”'’()\-]+|[\s.,!?;:…«»"„“”'’()\-]+$/g;
 
 /** Числительные: tinyasr пишет числа словами, а в названиях товаров они цифрами («30 см»). */
@@ -206,6 +209,8 @@ export type SilenceVerdict = "continue" | "stop";
 
 export interface SilenceDetector {
   feed(rms: number, nowMs: number): SilenceVerdict;
+  /** Накопленная длительность речи (мс) — чтобы отсечь слишком короткие фразы. */
+  speechMs(): number;
 }
 
 /**
@@ -262,6 +267,9 @@ export function createSilenceDetector(options: SilenceDetectorOptions = {}): Sil
         lastLoudAt = null;
       }
       return "continue";
+    },
+    speechMs() {
+      return loudMs;
     },
   };
 }

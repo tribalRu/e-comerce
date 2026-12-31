@@ -9,9 +9,9 @@
 // Виртуальные переходы меняют URL, работают «Назад»/«Вперёд» браузера —
 // ощущение настоящих страниц сайта.
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SearchX, X } from "lucide-react";
+import { SearchX, Mic, X } from "lucide-react";
 import {
   Carousel,
   CarouselContent,
@@ -161,6 +161,8 @@ function Storefront() {
   // Откуда пришёл активный поиск: голосовой помечается в /api/products (voice=1),
   // чтобы по логам пополнять словарь хотвордов
   const [searchSource, setSearchSource] = useState<"manual" | "voice">("manual");
+  // Запуск голосовой записи из пустого каталога («Повторить голосом»)
+  const voiceRetryRef = useRef<(() => void) | null>(null);
   const [sort, setSort] = useState("popular");
   // Фильтры каталога: та же модель и панель, что на страницах категорий
   const [catalogFilters, setCatalogFilters] = useState(EMPTY_CATEGORY_FILTERS);
@@ -417,6 +419,7 @@ function Storefront() {
         searchInput={searchInput}
         onSearchInputChange={setSearchInput}
         onSubmitSearch={handleSubmitSearch}
+        voiceRetryRef={voiceRetryRef}
         onGoDeals={() => goCatalog("deals")}
         onGoCatalog={() => router.push("/?catalog=1")}
         onGoHome={goHome}
@@ -551,21 +554,35 @@ function Storefront() {
                   <p className="text-base font-bold text-gray-900">Ничего не нашлось</p>
                   <p className="max-w-xs text-sm text-gray-500">
                     {search
-                      ? `По запросу «${search}» товаров нет. Попробуйте изменить запрос или категорию.`
+                      ? searchSource === "voice"
+                        ? `По запросу «${search}» товаров нет. Повторите голосом или измените запрос.`
+                        : `По запросу «${search}» товаров нет. Попробуйте изменить запрос или категорию.`
                       : "В этой категории пока пусто. Загляните в другие!"}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearSearch();
-                      setCategory("all");
-                      setCatalogFilters({ ...EMPTY_CATEGORY_FILTERS });
-                      setSort("popular");
-                    }}
-                    className="mt-1 rounded-full bg-[#CC0000] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
-                  >
-                    Сбросить фильтры
-                  </button>
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                    {search && searchSource === "voice" && (
+                      <button
+                        type="button"
+                        onClick={() => voiceRetryRef.current?.()}
+                        className="inline-flex items-center gap-2 rounded-full border border-[#CC0000] bg-white px-6 py-2.5 text-sm font-bold text-[#CC0000] transition-colors hover:bg-[#FCE8E8]"
+                      >
+                        <Mic className="size-4" aria-hidden="true" />
+                        Повторить голосом
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearSearch();
+                        setCategory("all");
+                        setCatalogFilters({ ...EMPTY_CATEGORY_FILTERS });
+                        setSort("popular");
+                      }}
+                      className="rounded-full bg-[#CC0000] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#A80000]"
+                    >
+                      Сбросить фильтры
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
