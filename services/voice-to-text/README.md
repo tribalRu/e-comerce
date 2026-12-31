@@ -89,8 +89,9 @@ bun run voice:context -- --dry-run # только показать список
 
 После обновления перезапустите сервис (`systemctl restart catalog-voice`); на
 сервере это делает `catalog-voice-reload.path` автоматически (см.
-`docs/production-deploy.md` §6.1). Промахи голосового поиска (`results: 0`)
-можно посмотреть командой `bun run voice:misses` (читает
+`docs/production-deploy.md` §6.1). Ручную правку `context-extra.txt` подхватывает
+часовой таймер, а сразу — `bun run voice:context`. Промахи голосового поиска
+(`results: 0`) можно посмотреть командой `bun run voice:misses` (читает
 `journalctl -u catalog-site`), с `--append` — дописать подходящие в
 `context-extra.txt`.
 Приоритет: env `VOICE_CONTEXT_PHRASES` (через `;`) > файлы > встроенный список.

@@ -286,13 +286,16 @@ export PATH="$HOME/.cargo/bin:$PATH"
 - `catalog-voice-context.timer` — раз в час пересобирает словарь из каталога
   (изменения брендов/линеек подхватываются сами);
 - `catalog-voice-reload.path` — перезапускает `catalog-voice` при изменении
-  `context-phrases.txt` или `context-extra.txt`;
+  итогового `context-phrases.txt`;
 - `catalog-voice-misses.timer` — раз в неделю разбирает журнал сайта
   (`[voice-search] {"query":"…","results":N}`), пишет отчёт в
-  `/var/lib/catalog/voice-misses.txt` и дописывает подходящие промахи
+  `/var/lib/catalog/voice-misses.txt`, дописывает подходящие промахи
   (`results: 0`, 3–60 символов, до 6 слов, не больше 20 за запуск) в
-  `context-extra.txt` → path unit перезапускает сайдкар.
+  `context-extra.txt` и сразу пересобирает словарь (`voice:context`) →
+  path unit перезапускает сайдкар.
 
+Ручная правка `context-extra.txt` подхватывается часовым таймером, а сразу —
+командой `bun run voice:context` (или `systemctl start catalog-voice-context.service`).
 Вручную: `bun run voice:misses` (отчёт в stdout), `bun run voice:misses --append`
 (пополнить словарь), `bun run voice:context` (пересобрать словарь). Env
 `VOICE_CONTEXT_PHRASES` (через `;`) перекрывает файлы, если задан. При старте
@@ -589,8 +592,9 @@ systemctl enable --now catalog-voice
 Автоматизация словаря хотвордов: `catalog-voice-context.service` + `.timer`
 (ежечасно пересобирает `context-phrases.txt` из каталога от имени `catalog`),
 `catalog-voice-reload.path` + `.service` (перезапуск сайдкара только при
-изменении `context-phrases.txt` / `context-extra.txt`), `catalog-voice-misses.service`
-+ `.timer` (еженедельный отчёт по промахам и пополнение `context-extra.txt`).
+изменении `context-phrases.txt`), `catalog-voice-misses.service`
++ `.timer` (еженедельный отчёт по промахам, пополнение `context-extra.txt` и
+пересборка словаря `ExecStartPost`).
 
 `/etc/systemd/system/catalog-voice-context.service`:
 
@@ -629,7 +633,6 @@ Description=Restart voice-to-text when hotword dictionary changes
 
 [Path]
 PathChanged=/opt/catalog/services/voice-to-text/context-phrases.txt
-PathChanged=/opt/catalog/services/voice-to-text/context-extra.txt
 Unit=catalog-voice-reload.service
 TriggerLimitIntervalSec=60
 TriggerLimitBurst=10
@@ -661,7 +664,9 @@ Type=oneshot
 User=catalog
 SupplementaryGroups=systemd-journal
 WorkingDirectory=/opt/catalog
+EnvironmentFile=/etc/catalog/site.env
 ExecStart=/usr/local/bin/bun run voice:misses --days 7 --out /var/lib/catalog/voice-misses.txt --append
+ExecStartPost=/usr/local/bin/bun run voice:context
 ```
 
 `/etc/systemd/system/catalog-voice-misses.timer`:

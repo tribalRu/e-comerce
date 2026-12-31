@@ -10,7 +10,9 @@
 // Фразы длиной 3–60 символов и до 6 слов дописываются в
 // services/voice-to-text/context-extra.txt (не более 20 за запуск, без дублей);
 // оттуда их подмешивает voice:context, а catalog-voice-reload.path перезапускает
-// сайдкар. Запускается еженедельно catalog-voice-misses.timer
+// сайдкар при изменении context-phrases.txt. На сервере voice:context сразу после
+// --append запускает ExecStartPost юнита catalog-voice-misses.service.
+// Запускается еженедельно catalog-voice-misses.timer
 // (см. docs/production-deploy.md).
 
 import { execFileSync } from "node:child_process";
