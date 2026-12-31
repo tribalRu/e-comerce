@@ -640,27 +640,25 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               </button>
             </div>
             {summaryShipment ? (
-              <>
-                <dd className="mt-1 break-all text-sm font-medium text-gray-900 dark:text-gray-100">
+              <dd className="mt-1 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeliveryOpen(true)}
+                  aria-label={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
+                  title={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
+                  className={cn(
+                    "inline-flex h-5 shrink-0 items-center justify-center overflow-hidden transition-colors",
+                    deliveryCarrier
+                      ? "rounded-md hover:opacity-80"
+                      : "size-5 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100",
+                  )}
+                >
+                  <CarrierButtonIcon carrier={deliveryCarrier} />
+                </button>
+                <span className="min-w-0 break-all text-sm font-medium text-gray-900 dark:text-gray-100">
                   {summaryShipment.trackNumber || "—"}
-                </dd>
-                <dd className="mt-1">
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryOpen(true)}
-                    aria-label={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
-                    title={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
-                    className={cn(
-                      "inline-flex h-5 items-center justify-center overflow-hidden transition-colors",
-                      deliveryCarrier
-                        ? "rounded-md hover:opacity-80"
-                        : "size-5 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100",
-                    )}
-                  >
-                    <CarrierButtonIcon carrier={deliveryCarrier} />
-                  </button>
-                </dd>
-              </>
+                </span>
+              </dd>
             ) : (
               <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">—</dd>
             )}
