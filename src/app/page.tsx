@@ -158,6 +158,9 @@ function Storefront() {
   const [category, setCategory] = useState("all");
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  // Откуда пришёл активный поиск: голосовой помечается в /api/products (voice=1),
+  // чтобы по логам пополнять словарь хотвордов
+  const [searchSource, setSearchSource] = useState<"manual" | "voice">("manual");
   const [sort, setSort] = useState("popular");
   // Фильтры каталога: та же модель и панель, что на страницах категорий
   const [catalogFilters, setCatalogFilters] = useState(EMPTY_CATEGORY_FILTERS);
@@ -207,7 +210,10 @@ function Storefront() {
       setLoading(true);
       const params = new URLSearchParams();
       if (category !== "all") params.set("category", category);
-      if (search) params.set("search", search);
+      if (search) {
+        params.set("search", search);
+        if (searchSource === "voice") params.set("voice", "1");
+      }
       fetch(`/api/products?${params.toString()}`, { signal: controller.signal })
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error("bad response"))))
         .then((data: Product[]) => {
@@ -223,7 +229,7 @@ function Storefront() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [category, search, isAdmin]);
+  }, [category, search, searchSource, isAdmin]);
 
   const scrollTo = useCallback((id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -349,10 +355,11 @@ function Storefront() {
   );
 
   const handleSubmitSearch = useCallback(
-    (query: string) => {
+    (query: string, source: "manual" | "voice" = "manual") => {
       const trimmed = query.trim();
       setSearch(trimmed);
       setSearchInput(trimmed);
+      setSearchSource(source);
       // С главной каталога в DOM нет — сразу переходим на страницу ?catalog=1
       router.push("/?catalog=1");
     },
@@ -362,6 +369,7 @@ function Storefront() {
   const clearSearch = useCallback(() => {
     setSearch("");
     setSearchInput("");
+    setSearchSource("manual");
   }, []);
 
   // «В корзину» на витрине: сначала панель выбора получения и подтверждения,

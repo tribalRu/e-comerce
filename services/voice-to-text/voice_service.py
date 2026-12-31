@@ -53,6 +53,11 @@ logger = logging.getLogger("voice_service")
 
 SERVICE_DIR = Path(__file__).resolve().parent
 SAMPLE_RATE = 16_000
+# Файл хотвордов (генерирует `bun run voice:context` из каталога сайта):
+# одна фраза на строку, строки с # — комментарии. Env VOICE_CONTEXT_PHRASES
+# (через ;) перекрывает файл.
+DEFAULT_CONTEXT_FILE = "context-phrases.txt"
+CONTEXT_FILE_MAX_PHRASES = 150
 
 # Подсказки-хотворды для декодера: бренды и термины каталога. tinyasr добавляет
 # их в биасинг поиска — короткие названия («Барби», «Дефа Люси») не искажаются.
@@ -95,6 +100,7 @@ class VoiceConfig:
     beam: int = 4
     cpu_threads: int = 2
     context_phrases: tuple[str, ...] = DEFAULT_CONTEXT_PHRASES
+    context_file: str = DEFAULT_CONTEXT_FILE
     max_audio_bytes: int = 1_048_576
     queue_timeout_seconds: float = 10.0
     worker_bin: str = "asr_worker/target/release/asr_worker"
@@ -119,6 +125,7 @@ class VoiceConfig:
             beam=_env_int("VOICE_BEAM", cls.beam, minimum=1),
             cpu_threads=_env_int("VOICE_CPU_THREADS", cls.cpu_threads, minimum=1),
             context_phrases=phrases,
+            context_file=_env_str("VOICE_CONTEXT_FILE", cls.context_file),
             max_audio_bytes=_env_int("VOICE_MAX_AUDIO_BYTES", cls.max_audio_bytes, minimum=1024),
             queue_timeout_seconds=_env_float(
                 "VOICE_QUEUE_TIMEOUT_SECONDS", cls.queue_timeout_seconds, minimum=0.0
@@ -139,6 +146,36 @@ class VoiceConfig:
 def _env_str(name: str, default: str) -> str:
     raw = os.environ.get(name)
     return default if raw is None else raw.strip()
+
+
+def read_context_file(path: Path) -> tuple[str, ...]:
+    """Хотворды из файла: одна фраза на строку; пустые строки и #-комментарии пропускаются."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ()
+    phrases: list[str] = []
+    seen: set[str] = set()
+    for raw in lines:
+        phrase = raw.strip()
+        if not phrase or phrase.startswith("#"):
+            continue
+        key = phrase.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        phrases.append(phrase)
+        if len(phrases) >= CONTEXT_FILE_MAX_PHRASES:
+            break
+    return tuple(phrases)
+
+
+def resolve_context_phrases(config: "VoiceConfig") -> tuple[str, ...]:
+    """Приоритет хотвордов: env VOICE_CONTEXT_PHRASES > файл VOICE_CONTEXT_FILE > встроенный список."""
+    if os.environ.get("VOICE_CONTEXT_PHRASES") is not None:
+        return config.context_phrases
+    phrases = read_context_file(config.resolve_path(config.context_file))
+    return phrases or config.context_phrases
 
 
 def _env_int(name: str, default: int, *, minimum: int) -> int:
@@ -263,8 +300,10 @@ class AsrClient:
         ]
         for path in model_paths:
             args += ["--model", str(path)]
-        if config.context_phrases:
-            args += ["--context", ";".join(config.context_phrases)]
+        phrases = resolve_context_phrases(config)
+        if phrases:
+            args += ["--context", ";".join(phrases)]
+        logger.info("Хотвордов: %d", len(phrases))
 
         proc = subprocess.Popen(
             args,
@@ -289,6 +328,18 @@ class AsrClient:
             ", ".join(self.languages),
             ready.get("load_ms"),
         )
+
+        # Прогрев: 0.5 с тишины — первый реальный запрос не платит за «холодную»
+        # инициализацию буферов декодера/энкодера.
+        if self.languages:
+            try:
+                started = time.perf_counter()
+                self.transcribe(np.zeros(SAMPLE_RATE // 2, dtype=np.float32), self.languages[0])
+                logger.info(
+                    "Прогрев воркера: %d мс", round((time.perf_counter() - started) * 1000)
+                )
+            except Exception:
+                logger.warning("Прогрев воркера не удался", exc_info=True)
 
     def _pump_stderr(self, proc: subprocess.Popen[bytes]) -> None:
         stream = proc.stderr

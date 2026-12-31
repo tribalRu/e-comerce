@@ -127,6 +127,8 @@ services/youloveit-scraper/youloveit_data.json
 
 # Скачанные модели голосового поиска (download_models.py, ~37 МБ на модель)
 services/voice-to-text/models/
+# Словарь хотвордов, генерируется из каталога: bun run voice:context
+services/voice-to-text/context-phrases.txt
 # Сборка Rust-воркера распознавания
 services/voice-to-text/asr_worker/target/
 

@@ -29,6 +29,21 @@ describe("cleanVoiceQuery", () => {
     expect(cleanVoiceQuery("")).toBe("");
     expect(cleanVoiceQuery(" ... !!! ")).toBe("");
   });
+
+  it("переводит числа словами в цифры и единицы в сокращения каталога", () => {
+    expect(cleanVoiceQuery("Кукла Барби тридцать сантиметров.")).toBe("Кукла Барби 30 см");
+    expect(cleanVoiceQuery("кукла пятьдесят сантиметров")).toBe("кукла 50 см");
+    expect(cleanVoiceQuery("двадцать три")).toBe("23");
+    expect(cleanVoiceQuery("сто двадцать пять сантиметров")).toBe("125 см");
+    expect(cleanVoiceQuery("набор из трёх кукол")).toBe("набор из 3 кукол");
+    expect(cleanVoiceQuery("линейка двадцать один миллиметр")).toBe("линейка 21 мм");
+  });
+
+  it("не трогает одиночное «один/одна» и обычные слова", () => {
+    expect(cleanVoiceQuery("один набор")).toBe("один набор");
+    expect(cleanVoiceQuery("одна кукла")).toBe("одна кукла");
+    expect(cleanVoiceQuery("кукла барби")).toBe("кукла барби");
+  });
 });
 
 describe("pickVoiceMimeType", () => {
@@ -92,17 +107,17 @@ describe("createSilenceDetector", () => {
     expect(detector.feed(0.1, 200)).toBe("continue");
     expect(detector.feed(0.1, 300)).toBe("continue");
     expect(detector.feed(0.1, 400)).toBe("continue");
-    // пауза: на 900 мс ещё слушаем, на 1000 мс останавливаемся
-    expect(detector.feed(0, 1300)).toBe("continue");
-    expect(detector.feed(0, 1400)).toBe("stop");
+    // пауза: на 1100 мс ещё слушаем, на 1200 мс останавливаемся
+    expect(detector.feed(0, 1500)).toBe("continue");
+    expect(detector.feed(0, 1600)).toBe("stop");
   });
 
   it("короткий шум не считается речью и сбрасывается", () => {
     const detector = createSilenceDetector();
     expect(detector.feed(0.1, 0)).toBe("continue");
     expect(detector.feed(0.1, 100)).toBe("continue");
-    // пауза 1000 мс: речи накопилось 100 мс < speechMs — сброс, не стоп
-    expect(detector.feed(0, 1100)).toBe("continue");
+    // пауза 1200 мс (с 100 по 1300): речи накопилось 100 мс < speechMs — сброс, не стоп
+    expect(detector.feed(0, 1300)).toBe("continue");
     // После сброса работает лимит «молчания в начале»
     expect(detector.feed(0, 3000)).toBe("stop");
   });
@@ -124,8 +139,9 @@ describe("createSilenceDetector", () => {
     expect(detector.feed(0.02, 1100)).toBe("continue");
     expect(detector.feed(0.02, 1300)).toBe("continue");
     expect(detector.feed(0.02, 1400)).toBe("continue");
-    // пауза 1 с — стоп
-    expect(detector.feed(0.004, 2400)).toBe("stop");
+    // пауза 1.2 с — стоп
+    expect(detector.feed(0.004, 2400)).toBe("continue");
+    expect(detector.feed(0.004, 2600)).toBe("stop");
   });
 
   it("в шумной комнате фон не считается речью, а пауза после фразы останавливает запись", () => {
@@ -139,6 +155,7 @@ describe("createSilenceDetector", () => {
     expect(detector.feed(0.15, 2300)).toBe("continue");
     expect(detector.feed(0.15, 2400)).toBe("continue");
     // возврат к фону 0.02 — это уже тишина, стоп после паузы
-    expect(detector.feed(0.02, 3400)).toBe("stop");
+    expect(detector.feed(0.02, 3400)).toBe("continue");
+    expect(detector.feed(0.02, 3600)).toBe("stop");
   });
 });

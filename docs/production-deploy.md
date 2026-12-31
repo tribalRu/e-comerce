@@ -274,9 +274,23 @@ export PATH="$HOME/.cargo/bin:$PATH"
 в 10–20 раз быстрее faster-whisper. tinyasr распознаёт строго один язык за
 раз: `VOICE_LANGUAGE` (ru), модель понимает ещё en и uk; чтобы добавить
 языки, скачайте ещё модель (`download_models.py --models en-ru-uk,pl-cs-sk`)
-и перечислите файлы в `VOICE_MODELS` через запятую. Хотворды брендов каталога
-(`VOICE_CONTEXT_PHRASES`, по умолчанию — список в коде) улучшают распознавание
-названий.
+и перечислите файлы в `VOICE_MODELS` через запятую.
+
+Хотворды (подсказки декодеру: бренды, линейки, персонажи, категории) по умолчанию
+читаются из файла `context-phrases.txt` рядом с сервисом (`VOICE_CONTEXT_FILE`,
+одна фраза на строку). Файл генерируется из БД сайта:
+
+```bash
+cd /opt/catalog
+bun run voice:context                              # → services/voice-to-text/context-phrases.txt
+sudo systemctl restart catalog-voice               # подхватить новый словарь
+```
+
+Запускайте после изменения брендов/линеек в каталоге. Env `VOICE_CONTEXT_PHRASES`
+(через `;`) перекрывает файл, если задан. При старте воркер прогревается 0.5 с
+тишины — первый запрос после рестарта не медленнее остальных. Голосовые поиски
+пишутся в журнал сайта строкой `[voice-search] {"query":"…","results":N}` — по
+запросам с `results: 0` дополняйте словарь (`VOICE_CONTEXT_PHRASES`/каталог).
 
 `/etc/catalog/voice.env` (права `600`, владелец `catalog`):
 
@@ -292,7 +306,8 @@ install -m 600 -o catalog -g catalog /dev/null /etc/catalog/voice.env
 | `VOICE_PORT` | нет | `3004` — сайдкар слушает только `127.0.0.1` |
 | `VOICE_LANGUAGE` | нет | `ru` — язык по умолчанию (en/ru/uk у модели en-ru-uk) |
 | `VOICE_BEAM` | нет | `4` — ширина бима (1 — жадный, быстрее; 4 — точнее) |
-| `VOICE_CONTEXT_PHRASES` | нет | хотворды через `;`; по умолчанию — бренды и термины каталога из кода |
+| `VOICE_CONTEXT_PHRASES` | нет | хотворды через `;`; если задана — перекрывает файл словаря |
+| `VOICE_CONTEXT_FILE` | нет | `context-phrases.txt` — файл хотвордов рядом с сервисом (см. `bun run voice:context`) |
 | `VOICE_MAX_AUDIO_BYTES` | нет | `1048576` — предел размера аудио (1 МБ) |
 | `VOICE_QUEUE_TIMEOUT_SECONDS` | нет | `10` — ожидание очереди при занятом сервисе |
 

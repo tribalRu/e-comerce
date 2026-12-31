@@ -56,7 +56,7 @@ interface HeaderProps {
   onOpenCart: () => void;
   searchInput: string;
   onSearchInputChange: (value: string) => void;
-  onSubmitSearch: (query: string) => void;
+  onSubmitSearch: (query: string, source?: "manual" | "voice") => void;
   onGoDeals: () => void;
   /** Переход на страницу каталога (?catalog=1) */
   onGoCatalog: () => void;
@@ -137,7 +137,7 @@ export function Header({
   const voice = useVoiceSearch({
     onResult: (text) => {
       onSearchInputChange(text);
-      onSubmitSearch(text);
+      onSubmitSearch(text, "voice");
     },
     onError: (code) => {
       const message = VOICE_ERROR_MESSAGES[code];

@@ -53,6 +53,8 @@ export async function GET(request: NextRequest) {
     const collection = params.get("collection");
     const line = (params.get("line") ?? "").trim();
     const search = (params.get("search") ?? "").trim();
+    // Запрос пришёл из голосового поиска (см. Header → onSubmitSearch(text, "voice"))
+    const voiceSearch = params.get("voice") === "1";
     const sort = params.get("sort") ?? "popular";
     const featured = params.get("featured") === "1";
     // Блоки шаблона главной: новинки (по таймеру), распродажа, ликвидация
@@ -179,6 +181,15 @@ export async function GET(request: NextRequest) {
 
     if (Number.isInteger(limit) && limit > 0) {
       products = products.slice(0, limit);
+    }
+
+    if (voiceSearch && search) {
+      // Лог голосовых запросов (текст и число найденных, без аудио и IP):
+      // по промахам пополняем словарь хотвордов (bun run voice:context)
+      console.info(
+        "[voice-search]",
+        JSON.stringify({ query: search, results: products.length }),
+      );
     }
 
     return NextResponse.json(products);

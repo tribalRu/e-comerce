@@ -18,6 +18,8 @@ from voice_service import (
     UnsupportedLanguageError,
     VoiceConfig,
     create_app,
+    read_context_file,
+    resolve_context_phrases,
 )
 
 
@@ -223,3 +225,39 @@ def test_config_from_env_parses_lists(monkeypatch):
     assert cfg.models == ("models/en-ru-uk.tzf", "models/pl-cs-sk.tzf")
     assert cfg.context_phrases == ("Барби", "Монстер Хай")
     assert cfg.language == "ru"
+
+
+def test_config_from_env_reads_context_file(monkeypatch):
+    monkeypatch.setenv("VOICE_CONTEXT_FILE", "custom-context.txt")
+    assert VoiceConfig.from_env().context_file == "custom-context.txt"
+
+
+def test_read_context_file_skips_comments_and_duplicates(tmp_path):
+    path = tmp_path / "context.txt"
+    path.write_text(
+        "# комментарий\n\nКукла Барби\n  Monster High  \nкукла барби\nМонстер Хай\n",
+        encoding="utf-8",
+    )
+    assert read_context_file(path) == ("Кукла Барби", "Monster High", "Монстер Хай")
+
+
+def test_context_file_is_used_when_env_is_not_set(monkeypatch, tmp_path):
+    monkeypatch.delenv("VOICE_CONTEXT_PHRASES", raising=False)
+    path = tmp_path / "context.txt"
+    path.write_text("Кукла Барби\nМонстер Хай\n", encoding="utf-8")
+    cfg = make_config(context_file=str(path))
+    assert resolve_context_phrases(cfg) == ("Кукла Барби", "Монстер Хай")
+
+
+def test_missing_context_file_falls_back_to_builtin_list(monkeypatch, tmp_path):
+    monkeypatch.delenv("VOICE_CONTEXT_PHRASES", raising=False)
+    cfg = make_config(context_file=str(tmp_path / "nope.txt"))
+    assert resolve_context_phrases(cfg) == cfg.context_phrases
+
+
+def test_env_context_phrases_override_file(monkeypatch, tmp_path):
+    path = tmp_path / "context.txt"
+    path.write_text("Из файла\n", encoding="utf-8")
+    monkeypatch.setenv("VOICE_CONTEXT_PHRASES", "Барби; Монстер Хай")
+    cfg = VoiceConfig(context_phrases=("Барби", "Монстер Хай"), context_file=str(path))
+    assert resolve_context_phrases(cfg) == ("Барби", "Монстер Хай")

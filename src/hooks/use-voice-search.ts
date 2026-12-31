@@ -197,7 +197,13 @@ export function useVoiceSearch({
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          // Тихий голос/дешёвая гарнитура: браузер сам поднимает уровень до нормального
+          autoGainControl: true,
+        },
       });
     } catch {
       closeAudioContext();
