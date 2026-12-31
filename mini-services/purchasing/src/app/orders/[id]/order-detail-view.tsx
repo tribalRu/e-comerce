@@ -625,20 +625,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               <dt className="text-xs text-gray-500">Трек-номер</dt>
               <button
                 type="button"
-                onClick={() => setDeliveryOpen(true)}
-                aria-label={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
-                title={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
-                className={cn(
-                  "inline-flex h-5 items-center justify-center overflow-hidden transition-colors",
-                  deliveryCarrier
-                    ? "rounded-md hover:opacity-80"
-                    : "w-5 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100",
-                )}
-              >
-                <CarrierButtonIcon carrier={deliveryCarrier} />
-              </button>
-              <button
-                type="button"
                 onClick={openTrackDialog}
                 aria-label={
                   summaryShipment ? "Редактировать трек-номер" : "Добавить трек-номер"
@@ -658,11 +644,22 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                 <dd className="mt-1 break-all text-sm font-medium text-gray-900 dark:text-gray-100">
                   {summaryShipment.trackNumber || "—"}
                 </dd>
-                {summaryShipment.carrier ? (
-                  <dd className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {summaryShipment.carrier}
-                  </dd>
-                ) : null}
+                <dd className="mt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryOpen(true)}
+                    aria-label={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
+                    title={deliveryCarrier ? `Доставка: ${deliveryCarrier}` : "Доставка"}
+                    className={cn(
+                      "inline-flex h-5 items-center justify-center overflow-hidden transition-colors",
+                      deliveryCarrier
+                        ? "rounded-md hover:opacity-80"
+                        : "size-5 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-100",
+                    )}
+                  >
+                    <CarrierButtonIcon carrier={deliveryCarrier} />
+                  </button>
+                </dd>
               </>
             ) : (
               <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">—</dd>
