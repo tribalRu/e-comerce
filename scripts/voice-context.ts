@@ -7,11 +7,13 @@
 //   bun run voice:context -- --dry-run # только показать список
 //   bun run voice:context -- --out <файл>
 //
-// После обновления на сервере перезапустите сайдкар:
-//   sudo systemctl restart catalog-voice
+// Ручные и авто-добавленные слова (bun run voice:misses --append) лежат рядом
+// в context-extra.txt — генератор их не перезаписывает, а подмешивает в список.
+// Если содержимое не изменилось, файл не перезаписывается: на сервере
+// catalog-voice перезапускается только при реальном изменении (path unit).
 
 import { PrismaClient } from "@prisma/client";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /** Базовые термины: всегда в начале списка (даже если каталог пуст). */
@@ -45,6 +47,19 @@ function cleanTerm(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
+/** Фразы из ручного файла (одна на строку, # — комментарий); нет файла — пусто. */
+async function readExtraPhrases(filePath: string): Promise<string[]> {
+  try {
+    const text = await readFile(filePath, "utf8");
+    return text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+  } catch {
+    return [];
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
@@ -53,6 +68,12 @@ async function main() {
     outArgIndex >= 0 && args[outArgIndex + 1]
       ? args[outArgIndex + 1]
       : "services/voice-to-text/context-phrases.txt",
+  );
+  const extraArgIndex = args.indexOf("--extra");
+  const extraPath = path.resolve(
+    extraArgIndex >= 0 && args[extraArgIndex + 1]
+      ? args[extraArgIndex + 1]
+      : path.join(path.dirname(outPath), "context-extra.txt"),
   );
 
   const db = new PrismaClient();
@@ -114,6 +135,9 @@ async function main() {
     phrases.push(term);
   };
   for (const term of BASE_PHRASES) push(term);
+  // Ручные/авто-добавленные слова (voice:misses --append) — раньше каталожных,
+  // но после базовых терминов
+  for (const term of await readExtraPhrases(extraPath)) push(term);
   for (const term of ranked) push(term);
 
   if (dryRun) {
@@ -126,12 +150,23 @@ async function main() {
     "# Хотворды голосового поиска (tinyasr).",
     "# Сгенерировано: bun run voice:context — правки вручную перезапишутся.",
     "# Одна фраза на строку; строки с # игнорируются.",
-    "# После обновления перезапустите сайдкар: systemctl restart catalog-voice",
+    "# Ручные/авто-добавленные слова — в context-extra.txt рядом с этим файлом.",
+    "# На сервере catalog-voice перезапустится сам (catalog-voice-reload.path).",
     "",
   ];
-  await writeFile(outPath, `${[...header, ...phrases].join("\n")}\n`, "utf8");
+  const content = `${[...header, ...phrases].join("\n")}\n`;
+  let previous = "";
+  try {
+    previous = await readFile(outPath, "utf8");
+  } catch {
+    previous = "";
+  }
+  if (previous === content) {
+    console.log(`Словарь без изменений: ${phrases.length} фраз → ${outPath}`);
+    return;
+  }
+  await writeFile(outPath, content, "utf8");
   console.log(`Сохранено фраз: ${phrases.length} → ${outPath}`);
-  console.log("Не забудьте перезапустить сайдкар: systemctl restart catalog-voice");
 }
 
 await main();

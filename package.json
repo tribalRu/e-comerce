@@ -36,7 +36,8 @@
     "ozon:status": "bun scripts/ozon-points-status.ts",
     "ozon:export": "bun scripts/transfer-ozon-points.ts export ozon-points.json",
     "telegram:bot": "bun scripts/telegram-bot.ts",
-    "voice:context": "bun scripts/voice-context.ts"
+    "voice:context": "bun scripts/voice-context.ts",
+    "voice:misses": "bun scripts/voice-misses.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

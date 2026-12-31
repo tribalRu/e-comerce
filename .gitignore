@@ -129,6 +129,8 @@ services/youloveit-scraper/youloveit_data.json
 services/voice-to-text/models/
 # Словарь хотвордов, генерируется из каталога: bun run voice:context
 services/voice-to-text/context-phrases.txt
+# Ручные/авто-добавленные хотворды (voice:misses --append)
+services/voice-to-text/context-extra.txt
 # Сборка Rust-воркера распознавания
 services/voice-to-text/asr_worker/target/
 

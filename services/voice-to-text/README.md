@@ -77,7 +77,9 @@ tinyasr распознаёт **строго один язык за раз**, в�
 
 Подсказки декодеру (бренды, линейки, персонажи, категории) читаются из файла
 `context-phrases.txt` рядом с сервисом (`VOICE_CONTEXT_FILE`, одна фраза на
-строку, `#` — комментарии, до 150 фраз). Файл генерируется из БД сайта:
+строку, `#` — комментарии, до 150 фраз). Файл генерируется из БД сайта;
+ручные и авто-добавленные слова (`bun run voice:misses --append`) лежат рядом в
+`context-extra.txt` — генератор их не затирает, а подмешивает в список:
 
 ```bash
 # из корня репозитория (на сервере — cd /opt/catalog)
@@ -85,8 +87,13 @@ bun run voice:context              # → services/voice-to-text/context-phrases.
 bun run voice:context -- --dry-run # только показать список
 ```
 
-После обновления перезапустите сервис (`systemctl restart catalog-voice`).
-Приоритет: env `VOICE_CONTEXT_PHRASES` (через `;`) > файл > встроенный список.
+После обновления перезапустите сервис (`systemctl restart catalog-voice`); на
+сервере это делает `catalog-voice-reload.path` автоматически (см.
+`docs/production-deploy.md` §6.1). Промахи голосового поиска (`results: 0`)
+можно посмотреть командой `bun run voice:misses` (читает
+`journalctl -u catalog-site`), с `--append` — дописать подходящие в
+`context-extra.txt`.
+Приоритет: env `VOICE_CONTEXT_PHRASES` (через `;`) > файлы > встроенный список.
 
 ## Переменные окружения
 

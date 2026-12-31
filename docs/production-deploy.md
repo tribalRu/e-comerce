@@ -276,21 +276,28 @@ export PATH="$HOME/.cargo/bin:$PATH"
 языки, скачайте ещё модель (`download_models.py --models en-ru-uk,pl-cs-sk`)
 и перечислите файлы в `VOICE_MODELS` через запятую.
 
-Хотворды (подсказки декодеру: бренды, линейки, персонажи, категории) по умолчанию
-читаются из файла `context-phrases.txt` рядом с сервисом (`VOICE_CONTEXT_FILE`,
-одна фраза на строку). Файл генерируется из БД сайта:
+Хотворды (подсказки декодеру: бренды, линейки, персонажи, категории) читаются из
+файла `context-phrases.txt` рядом с сервисом (`VOICE_CONTEXT_FILE`, одна фраза на
+строку; ручные/авто-добавленные слова — в `context-extra.txt` рядом). Файл
+генерируется из БД сайта командой `bun run voice:context` идемпотентно (если
+список не изменился, файл не перезаписывается). Всё обновление автоматизировано
+(юниты — §6.1):
 
-```bash
-cd /opt/catalog
-bun run voice:context                              # → services/voice-to-text/context-phrases.txt
-sudo systemctl restart catalog-voice               # подхватить новый словарь
-```
+- `catalog-voice-context.timer` — раз в час пересобирает словарь из каталога
+  (изменения брендов/линеек подхватываются сами);
+- `catalog-voice-reload.path` — перезапускает `catalog-voice` при изменении
+  `context-phrases.txt` или `context-extra.txt`;
+- `catalog-voice-misses.timer` — раз в неделю разбирает журнал сайта
+  (`[voice-search] {"query":"…","results":N}`), пишет отчёт в
+  `/var/lib/catalog/voice-misses.txt` и дописывает подходящие промахи
+  (`results: 0`, 3–60 символов, до 6 слов, не больше 20 за запуск) в
+  `context-extra.txt` → path unit перезапускает сайдкар.
 
-Запускайте после изменения брендов/линеек в каталоге. Env `VOICE_CONTEXT_PHRASES`
-(через `;`) перекрывает файл, если задан. При старте воркер прогревается 0.5 с
-тишины — первый запрос после рестарта не медленнее остальных. Голосовые поиски
-пишутся в журнал сайта строкой `[voice-search] {"query":"…","results":N}` — по
-запросам с `results: 0` дополняйте словарь (`VOICE_CONTEXT_PHRASES`/каталог).
+Вручную: `bun run voice:misses` (отчёт в stdout), `bun run voice:misses --append`
+(пополнить словарь), `bun run voice:context` (пересобрать словарь). Env
+`VOICE_CONTEXT_PHRASES` (через `;`) перекрывает файлы, если задан. При старте
+воркер прогревается 0.5 с тишины — первый запрос после рестарта не медленнее
+остальных.
 
 `/etc/catalog/voice.env` (права `600`, владелец `catalog`):
 
@@ -577,6 +584,106 @@ WantedBy=multi-user.target
 ```bash
 systemctl daemon-reload
 systemctl enable --now catalog-voice
+```
+
+Автоматизация словаря хотвордов: `catalog-voice-context.service` + `.timer`
+(ежечасно пересобирает `context-phrases.txt` из каталога от имени `catalog`),
+`catalog-voice-reload.path` + `.service` (перезапуск сайдкара только при
+изменении `context-phrases.txt` / `context-extra.txt`), `catalog-voice-misses.service`
++ `.timer` (еженедельный отчёт по промахам и пополнение `context-extra.txt`).
+
+`/etc/systemd/system/catalog-voice-context.service`:
+
+```ini
+[Unit]
+Description=Refresh voice search hotwords from catalog
+
+[Service]
+Type=oneshot
+User=catalog
+WorkingDirectory=/opt/catalog
+EnvironmentFile=/etc/catalog/site.env
+ExecStart=/usr/local/bin/bun run voice:context
+```
+
+`/etc/systemd/system/catalog-voice-context.timer`:
+
+```ini
+[Unit]
+Description=Refresh voice search hotwords hourly
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`/etc/systemd/system/catalog-voice-reload.path`:
+
+```ini
+[Unit]
+Description=Restart voice-to-text when hotword dictionary changes
+
+[Path]
+PathChanged=/opt/catalog/services/voice-to-text/context-phrases.txt
+PathChanged=/opt/catalog/services/voice-to-text/context-extra.txt
+Unit=catalog-voice-reload.service
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/catalog-voice-reload.service`:
+
+```ini
+[Unit]
+Description=Restart voice-to-text after hotword dictionary update
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl try-restart catalog-voice.service
+```
+
+`/etc/systemd/system/catalog-voice-misses.service` (журнал читается через
+дополнительную группу `systemd-journal`, только для этого сервиса):
+
+```ini
+[Unit]
+Description=Weekly voice search misses report and hotword top-up
+
+[Service]
+Type=oneshot
+User=catalog
+SupplementaryGroups=systemd-journal
+WorkingDirectory=/opt/catalog
+ExecStart=/usr/local/bin/bun run voice:misses --days 7 --out /var/lib/catalog/voice-misses.txt --append
+```
+
+`/etc/systemd/system/catalog-voice-misses.timer`:
+
+```ini
+[Unit]
+Description=Weekly voice search misses report
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+systemctl daemon-reload
+sudo -u catalog touch /opt/catalog/services/voice-to-text/context-extra.txt
+systemctl enable --now catalog-voice-context.timer catalog-voice-reload.path catalog-voice-misses.timer
+systemctl start catalog-voice-context.service     # первый словарь из каталога
 ```
 
 `MemoryMax=512M` и `CPUQuota=400%` не дают распознаванию «съесть» память и
