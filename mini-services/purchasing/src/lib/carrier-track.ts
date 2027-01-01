@@ -11,8 +11,8 @@ import { notFound } from "@/lib/errors";
 import { normalizeTrackNumber } from "@/lib/carrier-detection";
 import { reconcileOrderInTx } from "@/lib/delivery-reconcile";
 
-const SCRIPT_TIMEOUT_MS = Number(process.env.CARRIER_TRACK_TIMEOUT_MS ?? "8000") || 8000;
-const SYNC_TTL_MS = Number(process.env.CARRIER_SYNC_INTERVAL_MS ?? "60000") || 60000;
+const SCRIPT_TIMEOUT_MS = Number(process.env.CARRIER_TRACK_TIMEOUT_MS ?? "6000") || 6000;
+const SYNC_TTL_MS = Number(process.env.CARRIER_SYNC_INTERVAL_MS ?? "300000") || 300000;
 
 const PROVIDER_CARRIER_NAMES: Record<string, string> = {
   ups: "UPS",
@@ -120,6 +120,7 @@ function runScraper(trackNumber: string): Promise<ScraperPayload> {
       finish({ ok: false, kind: "error", message: error.message });
     });
     child.on("close", () => {
+      if (settled) return;
       try {
         finish(JSON.parse(stdout.trim()) as ScraperPayload);
       } catch {
