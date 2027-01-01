@@ -33,6 +33,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.3.1",
+    "universal-parcel-scraper": "^0.1941.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {

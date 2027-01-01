@@ -7,7 +7,10 @@ import { simpleParser, type ParsedMail } from "mailparser";
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { parseRetailerMail, type ParsedRetailerMail } from "@/lib/mail-parsing";
-import { computeDeliveryDays } from "@/lib/shipments";
+import {
+  reconcileAllOrderEvents,
+  reconcileOrderInTx,
+} from "@/lib/delivery-reconcile";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGES_PER_SYNC = 500;
@@ -114,94 +117,6 @@ async function findOrderForMail(parsed: ParsedRetailerMail): Promise<MatchedOrde
   return null;
 }
 
-/**
- * Согласует даты заказа и отправок с накопленными событиями доставки:
- * самая ранняя не-delivered событие → shippedAt/sentAt,
- * последнее delivered → receivedAt и deliveryDays. События без трека
- * относятся к отправке заказа, события других треков не учитываются.
- */
-async function reconcileOrderInTx(
-  tx: Prisma.TransactionClient,
-  orderId: string,
-  orderDates: { shippedAt: Date | null; receivedAt: Date | null },
-): Promise<void> {
-  const events = await tx.orderDeliveryEvent.findMany({
-    where: { purchaseOrderId: orderId },
-    orderBy: { occurredAt: "asc" },
-  });
-  if (events.length === 0) return;
-
-  const earliestShipped = events.find((event) => event.status !== "delivered") ?? null;
-  const latestDelivered =
-    [...events].reverse().find((event) => event.status === "delivered") ?? null;
-
-  const orderData: Prisma.PurchaseOrderUncheckedUpdateInput = {};
-  if (
-    earliestShipped &&
-    orderDates.shippedAt?.getTime() !== earliestShipped.occurredAt.getTime()
-  ) {
-    orderData.shippedAt = earliestShipped.occurredAt;
-  }
-  if (
-    latestDelivered &&
-    orderDates.receivedAt?.getTime() !== latestDelivered.occurredAt.getTime()
-  ) {
-    orderData.receivedAt = latestDelivered.occurredAt;
-  }
-  if (Object.keys(orderData).length > 0) {
-    await tx.purchaseOrder.update({ where: { id: orderId }, data: orderData });
-  }
-
-  const shipments = await tx.shipment.findMany({ where: { purchaseOrderId: orderId } });
-  for (const shipment of shipments) {
-    const shipmentTrack = shipment.trackNumber.trim().toUpperCase();
-    const relevant = events.filter((event) => {
-      const eventTrack = event.trackingNumber.trim().toUpperCase();
-      return eventTrack === "" || (shipmentTrack !== "" && eventTrack === shipmentTrack);
-    });
-    if (relevant.length === 0) continue;
-    const shippedEvent = relevant.find((event) => event.status !== "delivered") ?? null;
-    const deliveredEvent =
-      [...relevant].reverse().find((event) => event.status === "delivered") ?? null;
-
-    const data: Prisma.ShipmentUncheckedUpdateInput = {};
-    if (!shipment.carrier.trim()) {
-      const carrierEvent = relevant.find((event) => event.carrier);
-      if (carrierEvent) data.carrier = carrierEvent.carrier;
-    }
-    const sentAt = shippedEvent?.occurredAt ?? relevant[0].occurredAt;
-    if (shipment.sentAt?.getTime() !== sentAt.getTime()) data.sentAt = sentAt;
-    if (deliveredEvent) {
-      data.status = "delivered";
-      const receivedAt = deliveredEvent.occurredAt;
-      if (shipment.receivedAt?.getTime() !== receivedAt.getTime()) {
-        data.receivedAt = receivedAt;
-      }
-      const days = computeDeliveryDays(sentAt, receivedAt);
-      if (days !== null) data.deliveryDays = days;
-    } else if (shipment.status === "pending") {
-      data.status = "in_transit";
-    }
-    if (Object.keys(data).length > 0) {
-      await tx.shipment.update({ where: { id: shipment.id }, data });
-    }
-  }
-}
-
-async function reconcileAllOrderEvents(): Promise<void> {
-  const orders = await db.purchaseOrder.findMany({
-    where: { deliveryEvents: { some: {} } },
-    select: { id: true, shippedAt: true, receivedAt: true },
-  });
-  for (const order of orders) {
-    await db.$transaction(async (tx) => {
-      await reconcileOrderInTx(tx, order.id, {
-        shippedAt: order.shippedAt,
-        receivedAt: order.receivedAt,
-      });
-    });
-  }
-}
 
 async function applyParsedMail(
   parsed: ParsedRetailerMail,
@@ -277,6 +192,7 @@ async function applyParsedMail(
     }
 
     await reconcileOrderInTx(tx, order.id, {
+      status: order.status,
       shippedAt: order.shippedAt,
       receivedAt: order.receivedAt,
     });

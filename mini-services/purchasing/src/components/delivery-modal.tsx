@@ -108,27 +108,41 @@ export function DeliveryModal({
     deliveredEvent?.occurredAt ?? null,
   ];
 
-  const runMailSync = useCallback(
+  const runSync = useCallback(
     async (force: boolean) => {
       setSyncing(true);
       setSyncError(null);
-      const response = await fetch(
-        `/api/admin/mail/sync${force ? "?force=1" : ""}`,
-        { method: "POST" },
-      ).catch(() => null);
+      const query = force ? "?force=1" : "";
+      const [mailResponse, trackResponse] = await Promise.all([
+        fetch(`/api/admin/mail/sync${query}`, { method: "POST" }).catch(() => null),
+        normalizedTrack
+          ? fetch(`/api/admin/orders/${order.id}/track/sync${query}`, {
+              method: "POST",
+            }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       setSyncing(false);
-      if (!response?.ok) {
-        const data = (await response?.json().catch(() => null)) as MailSyncResponse | null;
-        setSyncError(data?.error ?? "Не удалось проверить почту");
-        return;
+      let applied = 0;
+      if (mailResponse) {
+        const data = (await mailResponse.json().catch(() => null)) as MailSyncResponse | null;
+        if (!mailResponse.ok) {
+          setSyncError(data?.error ?? "Не удалось проверить почту");
+        } else {
+          if (data?.error) setSyncError(data.error);
+          applied += data?.applied ?? 0;
+        }
       }
-      const data = (await response.json().catch(() => null)) as MailSyncResponse | null;
-      if (data?.error) setSyncError(data.error);
-      if ((data?.applied ?? 0) > 0) {
+      if (trackResponse?.ok) {
+        const data = (await trackResponse.json().catch(() => null)) as {
+          eventsCount?: number;
+        } | null;
+        applied += data?.eventsCount ?? 0;
+      }
+      if (applied > 0) {
         await onRefresh();
       }
     },
-    [onRefresh],
+    [normalizedTrack, onRefresh, order.id],
   );
 
   useEffect(() => {
@@ -139,8 +153,8 @@ export function DeliveryModal({
     }
     if (autoSyncKey.current === order.id) return;
     autoSyncKey.current = order.id;
-    void runMailSync(false);
-  }, [open, order.id, runMailSync]);
+    void runSync(false);
+  }, [open, order.id, runSync]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -268,7 +282,7 @@ export function DeliveryModal({
                 События по треку
               </h3>
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                из писем магазинов
+                письма магазинов и перевозчик
               </span>
             </div>
             {!trackNumber ? (
@@ -317,7 +331,7 @@ export function DeliveryModal({
             type="button"
             variant="outline"
             disabled={syncing}
-            onClick={() => void runMailSync(true)}
+            onClick={() => void runSync(true)}
             className={cn("h-10 px-4", OUTLINE_PILL_BUTTON_CLASS)}
           >
             {syncing ? (
