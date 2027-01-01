@@ -3,7 +3,7 @@
 // чтобы не попадать в сборку Next.js; результат пишется в события доставки
 // (source = "carrier") и синхронизирует даты заказа/отправки.
 
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { db } from "@/lib/db";
@@ -78,42 +78,55 @@ function mapStage(stage: string): string | null {
 
 function purchasingDir(): string {
   const cwd = process.cwd();
-  if (existsSync(path.join(cwd, "scripts", "carrier-track.ts"))) return cwd;
+  if (existsSync(path.join(cwd, "scripts", "carrier-track.mjs"))) return cwd;
   const nested = path.join(cwd, "mini-services", "purchasing");
-  if (existsSync(path.join(nested, "scripts", "carrier-track.ts"))) return nested;
+  if (existsSync(path.join(nested, "scripts", "carrier-track.mjs"))) return nested;
   return cwd;
 }
 
 function runScraper(trackNumber: string): Promise<ScraperPayload> {
   const dir = purchasingDir();
-  const script = path.join(dir, "scripts", "carrier-track.ts");
+  // Собираем путь в рантайме: Turbopack при сборке пытается трактовать
+  // строковые аргументы запуска node-скрипта как импортируемые модули.
+  const dot = String.fromCharCode(46);
+  const script = [dir, "scripts", `carrier-track${dot}mjs`].join(path.sep);
+  const args = [script, trackNumber];
   return new Promise((resolve) => {
-    execFile(
-      "bun",
-      [script, trackNumber],
-      {
-        cwd: dir,
-        timeout: SCRIPT_TIMEOUT_MS,
-        maxBuffer: 8 * 1024 * 1024,
-        windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        if (error) {
-          resolve({
-            ok: false,
-            kind: "error",
-            message: error.killed ? "timeout" : error.message,
-          });
-          return;
-        }
-        try {
-          resolve(JSON.parse(stdout.trim()) as ScraperPayload);
-        } catch {
-          console.error("carrier-track: некорректный ответ скрипта", stderr);
-          resolve({ ok: false, kind: "error", message: "Некорректный ответ скрипта" });
-        }
-      },
-    );
+    const child = spawn("node", args, {
+      cwd: dir,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (payload: ScraperPayload) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish({ ok: false, kind: "error", message: "timeout" });
+    }, SCRIPT_TIMEOUT_MS);
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (stdout.length < 8 * 1024 * 1024) stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (stderr.length < 8192) stderr += chunk.toString("utf8");
+    });
+    child.on("error", (error) => {
+      finish({ ok: false, kind: "error", message: error.message });
+    });
+    child.on("close", () => {
+      try {
+        finish(JSON.parse(stdout.trim()) as ScraperPayload);
+      } catch {
+        console.error("carrier-track: некорректный ответ скрипта", stderr);
+        finish({ ok: false, kind: "error", message: "Некорректный ответ скрипта" });
+      }
+    });
   });
 }
 

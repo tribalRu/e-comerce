@@ -1,5 +1,5 @@
 // Запрос истории сканов у перевозчика через universal-parcel-scraper.
-// Запуск: bun scripts/carrier-track.ts <trackingNumber>
+// Запуск: node scripts/carrier-track.mjs <trackingNumber>
 // Пакет под PolyForm Noncommercial; автор дал разрешение использовать его
 // для этого магазина (свои посылки, внутренние инструменты, без перепродажи).
 
@@ -9,9 +9,9 @@ import dns from "node:dns";
 // (например, webtrack.ontrac.com). При таком ответе резолвим через
 // Cloudflare DNS-over-HTTPS.
 const originalLookup = dns.lookup;
-const lookupCache = new Map<string, { address: string; family: number }>();
+const lookupCache = new Map();
 
-async function dohLookup(hostname: string): Promise<{ address: string; family: number } | null> {
+async function dohLookup(hostname) {
   if (
     hostname === "cloudflare-dns.com" ||
     /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname) ||
@@ -28,9 +28,7 @@ async function dohLookup(hostname: string): Promise<{ address: string; family: n
       },
     );
     if (!response.ok) return null;
-    const body = (await response.json()) as {
-      Answer?: Array<{ type?: number; data?: string }>;
-    };
+    const body = await response.json();
     const answer = (body.Answer ?? []).find(
       (record) =>
         record.type === 1 &&
@@ -44,25 +42,12 @@ async function dohLookup(hostname: string): Promise<{ address: string; family: n
   }
 }
 
-type LookupCallback = (err: NodeJS.ErrnoException | null, address?: unknown, family?: number) => void;
-
-(dns as unknown as { lookup: (...args: unknown[]) => void }).lookup = function patchedLookup(
-  hostname: string,
-  options?: unknown,
-  callback?: unknown,
-): void {
+dns.lookup = function patchedLookup(hostname, options, callback) {
   const optionsArg =
-    typeof options === "function"
-      ? {}
-      : ((options ?? {}) as { all?: boolean; family?: number });
-  const cb = (typeof options === "function" ? options : callback) as LookupCallback;
+    typeof options === "function" ? {} : (options ?? {});
+  const cb = typeof options === "function" ? options : callback;
 
-  const finish = (
-    found: { address: string; family: number } | null,
-    fallbackErr?: NodeJS.ErrnoException | null,
-    fallbackAddress?: unknown,
-    fallbackFamily?: number,
-  ) => {
+  const finish = (found, fallbackErr, fallbackAddress, fallbackFamily) => {
     if (found) {
       if (optionsArg.all) cb(null, [{ address: found.address, family: found.family }]);
       else cb(null, found.address, found.family);
@@ -82,27 +67,22 @@ type LookupCallback = (err: NodeJS.ErrnoException | null, address?: unknown, fam
     return;
   }
 
-  originalLookup.call(
-    dns,
-    hostname,
-    optionsArg as dns.LookupOptions,
-    (err: NodeJS.ErrnoException | null, address: unknown, family?: number) => {
-      const first =
-        typeof address === "string"
-          ? address
-          : Array.isArray(address) && address[0] && typeof address[0] === "object"
-            ? String((address[0] as { address?: unknown }).address ?? "")
-            : "";
-      if (!err && first && first !== "0.0.0.0" && first !== "::") {
-        finish(null, null, address, family);
-        return;
-      }
-      void dohLookup(hostname).then((found) => {
-        if (found) lookupCache.set(hostname, found);
-        finish(found, err, address, family);
-      });
-    },
-  );
+  originalLookup.call(dns, hostname, optionsArg, (err, address, family) => {
+    const first =
+      typeof address === "string"
+        ? address
+        : Array.isArray(address) && address[0] && typeof address[0] === "object"
+          ? String(address[0].address ?? "")
+          : "";
+    if (!err && first && first !== "0.0.0.0" && first !== "::") {
+      finish(null, null, address, family);
+      return;
+    }
+    void dohLookup(hostname).then((found) => {
+      if (found) lookupCache.set(hostname, found);
+      finish(found, err, address, family);
+    });
+  });
 };
 
 const number = (process.argv[2] ?? "").trim();
@@ -111,19 +91,11 @@ if (!number) {
   process.exit(0);
 }
 
-type ScraperEvent = {
-  description?: unknown;
-  location?: unknown;
-  stage?: unknown;
-  instant?: unknown;
-  time?: unknown;
-};
-
 try {
   const { createTracker } = await import("universal-parcel-scraper/node");
   const tracker = createTracker();
   const out = await tracker.track({ number });
-  const rawEvents = (out.result?.events ?? []) as ScraperEvent[];
+  const rawEvents = out.result?.events ?? [];
   const events = rawEvents.map((event) => ({
     description: typeof event.description === "string" ? event.description : "",
     location: typeof event.location === "string" ? event.location : "",
@@ -146,7 +118,7 @@ try {
   );
   process.exit(0);
 } catch (error) {
-  const hint = (error as { hint?: { kind?: string } })?.hint?.kind ?? "error";
+  const hint = error?.hint?.kind ?? "error";
   const message = error instanceof Error ? error.message : String(error);
   console.log(JSON.stringify({ ok: false, kind: hint, message }));
   process.exit(0);
